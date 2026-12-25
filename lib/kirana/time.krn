@@ -1,0 +1,11 @@
+# kirana: language=en
+# kirana.time — monotonic & wall-clock time utilities.
+
+def monotonic_ms():
+    return __kirana_monotonic()
+
+def wall_ms():
+    return __kirana_wall_time()
+
+def sleep_ms(ms: int):
+    return sleep(ms)

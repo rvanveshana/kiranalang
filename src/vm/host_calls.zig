@@ -157,6 +157,10 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
             return state.internString(vm, value);
         },
+        .http_request => {
+            if (!args[3].isInt()) return error.TypeGuardFailed;
+            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), args[3].asInt());
+        },
         .http_request_method => return state.internString(vm, vm.http_method),
         .http_request_path => return state.internString(vm, vm.http_path),
         .http_request_body => return state.internString(vm, vm.http_body),
@@ -168,9 +172,6 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             vm.http_status = @intCast(args[0].asInt());
             vm.http_response = copy;
             return Value.nil();
-        },
-        .http_serve => {
-            return error.IoError;
         },
     }
 }

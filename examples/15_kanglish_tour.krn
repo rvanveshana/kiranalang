@@ -1,0 +1,44 @@
+# 15: Kanglish Profile Tour (loops, conditions, OOP, sets, exceptions, async)
+
+asama kriya gunisu(x: int, y: int):
+    malagu(1)
+    kodu x * y
+
+roopa Vahana:
+    vansha kriya vega():
+        kodu 60
+    saarva kriya torisu():
+        kodu tanna.vega()
+
+roopa Railu(Vahana):
+    saarva kriya torisu():
+        kodu super.torisu() + 40
+
+motta = kaayu gunisu(6, 7) + kaayu gunisu(3, 5)
+r = Railu()
+
+patti = [30, 10, 20]
+patti.serisu(40)
+patti.jodisu()
+patti.ultha()
+
+count = 0
+prati i alli shreni(1, 6):
+    adre i == 3:
+        munde
+    adre i == 5:
+        nillu
+    count = count + i
+
+kone_ran = sullu
+nodu:
+    x = 1 / 0
+tappu ZeroDivisionError aagi e:
+    bidu
+kone:
+    kone_ran = houdu
+
+adre motta == 57 mattu r.torisu() == 100 mattu patti[0] == 40 mattu count == 7 mattu kone_ran:
+    mudrisu("15_kanglish_tour: PASS")
+illa:
+    yese "kanglish tour failed"

@@ -172,8 +172,14 @@ pub const Loader = struct {
             self.error_context = source;
             self.error_span = statement.span;
             self.error_column = 1;
-            for (syntax.import_names.items[statement.kind.import.names_first .. statement.kind.import.names_first + statement.kind.import.names_count]) |name| {
-                _ = try self.graph.bindImport(dependency, name);
+            if (statement.kind.import.names_count == 0) {
+                for (self.graph.moduleExports(dependency)) |symbol| {
+                    if (symbol.visibility == .public) _ = try self.graph.bindImport(dependency, symbol.name);
+                }
+            } else {
+                for (syntax.import_names.items[statement.kind.import.names_first .. statement.kind.import.names_first + statement.kind.import.names_count]) |name| {
+                    _ = try self.graph.bindImport(dependency, name);
+                }
             }
             try self.graph.addDependency(id, dependency);
             try self.modules.items[@intFromEnum(id)].imports.append(self.allocator, dependency);
@@ -204,7 +210,7 @@ pub const Loader = struct {
         const directory = if (separator) |index| importer[0 .. index + 1] else "";
         const relative_name = try modulePath(self.allocator, module_name);
         defer self.allocator.free(relative_name);
-        const candidate = try std.fmt.allocPrint(self.allocator, "{s}{s}.rk", .{ directory, relative_name });
+        const candidate = try std.fmt.allocPrint(self.allocator, "{s}{s}.krn", .{ directory, relative_name });
         if (std.mem.eql(u8, candidate, importer)) {
             self.allocator.free(candidate);
         } else {
@@ -217,7 +223,7 @@ pub const Loader = struct {
             }
         }
         for (self.search_paths.items) |root| {
-            const package_candidate = try std.fmt.allocPrint(self.allocator, "{s}{s}.rk", .{ root, relative_name });
+            const package_candidate = try std.fmt.allocPrint(self.allocator, "{s}{s}.krn", .{ root, relative_name });
             if (self.provider(self.provider_context, self.allocator, package_candidate)) |source| {
                 self.allocator.free(source);
                 return package_candidate;

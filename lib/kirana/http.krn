@@ -1,0 +1,34 @@
+# kirana: language=en
+# kirana.http — robust HTTP/1.1 client (explicit timeouts, structured responses)
+# and zero-boilerplate serverless web request/response helpers.
+
+def request(method: string, url: string, body: string, timeout_ms: int = 5000):
+    return __kirana_http_request(method, url, body, timeout_ms)
+
+def get(url: string, timeout_ms: int = 5000):
+    return __kirana_http_request("GET", url, "", timeout_ms)
+
+def post(url: string, body: string, timeout_ms: int = 5000):
+    return __kirana_http_request("POST", url, body, timeout_ms)
+
+def put(url: string, body: string, timeout_ms: int = 5000):
+    return __kirana_http_request("PUT", url, body, timeout_ms)
+
+def delete(url: string, timeout_ms: int = 5000):
+    return __kirana_http_request("DELETE", url, "", timeout_ms)
+
+# Serverless / built-in HTTP server request context
+def req_method():
+    return __kirana_http_method()
+
+def req_path():
+    return __kirana_http_path()
+
+def req_body():
+    return __kirana_http_body()
+
+def respond(status: int, body: string):
+    return __kirana_http_respond(status, body)
+
+def respond_json(status: int, data):
+    return __kirana_http_respond(status, __kirana_json_encode(data))

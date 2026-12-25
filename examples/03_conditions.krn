@@ -1,0 +1,17 @@
+# kirana: language=en
+# 03: Conditional Branching (if / elif / else, and / or / not)
+
+def grade(score: int):
+    if score >= 90 and score <= 100:
+        return "A"
+    elif score >= 75:
+        return "B"
+    elif score >= 50 or score == 49:
+        return "C"
+    else:
+        return "F"
+
+if not (grade(95) == "A" and grade(80) == "B" and grade(49) == "C" and grade(30) == "F"):
+    raise "condition failed"
+
+print("03_conditions: PASS")

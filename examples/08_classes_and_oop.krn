@@ -1,0 +1,20 @@
+# kirana: language=en
+# 08: Classes, Inheritance, Visibility & super
+
+class Vehicle:
+    public def init(name: string):
+        tanna.name = name
+    protected def base_speed():
+        return 60
+    public def top_speed():
+        return tanna.base_speed()
+
+class BulletTrain(Vehicle):
+    public def top_speed():
+        return super.top_speed() + 240
+
+train = BulletTrain("Vande")
+if train.name != "Vande" or train.top_speed() != 300:
+    raise "oop failed"
+
+print("08_classes_and_oop: PASS")

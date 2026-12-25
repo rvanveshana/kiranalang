@@ -14,6 +14,7 @@ const cli_diagnostics = @import("diagnostics/cli.zig");
 const formatter = @import("ravi_formatter");
 const ModuleLoader = @import("ravi_loader").Loader;
 const config = @import("ravi_config");
+const cli_debugger = @import("debug/cli_debugger.zig");
 const version = "0.2.0-dev";
 const sample =
     "kriya calculate(a: int, b: int):\n" ++
@@ -43,10 +44,11 @@ pub fn main(init: std.process.Init) !void {
     var mode: []const u8 = "check";
     var path: ?[]const u8 = null;
     var port: u16 = 8080;
+    var break_line: ?usize = null;
     var language_override: ?config.SourceLanguage = null;
     var diagnostic_format: cli_diagnostics.DiagnosticFormat = .human;
     var profile = @import("profiling.zig").Profile{ .io = init.io };
-    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
+    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "test") or std.mem.eql(u8, first_arg, "debug") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
         mode = first_arg;
     } else if (std.mem.eql(u8, first_arg, "--lang")) {
         const name = args.next() orelse {
@@ -89,6 +91,15 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("invalid port: {s}\n", .{raw_port});
                 std.process.exit(2);
             };
+        } else if (std.mem.eql(u8, argument, "--break")) {
+            const raw_line = args.next() orelse {
+                std.debug.print("missing line number after --break\n", .{});
+                std.process.exit(2);
+            };
+            break_line = std.fmt.parseInt(usize, raw_line, 10) catch {
+                std.debug.print("invalid line number: {s}\n", .{raw_line});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--profile")) {
             profile.enabled = true;
         } else if (path == null) path = argument;
@@ -121,7 +132,7 @@ pub fn main(init: std.process.Init) !void {
     var lexer = try Lexer.initWithLanguage(collector.allocator(), source, language);
     defer lexer.deinit();
     const tokens = lexer.tokenize() catch |err| {
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "RAVI-LEX-001", @errorName(err), .{ .start_offset = lexer.error_offset, .end_offset = @min(lexer.error_offset + 1, source.len), .line = lexer.error_line, .column = lexer.error_column });
+        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-LEX-001", @errorName(err), .{ .start_offset = lexer.error_offset, .end_offset = @min(lexer.error_offset + 1, source.len), .line = lexer.error_line, .column = lexer.error_column });
         std.process.exit(1);
     };
     profile.end(.lex);
@@ -133,7 +144,7 @@ pub fn main(init: std.process.Init) !void {
     var parser = Parser.initWithLanguage(collector.allocator(), tokens, language);
     var module = parser.parseRecovering() catch |err| {
         const error_token = tokens[@min(parser.index, tokens.len - 1)];
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "RAVI-PARSE-001", @errorName(err), cli_diagnostics.tokenLocation(error_token));
+        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-001", @errorName(err), cli_diagnostics.tokenLocation(error_token));
         std.process.exit(1);
     };
     defer module.deinit();
@@ -141,7 +152,7 @@ pub fn main(init: std.process.Init) !void {
     if (module.diagnostics.items.len != 0) {
         for (module.diagnostics.items) |diagnostic| {
             const token = if (diagnostic.span.first < tokens.len) tokens[diagnostic.span.first] else tokens[tokens.len - 1];
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "RAVI-PARSE-002", diagnostic.message, cli_diagnostics.tokenLocation(token));
+            cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
     }
@@ -165,7 +176,7 @@ pub fn main(init: std.process.Init) !void {
         try loader.addSearchPath("lib");
         const order = loader.load(file_path) catch |err| {
             const span = loader.error_span;
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, loader.error_path orelse file_path, loader.error_context, "RAVI-MODULE-001", @errorName(err), .{ .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = loader.error_column });
+            cli_diagnostics.print(collector.allocator(), diagnostic_format, loader.error_path orelse file_path, loader.error_context, "KIRANA-MODULE-001", @errorName(err), .{ .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = loader.error_column });
             std.process.exit(1);
         };
         defer collector.allocator().free(order);
@@ -174,7 +185,7 @@ pub fn main(init: std.process.Init) !void {
             _ = try source_manager.add(loaded.path, loaded.source);
         }
         linked = linker.link(&loader, order) catch |err| {
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, file_path, source, "RAVI-MODULE-002", @errorName(err), .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 });
+            cli_diagnostics.print(collector.allocator(), diagnostic_format, file_path, source, "KIRANA-MODULE-002", @errorName(err), .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 });
             std.process.exit(1);
         };
         profile.end(.link);
@@ -184,7 +195,7 @@ pub fn main(init: std.process.Init) !void {
     var chunk = pipeline.compile(if (linked) |*value| value else &module) catch |err| {
         const location = pipeline.last_location;
         const origin = source_manager.get(@enumFromInt(location.source_id)) orelse managed_source;
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "RAVI-COMPILE-001", cli_diagnostics.compilerErrorMessage(err), location);
+        cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-COMPILE-001", cli_diagnostics.compilerErrorMessage(err), location);
         std.process.exit(1);
     };
     defer chunk.deinit();
@@ -205,7 +216,11 @@ pub fn main(init: std.process.Init) !void {
         std.debug.print("Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("ravi_vm").http.statusText(res.status), res.body });
         return;
     }
-    if (std.mem.eql(u8, mode, "run") or std.mem.eql(u8, mode, "trace") or std.mem.eql(u8, mode, "bytecode")) {
+    if (std.mem.eql(u8, mode, "debug")) {
+        try cli_debugger.run(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, &source_manager, break_line);
+        return;
+    }
+    if (std.mem.eql(u8, mode, "run") or std.mem.eql(u8, mode, "test") or std.mem.eql(u8, mode, "trace") or std.mem.eql(u8, mode, "bytecode")) {
         if (std.mem.eql(u8, mode, "bytecode") or std.mem.eql(u8, mode, "trace")) {
             var buffer: [192]u8 = undefined;
             for (chunk.code.items, 0..) |_, instruction| {
@@ -226,7 +241,7 @@ pub fn main(init: std.process.Init) !void {
             const location: @import("ravi_bytecode").SourceLocation = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
             var exception_message_buffer: [256]u8 = undefined;
             const origin = source_manager.get(@enumFromInt(location.source_id)) orelse managed_source;
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "RAVI-RUNTIME-001", exception_diagnostics.formatMessage(&exception_message_buffer, err), location);
+            cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", exception_diagnostics.formatMessage(&exception_message_buffer, err), location);
             if (err == error.RaisedException) exception_diagnostics.printRaised(vm, vm.last_exception);
             var frame_index = vm.trace_count;
             while (frame_index > 0) {
@@ -254,6 +269,8 @@ fn printHelp() void {
         \\Commands:
         \\  check       Resolve, type-check, compile and verify a module
         \\  run         Compile and execute a module
+        \\  test        Run a KiranaLang test suite (.krn)
+        \\  debug       Launch interactive source-level debugger
         \\  serve       Serve a module over HTTP/1.1 (compile once, run per request)
         \\  cgi         Execute a module as a serverless CGI HTTP handler
         \\  trace       Disassemble, then execute a module
@@ -265,6 +282,7 @@ fn printHelp() void {
         \\Options:
         \\  --lang kn|en  Override the source language profile (Kanglish/Kannada or English)
         \\  --port N      Port for 'serve' (default: 8080)
+        \\  --break LINE  Initial breakpoint line for 'debug'
         \\  --diagnostic-format human|compact|json
         \\  --profile     Report phase timings and root VM/scheduler counters
         \\  -h, --help    Show this help

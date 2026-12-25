@@ -1,3 +1,0 @@
-value = 6
-values = [value, value + 1]
-mudrisu(values[0] + values[1])

@@ -1,0 +1,24 @@
+# kirana: language=en
+# 11: JS-Like async/await & Bounded Channels
+
+from kirana.tasks import channel, send, receive, close
+
+async def compute(job: int):
+    sleep(1)
+    return job * 10
+
+t1 = compute(2)
+t2 = compute(3)
+t3 = compute(5)
+
+ch = channel(3)
+send(ch, await t1)
+send(ch, await t2)
+send(ch, await t3)
+
+total = receive(ch) + receive(ch) + receive(ch)
+close(ch)
+if total != 100:
+    raise "async pipeline failed"
+
+print("11_async_and_channels: PASS")

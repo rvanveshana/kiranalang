@@ -13,16 +13,16 @@ test "loader parses imports, orders dependencies, and preserves profiles" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.rk", "math inda add tago\n");
-    try files.put("math.rk", "# ravi: language=en\nfunction add():\n    return 1\n");
+    try files.put("app.krn", "inda math tago add\n");
+    try files.put("math.krn", "# kirana: language=en\nfunction add():\n    return 1\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
-    const order = try loader.load("app.rk");
+    const order = try loader.load("app.krn");
     defer std.testing.allocator.free(order);
     try std.testing.expectEqual(@as(usize, 2), order.len);
-    try std.testing.expectEqualStrings("math.rk", loader.module(order[0]).?.path);
+    try std.testing.expectEqualStrings("math.krn", loader.module(order[0]).?.path);
     try std.testing.expectEqual(config.SourceLanguage.en, loader.module(order[0]).?.language);
-    try std.testing.expectEqualStrings("app.rk", loader.module(order[1]).?.path);
+    try std.testing.expectEqualStrings("app.krn", loader.module(order[1]).?.path);
 }
 
 test "loader rejects import cycles" {
@@ -34,11 +34,11 @@ test "loader rejects import cycles" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("a.rk", "b inda x tago\n");
-    try files.put("b.rk", "a inda x tago\n");
+    try files.put("a.krn", "inda b tago x\n");
+    try files.put("b.krn", "inda a tago x\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
-    try std.testing.expectError(error.ImportCycle, loader.load("a.rk"));
+    try std.testing.expectError(error.ImportCycle, loader.load("a.krn"));
 }
 
 test "loader searches configured package roots after relative imports" {
@@ -50,14 +50,14 @@ test "loader searches configured package roots after relative imports" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.rk", "math inda add tago\n");
-    const package_path = try std.fs.path.join(std.testing.allocator, &.{ "pkg", "math.rk" });
+    try files.put("app.krn", "inda math tago add\n");
+    const package_path = try std.fs.path.join(std.testing.allocator, &.{ "pkg", "math.krn" });
     defer std.testing.allocator.free(package_path);
     try files.put(package_path, "kriya add():\n    kodu 1\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
     try loader.addSearchPath("pkg");
-    const order = try loader.load("app.rk");
+    const order = try loader.load("app.krn");
     defer std.testing.allocator.free(order);
     try std.testing.expectEqual(@as(usize, 2), order.len);
     try std.testing.expectEqualStrings(package_path, loader.module(order[0]).?.path);

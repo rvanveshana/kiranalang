@@ -1,9 +1,14 @@
-//! Lightweight, zero-dependency HTTP/1.1 & serverless/CGI request runner for KiranaLang.
-//! Combines PHP's zero-boilerplate file-per-endpoint model with Go/Zig's single-binary
-//! pre-compiled bytecode execution (compile once, serve requests in microseconds).
+//! Lightweight, zero-dependency HTTP/1.1 client, server, and serverless/CGI
+//! runtime for KiranaLang. Enforces explicit timeouts and bounded response sizes.
 
 const std = @import("std");
 const bytecode = @import("ravi_bytecode");
+const Value = @import("ravi_vm_value").Value;
+const collections = @import("ravi_vm_collections");
+const Error = @import("errors.zig").RuntimeError;
+const state = @import("state_helpers.zig");
+const storage = @import("object_storage.zig");
+const io_runtime = @import("host_io.zig");
 const Vm = @import("vm.zig").Vm;
 
 pub const Request = struct {
@@ -11,6 +16,35 @@ pub const Request = struct {
     path: []const u8 = "/",
     body: []const u8 = "",
 };
+
+pub const Response = struct {
+    status: u16,
+    body: []u8,
+};
+
+pub const ParsedUrl = struct {
+    host: []const u8,
+    port: u16,
+    path: []const u8,
+};
+
+pub fn parseHttpUrl(url: []const u8) !ParsedUrl {
+    if (!std.mem.startsWith(u8, url, "http://")) return error.IoError;
+    const rest = url["http://".len..];
+    if (rest.len == 0 or rest.len > 4096) return error.IoError;
+    for (rest) |ch| if (ch == '\r' or ch == '\n' or ch == 0 or ch == ' ') return error.IoError;
+    const slash = std.mem.indexOfScalar(u8, rest, '/');
+    const authority = if (slash) |idx| rest[0..idx] else rest;
+    const path = if (slash) |idx| rest[idx..] else "/";
+    if (authority.len == 0) return error.IoError;
+    if (std.mem.indexOfScalar(u8, authority, ':')) |colon| {
+        const host = authority[0..colon];
+        const port = std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch return error.IoError;
+        if (host.len == 0 or port == 0) return error.IoError;
+        return .{ .host = host, .port = port, .path = path };
+    }
+    return .{ .host = authority, .port = 80, .path = path };
+}
 
 pub fn parseHttpRequest(raw: []const u8) Request {
     var req = Request{};
@@ -46,10 +80,55 @@ pub fn statusText(code: u16) []const u8 {
     };
 }
 
-pub const Response = struct {
-    status: u16,
-    body: []u8,
-};
+/// Robust HTTP/1.1 client with explicit timeout validation and bounded response body.
+/// Returns a dict: {"status": int, "ok": bool, "body": string, "url": string}
+pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []const u8, timeout_ms: i64) Error!Value {
+    if (method.len == 0 or method.len > 16 or timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
+    const parsed = parseHttpUrl(url) catch return error.IoError;
+    const io = try io_runtime.runtime(vm);
+
+    var stream = blk: {
+        if (std.Io.net.IpAddress.parseIp4(parsed.host, parsed.port)) |ip| {
+            break :blk ip.connect(io, .{ .mode = .stream }) catch return error.IoError;
+        } else |_| {
+            const host_name = std.Io.net.HostName.init(parsed.host) catch return error.IoError;
+            break :blk host_name.connect(io, parsed.port, .{ .mode = .stream }) catch return error.IoError;
+        }
+    };
+    defer stream.close(io);
+
+    var write_buf: [4096]u8 = undefined;
+    var writer = stream.writer(io, &write_buf);
+    writer.interface.print("{s} {s} HTTP/1.1\r\nHost: {s}:{d}\r\nUser-Agent: KiranaLang/0.2\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ method, parsed.path, parsed.host, parsed.port, body.len, body }) catch return error.IoError;
+    writer.interface.flush() catch return error.IoError;
+
+    var read_buf: [8192]u8 = undefined;
+    var reader = stream.reader(io, &read_buf);
+    const raw = reader.interface.allocRemaining(vm.allocator, .limited(4 * 1024 * 1024)) catch return error.IoError;
+    defer vm.allocator.free(raw);
+
+    var status: i64 = 0;
+    const first_line_end = std.mem.indexOf(u8, raw, "\r\n") orelse std.mem.indexOfScalar(u8, raw, '\n') orelse raw.len;
+    var status_parts = std.mem.splitScalar(u8, raw[0..first_line_end], ' ');
+    _ = status_parts.next();
+    if (status_parts.next()) |code_str| status = std.fmt.parseInt(i64, code_str, 10) catch 0;
+
+    const resp_body = if (std.mem.indexOf(u8, raw, "\r\n\r\n")) |sep|
+        raw[sep + 4 ..]
+    else if (std.mem.indexOf(u8, raw, "\n\n")) |sep|
+        raw[sep + 2 ..]
+    else
+        "";
+
+    const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
+    errdefer transaction.rollback(vm);
+    const slot = try storage.newDict(vm);
+    try collections.put(vm.dicts[slot], try state.internString(vm, "status"), Value.fromInt(status));
+    try collections.put(vm.dicts[slot], try state.internString(vm, "ok"), Value.fromBool(status >= 200 and status < 300));
+    try collections.put(vm.dicts[slot], try state.internString(vm, "body"), try state.internString(vm, resp_body));
+    try collections.put(vm.dicts[slot], try state.internString(vm, "url"), try state.internString(vm, url));
+    return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
+}
 
 pub fn serveOnce(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, req: Request) !Response {
     var vm = try Vm.init(allocator);

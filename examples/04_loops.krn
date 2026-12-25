@@ -1,0 +1,23 @@
+# kirana: language=en
+# 04: Loops (while, for, range, break, continue, pass)
+
+n = 5
+fact = 1
+while n > 1:
+    fact = fact * n
+    n = n - 1
+
+total = 0
+for i in range(1, 10, 1):
+    if i == 2:
+        continue
+    if i == 6:
+        break
+    total = total + i
+
+pass
+
+if fact != 120 or total != 13:
+    raise "loop failed"
+
+print("04_loops: PASS")

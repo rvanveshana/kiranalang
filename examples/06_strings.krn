@@ -1,0 +1,18 @@
+# kirana: language=en
+# 06: Strings & String Methods
+
+raw = "  Hello KiranaLang  "
+clean = raw.strip()
+if clean.upper() != "HELLO KIRANALANG":
+    raise "upper failed"
+if clean.lower() != "hello kiranalang":
+    raise "lower failed"
+if clean.find("Kirana") != 6:
+    raise "find failed"
+if clean.replace("Hello", "Namaskara") != "Namaskara KiranaLang":
+    raise "replace failed"
+parts = "a,b,c".split(",")
+if parts.length() != 3 or "-".join(parts) != "a-b-c":
+    raise "split/join failed"
+
+print("06_strings: PASS")

@@ -1,0 +1,86 @@
+# kirana: language=en
+# Comprehensive core language scenario test suite using kirana.testing.
+
+from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
+
+suite = TestSuite("CoreLanguage")
+
+class Shape:
+    public def init(label: string):
+        tanna.label = label
+    public def describe():
+        return "shape:" + tanna.label
+
+class Circle(Shape):
+    public def describe():
+        return "circle:" + tanna.label
+
+def test_arithmetic_and_underscores():
+    assert_eq(1_000 + 2_500, 3500)
+    assert_eq(10 * 4 - 6 / 2, 37)
+    assert_eq(17 % 5, 2)
+    assert_ne(10, 11)
+
+def fact(n: int):
+    if n <= 1:
+        return 1
+    return n * fact(n - 1)
+
+def boom():
+    return 1 / 0
+
+def make_adder(base: int):
+    return fn(x: int) => base + x
+
+def test_closures_and_recursion():
+    add10 = make_adder(10)
+    assert_eq(add10(5), 15)
+    assert_eq(add10(20), 30)
+    assert_eq(fact(6), 720)
+
+def test_collections_and_multiline():
+    nums = [
+        10,
+        20,
+        30
+    ]
+    nums.append(40)
+    assert_eq(nums.length(), 4)
+    assert_true(nums.contains(30))
+    assert_contains(nums, 40)
+    assert_false(nums.contains(99))
+
+    user = {"name": "Kirana", "version": 2}
+    assert_eq(user.get("name"), "Kirana")
+    assert_eq(user.get("version"), 2)
+
+def test_oop_inheritance():
+    c = Circle("sun")
+    assert_eq(c.describe(), "circle:sun")
+
+def test_nested_exceptions():
+    trace = 0
+    try:
+        try:
+            raise "inner_fault"
+        except e:
+            trace = trace + 1
+        raise "outer_fault"
+    except e:
+        trace = trace + 10
+    assert_eq(trace, 11)
+    assert_raises(boom)
+
+def test_strings_and_fstrings():
+    lang = "KiranaLang"
+    msg = f"Hello {lang}!"
+    assert_eq(msg, "Hello KiranaLang!")
+    assert_eq("  abc  ".strip().upper(), "ABC")
+
+suite.test("arithmetic & numeric underscores", test_arithmetic_and_underscores)
+suite.test("closures & recursion", test_closures_and_recursion)
+suite.test("multiline collections & dicts", test_collections_and_multiline)
+suite.test("OOP class inheritance", test_oop_inheritance)
+suite.test("nested try/except & assert_raises", test_nested_exceptions)
+suite.test("strings & f-strings", test_strings_and_fstrings)
+suite.finish()

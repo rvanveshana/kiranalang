@@ -11,7 +11,7 @@ if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and !$Executabl
 }
 $binary = (Resolve-Path -LiteralPath (Join-Path $root $Executable)).Path
 $examplePath = Join-Path $root $Path
-$files = @(Get-ChildItem -LiteralPath $examplePath -Recurse -File | Where-Object { $_.Extension -in '.krn', '.rk' } | Sort-Object FullName)
+$files = @(Get-ChildItem -LiteralPath $examplePath -Recurse -File -Filter '*.krn' | Sort-Object FullName)
 if ($files.Count -eq 0) { throw "No examples found in $Path" }
 $passed = 0
 $failed = 0

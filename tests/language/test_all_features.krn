@@ -1,0 +1,133 @@
+# kirana: language=en
+# Complete language & stdlib feature coverage suite (tuples, sets, slicing,
+# string/list/dict methods, variadics, default args, finally, typed except,
+# loop control, visibility/super, files/time, and TestSuite hooks).
+
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_false, assert_raises
+from kirana.files import path_join, basename, dirname
+from kirana.time import monotonic_ms, wall_ms
+
+suite = TestSuite("AllFeatures")
+
+hook_state = [0, 0]
+
+def on_before():
+    hook_state[0] = hook_state[0] + 1
+
+def on_after():
+    hook_state[1] = hook_state[1] + 1
+
+suite.before_each(on_before)
+suite.after_each(on_after)
+
+class Account:
+    protected def base_rate():
+        return 10
+    public def rate():
+        return tanna.base_rate()
+
+class ProAccount(Account):
+    public def rate():
+        return super.rate() + 5
+
+def variadic_sum(first: int, *rest):
+    total = first
+    for x in rest:
+        total = total + x
+    return total
+
+def with_default(x: int, factor: int = 3):
+    return x * factor
+
+def test_tuples_sets_and_slicing():
+    t = (10, 20, 30)
+    assert_eq(t[1], 20)
+    assert_eq(t.length(), 3)
+
+    a = {1, 2, 3}
+    b = {2, 3, 4}
+    assert_eq(a.union(b).length(), 4)
+    assert_eq(a.intersection(b).length(), 2)
+    assert_eq(a.difference(b).length(), 1)
+
+    nums = [10, 20, 30, 40, 50]
+    sliced = nums[1:4]
+    assert_eq(sliced.length(), 3)
+    assert_eq(sliced[0], 20)
+    assert_eq(sliced[2], 40)
+
+def test_collection_and_string_methods():
+    xs = [3, 1, 2]
+    xs.sort()
+    assert_eq(xs[0], 1)
+    xs.reverse()
+    assert_eq(xs[0], 3)
+    xs.insert(1, 9)
+    assert_eq(xs[1], 9)
+    popped = xs.pop()
+    assert_eq(popped, 1)
+
+    d = {"a": 1, "b": 2}
+    d.update("c", 3)
+    assert_eq(d.keys().length(), 3)
+    assert_eq(d.values().length(), 3)
+    assert_eq(d.items().length(), 3)
+    assert_eq(d.pop("a"), 1)
+
+    assert_eq("hello world".replace("world", "kirana"), "hello kirana")
+    assert_eq("a,b,c".split(",").length(), 3)
+    assert_eq("-".join(["k", "l"]), "k-l")
+    assert_eq("kirana".find("ran"), 2)
+    assert_eq("KIRANA".lower(), "kirana")
+
+def test_loop_control_and_pass():
+    total = 0
+    for i in range(1, 10, 1):
+        if i == 2:
+            continue
+        if i == 6:
+            break
+        total = total + i
+    assert_eq(total, 13)
+    pass
+
+def test_variadics_defaults_and_lambdas():
+    assert_eq(variadic_sum(1, 2, 3, 4), 10)
+    assert_eq(with_default(5), 15)
+    assert_eq(with_default(5, 4), 20)
+    cube = fn(n: int) => n * n * n
+    assert_eq(cube(3), 27)
+
+def test_typed_except_and_finally():
+    state = 0
+    try:
+        x = 1 / 0
+    except ZeroDivisionError as e:
+        state = state + 10
+    finally:
+        state = state + 1
+    assert_eq(state, 11)
+
+def test_visibility_and_super():
+    acc = ProAccount()
+    assert_eq(acc.rate(), 15)
+
+def test_files_and_time():
+    joined = path_join("src", "main.krn")
+    assert_eq(basename(joined), "main.krn")
+    assert_eq(dirname(joined), "src")
+    assert_true(monotonic_ms() >= 0)
+    assert_true(wall_ms() > 0)
+
+suite.test("tuples, sets & slicing", test_tuples_sets_and_slicing)
+suite.test("collection & string methods", test_collection_and_string_methods)
+suite.test("break, continue & pass", test_loop_control_and_pass)
+suite.test("variadics, defaults & lambdas", test_variadics_defaults_and_lambdas)
+suite.test("typed except & finally", test_typed_except_and_finally)
+suite.test("protected visibility & super", test_visibility_and_super)
+suite.test("kirana.files & kirana.time", test_files_and_time)
+suite.finish()
+
+# Verify before_each and after_each ran for every test case
+assert_eq(hook_state[0], 7)
+assert_eq(hook_state[1], 7)

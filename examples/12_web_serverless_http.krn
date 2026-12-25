@@ -1,0 +1,18 @@
+# kirana: language=en
+# 12: Serverless HTTP & Built-in Web Server
+# Serve locally: `kirana serve examples/12_web_serverless_http.krn --port 8080`
+# Serverless CGI: `kirana cgi examples/12_web_serverless_http.krn`
+
+from kirana.http import req_method, req_path, respond_json
+
+method = req_method()
+path = req_path()
+
+if path == "/health":
+    respond_json(200, {"status": "ok", "runtime": "KiranaLang"})
+elif path == "/":
+    respond_json(200, {"message": "Welcome to KiranaLang Web API", "method": method})
+else:
+    respond_json(404, {"error": "Not Found", "path": path})
+
+print("12_web_serverless_http: PASS")

@@ -145,7 +145,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     try chunk.emit(.{ .op = .sleep });
                     return;
                 }
-                if (std.mem.eql(u8, name, "__ravi_exception")) {
+                if (std.mem.eql(u8, name, "__kirana_exception")) {
                     if (call.arg_count != 1) return error.InvalidFunction;
                     try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
                     try chunk.emit(.{ .op = .make_exception });
@@ -214,15 +214,22 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     const positional_count = call.arg_count -| call.keyword_count;
                     if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnsupportedOperator;
                     const fixed_count = function_info.fixed_count;
-                    if (positional_count < fixed_count) return error.InvalidFunction;
+                    if (positional_count > fixed_count and function_info.varargs_index == null) return error.InvalidFunction;
                     const positional_args = module.call_args.items[call.first_arg .. call.first_arg + positional_count];
-                    for (positional_args[0..fixed_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    const provided_fixed = @min(positional_count, fixed_count);
+                    for (positional_args[0..provided_fixed]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    if (provided_fixed < fixed_count) {
+                        for (provided_fixed..fixed_count) |param_idx| {
+                            const default_val = function_info.defaults[param_idx] orelse return error.InvalidFunction;
+                            try chunk.emit(.{ .op = .constant, .operand = default_val });
+                        }
+                    }
                     if (function_info.varargs_index) |varargs_index| {
-                        const extra_count = positional_count - fixed_count;
+                        const extra_count = positional_count -| fixed_count;
                         if (varargs_index != fixed_count) return error.InvalidFunction;
-                        for (positional_args[fixed_count..]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                        for (positional_args[provided_fixed..]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
                         try chunk.emit(.{ .op = .make_tuple, .operand = @intCast(extra_count) });
-                    } else if (positional_count != fixed_count) return error.InvalidFunction;
+                    }
                     if (function_info.kwargs_index) |kwargs_index| {
                         if (kwargs_index != fixed_count + @intFromBool(function_info.varargs_index != null)) return error.InvalidFunction;
                         const keyword_values = module.call_args.items[call.first_arg + positional_count .. call.first_arg + call.arg_count];

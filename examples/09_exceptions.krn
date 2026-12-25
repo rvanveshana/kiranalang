@@ -1,0 +1,19 @@
+# kirana: language=en
+# 09: Exceptions (try, typed except, finally, raise, nested try)
+
+steps = 0
+try:
+    try:
+        x = 1 / 0
+    except ZeroDivisionError as e:
+        steps = steps + 10
+    finally:
+        steps = steps + 1
+    raise "outer_error"
+except e:
+    steps = steps + 100
+
+if steps != 111:
+    raise "exception flow failed"
+
+print("09_exceptions: PASS")

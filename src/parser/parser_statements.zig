@@ -19,9 +19,9 @@ pub fn parseStatement(
     }
 
     if (parser.word("from")) {
-        try parsePythonImport(parser, module, out, start);
-    } else if (isImportStart(parser)) {
-        try parseImport(parser, module, out, start);
+        try parseFromImport(parser, module, out, start);
+    } else if (parser.word("import")) {
+        try parseDirectImport(parser, module, out, start);
     } else if (parser.word("class")) {
         try parseClass(parser, module, out, start, visibility, parseExpressionFn);
     } else if (parser.word("async")) {
@@ -54,19 +54,6 @@ pub fn parseStatement(
         try parser_simple_statements.parseTypedAssignment(parser, module, out, start, parseExpressionFn);
     } else {
         const value = try parseExpressionFn(parser, module, 0);
-        if (parser.word("with")) {
-            parser.index += 1;
-            var binding: ?[]const u8 = null;
-            if (parser.at(.identifier)) {
-                binding = parser.tokens[parser.index].lexeme;
-                parser.index += 1;
-                if (!parser.word("as")) return error.UnexpectedToken;
-                parser.index += 1;
-            }
-            const body = try parseSuite(parser, module, parseExpressionFn);
-            try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .context = .{ .value = value, .binding = binding, .body_first = body.first, .body_count = body.count } } });
-            return;
-        }
         if (parser.at(.newline)) parser.index += 1;
         try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .expression = value } });
     }
@@ -85,12 +72,7 @@ fn parseClass(
     const name = parser.tokens[parser.index].lexeme;
     parser.index += 1;
     var base: ?[]const u8 = null;
-    if (parser.word("guru") or parser.word("extends")) {
-        parser.index += 1;
-        if (!parser.at(.identifier)) return error.MissingName;
-        base = parser.tokens[parser.index].lexeme;
-        parser.index += 1;
-    } else if (parser.at(.l_paren)) {
+    if (parser.at(.l_paren)) {
         parser.index += 1;
         if (!parser.at(.r_paren)) {
             if (!parser.at(.identifier)) return error.MissingName;
@@ -106,8 +88,7 @@ fn parseClass(
     out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .class_decl = .{ .name = name, .base = base, .body_first = body.first, .body_count = body.count, .visibility = visibility } } };
 }
 
-fn parsePythonImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
-    parser.index += 1; // skip 'from'
+fn parseModulePath(parser: anytype, module: *ast.Module) ParseError![]const u8 {
     if (!parser.at(.identifier)) return error.InvalidImportOrder;
     var module_path = std.ArrayListUnmanaged(u8).empty;
     defer module_path.deinit(parser.allocator);
@@ -125,7 +106,19 @@ fn parsePythonImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUn
         parser.allocator.free(owned_module);
         return err;
     };
-    const stored_module = module.import_modules.items[module.import_modules.items.len - 1];
+    return module.import_modules.items[module.import_modules.items.len - 1];
+}
+
+fn parseDirectImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
+    parser.index += 1; // skip 'import'
+    const stored_module = try parseModulePath(parser, module);
+    if (parser.at(.newline)) parser.index += 1;
+    try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .import = .{ .module = stored_module, .names_first = module.import_names.items.len, .names_count = 0 } } });
+}
+
+fn parseFromImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
+    parser.index += 1; // skip 'from'
+    const stored_module = try parseModulePath(parser, module);
     if (!parser.word("import")) return error.InvalidImportOrder;
     parser.index += 1;
     const first = module.import_names.items.len;
@@ -135,47 +128,6 @@ fn parsePythonImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUn
         parser.index += 1;
     }
     if (module.import_names.items.len == first) return error.InvalidImportOrder;
-    if (parser.at(.newline)) parser.index += 1;
-    try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .import = .{ .module = stored_module, .names_first = first, .names_count = module.import_names.items.len - first } } });
-}
-
-fn parseImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
-    if (!parser.at(.identifier)) return error.InvalidImportOrder;
-    const module_start = parser.index;
-    parser.index += 1;
-    while (parser.at(.dot)) {
-        parser.index += 1;
-        if (!parser.at(.identifier)) return error.InvalidImportOrder;
-        parser.index += 1;
-    }
-    const module_name = try parser.allocator.dupe(u8, parser.tokens[module_start].lexeme);
-    defer parser.allocator.free(module_name);
-    var module_path = std.ArrayListUnmanaged(u8).empty;
-    defer module_path.deinit(parser.allocator);
-    try module_path.appendSlice(parser.allocator, parser.tokens[module_start].lexeme);
-    var module_token = module_start + 1;
-    while (module_token < parser.index) : (module_token += 1) {
-        if (parser.tokens[module_token].kind == .identifier) {
-            try module_path.append(parser.allocator, '.');
-            try module_path.appendSlice(parser.allocator, parser.tokens[module_token].lexeme);
-        }
-    }
-    const owned_module = try module_path.toOwnedSlice(parser.allocator);
-    module.import_modules.append(parser.allocator, owned_module) catch |err| {
-        parser.allocator.free(owned_module);
-        return err;
-    };
-    const stored_module = module.import_modules.items[module.import_modules.items.len - 1];
-    if (!parser.word("from")) return error.InvalidImportOrder;
-    parser.index += 1;
-    const first = module.import_names.items.len;
-    while (!parser.at(.newline) and !parser.at(.eof) and !parser.word("import")) {
-        if (!parser.at(.identifier) and !parser.at(.comma)) return error.InvalidImportOrder;
-        if (parser.at(.identifier)) try module.import_names.append(parser.allocator, parser.tokens[parser.index].lexeme);
-        parser.index += 1;
-    }
-    if (module.import_names.items.len == first or !parser.word("import")) return error.InvalidImportOrder;
-    parser.index += 1;
     if (parser.at(.newline)) parser.index += 1;
     try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .import = .{ .module = stored_module, .names_first = first, .names_count = module.import_names.items.len - first } } });
 }
@@ -347,13 +299,4 @@ fn parseSuite(
 
 fn isControl(parser: anytype) bool {
     return parser.word("if") or parser.word("elif") or parser.word("else") or parser.word("while") or parser.word("for") or parser.word("try") or parser.word("except") or parser.word("finally");
-}
-
-fn isImportStart(parser: anytype) bool {
-    if (!parser.at(.identifier)) return false;
-    var index = parser.index + 1;
-    while (index + 1 < parser.tokens.len and parser.tokens[index].kind == .dot and parser.tokens[index + 1].kind == .identifier) index += 2;
-    if (index >= parser.tokens.len) return false;
-    const canonical = config.keywordCanonicalFor(parser.language, parser.tokens[index].lexeme) orelse return false;
-    return std.mem.eql(u8, canonical, "from");
 }

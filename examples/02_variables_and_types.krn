@@ -1,0 +1,13 @@
+# kirana: language=en
+# 02: Variables, Data Types, Numeric Underscores & F-Strings
+
+count: int = 1_000
+price: float = 19.5
+active: bool = true
+nothing = none
+name: string = "KiranaLang"
+
+if count != 1000 or not active or nothing != none:
+    raise "type check failed"
+
+print(f"{name}: {count} @ {price}")

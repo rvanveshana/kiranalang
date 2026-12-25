@@ -1,0 +1,27 @@
+# Pure Kannada Unicode & Kanglish bilingual parity test suite.
+
+ಇಂದ kirana.testing ತಗೋ TestSuite, assert_eq, assert_true
+
+ಸೂಟ್ = TestSuite("KannadaUnicode")
+
+ಅಸಮ ಕ್ರಿಯೆ ವರ್ಗ(n: ಸಂಖ್ಯೆ):
+    ಮಲಗು(1)
+    ಕೊಡು n * n
+
+ಕ್ರಿಯೆ ಪರೀಕ್ಷೆ_ಅಸಮ():
+    t1 = ವರ್ಗ(5)
+    t2 = ವರ್ಗ(7)
+    ಮೊತ್ತ = ಕಾಯು t1 + ಕಾಯು t2
+    assert_eq(ಮೊತ್ತ, 74)
+    assert_true(ಸರಿ)
+
+ಕ್ರಿಯೆ ಪರೀಕ್ಷೆ_ನಿಯಂತ್ರಣ():
+    ಒಟ್ಟು = 0
+    ಪ್ರತಿ i ಅಲ್ಲಿ range(1, 6, 1):
+        ಆದರೆ i % 2 == 1:
+            ಒಟ್ಟು = ಒಟ್ಟು + i
+    assert_eq(ಒಟ್ಟು, 9)
+
+ಸೂಟ್.test("ಕನ್ನಡ ಅಸಮ/ಕಾಯು (async/await)", ಪರೀಕ್ಷೆ_ಅಸಮ)
+ಸೂಟ್.test("ಕನ್ನಡ ಲೂಪ್ ಮತ್ತು ಷರತ್ತು", ಪರೀಕ್ಷೆ_ನಿಯಂತ್ರಣ)
+ಸೂಟ್.finish()

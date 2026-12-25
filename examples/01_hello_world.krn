@@ -1,0 +1,3 @@
+# kirana: language=en
+# 01: Hello World (English profile; see 14 & 15 for Kannada Unicode & Kanglish)
+print("Hello, KiranaLang!")

@@ -1,0 +1,26 @@
+# kirana: language=en
+# kirana.collections — minimal functional collection helpers.
+
+def sum(values):
+    total = 0
+    for item in values:
+        total = total + item
+    return total
+
+def sum_from(values, start):
+    total = start
+    for item in values:
+        total = total + item
+    return total
+
+def all(values):
+    for item in values:
+        if not item:
+            return false
+    return true
+
+def any(values):
+    for item in values:
+        if item:
+            return true
+    return false

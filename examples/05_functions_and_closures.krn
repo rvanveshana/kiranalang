@@ -1,0 +1,25 @@
+# kirana: language=en
+# 05: Functions, Defaults, Variadic *args, Lambdas, Closures & Recursion
+
+def scale(x: int, factor: int = 3):
+    return x * factor
+
+def sum_all(first: int, *rest):
+    total = first
+    for v in rest:
+        total = total + v
+    return total
+
+def make_adder(base: int):
+    return fn(x: int) => base + x
+
+def fib(n: int):
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+add10 = make_adder(10)
+if scale(4) != 12 or scale(4, 5) != 20 or sum_all(1, 2, 3, 4) != 10 or add10(7) != 17 or fib(7) != 13:
+    raise "function test failed"
+
+print("05_functions_and_closures: PASS")

@@ -1,0 +1,24 @@
+# kirana: language=en
+# 10: Modules & Standard Library (math, collections, json, files, time)
+
+from kirana.math import gcd, clamp, pow_int
+from kirana.collections import sum, all, any
+from kirana.json import encode, decode
+from kirana.files import path_join, basename, dirname
+from kirana.time import monotonic_ms, wall_ms
+
+if gcd(48, 18) != 6 or clamp(200, 0, 100) != 100 or pow_int(2, 8) != 256:
+    raise "math stdlib failed"
+
+if sum([1, 2, 3, 4]) != 10 or not all([true, 1]) or not any([false, true]):
+    raise "collections stdlib failed"
+
+obj = decode(encode({"engine": "KiranaLang", "ok": true}))
+if obj.get("engine") != "KiranaLang":
+    raise "json stdlib failed"
+
+p = path_join("app", "main.krn")
+if basename(p) != "main.krn" or dirname(p) != "app" or monotonic_ms() < 0 or wall_ms() <= 0:
+    raise "files/time stdlib failed"
+
+print("10_modules_and_stdlib: PASS")

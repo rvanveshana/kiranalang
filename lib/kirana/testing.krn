@@ -1,0 +1,70 @@
+# kirana: language=en
+# kirana.testing — Python unittest-inspired customizable test framework.
+
+def assert_eq(actual, expected):
+    return __kirana_assert_equal(actual, expected)
+
+def assert_ne(actual, unexpected):
+    if actual == unexpected:
+        raise __kirana_exception("AssertionError")
+    return true
+
+def assert_true(value):
+    if not value:
+        raise __kirana_exception("AssertionError")
+    return true
+
+def assert_false(value):
+    if value:
+        raise __kirana_exception("AssertionError")
+    return true
+
+def assert_contains(container, item):
+    if not container.contains(item):
+        raise __kirana_exception("AssertionError")
+    return true
+
+def assert_raises(fn_body):
+    raised = false
+    try:
+        fn_body()
+    except e:
+        raised = true
+    if not raised:
+        raise __kirana_exception("AssertionError")
+    return true
+
+class TestSuite:
+    public def init(name: string):
+        tanna.name = name
+        tanna.passed = 0
+        tanna.failed = 0
+        tanna.before_hook = none
+        tanna.after_hook = none
+
+    public def before_each(hook):
+        tanna.before_hook = hook
+
+    public def after_each(hook):
+        tanna.after_hook = hook
+
+    public def test(label: string, fn_case):
+        if tanna.before_hook != none:
+            hook = tanna.before_hook
+            hook()
+        try:
+            fn_case()
+            tanna.passed = tanna.passed + 1
+            print(f"  PASS {tanna.name} :: {label}")
+        except err:
+            tanna.failed = tanna.failed + 1
+            print(f"  FAIL {tanna.name} :: {label}")
+        if tanna.after_hook != none:
+            after = tanna.after_hook
+            after()
+
+    public def finish():
+        print(f"Suite [{tanna.name}]: {tanna.passed} passed, {tanna.failed} failed")
+        if tanna.failed > 0:
+            raise __kirana_exception("AssertionError")
+        return tanna.passed

@@ -1,0 +1,23 @@
+# kirana: language=en
+# kirana.tasks — structured tasks, timeouts, and bounded channels.
+
+def cancel(task):
+    return __kirana_task_cancel(task)
+
+def done(task):
+    return __kirana_task_done(task)
+
+def wait_for(task, timeout_ms: int):
+    return __kirana_wait_for(task, timeout_ms)
+
+def channel(capacity: int):
+    return __kirana_channel(capacity)
+
+def send(ch, value):
+    return __kirana_send(ch, value)
+
+def receive(ch):
+    return __kirana_receive(ch)
+
+def close(ch):
+    return __kirana_close_channel(ch)

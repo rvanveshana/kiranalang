@@ -1,0 +1,44 @@
+# kirana: language=en
+# Standard library & HTTP serverless/client validation test suite.
+
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
+from kirana.math import abs, clamp, gcd, pow_int
+from kirana.collections import sum, sum_from, all, any
+from kirana.json import encode, decode
+from kirana.http import req_method, req_path, respond_json, get
+
+suite = TestSuite("StdlibAndHttp")
+
+def test_math():
+    assert_eq(abs(-42), 42)
+    assert_eq(clamp(150, 0, 100), 100)
+    assert_eq(gcd(48, 18), 6)
+    assert_eq(pow_int(2, 10), 1024)
+
+def test_collections():
+    assert_eq(sum([1, 2, 3, 4]), 10)
+    assert_eq(sum_from([1, 2, 3, 4], 10), 20)
+    assert_true(all([true, 1, 2]))
+    assert_true(any([false, 0, true]))
+
+def test_json_roundtrip():
+    payload = {"lang": "KiranaLang", "fast": true, "score": 100}
+    encoded = encode(payload)
+    decoded = decode(encoded)
+    assert_eq(decoded.get("lang"), "KiranaLang")
+    assert_eq(decoded.get("score"), 100)
+
+def bad_url():
+    return get("ftp://invalid-scheme", 1000)
+
+def test_http_serverless_and_validation():
+    assert_eq(req_method(), "GET")
+    assert_eq(req_path(), "/")
+    respond_json(200, {"ok": true})
+    assert_raises(bad_url)
+
+suite.test("kirana.math", test_math)
+suite.test("kirana.collections", test_collections)
+suite.test("kirana.json roundtrip", test_json_roundtrip)
+suite.test("kirana.http serverless & URL validation", test_http_serverless_and_validation)
+suite.finish()

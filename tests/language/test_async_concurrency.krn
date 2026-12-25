@@ -1,0 +1,31 @@
+# kirana: language=en
+# Async/await & bounded channel concurrency test suite.
+
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kirana.tasks import channel, send, receive, close, done
+
+suite = TestSuite("AsyncConcurrency")
+
+async def compute_double(x: int):
+    sleep(1)
+    return x * 2
+
+def test_async_await_concurrent():
+    t1 = compute_double(15)
+    t2 = compute_double(25)
+    total = await t1 + await t2
+    assert_eq(total, 80)
+    assert_true(done(t1))
+    assert_true(done(t2))
+
+def test_bounded_channel():
+    ch = channel(4)
+    send(ch, 100)
+    send(ch, 200)
+    assert_eq(receive(ch), 100)
+    assert_eq(receive(ch), 200)
+    close(ch)
+
+suite.test("JS-like async def & await", test_async_await_concurrent)
+suite.test("bounded channel send/receive", test_bounded_channel)
+suite.finish()

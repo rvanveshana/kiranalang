@@ -75,6 +75,20 @@ zig build test --summary all -j2
 - **Bilingual Accessibility**: Learn and build production scripts in Kannada Unicode, Kanglish, or English without sacrificing speed or switching runtimes.
 - **WASM Playground Ready**: `zig build wasm` compiles the frontend & verifier to `wasm32-freestanding` for zero-install browser execution.
 
+## User Handbook & Playground
+
+1. [01. Quickstart & CLI](docs/01_quickstart.md)
+2. [02. Variables, Types & Operators](docs/02_variables_and_types.md)
+3. [03. Control Flow (Conditions & Loops)](docs/03_control_flow.md)
+4. [04. Functions, Closures & Async/Await](docs/04_functions_and_async.md)
+5. [05. Strings & Collections](docs/05_strings_and_collections.md)
+6. [06. Classes, Visibility & Exceptions](docs/06_classes_and_exceptions.md)
+7. [07. Modules & Standard Library](docs/07_modules_and_stdlib.md)
+8. [08. Web, Serverless HTTP & WASM](docs/08_web_and_http.md)
+9. [09. Unit Testing & Interactive Debugger](docs/09_testing_and_debugger.md)
+- [Interactive Browser WASM Playground](playground/index.html)
+- [15 Runnable Feature Examples](examples/)
+
 ## Contribute
 
 KiranaLang is MIT-licensed open source. Contributions of code, tests, docs, examples, and language design feedback are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).

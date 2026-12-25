@@ -1,0 +1,41 @@
+# kirana: language=en
+# kirana.math — minimal numeric helpers (DRY single implementation).
+
+def abs(value):
+    if value < 0:
+        return 0 - value
+    return value
+
+def minimum(left, right):
+    if left < right:
+        return left
+    return right
+
+def maximum(left, right):
+    if left > right:
+        return left
+    return right
+
+def clamp(value, lower, upper):
+    if lower > upper:
+        raise "clamp: lower bound exceeds upper bound"
+    return minimum(maximum(value, lower), upper)
+
+def gcd(left: int, right: int):
+    left = abs(left)
+    right = abs(right)
+    while right != 0:
+        remainder = left % right
+        left = right
+        right = remainder
+    return left
+
+def pow_int(base: int, exp: int):
+    if exp < 0:
+        raise "pow_int: negative exponent"
+    result = 1
+    i = 0
+    while i < exp:
+        result = result * base
+        i = i + 1
+    return result

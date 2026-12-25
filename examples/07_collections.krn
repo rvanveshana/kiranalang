@@ -1,0 +1,30 @@
+# kirana: language=en
+# 07: Collections (Lists, Tuples, Sets, Dicts, Slicing & Methods)
+
+nums = [
+    30,
+    10,
+    20
+]
+nums.append(40)
+nums.sort()
+nums.reverse()
+sliced = nums[1:3]
+if sliced.length() != 2 or sliced[0] != 30:
+    raise "list slice/sort failed"
+
+tup = (1, 2, 3)
+if tup[2] != 3 or tup.length() != 3:
+    raise "tuple failed"
+
+s1 = {1, 2, 3}
+s2 = {2, 3, 4}
+if s1.union(s2).length() != 4 or s1.intersection(s2).length() != 2 or s1.difference(s2).length() != 1:
+    raise "set algebra failed"
+
+d = {"lang": "KiranaLang", "year": 2026}
+d.update("fast", true)
+if d.get("lang") != "KiranaLang" or d.keys().length() != 3 or d.pop("year") != 2026:
+    raise "dict failed"
+
+print("07_collections: PASS")

@@ -1,0 +1,20 @@
+# kirana: language=en
+# 13: Customizable Unit Testing Framework (kirana.testing)
+
+from kirana.testing import TestSuite, assert_eq, assert_raises
+from kirana.math import gcd
+
+suite = TestSuite("ExampleSuite")
+
+def test_gcd():
+    assert_eq(gcd(54, 24), 6)
+
+def fail_div():
+    return 1 / 0
+
+def test_raises():
+    assert_raises(fail_div)
+
+suite.test("gcd", test_gcd)
+suite.test("division by zero raises", test_raises)
+suite.finish()

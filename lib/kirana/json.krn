@@ -1,0 +1,8 @@
+# kirana: language=en
+# kirana.json — strict JSON encoding and decoding.
+
+def encode(value):
+    return __kirana_json_encode(value)
+
+def decode(text: string):
+    return __kirana_json_decode(text)

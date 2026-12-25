@@ -57,11 +57,20 @@ pub const Linker = struct {
                 const dependency = loaded.imports.items[import_index];
                 import_index += 1;
                 const declaration = statement.kind.import;
-                for (source.import_names.items[declaration.names_first .. declaration.names_first + declaration.names_count]) |name| {
-                    if (imports.contains(name)) return error.DuplicateDeclaration;
-                    for (loader.graph.moduleExports(id)) |symbol| if (std.mem.eql(u8, symbol.name, name)) return error.DuplicateDeclaration;
-                    try imports.put(name, {});
-                    try names.put(name, try self.qualify(@intFromEnum(dependency), name));
+                if (declaration.names_count == 0) {
+                    for (loader.graph.moduleExports(dependency)) |symbol| {
+                        if (symbol.visibility != .public) continue;
+                        if (imports.contains(symbol.name)) continue;
+                        try imports.put(symbol.name, {});
+                        try names.put(symbol.name, try self.qualify(@intFromEnum(dependency), symbol.name));
+                    }
+                } else {
+                    for (source.import_names.items[declaration.names_first .. declaration.names_first + declaration.names_count]) |name| {
+                        if (imports.contains(name)) return error.DuplicateDeclaration;
+                        for (loader.graph.moduleExports(id)) |symbol| if (std.mem.eql(u8, symbol.name, name)) return error.DuplicateDeclaration;
+                        try imports.put(name, {});
+                        try names.put(name, try self.qualify(@intFromEnum(dependency), name));
+                    }
                 }
             };
             const offsets = Offsets{

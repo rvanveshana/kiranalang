@@ -1,0 +1,17 @@
+# kirana: language=en
+# kirana.files — UTF-8 file I/O and path utilities.
+
+def read_text(path: string):
+    return __kirana_read_text(path)
+
+def write_text(path: string, content: string):
+    return __kirana_write_text(path, content)
+
+def path_join(left: string, right: string):
+    return __kirana_path_join(left, right)
+
+def basename(path: string):
+    return __kirana_basename(path)
+
+def dirname(path: string):
+    return __kirana_dirname(path)
