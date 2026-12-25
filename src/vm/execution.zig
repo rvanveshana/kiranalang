@@ -69,33 +69,201 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         self.fault_ip = 0;
     }
     var ip: usize = ip_start;
-    // Root reconstruction is comparatively expensive. Traced allocation
-    // paths perform their own safepoint before allocating, so normal
-    // execution only needs periodic polling. Debug sessions retain
-    // instruction-precise polling for breakpoints and stepping.
-    var safepoint_ticks: u16 = 0;
+    const code = chunk.code.items;
+    const code_len = code.len;
+    const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
+    var safepoint_ticks: u16 = 4095;
     var quantum: usize = 0;
-    while (ip < chunk.code.items.len) : (ip += 1) {
-        if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
-        const collection_ready = self.collector.stress or
-            self.collector.live_allocations >= self.collector.collection_threshold;
-        if (self.debugger != null or (safepoint_ticks == 0 and collection_ready)) {
-            try object_storage.refreshRoots(self);
-            self.collector.safepoint() catch return error.OutOfMemory;
-            // Allocation sites perform immediate safepoints; numeric loops
-            // avoid repeatedly rebuilding the full root set.
+    while (ip < code_len) : (ip += 1) {
+        if (has_hooks) {
+            if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
+            if (self.debugger) |debugger| {
+                try object_storage.refreshRoots(self);
+                self.collector.safepoint() catch return error.OutOfMemory;
+                if (debugger.onInstruction(ip, self.frame_top)) return error.DebuggerPaused;
+            }
+            self.fault_ip = ip;
+            if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
+            self.metrics.record();
+        } else if (safepoint_ticks == 0) {
+            if (self.collector.stress or self.collector.live_allocations >= self.collector.collection_threshold) {
+                try object_storage.refreshRoots(self);
+                self.collector.safepoint() catch return error.OutOfMemory;
+            }
             safepoint_ticks = 4095;
-        } else if (safepoint_ticks > 0) {
+        } else {
             safepoint_ticks -= 1;
         }
-        if (self.debugger) |debugger| if (debugger.onInstruction(ip, self.frame_top)) return error.DebuggerPaused;
 
-        self.fault_ip = ip;
-        if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
-        const instruction = chunk.code.items[ip];
-        self.metrics.record();
+        const instruction = code[ip];
         const instruction_result: RuntimeError!void = blk: {
             switch (instruction.op) {
+                .constant => {
+                    if (self.stack_top < self.stack.len and instruction.operand >= Value.min_int and instruction.operand <= Value.max_int) {
+                        self.stack[self.stack_top] = Value.fromInt(instruction.operand);
+                        self.stack_top += 1;
+                        continue;
+                    }
+                    try state_helpers.push(self, try integer(instruction.operand));
+                },
+                .load_local => {
+                    const locals = self.frames[self.frame_top].localsSlice();
+                    if (instruction.operand >= 0) {
+                        const slot: usize = @intCast(instruction.operand);
+                        if (slot < locals.len) {
+                            const val = locals[slot];
+                            if (!val.isHandle() and self.stack_top < self.stack.len) {
+                                self.stack[self.stack_top] = val;
+                                self.stack_top += 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try frame_access.loadLocal(RuntimeError, self, instruction.operand);
+                },
+                .store_local => {
+                    if (instruction.operand >= 0 and self.stack_top > 0) {
+                        const slot: usize = @intCast(instruction.operand);
+                        const locals = self.frames[self.frame_top].localsSlice();
+                        if (slot < locals.len and !locals[slot].isHandle()) {
+                            locals[slot] = self.stack[self.stack_top - 1];
+                            continue;
+                        }
+                    }
+                    try frame_access.storeLocal(RuntimeError, self, instruction.operand);
+                },
+                .pop => {
+                    if (self.stack_top > 0) {
+                        self.stack_top -= 1;
+                        continue;
+                    }
+                    try stack_operations.discard(RuntimeError, self);
+                },
+                .add => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            const sum = lhs.asInt() + rhs.asInt();
+                            if (sum >= Value.min_int and sum <= Value.max_int) {
+                                self.stack[self.stack_top - 2] = Value.fromInt(sum);
+                                self.stack_top -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try arithmetic_operations.binary(RuntimeError, self, .add, &ip);
+                },
+                .subtract => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            const diff = lhs.asInt() - rhs.asInt();
+                            if (diff >= Value.min_int and diff <= Value.max_int) {
+                                self.stack[self.stack_top - 2] = Value.fromInt(diff);
+                                self.stack_top -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try arithmetic_operations.binary(RuntimeError, self, .subtract, &ip);
+                },
+                .multiply => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            const mul = @mulWithOverflow(lhs.asInt(), rhs.asInt());
+                            if (mul[1] == 0 and mul[0] >= Value.min_int and mul[0] <= Value.max_int) {
+                                self.stack[self.stack_top - 2] = Value.fromInt(mul[0]);
+                                self.stack_top -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try arithmetic_operations.binary(RuntimeError, self, .multiply, &ip);
+                },
+                .modulo => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            const r = rhs.asInt();
+                            if (r != 0) {
+                                const rem = @rem(lhs.asInt(), r);
+                                self.stack[self.stack_top - 2] = Value.fromInt(rem);
+                                self.stack_top -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    if (try arithmetic_operations.modulo(RuntimeError, self, &ip)) continue;
+                },
+                .less => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() < rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .less, &ip);
+                },
+                .less_equal => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() <= rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .less_equal, &ip);
+                },
+                .greater => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() > rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .greater, &ip);
+                },
+                .greater_equal => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() >= rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .greater_equal, &ip);
+                },
+                .jump => {
+                    if (instruction.operand > 0 and instruction.operand < @as(i64, @intCast(code_len))) {
+                        ip = @as(usize, @intCast(instruction.operand)) - 1;
+                        continue;
+                    }
+                    try control_flow.jump(RuntimeError, instruction.operand, &ip, code_len);
+                },
+                .jump_if_false => {
+                    if (self.stack_top > 0 and instruction.operand > 0 and instruction.operand < @as(i64, @intCast(code_len))) {
+                        const cond = self.stack[self.stack_top - 1];
+                        self.stack_top -= 1;
+                        if (!cond.truthy()) ip = @as(usize, @intCast(instruction.operand)) - 1;
+                        continue;
+                    }
+                    try control_flow.jumpIfFalse(RuntimeError, self, instruction.operand, &ip, code_len);
+                },
                 .host_call => if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() },
                 .halt => {
                     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];
@@ -110,7 +278,6 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         return .{ .suspended = value };
                     }
                 },
-                .constant => try state_helpers.push(self, try integer(instruction.operand)),
                 .make_float => {
                     if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.floats.items.len))) return error.InvalidInstruction;
                     try state_helpers.push(self, Value.fromFloat(chunk.floats.items[@intCast(instruction.operand)]));
@@ -135,9 +302,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .make_instance => try construction.instance(RuntimeError, self, instruction.operand, chunk.classes.items.len),
                 .get_property => try collection_access.getProperty(RuntimeError, self, instruction.operand),
                 .set_property => try collection_access.setProperty(RuntimeError, self, instruction.operand),
-                .load_local => try frame_access.loadLocal(RuntimeError, self, instruction.operand),
                 .load_local_ref => try frame_access.loadLocalRef(RuntimeError, self, instruction.operand),
-                .store_local => try frame_access.storeLocal(RuntimeError, self, instruction.operand),
                 .load_capture => try frame_access.loadCapture(RuntimeError, self, instruction.operand),
                 .load_capture_ref => try frame_access.loadCaptureRef(RuntimeError, self, instruction.operand),
                 .store_capture => try frame_access.storeCapture(RuntimeError, self, instruction.operand),
@@ -247,20 +412,11 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     }
                     self.pub_printed = true;
                 },
-                .pop => try stack_operations.discard(RuntimeError, self),
-                .add => try arithmetic_operations.binary(RuntimeError, self, .add, &ip),
-                .subtract => try arithmetic_operations.binary(RuntimeError, self, .subtract, &ip),
-                .multiply => try arithmetic_operations.binary(RuntimeError, self, .multiply, &ip),
                 .divide => try arithmetic_operations.binary(RuntimeError, self, .divide, &ip),
-                .modulo => {
-                    if (try arithmetic_operations.modulo(RuntimeError, self, &ip)) continue;
-                },
                 .negate => try stack_operations.negate(RuntimeError, self),
                 .not => try stack_operations.logicalNot(RuntimeError, self),
-                .equal, .not_equal, .less, .less_equal, .greater, .greater_equal, .logic_and, .logic_or => try arithmetic_operations.compare(RuntimeError, self, instruction.op, &ip),
-                .jump_if_false => try control_flow.jumpIfFalse(RuntimeError, self, instruction.operand, &ip, chunk.code.items.len),
-                .jump => try control_flow.jump(RuntimeError, instruction.operand, &ip, chunk.code.items.len),
-                .try_begin => try exceptions.begin(RuntimeError, self, instruction.operand, chunk.code.items.len),
+                .equal, .not_equal, .logic_and, .logic_or => try arithmetic_operations.compare(RuntimeError, self, instruction.op, &ip),
+                .try_begin => try exceptions.begin(RuntimeError, self, instruction.operand, code_len),
                 .try_end => exceptions.end(self),
                 .call => try doCall(self, .call, chunk, instruction.operand, &ip),
                 .call_method => try doCall(self, .call_method, chunk, instruction.operand, &ip),
@@ -275,7 +431,11 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
             }
             break :blk {};
         };
-        instruction_result catch |err| if (!state_helpers.handleFaultWithError(self, &ip, err)) return err;
+        instruction_result catch |err| {
+            self.fault_ip = ip;
+            if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
+            if (!state_helpers.handleFaultWithError(self, &ip, err)) return err;
+        };
     }
 
     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];

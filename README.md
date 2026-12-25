@@ -96,10 +96,10 @@ zig build test --summary all -j2
 
 | Workload | KiranaLang | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | **52.78 ms** | 106.73 ms | 144.33 ms | 53.40 ms | **2.02× faster** |
-| Collections (`collections_work`) | **38.87 ms** | 116.59 ms | 143.13 ms | 38.17 ms | **3.00× faster** |
-| Arithmetic Loop (`loop_sum`, 1M) | 365.82 ms | 309.32 ms | 144.32 ms | 55.31 ms | 0.85× |
-| Recursion (`fib(28)`) | 240.93 ms | 121.41 ms | 98.84 ms | 43.59 ms | 0.50× |
+| Cold Startup (`startup`) | **28.87 ms** | 53.07 ms | 96.71 ms | 33.61 ms | **1.84× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | **96.92 ms** | 248.50 ms | 141.18 ms | 48.99 ms | **2.56× faster** |
+| Recursion (`fib(28)`) | **118.90 ms** | 128.81 ms | 99.32 ms | 37.16 ms | **1.08× faster** |
+| Collections (`collections_work`) | **31.10 ms** | 56.32 ms | 99.46 ms | 33.66 ms | **1.81× faster** |
 
 Reproduce with `./tools/run_benchmarks.ps1` — full analysis in [docs/10_benchmarks.md](docs/10_benchmarks.md).
 

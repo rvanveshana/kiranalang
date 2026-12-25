@@ -1,26 +1,64 @@
 const std = @import("std");
 const Value = @import("ravi_vm_value").Value;
 
+pub const inline_local_capacity = 8;
+
 pub const Frame = struct {
     return_ip: usize = 0,
     base: usize = 0,
-    locals: []Value = &.{},
+    local_count: usize = 0,
+    inline_locals: [inline_local_capacity]Value = @splat(Value.nil()),
+    heap_locals: []Value = &.{},
     captures: []const Value = &.{},
     /// Owning receiver class for method frames; null for free functions.
     owner_class: ?usize = null,
 
-    pub fn deinit(self: *Frame, allocator: std.mem.Allocator) void {
-        if (self.locals.len != 0) allocator.free(self.locals);
-        self.* = .{};
+    pub inline fn localsSlice(self: *Frame) []Value {
+        return if (self.heap_locals.len != 0) self.heap_locals[0..self.local_count] else self.inline_locals[0..self.local_count];
     }
 
-    pub fn ensureLocals(self: *Frame, allocator: std.mem.Allocator, required: usize) !void {
-        if (required <= self.locals.len) return;
-        var next = @max(self.locals.len, 8);
+    pub inline fn localsConstSlice(self: *const Frame) []const Value {
+        return if (self.heap_locals.len != 0) self.heap_locals[0..self.local_count] else self.inline_locals[0..self.local_count];
+    }
+
+    pub fn deinit(self: *Frame, allocator: std.mem.Allocator) void {
+        if (self.heap_locals.len != 0) allocator.free(self.heap_locals);
+        self.heap_locals = &.{};
+        self.local_count = 0;
+        self.captures = &.{};
+        self.owner_class = null;
+        self.return_ip = 0;
+        self.base = 0;
+    }
+
+    pub inline fn ensureLocals(self: *Frame, allocator: std.mem.Allocator, required: usize) !void {
+        if (required <= self.local_count) return;
+        if (self.heap_locals.len == 0 and required <= inline_local_capacity) {
+            @memset(self.inline_locals[self.local_count..required], Value.nil());
+            self.local_count = required;
+            return;
+        }
+        return self.growHeapLocals(allocator, required);
+    }
+
+    fn growHeapLocals(self: *Frame, allocator: std.mem.Allocator, required: usize) !void {
+        if (required <= self.heap_locals.len) {
+            @memset(self.heap_locals[self.local_count..required], Value.nil());
+            self.local_count = required;
+            return;
+        }
+        var next = @max(self.heap_locals.len, 32);
         while (next < required) next = std.math.mul(usize, next, 2) catch return error.OutOfMemory;
-        const old_len = self.locals.len;
-        self.locals = if (old_len == 0) try allocator.alloc(Value, next) else try allocator.realloc(self.locals, next);
-        @memset(self.locals[old_len..], Value.nil());
+        const grown = try allocator.alloc(Value, next);
+        if (self.heap_locals.len != 0) {
+            @memcpy(grown[0..self.local_count], self.heap_locals[0..self.local_count]);
+            allocator.free(self.heap_locals);
+        } else if (self.local_count != 0) {
+            @memcpy(grown[0..self.local_count], self.inline_locals[0..self.local_count]);
+        }
+        @memset(grown[self.local_count..], Value.nil());
+        self.heap_locals = grown;
+        self.local_count = required;
     }
 };
 

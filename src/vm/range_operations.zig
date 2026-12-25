@@ -18,11 +18,11 @@ pub fn step(comptime Error: type, self: anytype, operand: i64) Error!void {
     const encoded_slots: u64 = @intCast(operand);
     const current_slot: usize = @intCast(encoded_slots >> 32);
     const step_slot: usize = @intCast(encoded_slots & 0xffffffff);
-    const frame = &self.frames[self.frame_top];
-    if (current_slot >= frame.locals.len or step_slot >= frame.locals.len) return error.InvalidLocal;
-    const current_value = frame.locals[current_slot];
-    const step_value = frame.locals[step_slot];
+    const locals = self.frames[self.frame_top].localsSlice();
+    if (current_slot >= locals.len or step_slot >= locals.len) return error.InvalidLocal;
+    const current_value = locals[current_slot];
+    const step_value = locals[step_slot];
     const current = if (current_value.isInt()) current_value.asInt() else try value_runtime.requireInteger(current_value);
     const increment = if (step_value.isInt()) step_value.asInt() else try value_runtime.requireInteger(step_value);
-    frame.locals[current_slot] = try value_runtime.integer(current +| increment);
+    locals[current_slot] = try value_runtime.integer(current +| increment);
 }

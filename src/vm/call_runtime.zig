@@ -11,7 +11,8 @@ pub fn call(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void {
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
-    for (0..function.arity) |i| self.frames[self.frame_top].locals[i] = self.stack[base + i];
+    const locals = self.frames[self.frame_top].localsSlice();
+    for (0..function.arity) |i| locals[i] = self.stack[base + i];
     if (self.trace_count < self.trace.len) {
         self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
         self.trace_count += 1;
@@ -36,7 +37,8 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
         self.frame_top += 1;
         self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1, .captures = closure.captures };
         try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
-        for (0..function.arity) |i| self.frames[self.frame_top].locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
+        const locals = self.frames[self.frame_top].localsSlice();
+        for (0..function.arity) |i| locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
         if (self.trace_count < self.trace.len) {
             self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
             self.trace_count += 1;
@@ -55,7 +57,8 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1 };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
-    for (0..function.arity) |i| self.frames[self.frame_top].locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
+    const locals = self.frames[self.frame_top].localsSlice();
+    for (0..function.arity) |i| locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
     if (self.trace_count < self.trace.len) {
         self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
         self.trace_count += 1;
@@ -90,8 +93,9 @@ pub fn callMethod(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .owner_class = declaring_class orelse return error.InvalidFunction };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity + 1);
-    self.frames[self.frame_top].locals[0] = receiver;
-    for (0..function.arity) |index| self.frames[self.frame_top].locals[index + 1] = self.stack[base + index + 1];
+    const locals = self.frames[self.frame_top].localsSlice();
+    locals[0] = receiver;
+    for (0..function.arity) |index| locals[index + 1] = self.stack[base + index + 1];
     if (self.trace_count < self.trace.len) {
         self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
         self.trace_count += 1;
@@ -116,8 +120,9 @@ pub fn callSuper(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void 
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = call_base, .owner_class = base };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity + 1);
-    self.frames[self.frame_top].locals[0] = receiver;
-    for (0..function.arity) |index| self.frames[self.frame_top].locals[index + 1] = self.stack[call_base + index + 1];
+    const locals = self.frames[self.frame_top].localsSlice();
+    locals[0] = receiver;
+    for (0..function.arity) |index| locals[index + 1] = self.stack[call_base + index + 1];
     if (self.trace_count < self.trace.len) {
         self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
         self.trace_count += 1;

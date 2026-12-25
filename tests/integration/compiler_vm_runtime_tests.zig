@@ -156,8 +156,14 @@ test "VM frames and closures grow beyond former 64-slot layouts" {
     try std.testing.expectEqual(@as(i64, 99), try vm.run(&captures));
 }
 
-fn exerciseVmAllocationFailures(allocator: std.mem.Allocator) !void {
-    var chunk = bytecode.Chunk.init(allocator);
+fn exerciseVmAllocationFailures(allocator: std.mem.Allocator, chunk: *const bytecode.Chunk) !void {
+    var vm = try vm_mod.Vm.init(allocator);
+    defer vm.deinit();
+    _ = try vm.run(chunk);
+}
+
+test "VM wide-frame execution propagates every allocation failure without leaks" {
+    var chunk = bytecode.Chunk.init(std.testing.allocator);
     defer chunk.deinit();
     try chunk.emit(.{ .op = .jump, .operand = 3 });
     try chunk.emit(.{ .op = .load_capture, .operand = 79 });
@@ -167,13 +173,7 @@ fn exerciseVmAllocationFailures(allocator: std.mem.Allocator) !void {
     try chunk.emit(.{ .op = .make_closure, .operand = 0 });
     try chunk.emit(.{ .op = .call_value, .operand = 0 });
     try chunk.emit(.{ .op = .return_value });
-    var vm = try vm_mod.Vm.init(allocator);
-    defer vm.deinit();
-    _ = try vm.run(&chunk);
-}
-
-test "VM wide-frame execution propagates every allocation failure without leaks" {
-    try std.testing.checkAllAllocationFailures(std.testing.allocator, exerciseVmAllocationFailures, .{});
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, exerciseVmAllocationFailures, .{&chunk});
 }
 
 test "unresolved imports are rejected before VM execution" {

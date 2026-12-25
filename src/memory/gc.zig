@@ -75,7 +75,7 @@ pub const Collector = struct {
         };
         const value = try self.backing.create(T);
         errdefer self.backing.destroy(value);
-        try self.managed.append(self.arena.child_allocator, .{
+        try self.appendManaged(.{
             .object = @ptrCast(value),
             .size = @sizeOf(T),
             .trace = VTable.trace,
@@ -101,7 +101,7 @@ pub const Collector = struct {
         };
         const value = try self.backing.create(T);
         errdefer self.backing.destroy(value);
-        try self.managed.append(self.arena.child_allocator, .{
+        try self.appendManaged(.{
             .object = @ptrCast(value),
             .size = @sizeOf(T),
             .trace = VTable.trace,
@@ -113,6 +113,20 @@ pub const Collector = struct {
         self.allocations += 1;
         self.live_allocations += 1;
         return value;
+    }
+
+    fn appendManaged(self: *Collector, item: Allocation) !void {
+        if (self.managed.items.len == self.managed.capacity) {
+            const next = if (self.managed.capacity == 0) 16 else self.managed.capacity * 2;
+            const grown = try self.arena.child_allocator.alloc(Allocation, next);
+            if (self.managed.capacity != 0) {
+                @memcpy(grown[0..self.managed.items.len], self.managed.items);
+                self.arena.child_allocator.free(self.managed.allocatedSlice());
+            }
+            self.managed.items.ptr = grown.ptr;
+            self.managed.capacity = next;
+        }
+        self.managed.appendAssumeCapacity(item);
     }
 
     pub fn addRoot(self: *Collector, root: *anyopaque) !void {

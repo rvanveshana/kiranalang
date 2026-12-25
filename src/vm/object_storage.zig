@@ -133,8 +133,8 @@ pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
     var worklist: std.ArrayListUnmanaged(Value) = .empty;
     defer worklist.deinit(self.allocator);
     for (self.stack[0..self.stack_top]) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
-    for (self.frames[0..@min(self.frame_top + 1, self.frames.len)]) |frame| {
-        for (frame.locals) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
+    for (self.frames[0..@min(self.frame_top + 1, self.frames.len)]) |*frame| {
+        for (frame.localsConstSlice()) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
         for (frame.captures) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
     }
     if (self.last_exception.isHandle()) try worklist.append(self.allocator, self.last_exception);

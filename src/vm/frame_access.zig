@@ -2,14 +2,16 @@ const object_storage = @import("object_storage.zig");
 const state_helpers = @import("state_helpers.zig");
 
 pub fn loadLocal(comptime Error: type, self: anytype, operand: i64) Error!void {
-    if (operand < 0 or operand >= @as(i64, @intCast(self.frames[self.frame_top].locals.len))) return error.InvalidLocal;
-    const value = self.frames[self.frame_top].locals[@intCast(operand)];
+    const locals = self.frames[self.frame_top].localsSlice();
+    if (operand < 0 or operand >= @as(i64, @intCast(locals.len))) return error.InvalidLocal;
+    const value = locals[@intCast(operand)];
     try state_helpers.push(self, if (value.handleKind() == .cell) self.cells[value.handleIndex().?].value else value);
 }
 
 pub fn loadLocalRef(comptime Error: type, self: anytype, operand: i64) Error!void {
-    if (operand < 0 or operand >= @as(i64, @intCast(self.frames[self.frame_top].locals.len))) return error.InvalidLocal;
-    const local = &self.frames[self.frame_top].locals[@intCast(operand)];
+    const locals = self.frames[self.frame_top].localsSlice();
+    if (operand < 0 or operand >= @as(i64, @intCast(locals.len))) return error.InvalidLocal;
+    const local = &locals[@intCast(operand)];
     if (local.handleKind() != .cell) {
         const cell = try object_storage.newCell(self, local.*);
         local.* = try @import("value_runtime.zig").makeHandle(.cell, cell);
@@ -20,7 +22,7 @@ pub fn loadLocalRef(comptime Error: type, self: anytype, operand: i64) Error!voi
 pub fn storeLocal(comptime Error: type, self: anytype, operand: i64) Error!void {
     if (operand < 0 or self.stack_top == 0) return error.InvalidLocal;
     try self.frames[self.frame_top].ensureLocals(self.allocator, @as(usize, @intCast(operand)) + 1);
-    const local = &self.frames[self.frame_top].locals[@intCast(operand)];
+    const local = &self.frames[self.frame_top].localsSlice()[@intCast(operand)];
     const value = self.stack[self.stack_top - 1];
     if (local.handleKind() == .cell) {
         self.cells[local.handleIndex().?].value = value;

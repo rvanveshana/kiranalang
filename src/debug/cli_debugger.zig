@@ -135,9 +135,9 @@ fn printState(vm: *const Vm) void {
         printValue(vm, val);
     }
     std.debug.print("]\n", .{});
-    const frame = vm.frames[vm.frame_top];
+    const frame = &vm.frames[vm.frame_top];
     std.debug.print("Locals (frame {d}): ", .{vm.frame_top});
-    for (frame.locals, 0..) |val, idx| {
+    for (frame.localsConstSlice(), 0..) |val, idx| {
         std.debug.print("${d}=", .{idx});
         printValue(vm, val);
         std.debug.print(" ", .{});

@@ -12,12 +12,13 @@ pub fn initialize(self: anytype, chunk: *const bytecode.Chunk, function_index: u
     self.frame_top = 1;
     self.frames[1] = .{ .return_ip = chunk.code.items.len - 1, .base = 0 };
     try self.frames[1].ensureLocals(self.allocator, function.arity);
+    const locals = self.frames[1].localsSlice();
     self.stack_top = 0;
     for (args, 0..) |argument, index| {
         try state_helpers.push(self, argument);
-        self.frames[1].locals[index] = argument;
+        locals[index] = argument;
     }
-    for (args.len..function.arity) |index| self.frames[1].locals[index] = if (function.defaults[index]) |default| try Value.tryFromInt(default) else Value.nil();
+    for (args.len..function.arity) |index| locals[index] = if (function.defaults[index]) |default| try Value.tryFromInt(default) else Value.nil();
     self.last_exception = Value.nil();
     self.trace_count = 0;
     self.handlers.clearRetainingCapacity();
