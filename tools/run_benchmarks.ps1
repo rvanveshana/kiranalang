@@ -38,7 +38,7 @@ function Measure-Cmd([string]$Exe, [string]$ArgStr) {
     return @{ MedianMs = $median; Output = $lastOut }
 }
 
-$workloads = @("startup", "loop_sum", "fib_recursive", "collections_work")
+$workloads = @("startup", "loop_sum", "fib_recursive", "collections_work", "strings_work", "dict_work", "json_work", "oop_work", "async_work")
 $hasPy = [bool](Get-Command python -ErrorAction SilentlyContinue)
 $hasNode = [bool](Get-Command node -ErrorAction SilentlyContinue)
 $hasGo = [bool](Get-Command go -ErrorAction SilentlyContinue)

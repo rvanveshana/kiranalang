@@ -1,0 +1,11 @@
+# kirana: language=en
+from kirana.json import encode, decode
+
+total = 0
+i = 0
+while i < 2000:
+    raw = encode({"id": i, "name": "kirana", "ok": true, "score": 42})
+    obj = decode(raw)
+    total = total + obj.get("id") + obj.get("score")
+    i = i + 1
+print(total)

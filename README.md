@@ -4,7 +4,25 @@
 
 **KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, bilingual programming language built in **Zig**. It combines **Python-like simplicity**, **JavaScript-like `async`/`await` concurrency**, **Go-like single-binary portability**, and **PHP-like zero-boilerplate serverless HTTP execution** — with **100% zero-overhead parity** across **Kannada Unicode**, **Kanglish**, and **English**.
 
-> Formerly prototypes as *Ravi Kannada*, renamed to **KiranaLang** (`kirana`, `.krn`) to avoid conflict with the Lua-derived `ravilang.org` project and establish a unique open-source identity.
+> Formerly prototyped as *Ravi Kannada*, renamed to **KiranaLang** (`kirana`, `.krn`) to avoid conflict with the Lua-derived `ravilang.org` project and establish a unique open-source identity.
+
+## Performance Highlights (`ReleaseFast` vs Python 3.13 / Node V8 / Go)
+
+KiranaLang beats **Python 3.13 on 9/9 workloads** (up to **7.58× faster**) and **Node.js V8 on 8/9 workloads** end-to-end (Windows x86_64, median of 3 runs):
+
+| Workload | KiranaLang | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | **30.07 ms** | 85.59 ms | 166.75 ms | 58.56 ms | **2.85× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | **107.05 ms** | 280.15 ms | 99.11 ms | 44.17 ms | **2.62× faster** |
+| Recursion (`fib(28)`) | **98.62 ms** | 118.91 ms | 108.04 ms | 44.56 ms | **1.21× faster** |
+| Collections (`collections_work`) | **29.03 ms** | 61.46 ms | 94.52 ms | 43.00 ms | **2.12× faster** |
+| Strings (`strings_work`) | **37.95 ms** | 62.96 ms | 107.67 ms | 41.40 ms | **1.66× faster** |
+| Dictionaries (`dict_work`) | **34.42 ms** | 57.25 ms | 99.21 ms | 36.26 ms | **1.66× faster** |
+| JSON Encode/Decode (`json_work`) | **63.09 ms** | 87.49 ms | 99.00 ms | 43.12 ms | **1.39× faster** |
+| OOP & `super` (`oop_work`) | **43.85 ms** | 63.51 ms | 90.96 ms | 35.01 ms | **1.45× faster** |
+| Async/Await (`async_work`) | **48.43 ms** | 367.16 ms | 87.02 ms | 35.21 ms | **7.58× faster** |
+
+Reproduce locally with `./tools/run_benchmarks.ps1` — full breakdown & bottleneck analysis in [docs/10_benchmarks.md](docs/10_benchmarks.md).
 
 ## Three Profiles, One Zero-Overhead Bytecode VM
 
@@ -91,17 +109,6 @@ zig build test --summary all -j2
 10. [10. Performance Benchmarks](docs/10_benchmarks.md)
 - [Interactive Browser WASM Playground](playground/index.html)
 - [18 Runnable Feature & Trilingual Parity Examples](examples/)
-
-## Performance Snapshot (`ReleaseFast` vs Python 3.13 / Node V8 / Go)
-
-| Workload | KiranaLang | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | **28.87 ms** | 53.07 ms | 96.71 ms | 33.61 ms | **1.84× faster** |
-| Arithmetic Loop (`loop_sum`, 1M) | **96.92 ms** | 248.50 ms | 141.18 ms | 48.99 ms | **2.56× faster** |
-| Recursion (`fib(28)`) | **118.90 ms** | 128.81 ms | 99.32 ms | 37.16 ms | **1.08× faster** |
-| Collections (`collections_work`) | **31.10 ms** | 56.32 ms | 99.46 ms | 33.66 ms | **1.81× faster** |
-
-Reproduce with `./tools/run_benchmarks.ps1` — full analysis in [docs/10_benchmarks.md](docs/10_benchmarks.md).
 
 ## Author & Sponsor
 

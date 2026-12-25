@@ -1,0 +1,18 @@
+# kirana: language=en
+class Base:
+    public def init(v: int):
+        tanna.v = v
+    public def compute():
+        return tanna.v * 2
+
+class Child(Base):
+    public def compute():
+        return super.compute() + 1
+
+total = 0
+i = 0
+while i < 20000:
+    c = Child(i)
+    total = total + c.compute()
+    i = i + 1
+print(total)
