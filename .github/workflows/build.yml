@@ -20,17 +20,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         optimize: [Debug, ReleaseSafe, ReleaseFast]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Install Zig
+      - name: Install official Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.0-dev.1415+64dfaa568
-      - name: Build Ravi Kannada
+          version: 0.17.1
+      - name: Build KiranaLang
         run: zig build -Doptimize=${{ matrix.optimize }} --summary all
+      - name: Build WebAssembly Playground
+        if: matrix.os == 'ubuntu-latest' && matrix.optimize == 'ReleaseFast'
+        run: zig build wasm --summary all
       - name: Verify executable examples
         shell: pwsh
         run: ./tools/test_examples.ps1

@@ -76,13 +76,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     phase1_module.addImport("ravi_semantic", compiler_modules.semantic);
     phase1_module.addImport("ravi_vm", runtime_modules.vm);
     phase1_module.addImport("ravi_config", core_modules.config);
-    phase1_module.addImport("ravi_dap", language_modules.dap);
-    phase1_module.addImport("ravi_lsp_protocol", language_modules.lsp_protocol);
     phase1_module.addImport("ravi_debug", core_modules.debug);
-
-    const mir_tests_module = b.createModule(.{ .root_source_file = b.path("src/ir/mir_tests.zig"), .target = target, .optimize = optimize });
-    mir_tests_module.addImport("ravi_hir", compiler_modules.hir);
-    mir_tests_module.addImport("ravi_mir", compiler_modules.mir);
 
     const module_pipeline = b.createModule(.{ .root_source_file = b.path("tests/module_pipeline_tests.zig"), .target = target, .optimize = optimize });
     module_pipeline.addImport("ravi_loader", language_modules.loader);
@@ -99,10 +93,8 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         .vm = &b.addRunArtifact(b.addTest(.{ .root_module = runtime_modules.vm })).step,
         .collection = &b.addRunArtifact(collection).step,
         .string_runtime = &b.addRunArtifact(string_runtime).step,
-        .backend = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.backend })).step,
         .optimizer = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.optimizer })).step,
         .debug = &b.addRunArtifact(b.addTest(.{ .root_module = core_modules.debug })).step,
-        .dap = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.dap })).step,
         .scheduler = &b.addRunArtifact(b.addTest(.{ .root_module = core_modules.scheduler })).step,
         .async_state = &b.addRunArtifact(b.addTest(.{ .root_module = core_modules.async_state })).step,
         .gc = &b.addRunArtifact(b.addTest(.{ .root_module = core_modules.gc })).step,
@@ -117,15 +109,8 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         .loader = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.loader })).step,
         .module_artifact = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.artifact })).step,
         .module_cache = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.cache })).step,
-        .hir = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.hir })).step,
-        .mir = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.mir })).step,
-        .mir_split = &b.addRunArtifact(b.addTest(.{ .root_module = mir_tests_module })).step,
-        .mir_bytecode = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.mir_bytecode })).step,
         .module_pipeline = &b.addRunArtifact(b.addTest(.{ .root_module = module_pipeline })).step,
         .pipeline = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.pipeline })).step,
-        .lsp = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.lsp })).step,
-        .lsp_protocol = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.lsp_protocol })).step,
-        .jsonrpc = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.jsonrpc })).step,
         .phase0 = &b.addRunArtifact(b.addTest(.{ .root_module = phase0_module })).step,
         .phase1 = &b.addRunArtifact(b.addTest(.{ .root_module = phase1_module })).step,
     };

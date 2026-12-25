@@ -20,7 +20,7 @@ pub fn initialize(self: anytype, chunk: *const bytecode.Chunk, function_index: u
     for (args.len..function.arity) |index| self.frames[1].locals[index] = if (function.defaults[index]) |default| try Value.tryFromInt(default) else Value.nil();
     self.last_exception = Value.nil();
     self.trace_count = 0;
-    self.handler_active = false;
+    self.handlers.clearRetainingCapacity();
     self.fault_ip = 0;
     self.task_ip = function.entry;
 }

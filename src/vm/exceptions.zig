@@ -67,20 +67,21 @@ fn isBuiltinException(name: []const u8) bool {
 
 pub fn begin(comptime Error: type, self: anytype, operand: i64, code_len: usize) Error!void {
     if (operand < 0 or operand >= @as(i64, @intCast(code_len))) return error.InvalidJump;
-    self.handler_ip = @intCast(operand);
-    self.handler_stack_top = self.stack_top;
-    self.handler_frame_top = self.frame_top;
-    self.handler_trace_count = self.trace_count;
-    self.handler_active = true;
+    self.handlers.append(self.allocator, .{
+        .ip = @intCast(operand),
+        .stack_top = self.stack_top,
+        .frame_top = self.frame_top,
+        .trace_count = self.trace_count,
+    }) catch return error.OutOfMemory;
 }
 
 pub fn end(self: anytype) void {
-    self.handler_active = false;
+    if (self.handlers.items.len > 0) _ = self.handlers.pop();
 }
 
 pub fn raiseValue(comptime Error: type, self: anytype, ip: *usize, code_len: usize) Error!void {
     if (self.stack_top == 0) {
-        if (!self.handler_active or self.last_exception.isNil()) return error.RaisedException;
+        if (self.handlers.items.len == 0 or self.last_exception.isNil()) return error.RaisedException;
     } else {
         self.last_exception = self.stack[self.stack_top - 1];
         if (self.stringSlice(self.last_exception)) |message| {
@@ -88,11 +89,10 @@ pub fn raiseValue(comptime Error: type, self: anytype, ip: *usize, code_len: usi
             self.last_exception = @import("ravi_vm_value").Value.fromHandle(.exception, slot) catch return error.InvalidInstruction;
         }
     }
-    if (!self.handler_active) return error.RaisedException;
-    self.handler_active = false;
-    self.stack_top = self.handler_stack_top;
+    const handler = self.handlers.pop() orelse return error.RaisedException;
+    self.stack_top = handler.stack_top;
     try state_helpers.push(self, self.last_exception);
-    state_helpers.unwindFrames(self, self.handler_frame_top);
-    self.trace_count = self.handler_trace_count;
-    ip.* = if (self.handler_ip == 0) code_len - 1 else self.handler_ip - 1;
+    state_helpers.unwindFrames(self, handler.frame_top);
+    self.trace_count = handler.trace_count;
+    ip.* = if (handler.ip == 0) code_len - 1 else handler.ip - 1;
 }

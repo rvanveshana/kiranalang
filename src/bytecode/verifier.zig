@@ -156,8 +156,9 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
         },
         .pop_collection => {
             if (instruction.operand < 0 or instruction.operand > 1) return error.InvalidInstruction;
-            required = 1 + instruction.operand;
-            delta = -instruction.operand;
+            const operand_isize: isize = @intCast(instruction.operand);
+            required = 1 + operand_isize;
+            delta = -operand_isize;
         },
         .slice, .string_replace, .insert_collection, .store_index, .dict_put, .range_condition => {
             required = 3;

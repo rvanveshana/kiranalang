@@ -1,8 +1,8 @@
-param([string]$Executable = 'zig-out/bin/ravi')
+param([string]$Executable = 'zig-out/bin/kirana')
 
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent $PSScriptRoot
-if ($IsWindows -and !$Executable.EndsWith('.exe')) { $Executable += '.exe' }
+if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and !$Executable.EndsWith('.exe')) { $Executable += '.exe' }
 $binary = (Resolve-Path -LiteralPath (Join-Path $workspace $Executable)).Path
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $fixtureRoot = Join-Path $tempRoot ('ravi-cli-' + [Guid]::NewGuid().ToString('N'))
@@ -23,13 +23,14 @@ function Invoke-Ravi([string[]]$Arguments) {
     $process.StartInfo.CreateNoWindow = $true
     $process.StartInfo.RedirectStandardOutput = $true
     $process.StartInfo.RedirectStandardError = $true
-    foreach ($argument in $Arguments) { $process.StartInfo.ArgumentList.Add($argument) }
+    $quotedArgs = ($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' '
+    $process.StartInfo.Arguments = $quotedArgs
     try {
         [void]$process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         if (!$process.WaitForExit(10000)) {
-            $process.Kill($true)
+            $process.Kill()
             $process.WaitForExit()
             throw 'CLI regression timed out'
         }
@@ -48,7 +49,7 @@ try {
     $english = Write-Fixture 'english.rk' "function square(x: int):`n    return x * x`nprint(square(6))`n"
     foreach ($mode in @('check', 'run', 'trace', 'bytecode')) {
         $result = Invoke-Ravi @($mode, '--lang', 'en', $english)
-        Assert-Result $result 0 $(if ($mode -eq 'check') { 'valid Ravi module' } elseif ($mode -eq 'bytecode') { 'call_value' } else { '36' }) "English override / $mode"
+        Assert-Result $result 0 $(if ($mode -eq 'check') { 'valid KiranaLang module' } elseif ($mode -eq 'bytecode') { 'call_value' } else { '36' }) "English override / $mode"
     }
     $unknown = Write-Fixture 'unknown.rk' "# ravi: language=en`nprint(missing)`n"
     $missing = Write-Fixture 'missing.rk' "absent inda x tago`nmudrisu(36)`n"

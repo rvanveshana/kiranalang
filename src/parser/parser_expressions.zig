@@ -1,6 +1,7 @@
 const std = @import("std");
 const lexer_mod = @import("ravi_lexer");
 const ast = @import("ravi_ast");
+const config = @import("ravi_config");
 const precedence = @import("precedence.zig");
 const helpers = @import("helpers.zig");
 
@@ -108,7 +109,7 @@ fn parsePrefix(
     if (parser.word("spawn") or parser.word("wait")) {
         const is_spawn = parser.word("spawn");
         parser.index += 1;
-        const operand = try parseExpression(parser, module, 0, parseFormattedExpressionFn);
+        const operand = try parseExpression(parser, module, 80, parseFormattedExpressionFn);
         return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = if (is_spawn) .{ .spawn = operand } else .{ .wait = operand } });
     }
     if (parser.word("function")) return parseLambda(parser, module, start, parseFormattedExpressionFn);
@@ -132,10 +133,16 @@ fn parsePrefix(
 
     parser.index += 1;
     const kind: ast.Expr.Kind = switch (token.kind) {
-        .number => if (std.mem.indexOfScalar(u8, token.lexeme, '.') != null) .{ .float = std.fmt.parseFloat(f64, token.lexeme) catch return error.InvalidNumber } else .{ .integer = std.fmt.parseInt(i64, token.lexeme, 10) catch return error.InvalidNumber },
+        .number => parseNumberLiteral(token.lexeme) catch return error.InvalidNumber,
         .string => .{ .string = token.lexeme },
         .identifier => .{ .name = token.lexeme },
-        .keyword => if (std.mem.eql(u8, token.lexeme, "true")) .{ .boolean = true } else if (std.mem.eql(u8, token.lexeme, "false")) .{ .boolean = false } else if (std.mem.eql(u8, token.lexeme, "none")) .none else return error.InvalidExpression,
+        .keyword => blk: {
+            const canonical = config.keywordCanonicalFor(parser.language, token.lexeme) orelse token.lexeme;
+            if (std.mem.eql(u8, canonical, "true")) break :blk .{ .boolean = true };
+            if (std.mem.eql(u8, canonical, "false")) break :blk .{ .boolean = false };
+            if (std.mem.eql(u8, canonical, "none")) break :blk .none;
+            return error.InvalidExpression;
+        },
         else => return error.InvalidExpression,
     };
     return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = kind });
@@ -219,6 +226,22 @@ fn parseLambda(
     parser.index += 1;
     const body = try parseExpression(parser, module, 0, parseFormattedExpressionFn);
     return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .lambda = .{ .params_first = first, .params_count = module.parameters.items.len - first, .body = body } } });
+}
+
+fn parseNumberLiteral(lexeme: []const u8) !ast.Expr.Kind {
+    var buf: [128]u8 = undefined;
+    var len: usize = 0;
+    var is_float = false;
+    for (lexeme) |ch| {
+        if (ch == '_') continue;
+        if (ch == '.') is_float = true;
+        if (len >= buf.len) return error.InvalidNumber;
+        buf[len] = ch;
+        len += 1;
+    }
+    const clean = buf[0..len];
+    if (is_float) return .{ .float = try std.fmt.parseFloat(f64, clean) };
+    return .{ .integer = try std.fmt.parseInt(i64, clean, 10) };
 }
 
 fn appendExpr(module: *ast.Module, expression: ast.Expr) ParseError!ast.ExprId {

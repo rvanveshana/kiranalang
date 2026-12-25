@@ -26,7 +26,7 @@ pub const Collector = struct {
     collection_threshold: usize = 1024,
     collection_floor: usize = 1024,
     stress: bool = false,
-    roots: std.ArrayListUnmanaged(*anyopaque) = .empty,
+    roots: std.AutoHashMapUnmanaged(usize, void) = .empty,
     marked: std.ArrayListUnmanaged(*anyopaque) = .empty,
     managed: std.ArrayListUnmanaged(Allocation) = .empty,
     managed_index: std.AutoHashMapUnmanaged(usize, usize) = .empty,
@@ -116,8 +116,7 @@ pub const Collector = struct {
     }
 
     pub fn addRoot(self: *Collector, root: *anyopaque) !void {
-        for (self.roots.items) |existing| if (existing == root) return;
-        try self.roots.append(self.arena.child_allocator, root);
+        try self.roots.put(self.arena.child_allocator, @intFromPtr(root), {});
     }
 
     /// Roll back an initialized object which has not been published to user code.
@@ -140,12 +139,11 @@ pub const Collector = struct {
     }
 
     pub fn removeRoot(self: *Collector, root: *anyopaque) void {
-        for (self.roots.items, 0..) |item, index| {
-            if (item == root) {
-                _ = self.roots.swapRemove(index);
-                return;
-            }
-        }
+        _ = self.roots.remove(@intFromPtr(root));
+    }
+
+    pub fn clearRoots(self: *Collector) void {
+        self.roots.clearRetainingCapacity();
     }
 
     pub fn safepoint(self: *Collector) !void {
@@ -185,7 +183,8 @@ pub const Collector = struct {
         self.collections += 1;
         self.marked.clearRetainingCapacity();
         for (self.managed.items) |*allocation| allocation.marked = false;
-        for (self.roots.items) |root| try self.mark(root);
+        var root_it = self.roots.keyIterator();
+        while (root_it.next()) |root| try self.mark(@ptrFromInt(root.*));
 
         var work: usize = 0;
         while (work < self.marked.items.len) : (work += 1) {

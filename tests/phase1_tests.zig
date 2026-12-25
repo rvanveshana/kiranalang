@@ -7,8 +7,6 @@ const parser_mod = @import("ravi_parser");
 const semantic = @import("ravi_semantic");
 const vm_mod = @import("ravi_vm");
 const config = @import("ravi_config");
-const dap = @import("ravi_dap");
-const framing = @import("ravi_lsp_protocol");
 
 fn initializeVm(allocator: std.mem.Allocator) !void {
     var vm = try vm_mod.Vm.initWithCollectorOptions(allocator, .{ .collection_threshold = 1, .stress = true });
@@ -93,48 +91,6 @@ test "verifier golden failure exposes the verifier stage" {
     const rendered = try diagnosticText("RAVI-VERIFY-001", "InvalidJump", 1, 1, "jump\n");
     defer std.testing.allocator.free(rendered);
     try std.testing.expectEqualStrings("golden.rk:1:1: error[RAVI-VERIFY-001]: InvalidJump\n", rendered[0 .. std.mem.indexOfScalar(u8, rendered, '\n').? + 1]);
-}
-
-test "DAP serializes scopes variables evaluation and serves framed requests" {
-    const Reader = struct {
-        bytes: []const u8,
-        done: bool = false,
-        pub fn read(self: *@This(), buffer: []u8) !usize {
-            if (self.done) return 0;
-            self.done = true;
-            @memcpy(buffer[0..self.bytes.len], self.bytes);
-            return self.bytes.len;
-        }
-    };
-    const Writer = struct {
-        bytes: std.ArrayListUnmanaged(u8) = .empty,
-        allocator: std.mem.Allocator,
-        pub fn writeAll(self: *@This(), bytes: []const u8) !void {
-            try self.bytes.appendSlice(self.allocator, bytes);
-        }
-    };
-    var state = @import("ravi_debug").Debugger.init(std.testing.allocator);
-    defer state.deinit();
-    const values = [_]@import("ravi_debug").Variable{.{ .name = "answer", .value = 42 }};
-    try state.updateScopes(&[_]@import("ravi_debug").Scope{.{ .name = "Locals", .variables = &values }});
-    var adapter = dap.Adapter.init(std.testing.allocator, &state);
-    const scopes = try adapter.dispatch("{\"command\":\"scopes\"}");
-    defer std.testing.allocator.free(scopes);
-    try std.testing.expect(std.mem.indexOf(u8, scopes, "Locals") != null);
-    const variables = try adapter.dispatch("{\"command\":\"variables\",\"variablesReference\":1}");
-    defer std.testing.allocator.free(variables);
-    try std.testing.expect(std.mem.indexOf(u8, variables, "answer") != null);
-    const evaluated = try adapter.dispatch("{\"command\":\"evaluate\",\"expression\":\"answer\"}");
-    defer std.testing.allocator.free(evaluated);
-    try std.testing.expect(std.mem.indexOf(u8, evaluated, "\"result\":\"42\"") != null);
-
-    const first = try framing.encode(std.testing.allocator, "{\"command\":\"initialize\"}");
-    defer std.testing.allocator.free(first);
-    var reader = Reader{ .bytes = first };
-    var writer = Writer{ .allocator = std.testing.allocator };
-    defer writer.bytes.deinit(std.testing.allocator);
-    try adapter.serve(&reader, &writer);
-    try std.testing.expect(std.mem.indexOf(u8, writer.bytes.items, "Content-Length:") != null);
 }
 
 test "VM stress collection reclaims transient strings without stale handles" {

@@ -26,7 +26,6 @@ pub const methods = [_]Method{
     .{ .english = "union", .kannada = "koodu", .opcode = "set_union", .arguments = 1, .mutates = false },
     .{ .english = "intersection", .kannada = "ondu", .opcode = "set_intersection", .arguments = 1, .mutates = false },
     .{ .english = "difference", .kannada = "bere", .opcode = "set_difference", .arguments = 1, .mutates = false },
-    .{ .english = "update", .kannada = "badala", .opcode = "constant", .arguments = 2, .mutates = true },
     .{ .english = "pop", .kannada = "kithu", .opcode = "pop_collection", .arguments = 1, .mutates = false },
 };
 pub fn resolve(name: []const u8, language: anytype, arguments: usize) ?usize {

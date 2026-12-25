@@ -1,5 +1,5 @@
 const std = @import("std");
-const method_catalog = @import("ravi_hir").builtins;
+const method_catalog = @import("builtin_methods.zig");
 const bytecode = @import("ravi_bytecode");
 const ast = @import("ravi_ast");
 const helpers = @import("helpers.zig");
@@ -161,6 +161,12 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 if (helpers.findLocal(names.items, name)) |slot| {
                     try chunk.emit(.{ .op = .load_local, .operand = @intCast(slot) });
                     if (self.findAstFunction(module, name)) |function_index| {
+                        const fn_stmt = module.statements.items[self.ast_state.function_statements[function_index]].kind.function;
+                        if (fn_stmt.is_async and call.keyword_count == 0) {
+                            for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                            try chunk.emit(.{ .op = .spawn, .operand = @intCast(call.arg_count) });
+                            return;
+                        }
                         const function_info = chunk.functions.items[function_index];
                         if (function_info.varargs_index != null or function_info.kwargs_index != null) {
                             const positional_count = call.arg_count -| call.keyword_count;
@@ -197,6 +203,13 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     return;
                 }
                 if (self.findAstFunction(module, name)) |function_index| {
+                    const fn_stmt = module.statements.items[self.ast_state.function_statements[function_index]].kind.function;
+                    if (fn_stmt.is_async and call.keyword_count == 0) {
+                        try chunk.emit(.{ .op = .make_function, .operand = @intCast(function_index) });
+                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                        try chunk.emit(.{ .op = .spawn, .operand = @intCast(call.arg_count) });
+                        return;
+                    }
                     const function_info = chunk.functions.items[function_index];
                     const positional_count = call.arg_count -| call.keyword_count;
                     if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnsupportedOperator;
@@ -235,14 +248,20 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 };
                 if (class_index) |resolved_class_index| {
                     try chunk.emit(.{ .op = .make_instance, .operand = @intCast(resolved_class_index) });
-                    for (chunk.methods.items) |method| if (method.class_index == resolved_class_index and (std.mem.eql(u8, method.name, "huttu") or std.mem.eql(u8, method.name, "init"))) {
-                        if (call.arg_count != chunk.functions.items[method.function_index].arity) return error.InvalidFunction;
-                        try chunk.emit(.{ .op = .dup });
-                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                        try chunk.emit(.{ .op = .call_method, .operand = @intCast(method.function_index) });
-                        try chunk.emit(.{ .op = .pop });
-                        return;
-                    };
+                    var ctor_class: ?usize = resolved_class_index;
+                    var ctor_steps: usize = 0;
+                    while (ctor_class) |cid| : (ctor_steps += 1) {
+                        if (cid >= chunk.classes.items.len or ctor_steps > chunk.classes.items.len) break;
+                        for (chunk.methods.items) |method| if (method.class_index == cid and (std.mem.eql(u8, method.name, "huttu") or std.mem.eql(u8, method.name, "init"))) {
+                            if (call.arg_count != chunk.functions.items[method.function_index].arity) return error.InvalidFunction;
+                            try chunk.emit(.{ .op = .dup });
+                            for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                            try chunk.emit(.{ .op = .call_method, .operand = @intCast(method.function_index) });
+                            try chunk.emit(.{ .op = .pop });
+                            return;
+                        };
+                        ctor_class = chunk.classes.items[cid].base;
+                    }
                     if (call.arg_count != 0) return error.InvalidFunction;
                     return;
                 }

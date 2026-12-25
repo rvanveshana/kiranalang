@@ -16,6 +16,7 @@ const async_state = @import("ravi_async_state");
 const scheduler = @import("ravi_scheduler");
 pub const RuntimeValue = Value;
 pub const collection_primitives = collections;
+pub const http = @import("http_runtime.zig");
 
 pub const RuntimeError = errors.RuntimeError;
 pub const RuntimeType = errors.TypeId;
@@ -33,6 +34,12 @@ test {
     _ = @import("vm_tests.zig");
     _ = @import("allocation_tests.zig");
 }
+pub const ExceptionHandler = struct {
+    ip: usize,
+    stack_top: usize,
+    frame_top: usize,
+    trace_count: usize,
+};
 pub const Vm = struct {
     allocator: std.mem.Allocator,
     metrics: @import("metrics.zig").Metrics = .{},
@@ -58,11 +65,7 @@ pub const Vm = struct {
     last_exception: Value = Value.nil(),
     trace: []TraceFrame,
     trace_count: usize = 0,
-    handler_active: bool = false,
-    handler_ip: usize = 0,
-    handler_stack_top: usize = 0,
-    handler_frame_top: usize = 0,
-    handler_trace_count: usize = 0,
+    handlers: std.ArrayListUnmanaged(ExceptionHandler) = .empty,
     fault_ip: usize = 0,
     debugger: ?*debug.Debugger = null,
     collector: gc.Collector,
@@ -89,6 +92,11 @@ pub const Vm = struct {
     pending_io: ?*TaskFuture = null,
     pending_io_ip: usize = 0,
     environ: std.process.Environ = .empty,
+    http_method: []const u8 = "GET",
+    http_path: []const u8 = "/",
+    http_body: []const u8 = "",
+    http_status: u16 = 200,
+    http_response: ?[]u8 = null,
     task_generation: u32 = 0,
     worker_count: usize = 0,
     futures: std.ArrayListUnmanaged(tasks.Entry) = .empty,
@@ -125,7 +133,6 @@ pub const Vm = struct {
         return value_runtime.toLegacy(try self.execute(chunk));
     }
     pub fn runValue(self: *Vm, chunk: *const bytecode.Chunk) RuntimeError!Value {
-        chunk.verifyWithAllocator(self.allocator) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidInstruction;
         return self.execute(chunk);
     }
     pub fn runResumable(self: *Vm, chunk: *const bytecode.Chunk) RuntimeError!ResumableResult {

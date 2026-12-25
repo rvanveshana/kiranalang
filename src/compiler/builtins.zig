@@ -18,15 +18,15 @@ pub fn hostCall(comptime Error: type, compiler: anytype, chunk: anytype, module:
 }
 
 pub fn isPrint(language: config.SourceLanguage, name: []const u8) bool {
-    return if (language == .kn) std.mem.eql(u8, name, "mudrisu") else std.mem.eql(u8, name, "print");
+    return if (language == .kn) (std.mem.eql(u8, name, "mudrisu") or std.mem.eql(u8, name, "ಮುದ್ರಿಸು")) else std.mem.eql(u8, name, "print");
 }
 
 pub fn isType(language: config.SourceLanguage, name: []const u8) bool {
-    return if (language == .kn) std.mem.eql(u8, name, "vidha") else std.mem.eql(u8, name, "type");
+    return if (language == .kn) (std.mem.eql(u8, name, "vidha") or std.mem.eql(u8, name, "ವಿಧ")) else std.mem.eql(u8, name, "type");
 }
 
 pub fn isSleep(language: config.SourceLanguage, name: []const u8) bool {
-    return if (language == .kn) std.mem.eql(u8, name, "malagu") else std.mem.eql(u8, name, "sleep");
+    return if (language == .kn) (std.mem.eql(u8, name, "malagu") or std.mem.eql(u8, name, "ಮಲಗು")) else std.mem.eql(u8, name, "sleep");
 }
 
 pub fn method(language: config.SourceLanguage, name: []const u8, english: []const u8, kannada: []const u8) bool {

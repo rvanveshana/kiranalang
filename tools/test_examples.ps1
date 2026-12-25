@@ -1,5 +1,5 @@
 param(
-    [string]$Executable = "zig-out/bin/ravi",
+    [string]$Executable = "zig-out/bin/kirana",
     [string]$Path = "examples",
     [ValidateRange(1, 300)][int]$TimeoutSeconds = 10
 )
@@ -11,12 +11,12 @@ if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and !$Executabl
 }
 $binary = (Resolve-Path -LiteralPath (Join-Path $root $Executable)).Path
 $examplePath = Join-Path $root $Path
-$files = @(Get-ChildItem -LiteralPath $examplePath -Recurse -File -Filter '*.rk' | Sort-Object FullName)
+$files = @(Get-ChildItem -LiteralPath $examplePath -Recurse -File | Where-Object { $_.Extension -in '.krn', '.rk' } | Sort-Object FullName)
 if ($files.Count -eq 0) { throw "No examples found in $Path" }
 $passed = 0
 $failed = 0
 foreach ($file in $files) {
-    $name = [IO.Path]::GetRelativePath($root, $file.FullName)
+    $name = $file.FullName.Substring($root.Length + 1)
     $snapshot = [IO.Path]::ChangeExtension($file.FullName, '.out')
     if (!(Test-Path -LiteralPath $snapshot)) {
         Write-Output "FAIL $name (missing expected-output file)"
@@ -32,14 +32,13 @@ foreach ($file in $files) {
     $process.StartInfo.RedirectStandardError = $true
     $process.StartInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
     $process.StartInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
-    $process.StartInfo.ArgumentList.Add('run')
-    $process.StartInfo.ArgumentList.Add($file.FullName)
+    $process.StartInfo.Arguments = "run `"$($file.FullName)`""
     try {
         [void]$process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         if (!$process.WaitForExit($TimeoutSeconds * 1000)) {
-            $process.Kill($true)
+            $process.Kill()
             $process.WaitForExit()
             Write-Output "FAIL $name (timeout after $TimeoutSeconds seconds)"
             $failed++

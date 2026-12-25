@@ -65,10 +65,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         self.cell_count = 0;
         self.last_exception = Value.nil();
         self.trace_count = 0;
-        self.handler_active = false;
-        self.handler_stack_top = 0;
-        self.handler_frame_top = 0;
-        self.handler_trace_count = 0;
+        self.handlers.clearRetainingCapacity();
         self.fault_ip = 0;
     }
     var ip: usize = ip_start;

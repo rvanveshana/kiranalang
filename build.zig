@@ -18,10 +18,27 @@ pub fn build(b: *std.Build) void {
     const root_module = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     language.addRootImports(root_module, core_modules, runtime_modules, compiler_modules, language_modules);
 
-    const exe = b.addExecutable(.{ .name = "ravi", .root_module = root_module });
+    const exe = b.addExecutable(.{ .name = "kirana", .root_module = root_module });
     b.installArtifact(exe);
     const run = b.addRunArtifact(exe);
-    b.step("run", "Tokenize the sample Ravi program").dependOn(&run.step);
+    b.step("run", "Run KiranaLang CLI").dependOn(&run.step);
+
+    // WebAssembly browser playground target (`zig build wasm`)
+    const wasm_target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
+    const wasm_core = core.add(b, wasm_target, .ReleaseSmall);
+    const wasm_runtime = runtime.add(b, wasm_target, .ReleaseSmall, wasm_core);
+    const wasm_compiler = compiler.add(b, wasm_target, .ReleaseSmall, wasm_core, wasm_runtime);
+    const wasm_lang = language.add(b, wasm_target, .ReleaseSmall, wasm_core);
+    const wasm_module = b.createModule(.{ .root_source_file = b.path("src/wasm.zig"), .target = wasm_target, .optimize = .ReleaseSmall });
+    wasm_module.addImport("ravi_config", wasm_core.config);
+    wasm_module.addImport("ravi_lexer", wasm_core.lexer);
+    wasm_module.addImport("ravi_parser", wasm_lang.parser);
+    wasm_module.addImport("ravi_compiler", wasm_compiler.compiler);
+    const wasm_exe = b.addExecutable(.{ .name = "kirana-playground", .root_module = wasm_module });
+    wasm_exe.entry = .disabled;
+    wasm_exe.rdynamic = true;
+    const install_wasm = b.addInstallArtifact(wasm_exe, .{});
+    b.step("wasm", "Build WebAssembly browser playground module").dependOn(&install_wasm.step);
 
     const tests: test_step.TestArtifacts = artifacts_tests.add(b, target, optimize, core_modules, runtime_modules, compiler_modules, language_modules);
     test_step.addTestStep(b, tests);

@@ -47,6 +47,7 @@ pub const Lexer = struct {
     line: usize = 1,
     column: usize = 1,
     at_line_start: bool = true,
+    bracket_depth: usize = 0,
     language: config.SourceLanguage = .kn,
     error_line: usize = 1,
     error_column: usize = 1,
@@ -74,11 +75,11 @@ pub const Lexer = struct {
             self.error_line = self.line;
             self.error_column = self.column;
             self.error_offset = self.index;
-            if (self.at_line_start) try self.consumeIndent();
+            if (self.at_line_start and self.bracket_depth == 0) try self.consumeIndent();
             if (self.index >= self.source.len) break;
             const c = self.source[self.index];
             if (c == '\n') {
-                try self.emit(.newline, self.index, 1);
+                if (self.bracket_depth == 0) try self.emit(.newline, self.index, 1);
                 self.index += 1;
                 self.line += 1;
                 self.column = 1;
@@ -110,7 +111,7 @@ pub const Lexer = struct {
                 token.lexeme = self.source[token.start_offset..token.end_offset];
                 continue;
             }
-            if (std.ascii.isAlphabetic(c) or c == '_') {
+            if (std.ascii.isAlphabetic(c) or c == '_' or c >= 0x80) {
                 try self.scanIdentifier();
                 continue;
             }
@@ -145,7 +146,11 @@ pub const Lexer = struct {
             }
             width += 1;
         }
-        if (self.index < self.source.len and self.source[self.index] == '\n') return;
+        if (self.index < self.source.len and (self.source[self.index] == '\n' or self.source[self.index] == '\r' or self.source[self.index] == '#')) {
+            self.column = width + 1;
+            self.at_line_start = false;
+            return;
+        }
         if (width % config.spaces_per_indent != 0) return error.InvalidIndentation;
         const current = self.indents.items[self.indents.items.len - 1];
         if (width > current) {
@@ -164,7 +169,7 @@ pub const Lexer = struct {
 
     fn scanIdentifier(self: *Lexer) LexError!void {
         const start = self.index;
-        while (self.index < self.source.len and (std.ascii.isAlphanumeric(self.source[self.index]) or self.source[self.index] == '_')) : (self.index += 1) {}
+        while (self.index < self.source.len and (std.ascii.isAlphanumeric(self.source[self.index]) or self.source[self.index] == '_' or self.source[self.index] >= 0x80)) : (self.index += 1) {}
         const text = self.source[start..self.index];
         // Member names are always identifiers. This permits object.tago(),
         // object.if(), and similar names without weakening statement keywords.
@@ -177,11 +182,16 @@ pub const Lexer = struct {
     fn scanNumber(self: *Lexer) LexError!void {
         const start = self.index;
         var dots: usize = 0;
-        while (self.index < self.source.len and (std.ascii.isDigit(self.source[self.index]) or self.source[self.index] == '.')) : (self.index += 1) {
-            if (self.source[self.index] == '.') {
+        while (self.index < self.source.len) : (self.index += 1) {
+            const ch = self.source[self.index];
+            if (std.ascii.isDigit(ch) or ch == '_') continue;
+            if (ch == '.') {
+                if (self.index + 1 < self.source.len and !std.ascii.isDigit(self.source[self.index + 1])) break;
                 dots += 1;
                 if (dots > 1) return error.InvalidNumber;
+                continue;
             }
+            break;
         }
         try self.emit(.number, start, self.index - start);
         self.column += self.index - start;
@@ -233,12 +243,30 @@ pub const Lexer = struct {
                 ':' => .colon,
                 ',' => .comma,
                 '.' => .dot,
-                '(' => .l_paren,
-                ')' => .r_paren,
-                '[' => .l_bracket,
-                ']' => .r_bracket,
-                '{' => .l_brace,
-                '}' => .r_brace,
+                '(' => blk: {
+                    self.bracket_depth += 1;
+                    break :blk .l_paren;
+                },
+                ')' => blk: {
+                    if (self.bracket_depth > 0) self.bracket_depth -= 1;
+                    break :blk .r_paren;
+                },
+                '[' => blk: {
+                    self.bracket_depth += 1;
+                    break :blk .l_bracket;
+                },
+                ']' => blk: {
+                    if (self.bracket_depth > 0) self.bracket_depth -= 1;
+                    break :blk .r_bracket;
+                },
+                '{' => blk: {
+                    self.bracket_depth += 1;
+                    break :blk .l_brace;
+                },
+                '}' => blk: {
+                    if (self.bracket_depth > 0) self.bracket_depth -= 1;
+                    break :blk .r_brace;
+                },
                 else => unreachable,
             },
             '@' => .operator,

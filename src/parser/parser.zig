@@ -13,6 +13,7 @@ pub const Parser = struct {
     index: usize = 0,
     allocator: std.mem.Allocator,
     language: config.SourceLanguage = .kn,
+    pending_decorators_first: usize = 0,
 
     pub fn init(allocator: std.mem.Allocator, tokens: []const lexer_mod.Token) Parser {
         return .{ .allocator = allocator, .tokens = tokens };
@@ -24,6 +25,7 @@ pub const Parser = struct {
     pub fn parse(self: *Parser) ParseError!ast.Module {
         var module = ast.Module{ .allocator = self.allocator, .language = self.language };
         errdefer module.deinit();
+        self.pending_decorators_first = 0;
         while (!self.at(.eof)) {
             while (self.at(.newline) or self.at(.comment)) self.index += 1;
             if (self.at(.eof)) break;
@@ -47,6 +49,7 @@ pub const Parser = struct {
     pub fn parseRecovering(self: *Parser) !ast.Module {
         var module = ast.Module{ .allocator = self.allocator, .language = self.language };
         errdefer module.deinit();
+        self.pending_decorators_first = 0;
         while (!self.at(.eof)) {
             self.skipTrivia();
             if (self.at(.eof)) break;

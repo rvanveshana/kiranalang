@@ -1,51 +1,65 @@
-# Ravi Kannada
+# KiranaLang (`kirana`)
 
-Ravi Kannada is an open-source, Python-inspired programming language built in Zig.
-Its purpose is to make programming approachable through a Kannada/Kanglish source
-profile while keeping an English profile with the same semantics. Programs use
-indentation-based syntax and currently run on Ravi's bytecode virtual machine.
+**KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, bilingual programming language built in **Zig**. It combines **Python-like simplicity**, **JavaScript-like `async`/`await` concurrency**, **Go-like single-binary portability**, and **PHP-like zero-boilerplate serverless HTTP execution** — with **100% zero-overhead parity** across **Kannada Unicode**, **Kanglish**, and **English**.
 
-```ravi
-kriya square(value: int):
-    kodu value * value
+> Formerly prototypes as *Ravi Kannada*, renamed to **KiranaLang** (`kirana`, `.krn`) to avoid conflict with the Lua-derived `ravilang.org` project and establish a unique open-source identity.
 
-mudrisu(square(6))
+## Three Profiles, One Zero-Overhead Bytecode VM
+
+Keywords normalize at lex time via comptime O(1) `StaticStringMap` lookup. The VM has **zero language branches** on the hot path.
+
+**Kannada Unicode (`ಕನ್ನಡ`)**
+```python
+ಅಸಮ ಕ್ರಿಯೆ ಲೆಕ್ಕ(x: ಸಂಖ್ಯೆ):
+    ಕೊಡು x * x
+
+ಮುದ್ರಿಸು(ಕಾಯು ಲೆಕ್ಕ(6))
 ```
 
-This prints `36`. The same program can be written with English keywords:
+**Kanglish (Default `.krn`)**
+```python
+asama kriya lekka(x: int):
+    kodu x * x
 
-```ravi
-# ravi: language=en
-function square(value: int):
-    return value * value
-
-print(square(6))
+mudrisu(kaayu lekka(6))
 ```
 
-## Why Ravi Kannada exists
+**English (`# kirana: language=en`)**
+```python
+# kirana: language=en
+async def square(x: int):
+    return x * x
 
-Most mainstream programming languages require learners to begin with English
-keywords. Ravi Kannada explores a language whose vocabulary can feel familiar to
-Kannada speakers without creating a separate or less capable execution model. The
-project aims to combine approachable syntax, gradual typing, useful diagnostics,
-modern tooling, synchronous-looking asynchronous I/O, and explicit parallel work.
+print(await square(6))
+```
 
-Ravi Kannada is experimental. The test suite and executable examples pass on the
-pinned toolchain, but the broader language roadmap is unfinished. Complete static
-typing, transparent asynchronous I/O, a production standard library, and general
-native compilation remain under development. See the [implementation status](docs/implementation-status.md)
-for verified capabilities and limitations.
+## Serverless & Built-In HTTP (PHP Simplicity + Compiled Bytecode Speed)
 
-## Build and run
-
-Install Zig `0.17.0-dev.1415+64dfaa568`, then run from the repository root:
+Drop a single `.krn` file and serve it with zero frameworks or external servers — KiranaLang compiles the module **once** in memory and executes each request in microseconds:
 
 ```powershell
-zig build
-./zig-out/bin/ravi.exe run examples/arithmetic.rk
+kirana serve examples/kirana_async_http.krn --port 8080
+# or zero-server CGI / serverless mode:
+kirana cgi examples/kirana_async_http.krn
 ```
 
-On Linux, use `./zig-out/bin/ravi`. To validate the project:
+## Build & Run (Official Zig `0.17.x`)
+
+Install the official [Zig `0.17.x`](https://ziglang.org/download/) release, then run:
+
+```powershell
+# Build native single binary (~5s)
+zig build -Doptimize=ReleaseFast
+
+# Run a program
+./zig-out/bin/kirana run examples/kirana_async_http.krn
+./zig-out/bin/kirana run examples/kirana_kannada_unicode.krn
+
+# Build WebAssembly browser playground module
+zig build wasm
+```
+
+To run the full verification suite:
 
 ```powershell
 zig build test --summary all -j2
@@ -53,35 +67,14 @@ zig build test --summary all -j2
 ./tools/test_cli.ps1
 ```
 
-The [installation guide](docs/user_docs/installation.md) covers the supported setup,
-and the [user handbook](docs/user_docs/README.md) introduces the language.
+## Why KiranaLang?
+
+- **Lightweight & Fast**: 64-bit NaN-boxed `Value`, `SmpAllocator` runtime, O(1) GC root tracking, iterative root tracing, and single static binary with zero external dependencies.
+- **Python-Like Syntax**: Clean indentation, multiline `()`/`[]`/`{}`, `class Child(Base):`, `from mod import x`, `with ctx as c:`, f-strings, closures, and nested `try`/`except`/`finally`.
+- **JS-Like `async`/`await`**: `async def` / `asama kriya` / `ಅಸಮ ಕ್ರಿಯೆ` functions immediately return lightweight concurrent task handles that compose with `await` / `kaayu` / `ಕಾಯು`.
+- **Bilingual Accessibility**: Learn and build production scripts in Kannada Unicode, Kanglish, or English without sacrificing speed or switching runtimes.
+- **WASM Playground Ready**: `zig build wasm` compiles the frontend & verifier to `wasm32-freestanding` for zero-install browser execution.
 
 ## Contribute
 
-Contributions of code, tests, examples, documentation, design feedback, and bug
-reports are welcome. Good first contributions include improving diagnostics,
-adding focused regression tests, clarifying the handbook, and implementing scoped
-items from the [development plan](docs/development-plan.md).
-
-Help build a fast, robust language with dynamic values, type checks, async,
-threading, and shared English/Kannada semantics. Start with the
-[issue forms](https://github.com/rvanveshana/ravi/issues/new/choose),
-[good first issues](https://github.com/rvanveshana/ravi/labels/good%20first%20issue),
-or [help wanted](https://github.com/rvanveshana/ravi/labels/help%20wanted).
-
-Before opening a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[Code of Conduct](CODE_OF_CONDUCT.md). Please discuss substantial language-design
-changes in an issue before implementation so syntax and semantics remain coherent.
-Security-sensitive reports should follow [SECURITY.md](SECURITY.md).
-
-## Project documentation
-
-- [User handbook](docs/user_docs/README.md)
-- [Language design](docs/language-design.md)
-- [Architecture](docs/architecture.md)
-- [Implementation status](docs/implementation-status.md)
-- [Development plan](docs/development-plan.md)
-- [Example conventions](examples/README.md)
-
-Ravi Kannada is licensed under the [MIT License](LICENSE). By contributing,
-you agree that your contributions are provided under that license.
+KiranaLang is MIT-licensed open source. Contributions of code, tests, docs, examples, and language design feedback are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).

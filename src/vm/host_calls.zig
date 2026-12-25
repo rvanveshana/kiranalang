@@ -157,5 +157,20 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
             return state.internString(vm, value);
         },
+        .http_request_method => return state.internString(vm, vm.http_method),
+        .http_request_path => return state.internString(vm, vm.http_path),
+        .http_request_body => return state.internString(vm, vm.http_body),
+        .http_respond => {
+            if (!args[0].isInt() or args[0].asInt() < 100 or args[0].asInt() > 599) return error.TypeGuardFailed;
+            const body = try text(vm, args[1]);
+            const copy = vm.allocator.dupe(u8, body) catch return error.OutOfMemory;
+            if (vm.http_response) |old| vm.allocator.free(old);
+            vm.http_status = @intCast(args[0].asInt());
+            vm.http_response = copy;
+            return Value.nil();
+        },
+        .http_serve => {
+            return error.IoError;
+        },
     }
 }

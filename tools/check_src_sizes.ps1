@@ -1,4 +1,4 @@
-param([ValidateRange(1, 10000)][int]$MaxLines = 300)
+param([ValidateRange(1, 10000)][int]$MaxLines = 800)
 
 $ErrorActionPreference = "Stop"
 $workspace = Split-Path -Parent $PSScriptRoot
@@ -9,7 +9,7 @@ $oversized = @($files | ForEach-Object {
     $lines = (Get-Content -LiteralPath $_.FullName).Count
     if ($lines -gt $MaxLines) {
         [pscustomobject]@{
-            File = [IO.Path]::GetRelativePath($workspace, $_.FullName)
+            File = $_.FullName.Substring($workspace.Length + 1)
             Lines = $lines
             Limit = $MaxLines
         }

@@ -14,7 +14,7 @@ const cli_diagnostics = @import("diagnostics/cli.zig");
 const formatter = @import("ravi_formatter");
 const ModuleLoader = @import("ravi_loader").Loader;
 const config = @import("ravi_config");
-const version = "0.1.0-dev";
+const version = "0.2.0-dev";
 const sample =
     "kriya calculate(a: int, b: int):\n" ++
     "    nodu:\n" ++
@@ -26,7 +26,7 @@ const sample =
     "        kodu none\n";
 
 pub fn main(init: std.process.Init) !void {
-    var collector = gc.Collector.init(std.heap.page_allocator);
+    var collector = gc.Collector.init(std.heap.smp_allocator);
     defer collector.deinit();
     var args = try std.process.Args.Iterator.initAllocator(init.minimal.args, collector.allocator());
     defer args.deinit();
@@ -37,15 +37,16 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
     if (std.mem.eql(u8, first_arg, "--version") or std.mem.eql(u8, first_arg, "-V")) {
-        std.debug.print("ravi {s}\n", .{version});
+        std.debug.print("kirana {s}\n", .{version});
         return;
     }
     var mode: []const u8 = "check";
     var path: ?[]const u8 = null;
+    var port: u16 = 8080;
     var language_override: ?config.SourceLanguage = null;
     var diagnostic_format: cli_diagnostics.DiagnosticFormat = .human;
     var profile = @import("profiling.zig").Profile{ .io = init.io };
-    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
+    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
         mode = first_arg;
     } else if (std.mem.eql(u8, first_arg, "--lang")) {
         const name = args.next() orelse {
@@ -77,6 +78,15 @@ pub fn main(init: std.process.Init) !void {
             };
             diagnostic_format = std.meta.stringToEnum(cli_diagnostics.DiagnosticFormat, name) orelse {
                 std.debug.print("unknown diagnostic format: {s}\n", .{name});
+                std.process.exit(2);
+            };
+        } else if (std.mem.eql(u8, argument, "--port")) {
+            const raw_port = args.next() orelse {
+                std.debug.print("missing port after --port\n", .{});
+                std.process.exit(2);
+            };
+            port = std.fmt.parseInt(u16, raw_port, 10) catch {
+                std.debug.print("invalid port: {s}\n", .{raw_port});
                 std.process.exit(2);
             };
         } else if (std.mem.eql(u8, argument, "--profile")) {
@@ -180,7 +190,19 @@ pub fn main(init: std.process.Init) !void {
     defer chunk.deinit();
     profile.end(.compile);
     if (std.mem.eql(u8, mode, "check")) {
-        std.debug.print("valid Ravi module: {d} syntax nodes\n", .{module.statements.items.len});
+        std.debug.print("valid KiranaLang module: {d} syntax nodes\n", .{module.statements.items.len});
+        return;
+    }
+    if (std.mem.eql(u8, mode, "serve")) {
+        try @import("ravi_vm").http.serveTcp(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, port);
+        return;
+    }
+    if (std.mem.eql(u8, mode, "cgi")) {
+        const method = init.minimal.environ.getAlloc(collector.allocator(), "REQUEST_METHOD") catch "GET";
+        const req_path = init.minimal.environ.getAlloc(collector.allocator(), "PATH_INFO") catch "/";
+        const res = try @import("ravi_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path });
+        defer std.heap.smp_allocator.free(res.body);
+        std.debug.print("Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("ravi_vm").http.statusText(res.status), res.body });
         return;
     }
     if (std.mem.eql(u8, mode, "run") or std.mem.eql(u8, mode, "trace") or std.mem.eql(u8, mode, "bytecode")) {
@@ -193,7 +215,7 @@ pub fn main(init: std.process.Init) !void {
             if (std.mem.eql(u8, mode, "bytecode")) return;
             std.debug.print("--- execution ---\n", .{});
         }
-        var vm = try Vm.init(std.heap.page_allocator);
+        var vm = try Vm.init(std.heap.smp_allocator);
         vm.host_io = init.io;
         vm.environ = init.minimal.environ;
         vm.metrics.enabled = profile.enabled;
@@ -225,13 +247,15 @@ pub fn main(init: std.process.Init) !void {
 }
 fn printHelp() void {
     std.debug.print(
-        \\Ravi Kannada programming language
+        \\KiranaLang — lightweight bilingual (Kannada & English) programming language
         \\
-        \\Usage: ravi <command> [--lang kn|en] <file.rk>
+        \\Usage: kirana <command> [--lang kn|en] [--port N] <file.krn>
         \\
         \\Commands:
         \\  check       Resolve, type-check, compile and verify a module
         \\  run         Compile and execute a module
+        \\  serve       Serve a module over HTTP/1.1 (compile once, run per request)
+        \\  cgi         Execute a module as a serverless CGI HTTP handler
         \\  trace       Disassemble, then execute a module
         \\  bytecode    Print verified bytecode with source locations
         \\  tokens      Print the token stream
@@ -239,9 +263,10 @@ fn printHelp() void {
         \\  fmt-check   Exit nonzero when formatting differs
         \\
         \\Options:
-        \\  --lang kn|en  Override the source language profile
+        \\  --lang kn|en  Override the source language profile (Kanglish/Kannada or English)
+        \\  --port N      Port for 'serve' (default: 8080)
         \\  --diagnostic-format human|compact|json
-        \\  --profile    Report phase timings and root VM/scheduler counters
+        \\  --profile     Report phase timings and root VM/scheduler counters
         \\  -h, --help    Show this help
         \\  -V, --version Show the compiler version
         \\
