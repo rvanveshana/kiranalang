@@ -86,8 +86,20 @@ zig build test --summary all -j2
 7. [07. Modules & Standard Library](docs/07_modules_and_stdlib.md)
 8. [08. Web, Serverless HTTP & WASM](docs/08_web_and_http.md)
 9. [09. Unit Testing & Interactive Debugger](docs/09_testing_and_debugger.md)
+10. [10. Performance Benchmarks](docs/10_benchmarks.md)
 - [Interactive Browser WASM Playground](playground/index.html)
-- [15 Runnable Feature Examples](examples/)
+- [18 Runnable Feature & Trilingual Parity Examples](examples/)
+
+## Performance Snapshot (`ReleaseFast` vs Python 3.13 / Node V8 / Go)
+
+| Workload | KiranaLang | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | **52.78 ms** | 106.73 ms | 144.33 ms | 53.40 ms | **2.02× faster** |
+| Collections (`collections_work`) | **38.87 ms** | 116.59 ms | 143.13 ms | 38.17 ms | **3.00× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | 365.82 ms | 309.32 ms | 144.32 ms | 55.31 ms | 0.85× |
+| Recursion (`fib(28)`) | 240.93 ms | 121.41 ms | 98.84 ms | 43.59 ms | 0.50× |
+
+Reproduce with `./tools/run_benchmarks.ps1` — full analysis in [docs/10_benchmarks.md](docs/10_benchmarks.md).
 
 ## Contribute
 

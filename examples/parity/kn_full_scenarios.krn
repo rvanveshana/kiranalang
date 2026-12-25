@@ -1,0 +1,104 @@
+# Full complex scenario parity test — Kanglish profile.
+
+inda kirana.tasks tago channel, send, receive, close
+
+# 1. Nested loops + conditional blocks + break/continue
+matrix_sum = 0
+prati i alli shreni(1, 5, 1):
+    j = 0
+    vargu j < 5:
+        j = j + 1
+        adre j == 2:
+            munde
+        inadre j == 5:
+            nillu
+        adre (i + j) % 2 == 0:
+            matrix_sum = matrix_sum + i * j
+        illa:
+            matrix_sum = matrix_sum + 1
+
+# 2. Nested functions, closures & recursion
+kriya make_multiplier(k: int):
+    kodu kriya(x: int) => x * k
+
+kriya fib(n: int):
+    adre n <= 1:
+        kodu n
+    kodu fib(n - 1) + fib(n - 2)
+
+mul5 = make_multiplier(5)
+fn_score = mul5(7) + fib(10)
+
+# 3. 4-level OOP inheritance + protected + super + object composition
+roopa Entity:
+    saarva kriya huttu(id: int):
+        tanna.id = id
+    vansha kriya tag():
+        kodu 1
+    saarva kriya score():
+        kodu tanna.tag()
+
+roopa Account(Entity):
+    saarva kriya score():
+        kodu super.score() + 10
+
+roopa Premium(Account):
+    saarva kriya score():
+        kodu super.score() + 20
+
+roopa Enterprise(Premium):
+    saarva kriya huttu(id: int, bonus: int):
+        tanna.id = id
+        tanna.bonus = bonus
+    saarva kriya score():
+        kodu super.score() + tanna.bonus
+
+roopa Invoice:
+    saarva kriya huttu(owner):
+        tanna.owner = owner
+    saarva kriya total():
+        kodu tanna.owner.score() + tanna.owner.id
+
+ent = Enterprise(100, 50)
+inv = Invoice(ent)
+oop_score = inv.total()
+
+# 4. Nested try/except/finally + typed ZeroDivisionError
+exc_score = 0
+nodu:
+    nodu:
+        z = 1 / 0
+    tappu ZeroDivisionError aagi e:
+        exc_score = exc_score + 10
+    kone:
+        exc_score = exc_score + 1
+    yese "outer"
+tappu e:
+    exc_score = exc_score + 100
+
+# 5. Collections, slicing & strings
+nums = [
+    40,
+    10,
+    30,
+    20
+]
+nums.jodisu()
+nums.ultha()
+sl = nums[1:3]
+d = {"a": sl[0], "b": sl[1]}
+s = {1, 2}.koodu({2, 3})
+col_score = d.tago("a") + d.tago("b") + s.gatra()
+
+# 6. JS-like async/await + bounded channel
+asama kriya work(v: int):
+    malagu(1)
+    kodu v * 4
+
+ch = channel(2)
+send(ch, kaayu work(6))
+send(ch, kaayu work(9))
+async_score = receive(ch) + receive(ch)
+close(ch)
+
+mudrisu(f"PARITY:{matrix_sum}:{fn_score}:{oop_score}:{exc_score}:{col_score}:{async_score}")
