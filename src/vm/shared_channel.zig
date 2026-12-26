@@ -1,8 +1,8 @@
 const std = @import("std");
-const Channel = @import("ravi_scheduler").Channel;
+const Channel = @import("kirana_scheduler").Channel;
 const Context = @import("task_context.zig").Context;
 const Packet = @import("transfer.zig").Packet;
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 
 /// Channel identity is shared explicitly. Messages are owned copy packets.
@@ -69,7 +69,7 @@ pub fn attach(vm: anytype, shared: *Shared) Error!Value {
     return Value.fromHandle(.channel, slot) catch return error.TaskLimit;
 }
 
-pub fn operate(vm: anytype, id: @import("ravi_config").HostBuiltin, args: []const Value, ip: usize) Error!?Value {
+pub fn operate(vm: anytype, id: @import("kirana_config").HostBuiltin, args: []const Value, ip: usize) Error!?Value {
     const shared = try resolve(vm, args[0]);
     shared.lock();
     defer shared.unlock();

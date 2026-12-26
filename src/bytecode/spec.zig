@@ -1,5 +1,5 @@
 const std = @import("std");
-const packed_bytecode = @import("ravi_packed_bytecode");
+const packed_bytecode = @import("kirana_packed_bytecode");
 
 pub const OpCode = packed_bytecode.OpCode;
 

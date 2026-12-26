@@ -31,7 +31,7 @@ body:
       options:
         - Needs maintainer assessment
         - Beginner / documentation or examples
-        - Familiar with Zig or Ravi
+        - Familiar with Zig or KiranaLang
         - Compiler / runtime / concurrency experience
   - type: textarea
     id: support

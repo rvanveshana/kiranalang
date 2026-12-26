@@ -1,6 +1,6 @@
 const std = @import("std");
-const diagnostics = @import("ravi_diagnostics");
-const bytecode = @import("ravi_bytecode");
+const diagnostics = @import("kirana_diagnostics");
+const bytecode = @import("kirana_bytecode");
 
 pub const DiagnosticFormat = enum { human, compact, json };
 

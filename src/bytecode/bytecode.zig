@@ -1,7 +1,7 @@
 const std = @import("std");
-const packed_codec = @import("ravi_packed_bytecode");
-const verifier = @import("ravi_bytecode_verifier");
-pub const opcode_spec = @import("ravi_opcode_spec");
+const packed_codec = @import("kirana_packed_bytecode");
+const verifier = @import("kirana_bytecode_verifier");
+pub const opcode_spec = @import("kirana_opcode_spec");
 
 pub const OpCode = packed_codec.OpCode;
 pub const Instruction = packed_codec.Instruction;

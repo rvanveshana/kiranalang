@@ -1,10 +1,10 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const parser = @import("ravi_parser");
-const ast = @import("ravi_ast");
-const config = @import("ravi_config");
+const lexer = @import("kirana_lexer");
+const parser = @import("kirana_parser");
+const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 const resolver = @import("resolver.zig");
-const artifact = @import("ravi_artifact");
+const artifact = @import("kirana_artifact");
 
 pub const SourceProvider = *const fn (ctx: *anyopaque, allocator: std.mem.Allocator, path: []const u8) anyerror![]u8;
 

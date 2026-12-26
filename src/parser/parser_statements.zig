@@ -1,6 +1,6 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const config = @import("ravi_config");
+const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 const parser_simple_statements = @import("parser_simple_statements.zig");
 
 pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
@@ -24,12 +24,8 @@ pub fn parseStatement(
         try parseDirectImport(parser, module, out, start);
     } else if (parser.word("class")) {
         try parseClass(parser, module, out, start, visibility, parseExpressionFn);
-    } else if (parser.word("async")) {
-        parser.index += 1;
-        if (!parser.word("function")) return error.UnexpectedToken;
-        try parseFunction(parser, module, out, start, visibility, true, parseExpressionFn);
     } else if (parser.word("function")) {
-        try parseFunction(parser, module, out, start, visibility, false, parseExpressionFn);
+        try parseFunction(parser, module, out, start, visibility, parseExpressionFn);
     } else if (parser.word("with")) {
         parser.index += 1;
         const value = try parseExpressionFn(parser, module, 0);
@@ -138,7 +134,6 @@ fn parseFunction(
     out: *std.ArrayListUnmanaged(ast.Stmt),
     start: usize,
     visibility: ast.Visibility,
-    is_async: bool,
     parseExpressionFn: fn (@TypeOf(parser), *ast.Module, u8) ParseError!ast.ExprId,
 ) ParseError!void {
     parser.index += 1;
@@ -195,7 +190,7 @@ fn parseFunction(
     const statement_index = out.items.len;
     try out.append(parser.allocator, .{ .span = .{ .first = start, .last = start, .line = parser.tokens[start].line }, .kind = .{ .transfer = "pass" } });
     const body = try parseSuite(parser, module, parseExpressionFn);
-    out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .function = .{ .name = name, .params_first = params_first, .params_count = params_count, .return_type = return_type, .body_first = body.first, .body_count = body.count, .decorators_first = decorators_first, .decorators_count = decorators_count, .visibility = visibility, .is_async = is_async } } };
+    out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .function = .{ .name = name, .params_first = params_first, .params_count = params_count, .return_type = return_type, .body_first = body.first, .body_count = body.count, .decorators_first = decorators_first, .decorators_count = decorators_count, .visibility = visibility } } };
 }
 
 fn parseControl(

@@ -1,7 +1,7 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const parser = @import("ravi_parser");
-const semantic = @import("ravi_semantic");
+const lexer = @import("kirana_lexer");
+const parser = @import("kirana_parser");
+const semantic = @import("kirana_semantic");
 
 test "typed arrays accept homogeneous values" {
     const source = "values: int[] = [1, 2, 3]\n";

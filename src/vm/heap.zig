@@ -1,5 +1,5 @@
 const std = @import("std");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const frames = @import("frames.zig");
 
 pub const ManagedString = struct { bytes: []u8 };

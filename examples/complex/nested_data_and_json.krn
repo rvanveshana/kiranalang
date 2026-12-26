@@ -1,0 +1,31 @@
+# kirana: language=en
+# Complex nested data structures: dicts-of-lists-of-dicts, JSON round-trip,
+# slicing, sorting, set algebra, and string pipelines.
+
+from kirana.json import encode, decode
+
+payload = {
+    "org": "RV Anveshana",
+    "projects": [
+        {"name": "kirana", "stars": 100, "tags": ["zig", "kannada", "vm"]},
+        {"name": "playground", "stars": 50, "tags": ["wasm", "web"]}
+    ],
+    "active": true
+}
+
+raw = encode(payload)
+parsed = decode(raw)
+projects = parsed.get("projects")
+first = projects[0]
+tags = first.get("tags")
+tags.sort()
+joined = "|".join(tags)
+
+s1 = {10, 20, 30, 40}
+s2 = {30, 40, 50}
+algebra = s1.union(s2).length() * 100 + s1.intersection(s2).length() * 10 + s1.difference(s2).length()
+
+if parsed.get("org") != "RV Anveshana" or joined != "kannada|vm|zig" or algebra != 522:
+    raise f"nested data failed: joined={joined} algebra={algebra}"
+
+print(f"COMPLEX_DATA:{joined}:{algebra}")

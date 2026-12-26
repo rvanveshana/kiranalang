@@ -1,5 +1,5 @@
 const std = @import("std");
-const source_mod = @import("ravi_source");
+const source_mod = @import("kirana_source");
 
 pub const SourceId = source_mod.SourceId;
 pub const Severity = enum { info, warning, err };
@@ -116,31 +116,31 @@ fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
 
 test "human diagnostics include stable code source and caret" {
     const diagnostic = Diagnostic{
-        .code = "RAVI-PARSE-001",
+        .code = "KIRANA-PARSE-001",
         .severity = .err,
         .message = "expected expression",
         .primary = .{ .start_offset = 4, .end_offset = 5, .line = 1, .column = 5 },
         .note = "add a value after '='",
     };
-    const rendered = try renderHuman(std.testing.allocator, "sample.rk", "x = \n", diagnostic);
+    const rendered = try renderHuman(std.testing.allocator, "sample.krn", "x = \n", diagnostic);
     defer std.testing.allocator.free(rendered);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "RAVI-PARSE-001") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "sample.rk:1:5") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "KIRANA-PARSE-001") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "sample.krn:1:5") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "note:") != null);
 }
 
 test "compact and JSON diagnostics are deterministic and escaped" {
     const diagnostic = Diagnostic{
-        .code = "RAVI-LEX-001",
+        .code = "KIRANA-LEX-001",
         .severity = .err,
         .message = "bad \"token\"",
         .primary = .{ .start_offset = 2, .end_offset = 3, .line = 2, .column = 1 },
         .note = "use\ntext",
     };
-    const compact = try renderCompact(std.testing.allocator, "sample.rk", diagnostic);
+    const compact = try renderCompact(std.testing.allocator, "sample.krn", diagnostic);
     defer std.testing.allocator.free(compact);
-    try std.testing.expectEqualStrings("sample.rk:2:1: error[RAVI-LEX-001]: bad \"token\"\n", compact);
-    const json = try renderJson(std.testing.allocator, "sample.rk", diagnostic);
+    try std.testing.expectEqualStrings("sample.krn:2:1: error[KIRANA-LEX-001]: bad \"token\"\n", compact);
+    const json = try renderJson(std.testing.allocator, "sample.krn", diagnostic);
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"schema\":1") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "bad \\\"token\\\"") != null);
@@ -149,7 +149,7 @@ test "compact and JSON diagnostics are deterministic and escaped" {
 
 test "JSON diagnostics preserve fix-it actions" {
     const diagnostic = Diagnostic{
-        .code = "RAVI-PARSE-002",
+        .code = "KIRANA-PARSE-002",
         .severity = .err,
         .message = "missing name",
         .primary = .{ .start_offset = 0, .end_offset = 1, .line = 1, .column = 1 },
@@ -158,7 +158,7 @@ test "JSON diagnostics preserve fix-it actions" {
             .replacement = "name\"value",
         },
     };
-    const json = try renderJson(std.testing.allocator, "sample.rk", diagnostic);
+    const json = try renderJson(std.testing.allocator, "sample.krn", diagnostic);
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"fix\":") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "name\\\"value") != null);

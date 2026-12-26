@@ -1,5 +1,5 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
+const lexer = @import("kirana_lexer");
 
 /// Lossless source representation. Tokens retain their source slices, so
 /// comments, whitespace boundaries, newlines, and malformed regions can be

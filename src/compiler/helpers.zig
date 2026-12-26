@@ -1,6 +1,6 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const bytecode = @import("ravi_bytecode");
+const lexer = @import("kirana_lexer");
+const bytecode = @import("kirana_bytecode");
 
 pub fn sourceLocation(token: lexer.Token) bytecode.SourceLocation {
     return .{ .start_offset = token.start_offset, .end_offset = token.end_offset, .line = token.line, .column = token.column };

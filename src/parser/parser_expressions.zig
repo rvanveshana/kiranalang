@@ -1,7 +1,7 @@
 const std = @import("std");
-const lexer_mod = @import("ravi_lexer");
-const ast = @import("ravi_ast");
-const config = @import("ravi_config");
+const lexer_mod = @import("kirana_lexer");
+const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 const precedence = @import("precedence.zig");
 const helpers = @import("helpers.zig");
 

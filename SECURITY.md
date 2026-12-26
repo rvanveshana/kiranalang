@@ -1,6 +1,6 @@
 # Security policy
 
-Ravi Kannada is experimental and does not yet have supported release branches or a
+KiranaLang is experimental and does not yet have supported release branches or a
 stable security-update schedule.
 
 Do not open a public issue for a vulnerability that could put users or systems at

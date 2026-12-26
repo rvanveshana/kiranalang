@@ -1,12 +1,12 @@
 # kirana: language=en
-async def work(n: int):
+def work(n: int):
     return n * 3 + 1
 
 total = 0
 i = 0
 while i < 200:
-    t1 = work(i)
-    t2 = work(i + 1)
+    t1 = async work(i)
+    t2 = async work(i + 1)
     total = total + await t1 + await t2
     i = i + 1
 print(total)

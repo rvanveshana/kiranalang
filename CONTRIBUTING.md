@@ -1,6 +1,6 @@
-# Contributing to Ravi Kannada
+# Contributing to KiranaLang
 
-Thank you for helping build Ravi Kannada. Contributions are welcome from learners,
+Thank you for helping build KiranaLang. Contributions are welcome from learners,
 language users, documentarians, designers, and compiler developers.
 
 Help us build a fast, flexible, robust language with dynamic values, useful type
@@ -8,7 +8,7 @@ checks, async execution, threading, and equivalent English/Kannada APIs.
 
 ## Find a contribution
 
-Visit [Ravi on GitHub](https://github.com/rvanveshana/ravi) and choose an
+Visit [KiranaLang on GitHub](https://github.com/rvanveshana/ravi) and choose an
 [issue form](https://github.com/rvanveshana/ravi/issues/new/choose). Search
 [good first issues](https://github.com/rvanveshana/ravi/labels/good%20first%20issue)
 or [help wanted](https://github.com/rvanveshana/ravi/labels/help%20wanted), or
@@ -22,7 +22,7 @@ an agreed scope and explicit acceptance criteria before implementation.
 
 ## Before you start
 
-Search existing issues before opening a new one. For a bug, include a minimal `.rk`
+Search existing issues before opening a new one. For a bug, include a minimal `.krn`
 program, source profile, actual and expected behavior, operating system, and Zig
 version. Discuss new syntax, semantics, public APIs, and broad architectural changes
 in an issue before investing in an implementation.
@@ -36,8 +36,8 @@ explain the observable behavior it changes.
 2. Clone your fork and create a branch:
 
 ```shell
-git clone https://github.com/YOUR_USERNAME/ravi.git
-cd ravi
+git clone https://github.com/YOUR_USERNAME/kiranalang.git
+cd kiranalang
 git remote add upstream https://github.com/rvanveshana/ravi.git
 git switch -c fix/short-description
 ```

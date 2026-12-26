@@ -1,5 +1,5 @@
 const std = @import("std");
-const config = @import("ravi_config");
+const config = @import("kirana_config");
 
 pub const TokenKind = enum {
     identifier,

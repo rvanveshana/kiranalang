@@ -1,5 +1,5 @@
 const std = @import("std");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub const Array = struct {
     allocator: std.mem.Allocator = std.heap.page_allocator,

@@ -23,28 +23,32 @@ def make_adder(base: int):
     return fn(x: int) => base + x
 ```
 
-## JS-Like `async`/`await` & Channels
+## Colorless Caller-Side `async`/`await` (No Function Coloring!)
 
-Calling an `async` function immediately returns a concurrent task handle:
+Every function is a normal function — synchronous by default, with non-blocking timers & I/O behind the scenes. The **caller** decides when to run any function concurrently:
 
 ```python
 # kirana: language=en
-async def fetch(id: int):
+def fetch(id: int):
     sleep(1)
     return id * 10
 
-t1 = fetch(3)
-t2 = fetch(4)
+# Synchronous call:
+one = fetch(1)
+
+# Caller-side concurrent calls (no `async def` needed!):
+t1 = async fetch(3)
+t2 = async fetch(4)
 print(await t1 + await t2)  # 70
 ```
 
 Same in Kannada Unicode:
 ```python
-ಅಸಮ ಕ್ರಿಯೆ ತರು(id: ಸಂಖ್ಯೆ):
+ಕ್ರಿಯೆ ತರು(id: ಸಂಖ್ಯೆ):
     ಮಲಗು(1)
     ಕೊಡು id * 10
 
-ಮುದ್ರಿಸು(ಕಾಯು ತರು(3) + ಕಾಯು ತರು(4))
+ಮುದ್ರಿಸು(ಕಾಯು ಅಸಮ ತರು(3) + ಕಾಯು ಅಸಮ ತರು(4))
 ```
 
 See runnable examples: [examples/05_functions_and_closures.krn](../examples/05_functions_and_closures.krn), [examples/11_async_and_channels.krn](../examples/11_async_and_channels.krn).

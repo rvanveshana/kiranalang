@@ -90,14 +90,14 @@
 ಗುಂಪು = {1, 2}.koodu({2, 3})
 ಸಂಗ್ರಹ_ಅಂಕ = ಕೋಶ.tago("a") + ಕೋಶ.tago("b") + ಗುಂಪು.gatra()
 
-# 6. JS-like async/await + bounded channel
-ಅಸಮ ಕ್ರಿಯೆ ಕೆಲಸ(v: ಸಂಖ್ಯೆ):
+# 6. Colorless caller-side async/await + bounded channel
+ಕ್ರಿಯೆ ಕೆಲಸ(v: ಸಂಖ್ಯೆ):
     ಮಲಗು(1)
     ಕೊಡು v * 4
 
 ch = channel(2)
-send(ch, ಕಾಯು ಕೆಲಸ(6))
-send(ch, ಕಾಯು ಕೆಲಸ(9))
+send(ch, ಕಾಯು ಅಸಮ ಕೆಲಸ(6))
+send(ch, ಕಾಯು ಅಸಮ ಕೆಲಸ(9))
 ಅಸಮ_ಅಂಕ = receive(ch) + receive(ch)
 close(ch)
 

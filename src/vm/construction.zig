@@ -1,8 +1,8 @@
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const state_helpers = @import("state_helpers.zig");
 const value_runtime = @import("value_runtime.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub fn instance(comptime Error: type, self: anytype, operand: i64, class_count: usize) Error!void {
     if (operand < 0 or operand >= @as(i64, @intCast(class_count))) return error.InvalidFunction;

@@ -1,5 +1,5 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
+const ast = @import("kirana_ast");
 
 pub fn formattedPlaceholderEnd(source: []const u8, start: usize, end: usize) ?usize {
     var parentheses: usize = 0;

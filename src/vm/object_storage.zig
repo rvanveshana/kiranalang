@@ -1,10 +1,10 @@
 const std = @import("std");
 const errors = @import("errors.zig");
 const heap = @import("heap.zig");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const frames = @import("frames.zig");
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 
 pub fn ensure(allocator: std.mem.Allocator, comptime T: type, storage: *[]T, required: usize) !void {
     if (required <= storage.len) return;
@@ -76,7 +76,7 @@ pub fn newClosure(self: anytype, function_index: usize, capture_count: usize) er
     return slot;
 }
 
-pub fn newCell(self: anytype, value: @import("ravi_vm_value").Value) errors.RuntimeError!usize {
+pub fn newCell(self: anytype, value: @import("kirana_vm_value").Value) errors.RuntimeError!usize {
     try ensure(self.allocator, *heap.ManagedCell, &self.cells, self.cell_count + 1);
     const slot = self.cell_count;
     const cell = self.collector.createManaged(heap.ManagedCell, heap.destroyCell) catch return error.OutOfMemory;
@@ -128,6 +128,7 @@ pub fn instanceIsA(instance: *const heap.ManagedInstance, classes: []const bytec
 pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
     self.collector.clearRoots();
     self.gc_roots.clearRetainingCapacity();
+    self.string_map.clearRetainingCapacity();
     var seen = std.AutoHashMap(u64, void).init(self.allocator);
     defer seen.deinit();
     var worklist: std.ArrayListUnmanaged(Value) = .empty;

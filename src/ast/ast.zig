@@ -10,7 +10,7 @@ pub const BinaryOp = enum { add, subtract, multiply, divide, modulo, equal, not_
 pub const Visibility = enum { public, private, protected, internal };
 
 pub const Expr = struct {
-    language: ?@import("ravi_config").SourceLanguage = null,
+    language: ?@import("kirana_config").SourceLanguage = null,
     parenthesized: bool = false,
     span: Span,
     kind: Kind,
@@ -46,7 +46,7 @@ pub const Decorator = struct { name: []const u8, span: Span };
 pub const ParseDiagnostic = struct { message: []const u8, span: Span };
 
 pub const Stmt = struct {
-    language: ?@import("ravi_config").SourceLanguage = null,
+    language: ?@import("kirana_config").SourceLanguage = null,
     span: Span,
     kind: Kind,
 
@@ -56,7 +56,7 @@ pub const Stmt = struct {
         yield_stmt: ?ExprId,
         raise_stmt: ?ExprId,
         import: struct { module: []const u8, names_first: usize, names_count: usize },
-        function: struct { name: []const u8, method_name: ?[]const u8 = null, params_first: usize, params_count: usize, return_type: ?[]const u8, body_first: usize, body_count: usize, decorators_first: usize, decorators_count: usize, visibility: Visibility, is_async: bool = false },
+        function: struct { name: []const u8, method_name: ?[]const u8 = null, params_first: usize, params_count: usize, return_type: ?[]const u8, body_first: usize, body_count: usize, decorators_first: usize, decorators_count: usize, visibility: Visibility },
         class_decl: struct { name: []const u8, base: ?[]const u8 = null, body_first: usize, body_count: usize, visibility: Visibility },
         control: struct { keyword: []const u8, condition: ?ExprId, body_first: usize, body_count: usize, else_first: usize = 0, else_count: usize = 0, target: ?[]const u8 = null, iterable: ?ExprId = null },
         try_stmt: struct { body_first: usize, body_count: usize, except_first: usize = 0, except_count: usize = 0, except_binding: ?[]const u8 = null, except_match: ?ExprId = null, except_type: ?[]const u8 = null, finally_first: usize = 0, finally_count: usize = 0 },
@@ -66,7 +66,7 @@ pub const Stmt = struct {
 };
 
 pub const Module = struct {
-    language: @import("ravi_config").SourceLanguage = .kn,
+    language: @import("kirana_config").SourceLanguage = .kn,
     allocator: std.mem.Allocator,
     expressions: std.ArrayListUnmanaged(Expr) = .empty,
     collection_items: std.ArrayListUnmanaged(ExprId) = .empty,

@@ -1,5 +1,5 @@
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 const state_helpers = @import("state_helpers.zig");
 
 pub fn initialize(self: anytype, chunk: *const bytecode.Chunk, function_index: usize, args: []const Value) !void {

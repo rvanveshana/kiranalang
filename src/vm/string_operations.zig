@@ -1,5 +1,5 @@
 const std = @import("std");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const state_helpers = @import("state_helpers.zig");
 const value_runtime = @import("value_runtime.zig");

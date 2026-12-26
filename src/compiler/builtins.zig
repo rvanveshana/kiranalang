@@ -1,5 +1,5 @@
 const std = @import("std");
-const config = @import("ravi_config");
+const config = @import("kirana_config");
 
 pub fn functionReference(comptime Error: type, compiler: anytype, chunk: anytype, module: anytype, name: []const u8) Error!bool {
     const index = compiler.findAstFunction(module, name) orelse return false;

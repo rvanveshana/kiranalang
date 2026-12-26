@@ -22,7 +22,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Ravi commit, Zig version, optimization mode, OS, architecture, and CPU count.
+      description: KiranaLang commit, Zig version, optimization mode, OS, architecture, and CPU count.
     validations:
       required: true
   - type: dropdown

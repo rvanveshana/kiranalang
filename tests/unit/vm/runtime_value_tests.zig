@@ -1,6 +1,6 @@
 const std = @import("std");
-const Value = @import("ravi_vm_value").Value;
-const collections = @import("ravi_vm_collections");
+const Value = @import("kirana_vm_value").Value;
+const collections = @import("kirana_vm_collections");
 
 test "the live NaN-boxed runtime values operate on dynamic arrays" {
     var array = collections.Array.init(std.testing.allocator);

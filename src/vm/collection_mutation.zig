@@ -1,8 +1,8 @@
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const state_helpers = @import("state_helpers.zig");
 const value_runtime = @import("value_runtime.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub fn storeIndex(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top < 3) return error.StackUnderflow;
@@ -126,7 +126,26 @@ pub fn reverseOrSort(comptime Error: type, self: anytype, reverse: bool) Error!v
     const handle = self.stack[self.stack_top - 1];
     const slot = value_runtime.arraySlot(handle) orelse return error.InvalidInstruction;
     if (slot >= self.array_count) return error.InvalidInstruction;
-    if (reverse) collections.reverse(self.arrays[slot]) else collections.sort(self.arrays[slot]);
+    if (reverse) {
+        collections.reverse(self.arrays[slot]);
+    } else if (self.arrays[slot].len > 1 and self.arrays[slot].items[0].handleKind() == .string) {
+        const items = self.arrays[slot].items[0..self.arrays[slot].len];
+        var i: usize = 1;
+        while (i < items.len) : (i += 1) {
+            const key = items[i];
+            const key_bytes = self.stringSlice(key) orelse continue;
+            var j: usize = i;
+            while (j > 0) {
+                const prev_bytes = self.stringSlice(items[j - 1]) orelse break;
+                if (@import("std").mem.order(u8, prev_bytes, key_bytes) != .gt) break;
+                items[j] = items[j - 1];
+                j -= 1;
+            }
+            items[j] = key;
+        }
+    } else {
+        collections.sort(self.arrays[slot]);
+    }
     self.stack_top -= 1;
 }
 

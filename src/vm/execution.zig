@@ -1,8 +1,9 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const collections = @import("ravi_vm_collections");
+const is_freestanding = @import("builtin").os.tag == .freestanding;
+const bytecode = @import("kirana_bytecode");
+const collections = @import("kirana_vm_collections");
 const RuntimeError = @import("errors.zig").RuntimeError;
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const state_helpers = @import("state_helpers.zig");
 const call_runtime = @import("call_runtime.zig");
 const object_storage = @import("object_storage.zig");
@@ -21,17 +22,17 @@ const range_operations = @import("range_operations.zig");
 const stack_operations = @import("stack_operations.zig");
 const arithmetic_operations = @import("arithmetic_operations.zig");
 const control_flow = @import("control_flow.zig");
-const async_state = @import("ravi_async_state");
-const task_suspension = @import("task_suspension.zig");
+const async_state = @import("kirana_async_state");
+const task_suspension = if (is_freestanding) struct {} else @import("task_suspension.zig");
 const integer = value_runtime.integer;
 const makeHandle = value_runtime.makeHandle;
 const dictSlot = value_runtime.dictSlot;
 
 pub const ResumableResult = union(enum) { suspended: Value, completed: Value };
 pub fn execute(self: anytype, chunk: *const bytecode.Chunk) RuntimeError!Value {
-    errdefer @import("tasks.zig").cancelScope(self);
+    errdefer if (!is_freestanding) @import("tasks.zig").cancelScope(self);
     const result = try executeInternal(self, chunk, null, 0, null, true);
-    try @import("tasks.zig").joinScope(self);
+    if (!is_freestanding) try @import("tasks.zig").joinScope(self);
     try object_storage.refreshRoots(self);
     self.collector.collect() catch return error.OutOfMemory;
     return switch (result) {
@@ -50,7 +51,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
     if (!verified) chunk.verifyWithAllocator(self.allocator) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidInstruction;
     self.metrics.verification_ns += self.metrics.now(self.host_io) - verification_started;
     if (reset) {
-        @import("tasks.zig").closeScope(self);
+        if (!is_freestanding) @import("tasks.zig").closeScope(self);
         for (self.gc_roots.items) |root| self.collector.removeRoot(root);
         self.gc_roots.clearRetainingCapacity();
         state_helpers.clearFrames(self);
@@ -76,7 +77,9 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
     var quantum: usize = 0;
     while (ip < code_len) : (ip += 1) {
         if (has_hooks) {
-            if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
+            if (!is_freestanding) {
+                if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
+            }
             if (self.debugger) |debugger| {
                 try object_storage.refreshRoots(self);
                 self.collector.safepoint() catch return error.OutOfMemory;
@@ -264,7 +267,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     }
                     try control_flow.jumpIfFalse(RuntimeError, self, instruction.operand, &ip, code_len);
                 },
-                .host_call => if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() },
+                .host_call => {
+                    if (is_freestanding) return error.InvalidInstruction;
+                    if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
+                },
                 .halt => {
                     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];
                     if (machine) |state| state.complete(value) catch |err| return machineError(err);
@@ -327,9 +333,13 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .box_dynamic => {},
                 .unbox_integer, .guard_integer => try stack_operations.guardInteger(RuntimeError, self),
                 .sleep => {
-                    if (task_suspension.sleep(self, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
+                    if (is_freestanding) {
+                        if (self.stack_top == 0) return error.StackUnderflow;
+                        self.stack[self.stack_top - 1] = Value.nil();
+                    } else if (task_suspension.sleep(self, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
                 },
                 .spawn => {
+                    if (is_freestanding) return error.InvalidInstruction;
                     if (instruction.operand < 0) return error.InvalidInstruction;
                     const arity: usize = @intCast(instruction.operand);
                     if (self.stack_top < arity + 1) return error.StackUnderflow;
@@ -339,6 +349,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     try state_helpers.push(self, future);
                 },
                 .wait => {
+                    if (is_freestanding) return error.InvalidInstruction;
                     if (task_suspension.wait(self, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
                 },
                 .make_array, .make_tuple, .make_set => {
@@ -397,37 +408,115 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (self.stack_top == 0) return error.StackUnderflow;
                     const value = self.stack[self.stack_top - 1];
                     self.stack_top -= 1;
-                    if (value.handleKind() == .string) {
-                        const slot = value.handleIndex().?;
-                        if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                        std.debug.print("{s}\n", .{self.strings.items[slot].bytes});
-                    } else if (value.isInt()) {
-                        std.debug.print("{d}\n", .{value.asInt()});
-                    } else if (value.isBool()) {
-                        std.debug.print("{s}\n", .{if (value.asBool()) "true" else "false"});
-                    } else if (value.isFloat()) {
-                        std.debug.print("{d}\n", .{value.asFloat()});
-                    } else {
-                        std.debug.print("<{s}>\n", .{if (value.handleKind()) |kind| @tagName(kind) else "none"});
+                    if (self.output_buffer) |buf| {
+                        var tmp: [64]u8 = undefined;
+                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
+                            const slot = value.handleIndex().?;
+                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
+                            break :blk_s self.strings.items[slot].bytes;
+                        } else if (value.isInt())
+                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
+                        else if (value.isBool())
+                            (if (value.asBool()) "true" else "false")
+                        else if (value.isFloat())
+                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
+                        else
+                            (if (value.handleKind()) |kind| @tagName(kind) else "none");
+                        buf.appendSlice(self.allocator, slice) catch return error.OutOfMemory;
+                        buf.append(self.allocator, '\n') catch return error.OutOfMemory;
+                    } else if (!is_freestanding) {
+                        if (value.handleKind() == .string) {
+                            const slot = value.handleIndex().?;
+                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
+                            std.debug.print("{s}\n", .{self.strings.items[slot].bytes});
+                        } else if (value.isInt()) {
+                            std.debug.print("{d}\n", .{value.asInt()});
+                        } else if (value.isBool()) {
+                            std.debug.print("{s}\n", .{if (value.asBool()) "true" else "false"});
+                        } else if (value.isFloat()) {
+                            std.debug.print("{d}\n", .{value.asFloat()});
+                        } else {
+                            std.debug.print("<{s}>\n", .{if (value.handleKind()) |kind| @tagName(kind) else "none"});
+                        }
                     }
                     self.pub_printed = true;
                 },
                 .divide => try arithmetic_operations.binary(RuntimeError, self, .divide, &ip),
                 .negate => try stack_operations.negate(RuntimeError, self),
                 .not => try stack_operations.logicalNot(RuntimeError, self),
-                .equal, .not_equal, .logic_and, .logic_or => try arithmetic_operations.compare(RuntimeError, self, instruction.op, &ip),
-                .try_begin => try exceptions.begin(RuntimeError, self, instruction.operand, code_len),
-                .try_end => exceptions.end(self),
-                .call => try doCall(self, .call, chunk, instruction.operand, &ip),
-                .call_method => try doCall(self, .call_method, chunk, instruction.operand, &ip),
-                .call_super => try doCall(self, .call_super, chunk, instruction.operand, &ip),
-                .call_value => try doCall(self, .call_value, chunk, instruction.operand, &ip),
+                .equal => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() == rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .equal, &ip);
+                },
+                .not_equal => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() != rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        }
+                    }
+                    try arithmetic_operations.compare(RuntimeError, self, .not_equal, &ip);
+                },
+                .call => {
+                    if (!has_hooks and instruction.operand >= 0) {
+                        const fn_idx: usize = @intCast(instruction.operand);
+                        if (fn_idx < chunk.functions.items.len and self.frame_top + 1 < self.frames.len) {
+                            const function = chunk.functions.items[fn_idx];
+                            if (self.stack_top >= function.arity and function.arity <= @import("frames.zig").inline_local_capacity and function.entry > 0) {
+                                const base = self.stack_top - function.arity;
+                                self.frame_top += 1;
+                                const frame = &self.frames[self.frame_top];
+                                frame.return_ip = ip;
+                                frame.base = base;
+                                frame.local_count = function.arity;
+                                frame.captures = &.{};
+                                frame.owner_class = null;
+                                for (0..function.arity) |i| frame.inline_locals[i] = self.stack[base + i];
+                                ip = function.entry - 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try doCall(self, .call, chunk, instruction.operand, &ip);
+                },
                 .return_value => {
+                    if (!has_hooks and self.frame_top > 0 and self.stack_top > 0) {
+                        const frame = &self.frames[self.frame_top];
+                        if (frame.heap_locals.len == 0) {
+                            const ret_val = self.stack[self.stack_top - 1];
+                            const old_base = frame.base;
+                            const return_ip = frame.return_ip;
+                            frame.local_count = 0;
+                            self.frame_top -= 1;
+                            if (self.trace_count > 0) self.trace_count -= 1;
+                            self.stack_top = old_base + 1;
+                            self.stack[old_base] = ret_val;
+                            ip = return_ip;
+                            continue;
+                        }
+                    }
                     if (try control_flow.returnValue(RuntimeError, self, &ip)) |value| {
                         if (machine) |state| state.complete(value) catch |err| return machineError(err);
                         return .{ .completed = value };
                     }
                 },
+                .logic_and, .logic_or => try arithmetic_operations.compare(RuntimeError, self, instruction.op, &ip),
+                .try_begin => try exceptions.begin(RuntimeError, self, instruction.operand, code_len),
+                .try_end => exceptions.end(self),
+                .call_method => try doCall(self, .call_method, chunk, instruction.operand, &ip),
+                .call_super => try doCall(self, .call_super, chunk, instruction.operand, &ip),
+                .call_value => try doCall(self, .call_value, chunk, instruction.operand, &ip),
             }
             break :blk {};
         };

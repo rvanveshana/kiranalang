@@ -91,14 +91,14 @@ d = {"a": sl[0], "b": sl[1]}
 s = {1, 2}.union({2, 3})
 col_score = d.get("a") + d.get("b") + s.length()
 
-# 6. JS-like async/await + bounded channel
-async def work(v: int):
+# 6. Colorless caller-side async/await + bounded channel
+def work(v: int):
     sleep(1)
     return v * 4
 
 ch = channel(2)
-send(ch, await work(6))
-send(ch, await work(9))
+send(ch, await async work(6))
+send(ch, await async work(9))
 async_score = receive(ch) + receive(ch)
 close(ch)
 

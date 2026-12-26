@@ -3,10 +3,10 @@
 //! call backtrace, and source-line listing.
 
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const debug_mod = @import("ravi_debug");
-const Vm = @import("ravi_vm").Vm;
-const SourceManager = @import("ravi_source").Manager;
+const bytecode = @import("kirana_bytecode");
+const debug_mod = @import("kirana_debug");
+const Vm = @import("kirana_vm").Vm;
+const SourceManager = @import("kirana_source").Manager;
 
 pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, sources: *const SourceManager, initial_break_line: ?usize) !void {
     var debugger = debug_mod.Debugger.init(allocator);
@@ -160,7 +160,7 @@ fn printBacktrace(vm: *const Vm, chunk: *const bytecode.Chunk, sources: *const S
     }
 }
 
-fn printValue(vm: *const Vm, value: @import("ravi_vm").RuntimeValue) void {
+fn printValue(vm: *const Vm, value: @import("kirana_vm").RuntimeValue) void {
     if (vm.stringSlice(value)) |s| {
         std.debug.print("\"{s}\"", .{s});
     } else if (value.isInt()) {

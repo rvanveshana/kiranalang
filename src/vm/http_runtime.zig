@@ -2,9 +2,9 @@
 //! runtime for KiranaLang. Enforces explicit timeouts and bounded response sizes.
 
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
-const collections = @import("ravi_vm_collections");
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
+const collections = @import("kirana_vm_collections");
 const Error = @import("errors.zig").RuntimeError;
 const state = @import("state_helpers.zig");
 const storage = @import("object_storage.zig");

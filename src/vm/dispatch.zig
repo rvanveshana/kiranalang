@@ -1,5 +1,5 @@
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 
 pub const ExecutionResult = union(enum) {
     ok: Value,
@@ -34,7 +34,7 @@ pub const FastDispatcher = struct {
                     const right = stack[top - 1];
                     const left = stack[top - 2];
                     if (!left.isInt() or !right.isInt()) return .{ .runtime_error = "type error" };
-                    const sum = @import("ravi_vm_value").integer_arithmetic.evaluate(.add, left.asInt(), right.asInt()) catch return .{ .runtime_error = "integer out of range" };
+                    const sum = @import("kirana_vm_value").integer_arithmetic.evaluate(.add, left.asInt(), right.asInt()) catch return .{ .runtime_error = "integer out of range" };
                     stack[top - 2] = Value.fromInt(sum);
                     top -= 1;
                 },

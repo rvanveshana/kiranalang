@@ -1,7 +1,7 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const ast = @import("ravi_ast");
-const ast_helpers = @import("ravi_ast_helpers");
+const bytecode = @import("kirana_bytecode");
+const ast = @import("kirana_ast");
+const ast_helpers = @import("kirana_ast_helpers");
 const helpers = @import("helpers.zig");
 const AstLoopContext = ast_helpers.LoopContext;
 

@@ -15,7 +15,7 @@ body:
     attributes:
       label: Proposed API and example
       description: Include module, arguments, return values, Kannada names/aliases, and English aliases tied to the same implementation.
-      render: ravi
+      render: python
     validations:
       required: true
   - type: textarea
@@ -36,4 +36,4 @@ body:
     id: alternatives
     attributes:
       label: Alternatives and scope
-      description: Explain what belongs in Ravi source, what requires a host primitive, and what can remain outside the core library.
+      description: Explain what belongs in KiranaLang source, what requires a host primitive, and what can remain outside the core library.

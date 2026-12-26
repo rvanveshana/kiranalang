@@ -1,20 +1,21 @@
 const std = @import("std");
-const Lexer = @import("ravi_lexer").Lexer;
-const Parser = @import("ravi_parser").Parser;
-const gc = @import("ravi_gc");
-const Pipeline = @import("ravi_pipeline").Pipeline;
-const Linker = @import("ravi_linker").Linker;
-const ast = @import("ravi_ast");
-const bytecode = @import("ravi_bytecode");
-const Vm = @import("ravi_vm").Vm;
+const Lexer = @import("kirana_lexer").Lexer;
+const Parser = @import("kirana_parser").Parser;
+const gc = @import("kirana_gc");
+const Pipeline = @import("kirana_pipeline").Pipeline;
+const Linker = @import("kirana_linker").Linker;
+const ast = @import("kirana_ast");
+const bytecode = @import("kirana_bytecode");
+const Vm = @import("kirana_vm").Vm;
 const exception_diagnostics = @import("vm/exception_diagnostics.zig");
-const debug_mod = @import("ravi_debug");
-const SourceManager = @import("ravi_source").Manager;
+const debug_mod = @import("kirana_debug");
+const SourceManager = @import("kirana_source").Manager;
 const cli_diagnostics = @import("diagnostics/cli.zig");
-const formatter = @import("ravi_formatter");
-const ModuleLoader = @import("ravi_loader").Loader;
-const config = @import("ravi_config");
+const formatter = @import("kirana_formatter");
+const ModuleLoader = @import("kirana_loader").Loader;
+const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
+const aot_zig = @import("compiler/aot_zig.zig");
 const version = "0.2.0-dev";
 const sample =
     "kriya calculate(a: int, b: int):\n" ++
@@ -43,12 +44,13 @@ pub fn main(init: std.process.Init) !void {
     }
     var mode: []const u8 = "check";
     var path: ?[]const u8 = null;
+    var out_path: ?[]const u8 = null;
     var port: u16 = 8080;
     var break_line: ?usize = null;
     var language_override: ?config.SourceLanguage = null;
     var diagnostic_format: cli_diagnostics.DiagnosticFormat = .human;
     var profile = @import("profiling.zig").Profile{ .io = init.io };
-    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "test") or std.mem.eql(u8, first_arg, "debug") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
+    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "build") or std.mem.eql(u8, first_arg, "test") or std.mem.eql(u8, first_arg, "debug") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
         mode = first_arg;
     } else if (std.mem.eql(u8, first_arg, "--lang")) {
         const name = args.next() orelse {
@@ -89,6 +91,11 @@ pub fn main(init: std.process.Init) !void {
             };
             port = std.fmt.parseInt(u16, raw_port, 10) catch {
                 std.debug.print("invalid port: {s}\n", .{raw_port});
+                std.process.exit(2);
+            };
+        } else if (std.mem.eql(u8, argument, "-o") or std.mem.eql(u8, argument, "--out")) {
+            out_path = args.next() orelse {
+                std.debug.print("missing output path after -o\n", .{});
                 std.process.exit(2);
             };
         } else if (std.mem.eql(u8, argument, "--break")) {
@@ -205,15 +212,35 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
     if (std.mem.eql(u8, mode, "serve")) {
-        try @import("ravi_vm").http.serveTcp(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, port);
+        try @import("kirana_vm").http.serveTcp(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, port);
         return;
     }
     if (std.mem.eql(u8, mode, "cgi")) {
         const method = init.minimal.environ.getAlloc(collector.allocator(), "REQUEST_METHOD") catch "GET";
         const req_path = init.minimal.environ.getAlloc(collector.allocator(), "PATH_INFO") catch "/";
-        const res = try @import("ravi_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path });
+        const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path });
         defer std.heap.smp_allocator.free(res.body);
-        std.debug.print("Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("ravi_vm").http.statusText(res.status), res.body });
+        std.debug.print("Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.body });
+        return;
+    }
+    if (std.mem.eql(u8, mode, "build")) {
+        const target_mod = if (linked) |*value| value else &module;
+        const zig_src = aot_zig.emitZig(collector.allocator(), target_mod) catch |err| {
+            std.debug.print("AOT build error: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        };
+        const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
+        const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
+        defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
+        const emit_arg = if (out_path) |o| try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{o}) else try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}.exe", .{stem});
+        var child = try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
+        const term = try child.wait(init.io);
+        if (term != .exited or term.exited != 0) {
+            std.debug.print("AOT native compilation failed\n", .{});
+            std.process.exit(1);
+        }
+        std.debug.print("Built native AOT binary: {s}\n", .{out_path orelse stem});
         return;
     }
     if (std.mem.eql(u8, mode, "debug")) {
@@ -238,7 +265,7 @@ pub fn main(init: std.process.Init) !void {
         defer vm.deinit();
         profile.begin();
         const result = vm.run(&chunk) catch |err| {
-            const location: @import("ravi_bytecode").SourceLocation = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
+            const location: @import("kirana_bytecode").SourceLocation = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
             var exception_message_buffer: [256]u8 = undefined;
             const origin = source_manager.get(@enumFromInt(location.source_id)) orelse managed_source;
             cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", exception_diagnostics.formatMessage(&exception_message_buffer, err), location);
@@ -247,7 +274,7 @@ pub fn main(init: std.process.Init) !void {
             while (frame_index > 0) {
                 frame_index -= 1;
                 const frame = vm.trace[frame_index];
-                const frame_location: @import("ravi_bytecode").SourceLocation = if (frame.instruction < chunk.source_map.items.len) chunk.source_map.items[frame.instruction] else .{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
+                const frame_location: @import("kirana_bytecode").SourceLocation = if (frame.instruction < chunk.source_map.items.len) chunk.source_map.items[frame.instruction] else .{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
                 const frame_source = source_manager.get(@enumFromInt(frame_location.source_id)) orelse managed_source;
                 std.debug.print("  at {s} ({s}:{d}:{d})\n", .{ frame.function, frame_source.name, frame_location.line, frame_location.column });
             }
@@ -268,7 +295,8 @@ fn printHelp() void {
         \\
         \\Commands:
         \\  check       Resolve, type-check, compile and verify a module
-        \\  run         Compile and execute a module
+        \\  run         Compile and execute a module on the bytecode VM
+        \\  build       Compile a module AOT to a native binary via Zig/LLVM (-o out)
         \\  test        Run a KiranaLang test suite (.krn)
         \\  debug       Launch interactive source-level debugger
         \\  serve       Serve a module over HTTP/1.1 (compile once, run per request)

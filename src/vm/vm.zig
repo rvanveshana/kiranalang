@@ -1,30 +1,45 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const debug = @import("ravi_debug");
-const gc = @import("ravi_gc");
-const collections = @import("ravi_vm_collections");
+const builtin = @import("builtin");
+const is_freestanding = builtin.os.tag == .freestanding;
+const bytecode = @import("kirana_bytecode");
+const debug = @import("kirana_debug");
+const gc = @import("kirana_gc");
+const collections = @import("kirana_vm_collections");
 const trace_runtime = @import("trace.zig");
 const errors = @import("errors.zig");
 const frames = @import("frames.zig");
 const state_helpers = @import("state_helpers.zig");
 const call_runtime = @import("call_runtime.zig");
 const heap = @import("heap.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const value_runtime = @import("value_runtime.zig");
 const execution = @import("execution.zig");
-const async_state = @import("ravi_async_state");
-const scheduler = @import("ravi_scheduler");
+const async_state = @import("kirana_async_state");
+const scheduler = if (is_freestanding) struct {
+    pub const Scheduler = struct {};
+} else @import("kirana_scheduler");
 pub const RuntimeValue = Value;
 pub const collection_primitives = collections;
-pub const http = @import("http_runtime.zig");
+pub const http = if (is_freestanding) struct {} else @import("http_runtime.zig");
 
 pub const RuntimeError = errors.RuntimeError;
 pub const RuntimeType = errors.TypeId;
 pub const ResumableResult = execution.ResumableResult;
 const Frame = frames.Frame;
 
-const tasks = @import("tasks.zig");
+const tasks = if (is_freestanding) struct {
+    pub const Future = struct { cached: ?Value = null };
+    pub const Entry = struct { future: ?*Future = null, generation: u32 = 0 };
+    pub fn spawn(_: anytype, _: anytype, _: usize, _: []const Value) RuntimeError!Value { return error.InvalidInstruction; }
+    pub fn wait(_: anytype, _: Value) RuntimeError!Value { return error.InvalidInstruction; }
+    pub fn cancel(_: anytype, _: Value) RuntimeError!void { return error.InvalidInstruction; }
+    pub fn release(_: anytype, _: Value) RuntimeError!void { return error.InvalidInstruction; }
+    pub fn closeScope(_: anytype) void {}
+} else @import("tasks.zig");
 const TaskFuture = tasks.Future;
+const SharedChannel = if (is_freestanding) struct {} else @import("shared_channel.zig").Shared;
+const TaskProgram = if (is_freestanding) struct { chunk: bytecode.Chunk } else @import("task_program.zig").Program;
+const HostBackend = if (is_freestanding) struct {} else std.Io.Threaded;
 
 pub const TraceFrame = trace_runtime.Frame;
 test {
@@ -48,11 +63,13 @@ pub const Vm = struct {
     frames: []Frame,
     frame_top: usize = 0,
     pub_printed: bool = false,
+    output_buffer: ?*std.ArrayListUnmanaged(u8) = null,
     arrays: []*heap.ManagedArray = &.{},
     array_count: usize = 0,
     dicts: []*heap.ManagedDict = &.{},
     dict_count: usize = 0,
     strings: std.ArrayListUnmanaged(*heap.ManagedString) = .empty,
+    string_map: std.StringHashMapUnmanaged(usize) = .empty,
     gc_roots: std.ArrayListUnmanaged(*anyopaque) = .empty,
     closures: []*heap.ManagedClosure = &.{},
     closure_count: usize = 0,
@@ -75,20 +92,20 @@ pub const Vm = struct {
     resumable_started: bool = false,
     task_scheduler: ?*scheduler.Scheduler = null,
     owns_task_scheduler: bool = true,
-    task_program: ?*@import("task_program.zig").Program = null,
+    task_program: ?*TaskProgram = null,
     cooperative: bool = false,
     task_ip: usize = 0,
     task_deadline: ?i96 = null,
     task_waiting: ?*TaskFuture = null,
     task_cancelled: ?*std.atomic.Value(bool) = null,
     task_cancel_injected: bool = false,
-    task_channel: ?*@import("shared_channel.zig").Shared = null,
+    task_channel: ?*SharedChannel = null,
     task_channel_send: bool = false,
     task_timeout_deadline: ?i96 = null,
     task_timeout_ip: ?usize = null,
-    channels: std.ArrayListUnmanaged(*@import("shared_channel.zig").Shared) = .empty,
+    channels: std.ArrayListUnmanaged(*SharedChannel) = .empty,
     host_io: ?std.Io = null,
-    host_backend: ?*std.Io.Threaded = null,
+    host_backend: ?*HostBackend = null,
     pending_io: ?*TaskFuture = null,
     pending_io_ip: usize = 0,
     environ: std.process.Environ = .empty,
@@ -114,16 +131,18 @@ pub const Vm = struct {
     }
     pub fn deinit(self: *Vm) void {
         if (self.resumable_machine) |*machine| machine.deinit();
-        if (self.pending_io) |future| {
-            future.awaitReady(self.task_scheduler.?);
-            future.destroy();
-        }
-        tasks.closeScope(self);
-        for (self.channels.items) |channel| channel.release();
-        self.channels.deinit(self.allocator);
-        if (self.host_backend) |backend| {
-            backend.deinit();
-            self.allocator.destroy(backend);
+        if (!is_freestanding) {
+            if (self.pending_io) |future| {
+                future.awaitReady(self.task_scheduler.?);
+                future.destroy();
+            }
+            tasks.closeScope(self);
+            for (self.channels.items) |channel| channel.release();
+            self.channels.deinit(self.allocator);
+            if (self.host_backend) |backend| {
+                backend.deinit();
+                self.allocator.destroy(backend);
+            }
         }
         self.futures.deinit(self.allocator);
         state_helpers.deinit(self);

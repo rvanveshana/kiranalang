@@ -1,6 +1,6 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 const values = @import("value_runtime.zig");
 const state = @import("state_helpers.zig");
 const errors = @import("errors.zig");
@@ -39,14 +39,14 @@ pub fn binary(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
     }
     const left = try values.requireInteger(lhs);
     const right = try values.requireInteger(rhs);
-    const operation: @import("ravi_vm_value").integer_arithmetic.Operation = switch (op) {
+    const operation: @import("kirana_vm_value").integer_arithmetic.Operation = switch (op) {
         .add => .add,
         .subtract => .subtract,
         .multiply => .multiply,
         .divide => .divide,
         else => return error.InvalidInstruction,
     };
-    const result = try @import("ravi_vm_value").integer_arithmetic.evaluate(operation, left, right);
+    const result = try @import("kirana_vm_value").integer_arithmetic.evaluate(operation, left, right);
     self.stack[self.stack_top - 2] = try values.integer(result);
     self.stack_top -= 1;
 }

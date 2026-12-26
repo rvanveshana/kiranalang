@@ -1,10 +1,10 @@
 const std = @import("std");
 const Vm = @import("vm.zig").Vm;
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const host = @import("host_calls.zig");
 const state = @import("state_helpers.zig");
 const storage = @import("object_storage.zig");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const json = @import("json_runtime.zig");
 
 test "JSON rejects duplicate keys cycles invalid UTF8 and integer overflow" {

@@ -3,13 +3,17 @@
 
 from kirana.tasks import channel, send, receive, close
 
-async def compute(job: int):
+def compute(job: int):
     sleep(1)
     return job * 10
 
-t1 = compute(2)
-t2 = compute(3)
-t3 = compute(5)
+# Same function works synchronously by default:
+sync_val = compute(1)
+
+# Caller opts into concurrency at call site (no function coloring!):
+t1 = async compute(2)
+t2 = async compute(3)
+t3 = async compute(5)
 
 ch = channel(3)
 send(ch, await t1)

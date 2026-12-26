@@ -1,11 +1,11 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const bytecode = @import("ravi_bytecode");
-const compiler = @import("ravi_compiler");
-const dispatch = @import("ravi_dispatch");
-const vm_mod = @import("ravi_vm");
-const lexer = @import("ravi_lexer");
-const parser = @import("ravi_parser");
+const ast = @import("kirana_ast");
+const bytecode = @import("kirana_bytecode");
+const compiler = @import("kirana_compiler");
+const dispatch = @import("kirana_dispatch");
+const vm_mod = @import("kirana_vm");
+const lexer = @import("kirana_lexer");
+const parser = @import("kirana_parser");
 const helpers = @import("compiler_vm_test_helpers");
 const compileSource = helpers.compileSource;
 const run = helpers.run;
@@ -97,7 +97,7 @@ test "runtime division faults enter tappu handlers" {
     try std.testing.expectEqual(@as(i64, 7), try helpers.run("kriya fail(value: int):\n    kodu value / 0\n\nresult = 0\nnodu:\n    fail(1)\ntappu:\n    result = 7\nresult\n", .kn));
 }
 
-test "runtime failures retain active Ravi frames and source locations" {
+test "runtime failures retain active KiranaLang frames and source locations" {
     const source = "kriya fail(value: int):\n    kodu value / 0\n\nfail(2)\n";
     var chunk = try helpers.compileSource(source, .kn);
     defer chunk.deinit();

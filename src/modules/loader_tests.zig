@@ -1,7 +1,7 @@
 const std = @import("std");
 const Loader = @import("loader.zig").Loader;
-const config = @import("ravi_config");
-const artifact = @import("ravi_artifact");
+const config = @import("kirana_config");
+const artifact = @import("kirana_artifact");
 
 test "loader parses imports, orders dependencies, and preserves profiles" {
     const Files = struct {
@@ -71,17 +71,17 @@ test "loader validates cached interface artifacts" {
     };
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrFromInt(1));
     defer loader.deinit();
-    const bytes = try artifact.encode(std.testing.allocator, "math", "ravi-debug", 0, "exports");
+    const bytes = try artifact.encode(std.testing.allocator, "math", "kirana-debug", 0, "exports");
     defer std.testing.allocator.free(bytes);
     var decoded = try loader.decodeArtifact(bytes, .{});
     defer decoded.deinit();
     try std.testing.expectEqualStrings("math", decoded.module_name);
     try std.testing.expectError(error.ResourceLimit, loader.decodeArtifact(bytes, .{ .max_payload_bytes = 2 }));
-    try std.testing.expect(try loader.artifactReusable(bytes, "math", "ravi-debug", .kn, .{}));
-    try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "ravi-release", .kn, .{})));
-    try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "ravi-debug", .en, .{})));
+    try std.testing.expect(try loader.artifactReusable(bytes, "math", "kirana-debug", .kn, .{}));
+    try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "kirana-release", .kn, .{})));
+    try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "kirana-debug", .en, .{})));
     var corrupt = try std.testing.allocator.dupe(u8, bytes);
     defer std.testing.allocator.free(corrupt);
     corrupt[corrupt.len - 1] ^= 1;
-    try std.testing.expect(!(try loader.artifactReusable(corrupt, "math", "ravi-debug", .kn, .{})));
+    try std.testing.expect(!(try loader.artifactReusable(corrupt, "math", "kirana-debug", .kn, .{})));
 }

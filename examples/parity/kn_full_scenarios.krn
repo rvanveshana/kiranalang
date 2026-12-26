@@ -90,14 +90,14 @@ d = {"a": sl[0], "b": sl[1]}
 s = {1, 2}.koodu({2, 3})
 col_score = d.tago("a") + d.tago("b") + s.gatra()
 
-# 6. JS-like async/await + bounded channel
-asama kriya work(v: int):
+# 6. Colorless caller-side async/await + bounded channel
+kriya work(v: int):
     malagu(1)
     kodu v * 4
 
 ch = channel(2)
-send(ch, kaayu work(6))
-send(ch, kaayu work(9))
+send(ch, kaayu asama work(6))
+send(ch, kaayu asama work(9))
 async_score = receive(ch) + receive(ch)
 close(ch)
 

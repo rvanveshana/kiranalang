@@ -1,6 +1,6 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const config = @import("ravi_config");
+const lexer = @import("kirana_lexer");
+const config = @import("kirana_config");
 
 test "language profiles and mixed keywords" {
     try std.testing.expectEqual(config.SourceLanguage.en, (try config.languageFromHeader("# kirana: language=en\nfunction x():\n")).?);
@@ -55,11 +55,11 @@ test "lexer rejects numeric literals with multiple decimal points" {
 }
 
 test "lexer keeps raw string prefixes attached to string tokens" {
-    var scan = try lexer.Lexer.init(std.testing.allocator, "path = r'C:\\data\\input.rk'\n");
+    var scan = try lexer.Lexer.init(std.testing.allocator, "path = r'C:\\data\\input.krn'\n");
     defer scan.deinit();
     const tokens = try scan.tokenize();
     try std.testing.expectEqual(lexer.TokenKind.string, tokens[2].kind);
-    try std.testing.expectEqualStrings("r'C:\\data\\input.rk'", tokens[2].lexeme);
+    try std.testing.expectEqualStrings("r'C:\\data\\input.krn'", tokens[2].lexeme);
 }
 
 test "lexer keeps formatted string prefixes attached to string tokens" {

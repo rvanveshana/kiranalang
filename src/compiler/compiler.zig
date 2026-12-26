@@ -1,9 +1,9 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const config = @import("ravi_config");
+const bytecode = @import("kirana_bytecode");
+const config = @import("kirana_config");
 const helpers = @import("helpers.zig");
-const ast = @import("ravi_ast");
-const ast_helpers = @import("ravi_ast_helpers");
+const ast = @import("kirana_ast");
+const ast_helpers = @import("kirana_ast_helpers");
 const ast_compiler = @import("ast_compiler.zig");
 const ast_statements = @import("ast_statements.zig");
 

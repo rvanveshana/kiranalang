@@ -1,5 +1,5 @@
-const bytecode = @import("ravi_bytecode");
-const collections = @import("ravi_vm_collections");
+const bytecode = @import("kirana_bytecode");
+const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const value_runtime = @import("value_runtime.zig");
 

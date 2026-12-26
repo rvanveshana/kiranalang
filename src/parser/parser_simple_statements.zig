@@ -1,6 +1,6 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const config = @import("ravi_config");
+const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 
 pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
 

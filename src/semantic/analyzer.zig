@@ -1,7 +1,7 @@
 const std = @import("std");
-const types = @import("ravi_types");
-const ast = @import("ravi_ast");
-const symbols = @import("ravi_semantic_symbols");
+const types = @import("kirana_types");
+const ast = @import("kirana_ast");
+const symbols = @import("kirana_semantic_symbols");
 
 pub const SemanticError = std.mem.Allocator.Error || error{ DuplicateDeclaration, MissingFunctionType, UnknownVisibilityTarget, UnknownType, UnknownBaseClass, TypeMismatch, InvalidName, InvalidFunction, InvalidScope, UnknownSymbol };
 pub const Visibility = symbols.Visibility;

@@ -1,7 +1,7 @@
 const std = @import("std");
 const method_catalog = @import("builtin_methods.zig");
-const bytecode = @import("ravi_bytecode");
-const ast = @import("ravi_ast");
+const bytecode = @import("kirana_bytecode");
+const ast = @import("kirana_ast");
 const helpers = @import("helpers.zig");
 const builtins = @import("builtins.zig");
 const lambda_lowering = @import("ast_lambda_lowering.zig");
@@ -161,12 +161,6 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 if (helpers.findLocal(names.items, name)) |slot| {
                     try chunk.emit(.{ .op = .load_local, .operand = @intCast(slot) });
                     if (self.findAstFunction(module, name)) |function_index| {
-                        const fn_stmt = module.statements.items[self.ast_state.function_statements[function_index]].kind.function;
-                        if (fn_stmt.is_async and call.keyword_count == 0) {
-                            for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                            try chunk.emit(.{ .op = .spawn, .operand = @intCast(call.arg_count) });
-                            return;
-                        }
                         const function_info = chunk.functions.items[function_index];
                         if (function_info.varargs_index != null or function_info.kwargs_index != null) {
                             const positional_count = call.arg_count -| call.keyword_count;
@@ -203,13 +197,6 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     return;
                 }
                 if (self.findAstFunction(module, name)) |function_index| {
-                    const fn_stmt = module.statements.items[self.ast_state.function_statements[function_index]].kind.function;
-                    if (fn_stmt.is_async and call.keyword_count == 0) {
-                        try chunk.emit(.{ .op = .make_function, .operand = @intCast(function_index) });
-                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                        try chunk.emit(.{ .op = .spawn, .operand = @intCast(call.arg_count) });
-                        return;
-                    }
                     const function_info = chunk.functions.items[function_index];
                     const positional_count = call.arg_count -| call.keyword_count;
                     if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnsupportedOperator;

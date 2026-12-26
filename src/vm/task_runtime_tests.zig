@@ -1,11 +1,11 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 const Vm = @import("vm.zig").Vm;
 const tasks = @import("tasks.zig");
 const Packet = @import("transfer.zig").Packet;
 const storage = @import("object_storage.zig");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 
 fn sleepers(chunk: *bytecode.Chunk) !void {
     try chunk.emit(.{ .op = .halt });

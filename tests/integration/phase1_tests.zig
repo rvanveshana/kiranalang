@@ -1,12 +1,12 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const compiler_mod = @import("ravi_compiler");
-const diagnostics = @import("ravi_diagnostics");
-const lexer = @import("ravi_lexer");
-const parser_mod = @import("ravi_parser");
-const semantic = @import("ravi_semantic");
-const vm_mod = @import("ravi_vm");
-const config = @import("ravi_config");
+const bytecode = @import("kirana_bytecode");
+const compiler_mod = @import("kirana_compiler");
+const diagnostics = @import("kirana_diagnostics");
+const lexer = @import("kirana_lexer");
+const parser_mod = @import("kirana_parser");
+const semantic = @import("kirana_semantic");
+const vm_mod = @import("kirana_vm");
+const config = @import("kirana_config");
 
 fn initializeVm(allocator: std.mem.Allocator) !void {
     var vm = try vm_mod.Vm.initWithCollectorOptions(allocator, .{ .collection_threshold = 1, .stress = true });
@@ -24,12 +24,12 @@ fn diagnosticText(code: []const u8, message: []const u8, line: usize, column: us
 
 test "golden diagnostics cover lexical parsing semantic compile verify and runtime stages" {
     const cases = [_]struct { code: []const u8, message: []const u8, line: usize, column: usize, source: []const u8 }{
-        .{ .code = "RAVI-LEX-001", .message = "InvalidCharacter", .line = 1, .column = 1, .source = "@\n" },
-        .{ .code = "RAVI-PARSE-001", .message = "MissingName", .line = 1, .column = 1, .source = "kriya :\n" },
-        .{ .code = "RAVI-SEM-001", .message = "UnknownName", .line = 1, .column = 1, .source = "kodu missing\n" },
-        .{ .code = "RAVI-COMPILE-001", .message = "InvalidFunction", .line = 2, .column = 5, .source = "kriya main():\n    kodu 1\n" },
-        .{ .code = "RAVI-VERIFY-001", .message = "InvalidJump", .line = 3, .column = 2, .source = "jump\n" },
-        .{ .code = "RAVI-RUNTIME-001", .message = "DivisionByZero", .line = 4, .column = 7, .source = "answer = 1 / 0\n" },
+        .{ .code = "KIRANA-LEX-001", .message = "InvalidCharacter", .line = 1, .column = 1, .source = "@\n" },
+        .{ .code = "KIRANA-PARSE-001", .message = "MissingName", .line = 1, .column = 1, .source = "kriya :\n" },
+        .{ .code = "KIRANA-SEM-001", .message = "UnknownName", .line = 1, .column = 1, .source = "kodu missing\n" },
+        .{ .code = "KIRANA-COMPILE-001", .message = "InvalidFunction", .line = 2, .column = 5, .source = "kriya main():\n    kodu 1\n" },
+        .{ .code = "KIRANA-VERIFY-001", .message = "InvalidJump", .line = 3, .column = 2, .source = "jump\n" },
+        .{ .code = "KIRANA-RUNTIME-001", .message = "DivisionByZero", .line = 4, .column = 7, .source = "answer = 1 / 0\n" },
     };
     for (cases) |case| {
         const rendered = try diagnosticText(case.code, case.message, case.line, case.column, case.source);
@@ -67,7 +67,7 @@ test "golden pipeline preserves Kannada and English source profiles" {
     }
 }
 
-test "nested runtime failures retain source locations and Ravi frames" {
+test "nested runtime failures retain source locations and KiranaLang frames" {
     var chunk = bytecode.Chunk.init(std.testing.allocator);
     defer chunk.deinit();
     chunk.setSourceLocation(.{ .start_offset = 10, .end_offset = 11, .line = 8, .column = 6 });
@@ -88,9 +88,9 @@ test "verifier golden failure exposes the verifier stage" {
     defer chunk.deinit();
     try chunk.emit(.{ .op = .jump, .operand = -1 });
     try std.testing.expectError(error.InvalidJump, chunk.verify());
-    const rendered = try diagnosticText("RAVI-VERIFY-001", "InvalidJump", 1, 1, "jump\n");
+    const rendered = try diagnosticText("KIRANA-VERIFY-001", "InvalidJump", 1, 1, "jump\n");
     defer std.testing.allocator.free(rendered);
-    try std.testing.expectEqualStrings("golden.krn:1:1: error[RAVI-VERIFY-001]: InvalidJump\n", rendered[0 .. std.mem.indexOfScalar(u8, rendered, '\n').? + 1]);
+    try std.testing.expectEqualStrings("golden.krn:1:1: error[KIRANA-VERIFY-001]: InvalidJump\n", rendered[0 .. std.mem.indexOfScalar(u8, rendered, '\n').? + 1]);
 }
 
 test "VM stress collection reclaims transient strings without stale handles" {

@@ -1,0 +1,44 @@
+# kirana: language=en
+# Complex syntax stress test: 3-level nested loops, chained comparisons,
+# short-circuit logic, higher-order closures, and recursion.
+
+def make_linear(m: int, b: int):
+    return fn(x: int) => m * x + b
+
+def ackermann(m: int, n: int):
+    if m == 0:
+        return n + 1
+    elif n == 0:
+        return ackermann(m - 1, 1)
+    else:
+        return ackermann(m - 1, ackermann(m, n - 1))
+
+# 3-level nested loops with break/continue + chained comparison (1 < k < 5)
+acc = 0
+for i in range(1, 5, 1):
+    j = 0
+    while j < 4:
+        j = j + 1
+        if j == 2:
+            continue
+        for k in range(1, 6, 1):
+            if k == 5:
+                break
+            if 1 < k < 5 and (i + j + k) % 2 == 0:
+                acc = acc + i * j + k
+
+# Short-circuit guard prevents division by zero
+guard_ok = false
+denom = 0
+if denom != 0 and (10 / denom) > 1:
+    guard_ok = false
+elif denom == 0 or (10 / denom) > 1:
+    guard_ok = true
+
+line = make_linear(3, 7)
+val = line(10) + ackermann(2, 3)
+
+if not guard_ok or acc != 174 or val != 46:
+    raise f"complex control failed: acc={acc} val={val}"
+
+print(f"COMPLEX_CONTROL:{acc}:{val}")

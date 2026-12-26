@@ -1,7 +1,7 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 const Vm = @import("vm.zig").Vm;
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 test "worker failures retain their original runtime error" {
     var chunk = bytecode.Chunk.init(std.testing.allocator);

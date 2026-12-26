@@ -2,7 +2,7 @@ const std = @import("std");
 const Vm = @import("vm.zig").Vm;
 const storage = @import("object_storage.zig");
 const state = @import("state_helpers.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 fn constructObjects(allocator: std.mem.Allocator) !void {
     var vm = try Vm.init(allocator);

@@ -1,6 +1,6 @@
 const std = @import("std");
 const errors = @import("errors.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 const RuntimeError = errors.RuntimeError;
 

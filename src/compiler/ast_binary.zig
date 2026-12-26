@@ -1,6 +1,6 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const bytecode = @import("ravi_bytecode");
+const ast = @import("kirana_ast");
+const bytecode = @import("kirana_bytecode");
 
 fn comparison(op: ast.BinaryOp) bool {
     return switch (op) {

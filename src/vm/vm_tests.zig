@@ -1,7 +1,7 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const debug = @import("ravi_debug");
-const async_state = @import("ravi_async_state");
+const bytecode = @import("kirana_bytecode");
+const debug = @import("kirana_debug");
+const async_state = @import("kirana_async_state");
 const Vm = @import("vm.zig").Vm;
 
 test "VM debugger attachment pauses at instruction breakpoints" {

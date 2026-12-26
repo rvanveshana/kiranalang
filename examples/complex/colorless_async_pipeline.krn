@@ -1,0 +1,30 @@
+# kirana: language=en
+# Colorless caller-side async pipeline: same normal function called both
+# synchronously and concurrently with non-blocking sleep, channels & wait_for.
+
+from kirana.tasks import channel, send, receive, close, wait_for
+
+def fetch_chunk(id: int, weight: int):
+    sleep(2)
+    return id * weight
+
+# 1. Synchronous call (default)
+sync_res = fetch_chunk(2, 5)
+
+# 2. Caller chooses concurrency at call site (no `async def` coloring!)
+t1 = async fetch_chunk(3, 10)
+t2 = async fetch_chunk(4, 10)
+t3 = async fetch_chunk(5, 10)
+
+ch = channel(3)
+send(ch, wait_for(t1, 5000))
+send(ch, await t2)
+send(ch, await t3)
+
+async_sum = receive(ch) + receive(ch) + receive(ch)
+close(ch)
+
+if sync_res != 10 or async_sum != 120:
+    raise f"colorless async failed: sync={sync_res} async={async_sum}"
+
+print(f"COMPLEX_ASYNC:{sync_res}:{async_sum}")

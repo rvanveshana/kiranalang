@@ -1,8 +1,8 @@
 const std = @import("std");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 const storage = @import("object_storage.zig");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const state = @import("state_helpers.zig");
 const Kind = enum { scalar, string, array, dictionary, closure, cell, instance, exception, channel };
 const Node = struct { kind: Kind = .scalar, value: Value = Value.nil(), meta: usize = 0, bytes: []const u8 = "", edges: []usize = &.{} };

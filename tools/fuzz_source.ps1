@@ -1,5 +1,5 @@
 param(
-    [string]$Executable = 'zig-out/bin/ravi',
+    [string]$Executable = 'zig-out/bin/kirana',
     [ValidateRange(1, 10000)][int]$Cases = 128,
     [ValidateRange(1, 30)][int]$TimeoutSeconds = 2,
     [int]$Seed = 20261030
@@ -30,7 +30,7 @@ for ($case = 0; $case -lt $Cases; $case++) {
             2 { $text = $text.Insert($offset, '(' * $random.Next(1, 32)) }
         }
     }
-    $file = Join-Path $directory ('case-{0:D5}.rk' -f $case)
+    $file = Join-Path $directory ('case-{0:D5}.krn' -f $case)
     [IO.File]::WriteAllText($file, $text, [Text.UTF8Encoding]::new($false))
     $process = [Diagnostics.Process]::new()
     $process.StartInfo.FileName = $binary

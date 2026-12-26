@@ -1,10 +1,10 @@
 const std = @import("std");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 const Packet = @import("transfer.zig").Packet;
 const Future = @import("tasks.zig").Future;
-const Scheduler = @import("ravi_scheduler").Scheduler;
-const Builtin = @import("ravi_config").HostBuiltin;
+const Scheduler = @import("kirana_scheduler").Scheduler;
+const Builtin = @import("kirana_config").HostBuiltin;
 
 pub fn runtime(vm: anytype) Error!std.Io {
     if (vm.host_io) |io| return io;

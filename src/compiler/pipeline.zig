@@ -1,12 +1,12 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const bytecode = @import("ravi_bytecode");
-const config = @import("ravi_config");
-const Lexer = @import("ravi_lexer").Lexer;
-const Parser = @import("ravi_parser").Parser;
-const Analyzer = @import("ravi_semantic").Analyzer;
-const Compiler = @import("ravi_compiler").Compiler;
-const Optimizer = @import("ravi_optimizer").Optimizer;
+const ast = @import("kirana_ast");
+const bytecode = @import("kirana_bytecode");
+const config = @import("kirana_config");
+const Lexer = @import("kirana_lexer").Lexer;
+const Parser = @import("kirana_parser").Parser;
+const Analyzer = @import("kirana_semantic").Analyzer;
+const Compiler = @import("kirana_compiler").Compiler;
+const Optimizer = @import("kirana_optimizer").Optimizer;
 
 /// One executable pipeline shared by the CLI and integration tests.
 pub const Pipeline = struct {
@@ -78,7 +78,7 @@ test "annotations reject known mismatches and guard dynamic calls" {
     try std.testing.expectError(error.TypeMismatch, pipeline.compileSource("function f(x: int):\n    return x\nf(\"oops\")\n", .en));
     var chunk = try pipeline.compileSource("function f(x: int):\n    return x\ng = f\ng(\"oops\")\n", .en);
     defer chunk.deinit();
-    var vm = try @import("ravi_vm").Vm.init(std.testing.allocator);
+    var vm = try @import("kirana_vm").Vm.init(std.testing.allocator);
     defer vm.deinit();
     try std.testing.expectError(error.TypeGuardFailed, vm.run(&chunk));
 }

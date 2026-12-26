@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
     const runtime_modules = runtime.add(b, target, optimize, core_modules);
     const compiler_modules = compiler.add(b, target, optimize, core_modules, runtime_modules);
     const language_modules = language.add(b, target, optimize, core_modules);
-    compiler_modules.pipeline.addImport("ravi_parser", language_modules.parser);
+    compiler_modules.pipeline.addImport("kirana_parser", language_modules.parser);
 
     const root_module = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     language.addRootImports(root_module, core_modules, runtime_modules, compiler_modules, language_modules);
@@ -30,10 +30,11 @@ pub fn build(b: *std.Build) void {
     const wasm_compiler = compiler.add(b, wasm_target, .ReleaseSmall, wasm_core, wasm_runtime);
     const wasm_lang = language.add(b, wasm_target, .ReleaseSmall, wasm_core);
     const wasm_module = b.createModule(.{ .root_source_file = b.path("src/wasm.zig"), .target = wasm_target, .optimize = .ReleaseSmall });
-    wasm_module.addImport("ravi_config", wasm_core.config);
-    wasm_module.addImport("ravi_lexer", wasm_core.lexer);
-    wasm_module.addImport("ravi_parser", wasm_lang.parser);
-    wasm_module.addImport("ravi_compiler", wasm_compiler.compiler);
+    wasm_module.addImport("kirana_config", wasm_core.config);
+    wasm_module.addImport("kirana_lexer", wasm_core.lexer);
+    wasm_module.addImport("kirana_parser", wasm_lang.parser);
+    wasm_module.addImport("kirana_compiler", wasm_compiler.compiler);
+    wasm_module.addImport("kirana_vm", wasm_runtime.vm);
     const wasm_exe = b.addExecutable(.{ .name = "kirana-playground", .root_module = wasm_module });
     wasm_exe.entry = .disabled;
     wasm_exe.rdynamic = true;

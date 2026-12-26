@@ -25,7 +25,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Ravi commit, Zig version, optimization mode, OS, CPU, and memory.
+      description: KiranaLang commit, Zig version, optimization mode, OS, CPU, and memory.
     validations:
       required: true
   - type: dropdown
@@ -42,7 +42,7 @@ body:
     id: profile
     attributes:
       label: Profile output and observations
-      description: Include `ravi run --profile file.rk` output if useful. Worker metrics are not yet fully aggregated.
+      description: Include `kirana run --profile file.krn` output if useful. Worker metrics are not yet fully aggregated.
       render: shell
   - type: checkboxes
     id: checks

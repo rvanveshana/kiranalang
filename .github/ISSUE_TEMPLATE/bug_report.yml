@@ -1,11 +1,11 @@
 name: Bug report
-description: Report reproducible incorrect behavior in Ravi Kannada
+description: Report reproducible incorrect behavior in KiranaLang
 title: "[Bug]: "
 labels: [bug, triage]
 body:
   - type: markdown
     attributes:
-      value: Thanks for helping improve Ravi Kannada. Please provide a minimal reproduction.
+      value: Thanks for helping improve KiranaLang. Please provide a minimal reproduction.
   - type: textarea
     id: summary
     attributes:
@@ -17,8 +17,8 @@ body:
     id: reproduction
     attributes:
       label: Minimal reproduction
-      description: Include the smallest .rk program and the exact command you ran.
-      render: ravi
+      description: Include the smallest .krn program and the exact command you ran.
+      render: python
     validations:
       required: true
   - type: dropdown
@@ -35,7 +35,7 @@ body:
   - type: input
     id: revision
     attributes:
-      label: Ravi Kannada revision
+      label: KiranaLang revision
       description: Commit hash, branch, or release identifier.
     validations:
       required: true

@@ -1,9 +1,9 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const vm_mod = @import("ravi_vm");
+const bytecode = @import("kirana_bytecode");
+const vm_mod = @import("kirana_vm");
 
 pub fn compileSource(source: []const u8, language: anytype) !bytecode.Chunk {
-    var pipeline = @import("ravi_pipeline").Pipeline{ .allocator = std.testing.allocator };
+    var pipeline = @import("kirana_pipeline").Pipeline{ .allocator = std.testing.allocator };
     return pipeline.compileSource(source, language);
 }
 

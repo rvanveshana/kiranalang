@@ -1,7 +1,7 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const lexer = @import("ravi_lexer");
-const parser = @import("ravi_parser");
+const bytecode = @import("kirana_bytecode");
+const lexer = @import("kirana_lexer");
+const parser = @import("kirana_parser");
 
 fn makeChunk(allocator: std.mem.Allocator) !void {
     var chunk = bytecode.Chunk.init(allocator);

@@ -1,5 +1,5 @@
 const std = @import("std");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub const Status = enum { pending, running, suspended, completed, failed, cancelled };
 pub const Suspension = struct { instruction: usize, source_line: usize, value: Value = Value.nil(), has_value: bool = false };

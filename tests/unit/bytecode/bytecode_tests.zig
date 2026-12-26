@@ -1,5 +1,5 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 
 test "control-flow verifier rejects inconsistent stack joins" {
     var chunk = bytecode.Chunk.init(std.testing.allocator);

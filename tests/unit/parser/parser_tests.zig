@@ -1,7 +1,7 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const parser = @import("ravi_parser");
-const syntax = @import("ravi_syntax");
+const lexer = @import("kirana_lexer");
+const parser = @import("kirana_parser");
+const syntax = @import("kirana_syntax");
 
 test "lossless syntax tree and parser retain trivia and expression shapes" {
     const source = "# comment\nx = [1, 2]\ny = {1: 2}\nx[0]\nx[0:1]\n";

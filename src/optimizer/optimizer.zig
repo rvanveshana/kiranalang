@@ -1,6 +1,6 @@
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 const std = @import("std");
-const integers = @import("ravi_vm_value").integer_arithmetic;
+const integers = @import("kirana_vm_value").integer_arithmetic;
 
 pub const OptimizationStats = struct { folded_operations: usize = 0, removed_pops: usize = 0 };
 pub const Optimizer = struct {

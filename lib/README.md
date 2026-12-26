@@ -1,6 +1,6 @@
 # Ravi Kannada library sources
 
-The `ravi/` directory contains the current source-library modules. Run repository
+The `kirana/` directory contains the current source-library modules. Run repository
 programs from the repository root so the loader can locate this directory.
 
 See the [standard-library reference](../docs/user_docs/standard-library.md) for

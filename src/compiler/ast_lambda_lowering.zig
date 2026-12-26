@@ -1,6 +1,6 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
-const ast = @import("ravi_ast");
+const bytecode = @import("kirana_bytecode");
+const ast = @import("kirana_ast");
 const helpers = @import("helpers.zig");
 
 pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, expression_id: ast.ExprId, names: *std.ArrayListUnmanaged([]const u8), lambda: anytype) Error!void {

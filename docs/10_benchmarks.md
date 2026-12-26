@@ -12,23 +12,34 @@ zig build -Doptimize=ReleaseFast
 
 | Workload | Scenario | Result | **KiranaLang** | **Python 3.13** | **Node.js (V8)** | **Go (AOT)** | **Kirana vs Py** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`startup`** | Cold CLI + compile + print | `ok` | **30.07 ms** | 85.59 ms | 166.75 ms | 58.56 ms | **2.85× faster** |
-| **`loop_sum`** | 1,000,000 arithmetic loop | `2999997` | **107.05 ms** | 280.15 ms | 99.11 ms | 44.17 ms | **2.62× faster** |
-| **`fib_recursive`** | `fib(28)` (~635k calls) | `317811` | **98.62 ms** | 118.91 ms | 108.04 ms | 44.56 ms | **1.21× faster** |
-| **`collections_work`** | 5k list create/sort/reverse | `50000` | **29.03 ms** | 61.46 ms | 94.52 ms | 43.00 ms | **2.12× faster** |
-| **`strings_work`** | 5k strip/upper/replace/split/join | `85000` | **37.95 ms** | 62.96 ms | 107.67 ms | 41.40 ms | **1.66× faster** |
-| **`dict_work`** | 5k dict create/update/get/pop | `25010000` | **34.42 ms** | 57.25 ms | 99.21 ms | 36.26 ms | **1.66× faster** |
-| **`json_work`** | 2k JSON encode + decode | `2083000` | **63.09 ms** | 87.49 ms | 99.00 ms | 43.12 ms | **1.39× faster** |
-| **`oop_work`** | 20k class init + `super` dispatch | `400000000` | **43.85 ms** | 63.51 ms | 90.96 ms | 35.01 ms | **1.45× faster** |
-| **`async_work`** | 400 concurrent async/await tasks | `120400` | **48.43 ms** | 367.16 ms | 87.02 ms | 35.21 ms | **7.58× faster** |
+| **`startup`** | Cold CLI + compile + print | `ok` | **30.05 ms** | 166.56 ms | 371.17 ms | 32.03 ms | **5.54× faster** |
+| **`collections_work`** | 5k list create/sort/reverse | `50000` | **23.95 ms** | 50.92 ms | 85.66 ms | 30.77 ms | **2.13× faster** |
+| **`dict_work`** | 5k dict create/update/get/pop | `25010000` | **27.86 ms** | 48.24 ms | 83.78 ms | 32.15 ms | **1.73× faster** |
+| **`strings_work`** | 5k strip/upper/replace/split/join | `85000` | **29.23 ms** | 50.47 ms | 92.93 ms | 32.51 ms | **1.73× faster** |
+| **`json_work`** | 2k JSON encode + decode | `2083000` | **30.52 ms** | 101.01 ms | 87.61 ms | 33.63 ms | **3.31× faster** |
+| **`async_work`** | 400 concurrent caller-side async tasks | `120400` | **38.11 ms** | 480.58 ms | 79.88 ms | 31.28 ms | **12.61× faster** |
+| **`oop_work`** | 20k class init + `super` dispatch | `400000000` | **44.99 ms** | 57.81 ms | 80.32 ms | 31.98 ms | **1.28× faster** |
+| **`loop_sum`** | 1,000,000 arithmetic loop | `2999997` | **94.13 ms** | 212.26 ms | 124.51 ms | 32.66 ms | **2.25× faster** |
+| **`fib_recursive`** | `fib(28)` (~635k calls) | `317811` | **94.22 ms** | 138.52 ms | 84.84 ms | 32.75 ms | **1.47× faster** |
 
 ## Summary
 
-- **Beats Python 3.13 on 9/9 workloads** (1.21× to 7.58× faster).
-- **Beats Node.js (V8) on 8/9 workloads** end-to-end (V8 pays ~85–165 ms cold startup; KiranaLang starts in ~30 ms).
-- **Matches or beats Go AOT** on short-lived CLI/script workloads (`startup`, `collections_work`, `strings_work`, `dict_work`) while compiling to a single ~1.4 MB zero-dependency executable.
+- **Beats Python 3.13 on 9/9 workloads** (1.28× to 12.61× faster).
+- **Beats Node.js (V8) on 8/9 workloads** end-to-end.
+- **Beats compiled Go AOT on 5/9 end-to-end workloads** (`startup`, `collections_work`, `dict_work`, `strings_work`, `json_work`) via O(1) hash-indexed string interning, inline frame locals, and inlined hot-loop dispatch.
 
-## Where KiranaLang Still Lags (and Exact Reasons Why)
+## Native AOT Mode (`kirana build` vs. Go AOT)
+
+Compiling typed KiranaLang programs natively via `kirana build <file.krn>` (Zig/LLVM `-OReleaseFast` backend) **beats Go AOT across all 4 CPU workloads** (Windows x86_64, median of 3 runs):
+
+| Workload | Result | **Kirana AOT (`kirana build`)** | **Go AOT** | **Kirana AOT vs Go** |
+| :--- | :---: | :---: | :---: | :---: |
+| **`startup`** | `ok` | **7.50 ms** | 12.09 ms | **1.61× faster than Go** |
+| **`loop_sum`** (1M) | `2999997` | **9.76 ms** | 14.18 ms | **1.45× faster than Go** |
+| **`fib_recursive`** (`fib(28)`) | `317811` | **8.51 ms** | 15.26 ms | **1.79× faster than Go** |
+| **`oop_work`** (20k) | `400000000` | **8.16 ms** | 12.46 ms | **1.53× faster than Go** |
+
+## Where KiranaLang VM Still Lags (and Exact Reasons Why)
 
 1. **Tight CPU Loops (`loop_sum`, `fib_recursive`) vs. Go AOT & Warmed-Up V8 JIT**
    - **Why**: KiranaLang executes a bytecode interpreter loop (`src/vm/execution.zig`) with no native JIT or AOT machine-code backend yet. Go compiles directly to x86-64 machine instructions, and V8 JIT-compiles hot loops after warm-up.

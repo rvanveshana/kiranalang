@@ -1,5 +1,5 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
+const ast = @import("kirana_ast");
 
 pub const LoopContext = struct { continue_target: usize, breaks_first: usize, continues_first: usize = 0 };
 pub const FinallyContext = struct { first: usize, count: usize };

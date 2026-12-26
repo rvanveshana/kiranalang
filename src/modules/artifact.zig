@@ -156,12 +156,12 @@ fn readInt(comptime T: type, input: []const u8) T {
 }
 
 test "interface artifacts round trip with profile and compiler key" {
-    const encoded = try encode(std.testing.allocator, "math", "ravi-0.1-x86_64-debug", 1, "add:int,int->int");
+    const encoded = try encode(std.testing.allocator, "math", "kirana-0.2-x86_64-debug", 1, "add:int,int->int");
     defer std.testing.allocator.free(encoded);
     var artifact = try decode(std.testing.allocator, encoded, .{});
     defer artifact.deinit();
     try std.testing.expectEqualStrings("math", artifact.module_name);
-    try std.testing.expectEqualStrings("ravi-0.1-x86_64-debug", artifact.compiler_key);
+    try std.testing.expectEqualStrings("kirana-0.2-x86_64-debug", artifact.compiler_key);
     try std.testing.expectEqualStrings("add:int,int->int", artifact.payload);
     try std.testing.expectEqual(@as(u8, 1), artifact.profile);
 }
@@ -175,7 +175,7 @@ test "interface artifacts reject corruption and configured resource excess" {
 }
 
 test "artifacts preserve packed bytecode payload kind" {
-    const encoded = try encodeWithKind(std.testing.allocator, "math", "ravi-release", 0, .packed_bytecode, "1234");
+    const encoded = try encodeWithKind(std.testing.allocator, "math", "kirana-release", 0, .packed_bytecode, "1234");
     defer std.testing.allocator.free(encoded);
     var artifact = try decode(std.testing.allocator, encoded, .{});
     defer artifact.deinit();
@@ -183,17 +183,17 @@ test "artifacts preserve packed bytecode payload kind" {
 }
 
 test "packed artifacts reject non-instruction-aligned payloads" {
-    try std.testing.expectError(error.InvalidLength, encodeWithKind(std.testing.allocator, "math", "ravi-release", 0, .packed_bytecode, "bad"));
-    const encoded = try encodeWithKind(std.testing.allocator, "math", "ravi-release", 0, .packed_bytecode, "1234");
+    try std.testing.expectError(error.InvalidLength, encodeWithKind(std.testing.allocator, "math", "kirana-release", 0, .packed_bytecode, "bad"));
+    const encoded = try encodeWithKind(std.testing.allocator, "math", "kirana-release", 0, .packed_bytecode, "1234");
     defer std.testing.allocator.free(encoded);
     encoded[16] = 5;
     try std.testing.expectError(error.InvalidLength, decode(std.testing.allocator, encoded, .{}));
 }
 
 test "interface fingerprints include compiler and profile identity" {
-    const first = interfaceFingerprint("math", "ravi-debug", 0, "add");
-    try std.testing.expectEqual(first, interfaceFingerprint("math", "ravi-debug", 0, "add"));
-    try std.testing.expect(first != interfaceFingerprint("math", "ravi-release", 0, "add"));
-    try std.testing.expect(first != interfaceFingerprint("math", "ravi-debug", 1, "add"));
-    try std.testing.expect(first != interfaceFingerprint("math", "ravi-debug", 0, "sub"));
+    const first = interfaceFingerprint("math", "kirana-debug", 0, "add");
+    try std.testing.expectEqual(first, interfaceFingerprint("math", "kirana-debug", 0, "add"));
+    try std.testing.expect(first != interfaceFingerprint("math", "kirana-release", 0, "add"));
+    try std.testing.expect(first != interfaceFingerprint("math", "kirana-debug", 1, "add"));
+    try std.testing.expect(first != interfaceFingerprint("math", "kirana-debug", 0, "sub"));
 }

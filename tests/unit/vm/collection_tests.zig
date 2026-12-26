@@ -1,9 +1,9 @@
 const std = @import("std");
-const lexer = @import("ravi_lexer");
-const bytecode = @import("ravi_bytecode");
-const vm_mod = @import("ravi_vm");
-const compiler = @import("ravi_compiler");
-const parser = @import("ravi_parser");
+const lexer = @import("kirana_lexer");
+const bytecode = @import("kirana_bytecode");
+const vm_mod = @import("kirana_vm");
+const compiler = @import("kirana_compiler");
+const parser = @import("kirana_parser");
 
 const collection_primitives = vm_mod.collection_primitives;
 const Value = vm_mod.RuntimeValue;
@@ -216,7 +216,7 @@ test "English dictionary pop accepts a key" {
 }
 
 test "string methods lower upper and strip" {
-    const source = "spaced = \"  Ravi  \"\nmudrisu(spaced.kadi())\nname = \"Ravi\"\nmudrisu(name.doddu())\nupper = \"RAVI\"\nmudrisu(upper.chikku())\n";
+    const source = "spaced = \"  KiranaLang  \"\nmudrisu(spaced.kadi())\nname = \"Ravi\"\nmudrisu(name.doddu())\nupper = \"RAVI\"\nmudrisu(upper.chikku())\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();

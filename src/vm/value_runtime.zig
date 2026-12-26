@@ -1,5 +1,5 @@
 const errors = @import("errors.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub fn integer(value: i64) errors.RuntimeError!Value {
     return Value.tryFromInt(value) catch return error.IntegerOutOfRange;

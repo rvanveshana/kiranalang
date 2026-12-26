@@ -71,9 +71,9 @@ pub const Manager = struct {
 test "source manager owns buffers and resolves locations" {
     var manager = Manager.init(std.testing.allocator);
     defer manager.deinit();
-    const id = try manager.add("example.rk", "one\ntwo\n");
+    const id = try manager.add("example.krn", "one\ntwo\n");
     const source = manager.get(id).?;
-    try std.testing.expectEqualStrings("example.rk", source.name);
+    try std.testing.expectEqualStrings("example.krn", source.name);
     const location = manager.location(id, 5).?;
     try std.testing.expectEqual(@as(usize, 2), location.line);
     try std.testing.expectEqual(@as(usize, 2), location.column);
@@ -85,7 +85,7 @@ test "source manager indexes many lines for stable random lookup" {
     for (0..10_000) |_| try text.appendSlice(std.testing.allocator, "x\n");
     var manager = Manager.init(std.testing.allocator);
     defer manager.deinit();
-    const id = try manager.add("large.rk", text.items);
+    const id = try manager.add("large.krn", text.items);
     const location = manager.location(id, 19_998).?;
     try std.testing.expectEqual(@as(usize, 10_000), location.line);
     try std.testing.expectEqual(@as(usize, 1), location.column);

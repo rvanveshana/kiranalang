@@ -1,5 +1,5 @@
 const std = @import("std");
-const types = @import("ravi_types");
+const types = @import("kirana_types");
 
 pub const SymbolId = enum(u32) { _ };
 pub const ScopeId = enum(u32) { _ };

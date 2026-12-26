@@ -93,7 +93,7 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             if (instruction.operand < 0) return error.InvalidInstruction;
             const id: usize = @intCast(@divTrunc(instruction.operand, 256));
             const args: isize = @intCast(@mod(instruction.operand, 256));
-            const config = @import("ravi_config");
+            const config = @import("kirana_config");
             if (id >= config.host_builtins.len or args != config.host_builtins[id].arguments) return error.InvalidInstruction;
             required = args;
             delta = 1 - args;

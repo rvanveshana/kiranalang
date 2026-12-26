@@ -1,8 +1,8 @@
 const std = @import("std");
-const Loader = @import("ravi_loader").Loader;
-const Linker = @import("ravi_linker").Linker;
-const Pipeline = @import("ravi_pipeline").Pipeline;
-const Vm = @import("ravi_vm").Vm;
+const Loader = @import("kirana_loader").Loader;
+const Linker = @import("kirana_linker").Linker;
+const Pipeline = @import("kirana_pipeline").Pipeline;
+const Vm = @import("kirana_vm").Vm;
 
 const Files = struct {
     fn read(ctx: *anyopaque, allocator: std.mem.Allocator, path: []const u8) ![]u8 {

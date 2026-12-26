@@ -1,6 +1,6 @@
 # 15: Kanglish Profile Tour (loops, conditions, OOP, sets, exceptions, async)
 
-asama kriya gunisu(x: int, y: int):
+kriya gunisu(x: int, y: int):
     malagu(1)
     kodu x * y
 
@@ -14,7 +14,7 @@ roopa Railu(Vahana):
     saarva kriya torisu():
         kodu super.torisu() + 40
 
-motta = kaayu gunisu(6, 7) + kaayu gunisu(3, 5)
+motta = kaayu asama gunisu(6, 7) + kaayu asama gunisu(3, 5)
 r = Railu()
 
 patti = [30, 10, 20]

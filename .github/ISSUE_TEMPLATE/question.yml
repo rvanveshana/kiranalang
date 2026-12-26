@@ -19,4 +19,4 @@ body:
     id: environment
     attributes:
       label: Environment, if relevant
-      description: OS, Zig version, Ravi revision, and source profile.
+      description: OS, Zig version, KiranaLang revision, and source profile.

@@ -1,5 +1,5 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 
 pub const Breakpoint = struct { id: usize, instruction: usize, enabled: bool = true };
 pub const Frame = struct { function: []const u8, instruction: usize, line: usize, column: usize = 1, source: ?[]const u8 = null };
@@ -163,7 +163,7 @@ test "debugger manages instruction breakpoints" {
     try std.testing.expectError(error.UnknownBreakpoint, debugger.setBreakpointEnabled(id, true));
 }
 
-test "debugger maps source breakpoints and exposes Ravi frames" {
+test "debugger maps source breakpoints and exposes KiranaLang frames" {
     var chunk = bytecode.Chunk.init(std.testing.allocator);
     defer chunk.deinit();
     chunk.setSourceLocation(.{ .start_offset = 0, .end_offset = 1, .line = 7, .column = 3 });
@@ -177,7 +177,7 @@ test "debugger maps source breakpoints and exposes Ravi frames" {
     try std.testing.expectEqual(@as(usize, 1), response.frames.len);
 }
 
-test "debugger step modes respect Ravi call depth" {
+test "debugger step modes respect KiranaLang call depth" {
     var debugger = Debugger.init(std.testing.allocator);
     defer debugger.deinit();
     debugger.beginStep(.over, 2, 10);

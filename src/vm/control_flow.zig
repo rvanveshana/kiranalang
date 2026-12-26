@@ -1,5 +1,5 @@
 const state_helpers = @import("state_helpers.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub fn jumpIfFalse(comptime Error: type, self: anytype, operand: i64, ip: *usize, code_len: usize) Error!void {
     if (self.stack_top == 0) return error.StackUnderflow;

@@ -2,7 +2,7 @@ const std = @import("std");
 const heap = @import("heap.zig");
 const errors = @import("errors.zig");
 
-pub fn push(self: anytype, value: @import("ravi_vm_value").Value) !void {
+pub fn push(self: anytype, value: @import("kirana_vm_value").Value) !void {
     if (self.stack_top == self.stack.len) {
         const next = if (self.stack.len == 0) 256 else self.stack.len * 2;
         self.stack = try self.allocator.realloc(self.stack, next);
@@ -29,7 +29,7 @@ pub fn handleFaultWithError(self: anytype, ip: *usize, err: anyerror) bool {
     if (err != error.RaisedException) {
         const name = errors.publicExceptionName(err) orelse return false;
         const slot = @import("object_storage.zig").newException(self, name) catch return false;
-        self.last_exception = @import("ravi_vm_value").Value.fromHandle(.exception, slot) catch return false;
+        self.last_exception = @import("kirana_vm_value").Value.fromHandle(.exception, slot) catch return false;
     }
     self.stack_top = handler.stack_top;
     push(self, self.last_exception) catch return false;
@@ -39,17 +39,15 @@ pub fn handleFaultWithError(self: anytype, ip: *usize, err: anyerror) bool {
     return true;
 }
 
-pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import("ravi_vm_value").Value {
-    const Value = @import("ravi_vm_value").Value;
-    var free_slot: ?usize = null;
-    for (self.strings.items, 0..) |existing, slot| {
-        if (!self.collector.isManaged(@ptrCast(existing))) {
-            if (free_slot == null) free_slot = slot;
-            continue;
+pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import("kirana_vm_value").Value {
+    const Value = @import("kirana_vm_value").Value;
+    if (self.string_map.get(text)) |slot| {
+        if (slot < self.strings.items.len and self.collector.isManaged(@ptrCast(self.strings.items[slot]))) {
+            return Value.fromHandle(.string, slot) catch unreachable;
         }
-        if (std.mem.eql(u8, existing.bytes, text)) return Value.fromHandle(.string, slot) catch unreachable;
+        _ = self.string_map.remove(text);
     }
-    if (free_slot == null) try self.strings.ensureUnusedCapacity(self.allocator, 1);
+    try self.strings.ensureUnusedCapacity(self.allocator, 1);
     try self.gc_roots.ensureUnusedCapacity(self.allocator, 1);
     const owned = try self.allocator.dupe(u8, text);
     const managed = self.collector.createManaged(heap.ManagedString, heap.destroyString) catch {
@@ -60,12 +58,9 @@ pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import
     errdefer self.collector.discardUnpublished(@ptrCast(managed));
     self.collector.addRoot(@ptrCast(managed)) catch return error.OutOfMemory;
     self.gc_roots.append(self.allocator, @ptrCast(managed)) catch return error.OutOfMemory;
-    if (free_slot) |slot| {
-        self.strings.items[slot] = managed;
-        return Value.fromHandle(.string, slot) catch unreachable;
-    }
     const slot = self.strings.items.len;
     try self.strings.append(self.allocator, managed);
+    self.string_map.put(self.allocator, managed.bytes, slot) catch {};
     return Value.fromHandle(.string, slot) catch unreachable;
 }
 
@@ -103,6 +98,7 @@ pub fn clearStrings(self: anytype) void {
     for (self.gc_roots.items) |root| self.collector.removeRoot(root);
     self.gc_roots.clearRetainingCapacity();
     self.strings.clearRetainingCapacity();
+    self.string_map.clearRetainingCapacity();
 }
 
 pub fn deinit(self: anytype) void {
@@ -120,6 +116,7 @@ pub fn deinit(self: anytype) void {
     if (self.exceptions.len != 0) self.allocator.free(self.exceptions);
     clearStrings(self);
     self.strings.deinit(self.allocator);
+    self.string_map.deinit(self.allocator);
     self.gc_roots.deinit(self.allocator);
     self.handlers.deinit(self.allocator);
     if (self.http_response) |response| {

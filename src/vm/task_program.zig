@@ -1,5 +1,5 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 
 /// An owned immutable snapshot. Worker execution never observes later source
 /// chunk mutations and needs no repeated verification on resume.

@@ -1,6 +1,6 @@
 const state_helpers = @import("state_helpers.zig");
-const bytecode = @import("ravi_bytecode");
-const Value = @import("ravi_vm_value").Value;
+const bytecode = @import("kirana_bytecode");
+const Value = @import("kirana_vm_value").Value;
 
 pub fn call(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void {
     if (operand < 0 or operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;

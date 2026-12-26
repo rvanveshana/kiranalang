@@ -1,10 +1,10 @@
 const std = @import("std");
 const Vm = @import("vm.zig").Vm;
 const tasks = @import("tasks.zig");
-const Scheduler = @import("ravi_scheduler").Scheduler;
+const Scheduler = @import("kirana_scheduler").Scheduler;
 const Packet = @import("transfer.zig").Packet;
 const Program = @import("task_program.zig").Program;
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 const execution = @import("execution.zig");
 

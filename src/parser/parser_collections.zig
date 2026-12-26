@@ -1,5 +1,5 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
+const ast = @import("kirana_ast");
 const ParseError = @import("parser_expressions.zig").ParseError;
 
 pub fn parse(parser: anytype, module: *ast.Module, expression: anytype, formatted: anytype) ParseError!ast.ExprId {

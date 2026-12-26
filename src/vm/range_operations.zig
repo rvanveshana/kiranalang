@@ -1,5 +1,5 @@
 const value_runtime = @import("value_runtime.zig");
-const Value = @import("ravi_vm_value").Value;
+const Value = @import("kirana_vm_value").Value;
 
 pub fn condition(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top < 3) return error.StackUnderflow;

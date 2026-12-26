@@ -1,6 +1,6 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const loader_mod = @import("ravi_loader");
+const ast = @import("kirana_ast");
+const loader_mod = @import("kirana_loader");
 
 /// Links ASTs, never source text. Each binding is qualified by module identity;
 /// imported names refer to the dependency's binding, not a global text namespace.

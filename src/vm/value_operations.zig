@@ -1,4 +1,4 @@
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const type_helpers = @import("type_helpers.zig");
 const value_runtime = @import("value_runtime.zig");

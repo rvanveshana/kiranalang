@@ -1,5 +1,5 @@
 const std = @import("std");
-const bytecode = @import("ravi_bytecode");
+const bytecode = @import("kirana_bytecode");
 
 pub fn emit(chunk: *bytecode.Chunk, annotation: ?[]const u8) !void {
     const name = annotation orelse return;

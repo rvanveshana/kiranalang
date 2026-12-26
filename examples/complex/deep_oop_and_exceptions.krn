@@ -1,0 +1,67 @@
+# kirana: language=en
+# Complex OOP & exception unwinding: 4-level inheritance, protected/super,
+# polymorphic dispatch over heterogeneous list, and multi-frame exception unwinding.
+
+class Node:
+    public def init(name: string):
+        tanna.name = name
+    protected def weight():
+        return 1
+    public def score():
+        return tanna.weight()
+
+class Service(Node):
+    public def score():
+        return super.score() + 10
+
+class AuthService(Service):
+    public def score():
+        return super.score() + 20
+
+class EnterpriseAuth(AuthService):
+    public def init(name: string, tier: int):
+        tanna.name = name
+        tanna.tier = tier
+    public def score():
+        return super.score() + tanna.tier * 5
+
+# Polymorphic dispatch across heterogeneous objects
+nodes = [Node("n"), Service("s"), AuthService("a"), EnterpriseAuth("e", 4)]
+poly_sum = 0
+for item in nodes:
+    poly_sum = poly_sum + item.score()
+
+# Exception unwinding across 3 nested call frames with finally cleanup
+cleanup = [0]
+
+def level3(fail: bool, log):
+    try:
+        if fail:
+            return 1 / 0
+        return 99
+    except ZeroDivisionError as e:
+        log[0] = log[0] + 1
+        raise "propagated"
+
+def level2(fail: bool, log):
+    try:
+        return level3(fail, log)
+    except e:
+        log[0] = log[0] + 10
+        raise "re_propagated"
+
+def level1(fail: bool, log):
+    res = 0
+    try:
+        res = level2(fail, log)
+    except e:
+        res = -1
+    finally:
+        log[0] = log[0] + 100
+    return res
+
+caught = level1(true, cleanup)
+if poly_sum != 94 or caught != -1 or cleanup[0] != 111:
+    raise f"oop/unwind failed: poly={poly_sum} caught={caught} cleanup={cleanup[0]}"
+
+print(f"COMPLEX_OOP:{poly_sum}:{caught}:{cleanup[0]}")

@@ -1,6 +1,6 @@
 const std = @import("std");
-const ast = @import("ravi_ast");
-const config = @import("ravi_config");
+const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 
 pub fn binaryInfo(parser: anytype) ?struct { op: ast.BinaryOp, left_bp: u8, right_bp: u8 } {
     const raw = parser.tokens[parser.index].lexeme;

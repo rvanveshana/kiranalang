@@ -47,7 +47,7 @@ pub fn matchType(self: anytype, chunk: anytype) !void {
             class_index = class_info.base orelse break;
         }
     }
-    self.stack[self.stack_top - 2] = @import("ravi_vm_value").Value.fromBool(matched);
+    self.stack[self.stack_top - 2] = @import("kirana_vm_value").Value.fromBool(matched);
     self.stack_top -= 1;
 }
 
@@ -86,7 +86,7 @@ pub fn raiseValue(comptime Error: type, self: anytype, ip: *usize, code_len: usi
         self.last_exception = self.stack[self.stack_top - 1];
         if (self.stringSlice(self.last_exception)) |message| {
             const slot = @import("object_storage.zig").newException(self, message) catch return error.OutOfMemory;
-            self.last_exception = @import("ravi_vm_value").Value.fromHandle(.exception, slot) catch return error.InvalidInstruction;
+            self.last_exception = @import("kirana_vm_value").Value.fromHandle(.exception, slot) catch return error.InvalidInstruction;
         }
     }
     const handler = self.handlers.pop() orelse return error.RaisedException;

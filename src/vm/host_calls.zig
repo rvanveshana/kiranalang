@@ -1,13 +1,13 @@
 const std = @import("std");
-const config = @import("ravi_config");
-const Value = @import("ravi_vm_value").Value;
+const config = @import("kirana_config");
+const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 const state = @import("state_helpers.zig");
 const tasks = @import("tasks.zig");
 const shared = @import("shared_channel.zig");
 const io_runtime = @import("host_io.zig");
 const storage = @import("object_storage.zig");
-const collections = @import("ravi_vm_collections");
+const collections = @import("kirana_vm_collections");
 
 pub fn invoke(vm: anytype, operand: i64, ip: usize, next_ip: ?*usize) Error!bool {
     if (operand < 0) return error.InvalidInstruction;

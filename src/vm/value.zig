@@ -1,7 +1,7 @@
 const std = @import("std");
 pub const integer_arithmetic = @import("integer_arithmetic.zig");
 
-/// High-performance 64-bit NaN-boxed Value representation for Ravi dynamic & static execution.
+/// High-performance 64-bit NaN-boxed Value representation for KiranaLang dynamic & static execution.
 /// IEEE 754 Double Precision NaN boxing layout:
 /// Sign (1) | Exponent 11 bits (11111111111) | Quiet NaN bit (1) | Tag 3 bits | Payload 48 bits
 pub const Value = enum(u64) {
