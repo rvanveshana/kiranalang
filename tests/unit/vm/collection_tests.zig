@@ -130,7 +130,7 @@ test "sets remove duplicates and provide set algebra" {
 }
 
 test "source strings are managed by the VM" {
-    const source = "name = \"Ravi\"\ngreeting = \"Hi \" + name\nmudrisu(greeting)\nmudrisu(name[1])\nmudrisu(name == \"Ravi\")\n";
+    const source = "name = \"Kirana\"\ngreeting = \"Hi \" + name\nmudrisu(greeting)\nmudrisu(name[1])\nmudrisu(name == \"Kirana\")\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -216,7 +216,7 @@ test "English dictionary pop accepts a key" {
 }
 
 test "string methods lower upper and strip" {
-    const source = "spaced = \"  KiranaLang  \"\nmudrisu(spaced.kadi())\nname = \"Ravi\"\nmudrisu(name.doddu())\nupper = \"RAVI\"\nmudrisu(upper.chikku())\n";
+    const source = "spaced = \"  KiranaLang  \"\nmudrisu(spaced.kadi())\nname = \"Kirana\"\nmudrisu(name.doddu())\nupper = \"KIRANA\"\nmudrisu(upper.chikku())\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();

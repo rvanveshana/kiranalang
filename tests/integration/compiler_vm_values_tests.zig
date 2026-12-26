@@ -72,7 +72,7 @@ test "AST string lowering creates a managed string value" {
     var module = ast.Module{ .allocator = std.testing.allocator };
     defer module.deinit();
     const string_id = module.expressions.items.len;
-    try module.expressions.append(std.testing.allocator, .{ .span = .{ .first = 0, .last = 7, .line = 1 }, .kind = .{ .string = "\"ravi\"" } });
+    try module.expressions.append(std.testing.allocator, .{ .span = .{ .first = 0, .last = 7, .line = 1 }, .kind = .{ .string = "\"kirana\"" } });
     try module.statements.append(std.testing.allocator, .{ .span = .{ .first = 0, .last = 7, .line = 1 }, .kind = .{ .expression = @intCast(string_id) } });
     var compile = compiler.Compiler.init(std.testing.allocator);
     var chunk = try compile.lowerModule(&module);

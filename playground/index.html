@@ -37,11 +37,13 @@
         <option value="kanglish">Kanglish (Default .krn)</option>
         <option value="en_oop">English (OOP + Closures + Loops)</option>
         <option value="fib">Recursive Fibonacci (fib(20))</option>
+        <option value="traceback">Error &amp; Traceback Demo</option>
       </select>
       <select id="profile">
         <option value="kn">Profile: Kannada / Kanglish</option>
         <option value="en">Profile: English</option>
       </select>
+      <button id="shareBtn" title="Copy shareable playground URL">🔗 Share</button>
       <button id="runBtn" class="primary">▶ Run in Browser (WASM)</button>
     </div>
   </header>
@@ -73,6 +75,10 @@
       fib: {
         profile: "en",
         code: `# kirana: language=en\ndef fib(n: int):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n\nprint(f"fib(20) = {fib(20)}")\n`
+      },
+      traceback: {
+        profile: "en",
+        code: `# kirana: language=en\ndef divide(a: int, b: int):\n    return a / b\n\ndef compute(x: int):\n    return divide(x, 0)\n\nprint(compute(42))\n`
       }
     };
 
@@ -89,7 +95,15 @@
       profile.value = PRESETS[key].profile;
     }
     preset.addEventListener("change", () => loadPreset(preset.value));
-    loadPreset("kn_unicode");
+    if (location.hash.startsWith("#code=")) {
+      try {
+        const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
+        editor.value = payload.code || PRESETS.kn_unicode.code;
+        profile.value = payload.profile || "kn";
+      } catch (_) { loadPreset("kn_unicode"); }
+    } else {
+      loadPreset("kn_unicode");
+    }
 
     async function initWasm() {
       for (const url of ["./kirana-playground.wasm", "../zig-out/bin/kirana-playground.wasm"]) {
@@ -136,8 +150,21 @@
     }
 
     document.getElementById("runBtn").addEventListener("click", runCode);
+    document.getElementById("shareBtn").addEventListener("click", () => {
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ profile: profile.value, code: editor.value }))));
+      const url = location.origin + location.pathname + "#code=" + encoded;
+      history.replaceState(null, "", "#code=" + encoded);
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      timing.textContent = "Share link copied!";
+    });
     editor.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runCode(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const s = editor.selectionStart, end = editor.selectionEnd;
+        editor.value = editor.value.slice(0, s) + "    " + editor.value.slice(end);
+        editor.selectionStart = editor.selectionEnd = s + 4;
+      }
     });
 
     initWasm();

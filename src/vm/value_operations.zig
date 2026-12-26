@@ -45,5 +45,5 @@ pub fn iterable(comptime Error: type, self: anytype) Error!void {
 pub fn typeQuery(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top == 0) return error.StackUnderflow;
     const value = self.stack[self.stack_top - 1];
-    self.stack[self.stack_top - 1] = try value_runtime.integer(@intFromEnum(type_helpers.classify(value)));
+    self.stack[self.stack_top - 1] = try value_runtime.integer(@backingInt(type_helpers.classify(value)));
 }

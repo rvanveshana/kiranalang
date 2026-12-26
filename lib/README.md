@@ -1,12 +1,7 @@
-# Ravi Kannada library sources
+# KiranaLang Standard Library (`lib/kirana`)
 
-The `kirana/` directory contains the current source-library modules. Run repository
-programs from the repository root so the loader can locate this directory.
+The `kirana/` directory contains KiranaLang's minimal, DRY standard library modules (`math`, `collections`, `json`, `files`, `time`, `tasks`, `testing`, and `http`).
 
-See the [standard-library reference](../docs/user_docs/standard-library.md) for
-available functions and readiness, and [module documentation](../docs/user_docs/modules.md)
-for import syntax and loader limitations.
+Run repository programs from the repository root so the module loader resolves `lib/kirana/` automatically.
 
-JSON, networking, and Kirana are blueprints. Contributors must implement and validate
-an API before documenting it as available. Library delivery gates are in the
-[development plan](../docs/development-plan.md).
+See the user handbook in [`docs/06_modules_and_stdlib.md`](../docs/06_modules_and_stdlib.md) for usage examples across Kannada Unicode, Kanglish, and English.

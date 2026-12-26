@@ -49,3 +49,10 @@ jobs:
           version: 0.17.1
       - name: Run unit and integration tests
         run: zig build test -Doptimize=${{ matrix.optimize }} --summary all -j2
+      - name: Build CLI and verify examples & contracts
+        if: matrix.optimize == 'Debug'
+        shell: pwsh
+        run: |
+          zig build --summary all
+          ./tools/test_examples.ps1
+          ./tools/test_cli.ps1

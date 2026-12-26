@@ -31,7 +31,7 @@ fn Context(comptime Analyzer: type) type {
         }
 
         fn bindVariable(self: *Self, scope: symbols.ScopeId, name: []const u8, ty: types.Type) Error!void {
-            for (self.analyzer.symbols.scopes.items[@intFromEnum(scope)].symbols.items) |symbol| if (std.mem.eql(u8, symbol.name, name)) return;
+            for (self.analyzer.symbols.scopes.items[@backingInt(scope)].symbols.items) |symbol| if (std.mem.eql(u8, symbol.name, name)) return;
             _ = try self.declare(scope, name, ty);
         }
 

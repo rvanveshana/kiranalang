@@ -1,10 +1,8 @@
 # KiranaLang (`kirana`)
 
-**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[▶ Try Live Web Playground (WASM)](https://rvanveshana.github.io/ravi/)**
+**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[▶ Try Live Web Playground (WASM)](https://rvanveshana.github.io/kiranalang/)**
 
 **KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, bilingual programming language built in **Zig**. It combines **Python-like simplicity**, **JavaScript-like `async`/`await` concurrency**, **Go-like single-binary portability**, and **PHP-like zero-boilerplate serverless HTTP execution** — with **100% zero-overhead parity** across **Kannada Unicode**, **Kanglish**, and **English**.
-
-> Formerly prototyped as *Ravi Kannada*, renamed to **KiranaLang** (`kirana`, `.krn`) to avoid conflict with the Lua-derived `ravilang.org` project and establish a unique open-source identity.
 
 ## Performance Highlights (`ReleaseFast` vs Python 3.13 / Node V8 / Go)
 

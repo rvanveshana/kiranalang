@@ -7,6 +7,8 @@ const bytecode = @import("kirana_bytecode");
 const debug_mod = @import("kirana_debug");
 const Vm = @import("kirana_vm").Vm;
 const SourceManager = @import("kirana_source").Manager;
+const cli_diagnostics = @import("../diagnostics/cli.zig");
+const exception_diagnostics = @import("../vm/exception_diagnostics.zig");
 
 pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, sources: *const SourceManager, initial_break_line: ?usize) !void {
     var debugger = debug_mod.Debugger.init(allocator);
@@ -51,7 +53,21 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
             }
         } else |err| {
             if (err != error.DebuggerPaused) {
-                std.debug.print("Runtime error: {s}\n", .{@errorName(err)});
+                const loc = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
+                const origin = sources.get(@fromBackingInt(@intCast(loc.source_id)));
+                var msg_buf: [512]u8 = undefined;
+                const primary_msg = if (err == error.RaisedException and !vm.last_exception.isNil())
+                    exception_diagnostics.formatRaised(&msg_buf, vm, vm.last_exception)
+                else
+                    exception_diagnostics.formatMessage(&msg_buf, err);
+                const hint = cli_diagnostics.runtimeErrorHint(err);
+                if (origin) |src| {
+                    cli_diagnostics.printWithNote(allocator, .human, src.name, src.text, "KIRANA-RUNTIME-001", primary_msg, hint, loc);
+                    cli_diagnostics.printTraceback(&vm, chunk, sources, src, true);
+                } else {
+                    std.debug.print("error[KIRANA-RUNTIME-001]: {s}\n", .{primary_msg});
+                    printBacktrace(&vm, chunk, sources);
+                }
                 return;
             }
             ip = debugger.paused_instruction orelse vm.fault_ip;
@@ -115,7 +131,7 @@ fn showPause(vm: *const Vm, chunk: *const bytecode.Chunk, sources: *const Source
     std.debug.print("Paused at {s}\n", .{dis});
     if (ip < chunk.source_map.items.len) {
         const loc = chunk.source_map.items[ip];
-        if (sources.get(@enumFromInt(loc.source_id))) |src| {
+        if (sources.get(@fromBackingInt(@intCast(loc.source_id)))) |src| {
             var it = std.mem.splitScalar(u8, src.text, '\n');
             var cur: usize = 1;
             while (it.next()) |line| : (cur += 1) {
@@ -155,7 +171,7 @@ fn printBacktrace(vm: *const Vm, chunk: *const bytecode.Chunk, sources: *const S
         i -= 1;
         const frame = vm.trace[i];
         const loc = if (frame.instruction < chunk.source_map.items.len) chunk.source_map.items[frame.instruction] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
-        const name = if (sources.get(@enumFromInt(loc.source_id))) |s| s.name else "<module>";
+        const name = if (sources.get(@fromBackingInt(@intCast(loc.source_id)))) |s| s.name else "<module>";
         std.debug.print("  #{d} {s} ({s}:{d}:{d})\n", .{ vm.trace_count - 1 - i, frame.function, name, loc.line, loc.column });
     }
 }

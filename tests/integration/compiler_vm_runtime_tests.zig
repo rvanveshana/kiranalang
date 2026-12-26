@@ -64,7 +64,7 @@ test "English print uses the shared print operation" {
 
 test "vidha/type reports runtime value categories" {
     try std.testing.expectEqual(@as(i64, 1), try helpers.run("vidha(42)\n", .kn));
-    try std.testing.expectEqual(@as(i64, 4), try helpers.run("vidha(\"ravi\")\n", .kn));
+    try std.testing.expectEqual(@as(i64, 4), try helpers.run("vidha(\"kiran\")\n", .kn));
     try std.testing.expectEqual(@as(i64, 2), try helpers.run("vidha([1, 2])\n", .kn));
 }
 
@@ -125,8 +125,8 @@ test "nodu tappu and kone execute explicit raise recovery" {
 
 test "strings support split, join, replace, and find" {
     try std.testing.expectEqual(@as(i64, 1), try helpers.run("text = \"a,b\"\nparts = text.ode(\",\")\nparts[1] == \"b\"\n", .kn));
-    try std.testing.expectEqual(@as(i64, 1), try helpers.run("text = \"ravi\"\ntext.huduk(\"av\") >= 0\n", .kn));
-    try std.testing.expectEqual(@as(i64, 1), try helpers.run("text = \"ravi\"\ntext.badla(\"ra\", \"pa\") == \"pavi\"\n", .kn));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("text = \"kirana\"\ntext.huduk(\"ra\") >= 0\n", .kn));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("text = \"kirana\"\ntext.badla(\"ki\", \"ba\") == \"barana\"\n", .kn));
     try std.testing.expectEqual(@as(i64, 1), try helpers.run("parts = [\"ra\", \"vi\"]\nseparator = \", \"\nseparator.jote(parts) == \"ra, vi\"\n", .kn));
 }
 

@@ -48,14 +48,14 @@ pub const Packet = struct {
     }
 
     fn capture(self: *Packet, vm: anytype, value: Value, depth: usize) Error!usize {
-        if (self.seen.get(@intFromEnum(value))) |id| return id;
+        if (self.seen.get(@backingInt(value))) |id| return id;
         if (depth > 256 or self.nodes.items.len >= 65536) return error.TransferLimit;
         if (value.isObject()) return error.UnsupportedTransfer;
         const allocator = self.arena.allocator();
         const id = self.nodes.items.len;
         try self.charge(@sizeOf(Node));
         self.nodes.append(allocator, .{ .value = value }) catch return error.OutOfMemory;
-        self.seen.put(allocator, @intFromEnum(value), id) catch return error.OutOfMemory;
+        self.seen.put(allocator, @backingInt(value), id) catch return error.OutOfMemory;
         if (!value.isHandle()) return id;
         const kind = value.handleKind() orelse return error.UnsupportedTransfer;
         const index = value.handleIndex().?;
@@ -77,7 +77,7 @@ pub const Packet = struct {
             },
             .array, .tuple, .set => {
                 node.kind = .array;
-                node.meta = @intFromEnum(kind);
+                node.meta = @backingInt(kind);
                 values = vm.arrays[index].items[0..vm.arrays[index].len];
             },
             .closure => {
@@ -154,7 +154,7 @@ pub const Packet = struct {
             .string => try state.internString(vm, node.bytes),
             .array => blk: {
                 slot = try storage.newArray(vm);
-                break :blk try makeHandle(@enumFromInt(node.meta), slot);
+                break :blk try makeHandle(@fromBackingInt(@intCast(node.meta)), slot);
             },
             .dictionary => blk: {
                 slot = try storage.newDict(vm);

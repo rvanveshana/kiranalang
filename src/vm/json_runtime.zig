@@ -110,9 +110,9 @@ fn append(vm: anytype, value: Value, output: *std.ArrayListUnmanaged(u8), active
         return write(vm, output, rendered);
     }
     if (value.handleKind() == .string) return quoted(vm, output, vm.stringSlice(value) orelse return error.JsonError);
-    if (active.contains(@intFromEnum(value))) return error.JsonError;
-    active.put(vm.allocator, @intFromEnum(value), {}) catch return error.OutOfMemory;
-    defer _ = active.remove(@intFromEnum(value));
+    if (active.contains(@backingInt(value))) return error.JsonError;
+    active.put(vm.allocator, @backingInt(value), {}) catch return error.OutOfMemory;
+    defer _ = active.remove(@backingInt(value));
     const slot = value.handleIndex() orelse return error.JsonError;
     if (storage.objectPointer(vm, value) == null) return error.JsonError;
     switch (value.handleKind().?) {

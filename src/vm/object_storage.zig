@@ -145,7 +145,7 @@ pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
     while (worklist.pop()) |value| {
         const kind = value.handleKind() orelse continue;
         const index = value.handleIndex().?;
-        const key = (@as(u64, @intFromEnum(kind)) << 40) | @as(u64, @intCast(index));
+        const key = (@as(u64, @backingInt(kind)) << 40) | @as(u64, @intCast(index));
         if (seen.contains(key)) continue;
         try seen.put(key, {});
         switch (kind) {

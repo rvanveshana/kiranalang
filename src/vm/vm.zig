@@ -30,10 +30,18 @@ const Frame = frames.Frame;
 const tasks = if (is_freestanding) struct {
     pub const Future = struct { cached: ?Value = null };
     pub const Entry = struct { future: ?*Future = null, generation: u32 = 0 };
-    pub fn spawn(_: anytype, _: anytype, _: usize, _: []const Value) RuntimeError!Value { return error.InvalidInstruction; }
-    pub fn wait(_: anytype, _: Value) RuntimeError!Value { return error.InvalidInstruction; }
-    pub fn cancel(_: anytype, _: Value) RuntimeError!void { return error.InvalidInstruction; }
-    pub fn release(_: anytype, _: Value) RuntimeError!void { return error.InvalidInstruction; }
+    pub fn spawn(_: anytype, _: anytype, _: usize, _: []const Value) RuntimeError!Value {
+        return error.InvalidInstruction;
+    }
+    pub fn wait(_: anytype, _: Value) RuntimeError!Value {
+        return error.InvalidInstruction;
+    }
+    pub fn cancel(_: anytype, _: Value) RuntimeError!void {
+        return error.InvalidInstruction;
+    }
+    pub fn release(_: anytype, _: Value) RuntimeError!void {
+        return error.InvalidInstruction;
+    }
     pub fn closeScope(_: anytype) void {}
 } else @import("tasks.zig");
 const TaskFuture = tasks.Future;

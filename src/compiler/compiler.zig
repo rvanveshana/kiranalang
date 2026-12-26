@@ -81,7 +81,7 @@ pub const Compiler = struct {
                 for (function_statements.items, 0..) |statement_index, function_index| {
                     if (statement_index >= class_decl.body_first and statement_index < class_decl.body_first + class_decl.body_count) {
                         const method = module.statements.items[statement_index].kind.function;
-                        try chunk.methods.append(self.allocator, .{ .class_index = class_index, .name = method.method_name orelse method.name, .function_index = function_index, .visibility = @intFromEnum(method.visibility) });
+                        try chunk.methods.append(self.allocator, .{ .class_index = class_index, .name = method.method_name orelse method.name, .function_index = function_index, .visibility = @backingInt(method.visibility) });
                     }
                 }
                 class_index += 1;

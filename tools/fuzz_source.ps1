@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Executable = 'zig-out/bin/kirana',
     [ValidateRange(1, 10000)][int]$Cases = 128,
     [ValidateRange(1, 30)][int]$TimeoutSeconds = 2,
@@ -13,11 +13,11 @@ $directory = Join-Path $workspace 'zig-out/fuzz-source'
 [void][IO.Directory]::CreateDirectory($directory)
 $random = [Random]::new($Seed)
 $seeds = @(
-    "# ravi: language=en`nfunction f(x: int):`n    return x + 1`nf(3)`n",
+    "# kirana: language=en`nfunction f(x: int):`n    return x + 1`nf(3)`n",
     "a = [1, 2, 3]`nmudrisu(a[0])`n",
     "kriya f(x):`n    nodu:`n        kodu x / 0`n    tappu:`n        kodu none`n",
     "a = {`"name`":`"ಕನ್ನಡ`"}`n",
-    "# ravi: language=en`nf = function(x) => x * 2`nt = spawn f(3)`nwait t`n"
+    "# kirana: language=en`nf = function(x) => x * 2`nt = async f(3)`nawait t`n"
 )
 $alphabet = @('(', ')', '[', ']', '{', '}', ':', ',', '=', '/', '!', '"', "'", "`n", "`t", ' ', 'a', '0', 'ಕ')
 for ($case = 0; $case -lt $Cases; $case++) {

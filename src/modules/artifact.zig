@@ -75,7 +75,7 @@ pub fn encodeWithKind(
     @memcpy(output[0..4], magic);
     writeInt(output[4..6], format_version);
     output[6] = profile;
-    output[7] = @intFromEnum(payload_kind);
+    output[7] = @backingInt(payload_kind);
     writeInt(output[8..12], @as(u32, @intCast(module_name.len)));
     writeInt(output[12..16], @as(u32, @intCast(compiler_key.len)));
     writeInt(output[16..20], @as(u32, @intCast(payload.len)));
@@ -93,8 +93,8 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, limits: Limits) A
     if (bytes.len < header_size) return error.InvalidLength;
     if (!std.mem.eql(u8, bytes[0..4], magic)) return error.InvalidMagic;
     if (readInt(u16, bytes[4..6]) != format_version) return error.UnsupportedVersion;
-    if (bytes[7] > @intFromEnum(PayloadKind.packed_bytecode)) return error.InvalidLength;
-    const payload_kind: PayloadKind = @enumFromInt(bytes[7]);
+    if (bytes[7] > @backingInt(PayloadKind.packed_bytecode)) return error.InvalidLength;
+    const payload_kind: PayloadKind = @fromBackingInt(@intCast(bytes[7]));
     const name_len: usize = readInt(u32, bytes[8..12]);
     const key_len: usize = readInt(u32, bytes[12..16]);
     const payload_len: usize = readInt(u32, bytes[16..20]);

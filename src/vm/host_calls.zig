@@ -14,7 +14,7 @@ pub fn invoke(vm: anytype, operand: i64, ip: usize, next_ip: ?*usize) Error!bool
     const index: usize = @intCast(@divTrunc(operand, 256));
     const count: usize = @intCast(@mod(operand, 256));
     if (index >= config.host_builtins.len or count != config.host_builtins[index].arguments or vm.stack_top < count) return error.InvalidInstruction;
-    const id: config.HostBuiltin = @enumFromInt(index);
+    const id: config.HostBuiltin = @fromBackingInt(@intCast(index));
     const args = vm.stack[vm.stack_top - count .. vm.stack_top];
     var result: Value = undefined;
     if (id == .task_wait_timeout) {

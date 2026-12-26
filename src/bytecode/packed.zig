@@ -10,7 +10,7 @@ pub const PackedInstruction = struct {
     pub fn encode(instruction: Instruction) !PackedInstruction {
         if (instruction.operand < -8_388_608 or instruction.operand > 8_388_607) return error.OperandOutOfRange;
         const bits: u32 = @bitCast(@as(i32, @intCast(instruction.operand)) & 0x00ff_ffff);
-        return .{ .raw = (@as(u32, @intFromEnum(instruction.op)) << 24) | bits };
+        return .{ .raw = (@as(u32, @backingInt(instruction.op)) << 24) | bits };
     }
 
     pub fn decode(self: PackedInstruction) !Instruction {
@@ -18,7 +18,7 @@ pub const PackedInstruction = struct {
         if (opcode >= @typeInfo(OpCode).@"enum".field_names.len) return error.InvalidOpcode;
         var operand: i32 = @intCast(self.raw & 0x00ff_ffff);
         if ((operand & 0x0080_0000) != 0) operand |= @as(i32, -1) << 24;
-        return .{ .op = @enumFromInt(opcode), .operand = operand };
+        return .{ .op = @fromBackingInt(@intCast(opcode)), .operand = operand };
     }
 };
 

@@ -12,7 +12,7 @@ pub const Profile = struct {
         if (self.enabled) self.started = std.Io.Clock.now(.awake, self.io).nanoseconds;
     }
     pub fn end(self: *Profile, phase: Phase) void {
-        if (self.enabled) self.elapsed[@intFromEnum(phase)] += std.Io.Clock.now(.awake, self.io).nanoseconds - self.started;
+        if (self.enabled) self.elapsed[@backingInt(phase)] += std.Io.Clock.now(.awake, self.io).nanoseconds - self.started;
     }
     pub fn report(self: *const Profile, vm: anytype, compiler: anytype) void {
         if (!self.enabled) return;

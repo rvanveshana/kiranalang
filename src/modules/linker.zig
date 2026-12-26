@@ -30,7 +30,7 @@ pub const Linker = struct {
         for (order) |id| {
             const loaded = loader.module(id) orelse return error.InvalidModule;
             const source = &loaded.syntax;
-            const module_id = @intFromEnum(id);
+            const module_id = @backingInt(id);
             var names = std.StringHashMap([]const u8).init(self.allocator);
             defer names.deinit();
             for (source.parameters.items) |parameter| try self.declare(&names, module_id, parameter.name);
@@ -62,14 +62,14 @@ pub const Linker = struct {
                         if (symbol.visibility != .public) continue;
                         if (imports.contains(symbol.name)) continue;
                         try imports.put(symbol.name, {});
-                        try names.put(symbol.name, try self.qualify(@intFromEnum(dependency), symbol.name));
+                        try names.put(symbol.name, try self.qualify(@backingInt(dependency), symbol.name));
                     }
                 } else {
                     for (source.import_names.items[declaration.names_first .. declaration.names_first + declaration.names_count]) |name| {
                         if (imports.contains(name)) return error.DuplicateDeclaration;
                         for (loader.graph.moduleExports(id)) |symbol| if (std.mem.eql(u8, symbol.name, name)) return error.DuplicateDeclaration;
                         try imports.put(name, {});
-                        try names.put(name, try self.qualify(@intFromEnum(dependency), name));
+                        try names.put(name, try self.qualify(@backingInt(dependency), name));
                     }
                 }
             };

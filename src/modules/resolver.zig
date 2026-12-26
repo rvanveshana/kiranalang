@@ -38,13 +38,13 @@ pub const Resolver = struct {
         if (self.find(name) != null) return error.DuplicateModule;
         const owned = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(owned);
-        const id: ModuleId = @enumFromInt(@as(u32, @intCast(self.modules.items.len)));
+        const id: ModuleId = @fromBackingInt(@intCast(@as(u32, @intCast(self.modules.items.len))));
         try self.modules.append(self.allocator, .{ .name = owned });
         return id;
     }
 
     pub fn find(self: *const Resolver, name: []const u8) ?ModuleId {
-        for (self.modules.items, 0..) |module, module_index| if (std.mem.eql(u8, module.name, name)) return @enumFromInt(@as(u32, @intCast(module_index)));
+        for (self.modules.items, 0..) |module, module_index| if (std.mem.eql(u8, module.name, name)) return @fromBackingInt(@intCast(@as(u32, @intCast(module_index))));
         return null;
     }
 
@@ -76,7 +76,7 @@ pub const Resolver = struct {
     }
 
     pub fn moduleExports(self: *const Resolver, module: ModuleId) []const Symbol {
-        const module_index = @intFromEnum(module);
+        const module_index = @backingInt(module);
         if (module_index >= self.modules.items.len) return &.{};
         return self.modules.items[module_index].exports.items;
     }
@@ -92,7 +92,7 @@ pub const Resolver = struct {
         @memset(states, .unseen);
         var result: std.ArrayListUnmanaged(ModuleId) = .empty;
         errdefer result.deinit(allocator);
-        for (self.modules.items, 0..) |_, index_value| try self.visit(@enumFromInt(@as(u32, @intCast(index_value))), states, &result, allocator);
+        for (self.modules.items, 0..) |_, index_value| try self.visit(@fromBackingInt(@intCast(@as(u32, @intCast(index_value)))), states, &result, allocator);
         return result.toOwnedSlice(allocator);
     }
 
@@ -106,7 +106,7 @@ pub const Resolver = struct {
         var result: std.ArrayListUnmanaged(ModuleId) = .empty;
         errdefer result.deinit(allocator);
         try result.append(allocator, changed);
-        visited[@intFromEnum(changed)] = true;
+        visited[@backingInt(changed)] = true;
         var cursor: usize = 0;
         while (cursor < result.items.len) : (cursor += 1) {
             const dependency = result.items[cursor];
@@ -115,7 +115,7 @@ pub const Resolver = struct {
                 for (module.dependencies.items) |candidate| {
                     if (candidate != dependency) continue;
                     visited[module_index] = true;
-                    try result.append(allocator, @enumFromInt(@as(u32, @intCast(module_index))));
+                    try result.append(allocator, @fromBackingInt(@intCast(@as(u32, @intCast(module_index)))));
                     break;
                 }
             }
@@ -136,7 +136,7 @@ pub const Resolver = struct {
     }
 
     fn index(self: *const Resolver, module: ModuleId) ResolveError!usize {
-        const value: usize = @intFromEnum(module);
+        const value: usize = @backingInt(module);
         if (value >= self.modules.items.len) return error.UnknownModule;
         return value;
     }

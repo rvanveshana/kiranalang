@@ -83,7 +83,7 @@ test "verifier survives deterministic malformed-bytecode fuzz corpus" {
         const instruction_count = @as(usize, @intCast(state % 24)) + 1;
         for (0..instruction_count) |_| {
             state = state *% 6364136223846793005 +% 1442695040888963407;
-            const operation: bytecode.OpCode = @enumFromInt(state % opcode_count);
+            const operation: bytecode.OpCode = @fromBackingInt(@intCast(state % opcode_count));
             state = state *% 6364136223846793005 +% 1442695040888963407;
             try chunk.emit(.{ .op = operation, .operand = @bitCast(state) });
         }

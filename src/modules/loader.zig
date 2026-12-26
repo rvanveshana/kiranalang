@@ -69,7 +69,7 @@ pub const Loader = struct {
     }
 
     pub fn module(self: *const Loader, id: resolver.ModuleId) ?*const Module {
-        const index = @intFromEnum(id);
+        const index = @backingInt(id);
         if (index >= self.modules.items.len) return null;
         return &self.modules.items[index];
     }
@@ -93,7 +93,7 @@ pub const Loader = struct {
         defer decoded.deinit();
         return std.mem.eql(u8, decoded.module_name, module_name) and
             std.mem.eql(u8, decoded.compiler_key, compiler_key) and
-            decoded.profile == @intFromEnum(profile);
+            decoded.profile == @backingInt(profile);
     }
 
     fn visit(self: *Loader, path: []const u8) anyerror!resolver.ModuleId {
@@ -104,7 +104,7 @@ pub const Loader = struct {
 
     fn visitCanonical(self: *Loader, path: []const u8) anyerror!resolver.ModuleId {
         if (self.graph.find(path)) |existing| {
-            const index = @intFromEnum(existing);
+            const index = @backingInt(existing);
             if (index >= self.modules.items.len or !self.modules.items[index].complete) return error.ImportCycle;
             return existing;
         }
@@ -118,7 +118,7 @@ pub const Loader = struct {
         self.error_context = source;
         self.error_span = .{ .first = 0, .last = 0, .line = 1 };
         self.error_column = 1;
-        const language = if (@intFromEnum(id) == 0 and self.root_language != null) self.root_language.? else (try config.languageFromHeader(source)) orelse .kn;
+        const language = if (@backingInt(id) == 0 and self.root_language != null) self.root_language.? else (try config.languageFromHeader(source)) orelse .kn;
         var scan = try lexer.Lexer.initWithLanguage(self.allocator, source, language);
         defer scan.deinit();
         const tokens = scan.tokenize() catch |err| {
@@ -182,9 +182,9 @@ pub const Loader = struct {
                 }
             }
             try self.graph.addDependency(id, dependency);
-            try self.modules.items[@intFromEnum(id)].imports.append(self.allocator, dependency);
+            try self.modules.items[@backingInt(id)].imports.append(self.allocator, dependency);
         };
-        self.modules.items[@intFromEnum(id)].complete = true;
+        self.modules.items[@backingInt(id)].complete = true;
         return id;
     }
 

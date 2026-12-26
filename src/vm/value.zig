@@ -22,14 +22,14 @@ pub const Value = enum(u64) {
     pub const max_int = integer_arithmetic.max;
 
     pub inline fn fromFloat(f: f64) Value {
-        if (std.math.isNan(f)) return @enumFromInt(QNAN);
-        return @enumFromInt(@as(u64, @bitCast(f)));
+        if (std.math.isNan(f)) return @fromBackingInt(@intCast(QNAN));
+        return @fromBackingInt(@intCast(@as(u64, @bitCast(f))));
     }
 
     pub inline fn fromInt(i: i64) Value {
         std.debug.assert(i >= min_int and i <= max_int);
         const payload = @as(u64, @bitCast(i)) & 0x0000FFFFFFFFFFFF;
-        return @enumFromInt(QNAN | (TAG_INT << 48) | payload);
+        return @fromBackingInt(@intCast(QNAN | (TAG_INT << 48) | payload));
     }
 
     pub fn tryFromInt(i: i64) error{IntegerOutOfRange}!Value {
@@ -39,40 +39,40 @@ pub const Value = enum(u64) {
 
     pub inline fn fromBool(b: bool) Value {
         const tag = if (b) TAG_TRUE else TAG_FALSE;
-        return @enumFromInt(QNAN | (tag << 48));
+        return @fromBackingInt(@intCast(QNAN | (tag << 48)));
     }
 
     pub inline fn nil() Value {
-        return @enumFromInt(QNAN | (TAG_NIL << 48));
+        return @fromBackingInt(@intCast(QNAN | (TAG_NIL << 48)));
     }
 
     pub inline fn fromPtr(ptr: *anyopaque) Value {
         const payload = @intFromPtr(ptr) & 0x0000FFFFFFFFFFFF;
-        return @enumFromInt(QNAN | (TAG_OBJ << 48) | payload);
+        return @fromBackingInt(@intCast(QNAN | (TAG_OBJ << 48) | payload));
     }
 
     pub fn fromHandle(kind: ObjectKind, index: usize) error{HandleOutOfRange}!Value {
         if (index > HANDLE_INDEX_MASK) return error.HandleOutOfRange;
-        const payload = (@as(u64, @intFromEnum(kind)) << 40) | @as(u64, @intCast(index));
-        return @enumFromInt(QNAN | (TAG_HANDLE << 48) | payload);
+        const payload = (@as(u64, @backingInt(kind)) << 40) | @as(u64, @intCast(index));
+        return @fromBackingInt(@intCast(QNAN | (TAG_HANDLE << 48) | payload));
     }
 
     pub inline fn isFloat(self: Value) bool {
-        const bits = @intFromEnum(self);
+        const bits = @backingInt(self);
         return (bits & QNAN) != QNAN or ((bits >> 48) & 0x7) == 0;
     }
 
     pub inline fn isInt(self: Value) bool {
-        return (@intFromEnum(self) & (QNAN | (0x7 << 48))) == (QNAN | (TAG_INT << 48));
+        return (@backingInt(self) & (QNAN | (0x7 << 48))) == (QNAN | (TAG_INT << 48));
     }
 
     pub inline fn isBool(self: Value) bool {
-        const tag = (@intFromEnum(self) >> 48) & 0x7;
-        return (@intFromEnum(self) & QNAN) == QNAN and (tag == TAG_FALSE or tag == TAG_TRUE);
+        const tag = (@backingInt(self) >> 48) & 0x7;
+        return (@backingInt(self) & QNAN) == QNAN and (tag == TAG_FALSE or tag == TAG_TRUE);
     }
 
     pub inline fn isNil(self: Value) bool {
-        return @intFromEnum(self) == (QNAN | (TAG_NIL << 48));
+        return @backingInt(self) == (QNAN | (TAG_NIL << 48));
     }
 
     pub inline fn isObject(self: Value) bool {
@@ -85,14 +85,14 @@ pub const Value = enum(u64) {
 
     pub fn handleKind(self: Value) ?ObjectKind {
         if (!self.isHandle()) return null;
-        const raw: u8 = @truncate((@intFromEnum(self) >> 40) & 0xff);
+        const raw: u8 = @truncate((@backingInt(self) >> 40) & 0xff);
         if (raw >= @typeInfo(ObjectKind).@"enum".field_names.len) return null;
-        return @enumFromInt(raw);
+        return @fromBackingInt(@intCast(raw));
     }
 
     pub fn handleIndex(self: Value) ?usize {
         if (!self.isHandle()) return null;
-        return @intCast(@intFromEnum(self) & HANDLE_INDEX_MASK);
+        return @intCast(@backingInt(self) & HANDLE_INDEX_MASK);
     }
 
     pub fn truthy(self: Value) bool {
@@ -110,11 +110,11 @@ pub const Value = enum(u64) {
             const right_number = if (right.isFloat()) right.asFloat() else @as(f64, @floatFromInt(right.asInt()));
             return left_number == right_number;
         }
-        return @intFromEnum(left) == @intFromEnum(right);
+        return @backingInt(left) == @backingInt(right);
     }
 
     pub fn hash(self: Value) u64 {
-        var bits = @intFromEnum(self);
+        var bits = @backingInt(self);
         if (self.isFloat()) {
             const number = self.asFloat();
             if (number == 0.0) {
@@ -124,11 +124,11 @@ pub const Value = enum(u64) {
                 const max_number = @as(f64, @floatFromInt(max_int));
                 if (number >= min_number and number <= max_number) {
                     const integer = @as(i64, @intFromFloat(number));
-                    if (@as(f64, @floatFromInt(integer)) == number) bits = @intFromEnum(Value.fromInt(integer));
+                    if (@as(f64, @floatFromInt(integer)) == number) bits = @backingInt(Value.fromInt(integer));
                 }
             }
         } else if (self.isInt()) {
-            bits = @intFromEnum(Value.fromInt(self.asInt()));
+            bits = @backingInt(Value.fromInt(self.asInt()));
         }
         bits ^= bits >> 30;
         bits *%= 0xbf58476d1ce4e5b9;
@@ -138,11 +138,11 @@ pub const Value = enum(u64) {
     }
 
     pub inline fn asFloat(self: Value) f64 {
-        return @bitCast(@intFromEnum(self));
+        return @bitCast(@backingInt(self));
     }
 
     pub inline fn asInt(self: Value) i64 {
-        const raw = @intFromEnum(self) & 0x0000FFFFFFFFFFFF;
+        const raw = @backingInt(self) & 0x0000FFFFFFFFFFFF;
         // Sign-extend 48-bit to 64-bit integer
         if ((raw & 0x0000800000000000) != 0) {
             return @as(i64, @bitCast(raw | 0xFFFF000000000000));
@@ -151,18 +151,18 @@ pub const Value = enum(u64) {
     }
 
     pub inline fn asBool(self: Value) bool {
-        return (@intFromEnum(self) & (0x7 << 48)) == (TAG_TRUE << 48);
+        return (@backingInt(self) & (0x7 << 48)) == (TAG_TRUE << 48);
     }
 
     pub inline fn asPtr(self: Value, comptime T: type) *T {
-        const payload = @intFromEnum(self) & 0x0000FFFFFFFFFFFF;
+        const payload = @backingInt(self) & 0x0000FFFFFFFFFFFF;
         const canonical = if ((payload & 0x0000800000000000) != 0) payload | 0xFFFF000000000000 else payload;
         return @ptrFromInt(canonical);
     }
 
     inline fn tagBits(self: Value) u64 {
-        if ((@intFromEnum(self) & QNAN) != QNAN) return 0;
-        return (@intFromEnum(self) >> 48) & 0x7;
+        if ((@backingInt(self) & QNAN) != QNAN) return 0;
+        return (@backingInt(self) >> 48) & 0x7;
     }
 };
 

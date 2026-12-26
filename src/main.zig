@@ -49,6 +49,11 @@ pub fn main(init: std.process.Init) !void {
     var break_line: ?usize = null;
     var language_override: ?config.SourceLanguage = null;
     var diagnostic_format: cli_diagnostics.DiagnosticFormat = .human;
+    var logger = cli_diagnostics.Logger{};
+    if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_LOG")) |env_level| {
+        defer collector.allocator().free(env_level);
+        if (cli_diagnostics.LogLevel.parse(env_level)) |parsed| logger.level = parsed;
+    } else |_| {}
     var profile = @import("profiling.zig").Profile{ .io = init.io };
     if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "build") or std.mem.eql(u8, first_arg, "test") or std.mem.eql(u8, first_arg, "debug") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
         mode = first_arg;
@@ -109,6 +114,17 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--profile")) {
             profile.enabled = true;
+        } else if (std.mem.eql(u8, argument, "--verbose") or std.mem.eql(u8, argument, "-v")) {
+            logger.level = .debug;
+        } else if (std.mem.eql(u8, argument, "--log-level")) {
+            const raw_level = args.next() orelse {
+                std.debug.print("missing level after --log-level (use: error|warn|info|debug|trace)\n", .{});
+                std.process.exit(2);
+            };
+            logger.level = cli_diagnostics.LogLevel.parse(raw_level) orelse {
+                std.debug.print("unknown log level: {s} (use: error|warn|info|debug|trace)\n", .{raw_level});
+                std.process.exit(2);
+            };
         } else if (path == null) path = argument;
     }
     profile.begin();
@@ -135,14 +151,16 @@ pub fn main(init: std.process.Init) !void {
         std.debug.print("language header error: {s}\n", .{@errorName(err)});
         std.process.exit(1);
     }) orelse .kn;
+    logger.log(.debug, "load", "loaded '{s}' ({d} bytes, mode={s})", .{ managed_source.name, source.len, mode });
     profile.begin();
     var lexer = try Lexer.initWithLanguage(collector.allocator(), source, language);
     defer lexer.deinit();
     const tokens = lexer.tokenize() catch |err| {
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-LEX-001", @errorName(err), .{ .start_offset = lexer.error_offset, .end_offset = @min(lexer.error_offset + 1, source.len), .line = lexer.error_line, .column = lexer.error_column });
+        cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-LEX-001", cli_diagnostics.lexErrorMessage(err), cli_diagnostics.lexErrorHint(err), .{ .start_offset = lexer.error_offset, .end_offset = @min(lexer.error_offset + 1, source.len), .line = lexer.error_line, .column = lexer.error_column });
         std.process.exit(1);
     };
     profile.end(.lex);
+    logger.log(.debug, "lex", "tokenized {d} tokens (lang={s})", .{ tokens.len, @tagName(language) });
     if (std.mem.eql(u8, mode, "tokens")) {
         for (tokens) |token| std.debug.print("{d}:{d} {s} {s}\n", .{ token.line, token.column, @tagName(token.kind), token.lexeme });
         return;
@@ -151,15 +169,16 @@ pub fn main(init: std.process.Init) !void {
     var parser = Parser.initWithLanguage(collector.allocator(), tokens, language);
     var module = parser.parseRecovering() catch |err| {
         const error_token = tokens[@min(parser.index, tokens.len - 1)];
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-001", @errorName(err), cli_diagnostics.tokenLocation(error_token));
+        cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-001", cli_diagnostics.parseErrorMessage(err), cli_diagnostics.parseErrorHint(err), cli_diagnostics.tokenLocation(error_token));
         std.process.exit(1);
     };
     defer module.deinit();
     profile.end(.parse);
+    logger.log(.debug, "parse", "parsed {d} top-level statements ({d} diagnostics)", .{ module.statements.items.len, module.diagnostics.items.len });
     if (module.diagnostics.items.len != 0) {
         for (module.diagnostics.items) |diagnostic| {
             const token = if (diagnostic.span.first < tokens.len) tokens[diagnostic.span.first] else tokens[tokens.len - 1];
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, cli_diagnostics.tokenLocation(token));
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
     }
@@ -183,16 +202,17 @@ pub fn main(init: std.process.Init) !void {
         try loader.addSearchPath("lib");
         const order = loader.load(file_path) catch |err| {
             const span = loader.error_span;
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, loader.error_path orelse file_path, loader.error_context, "KIRANA-MODULE-001", @errorName(err), .{ .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = loader.error_column });
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, loader.error_path orelse file_path, loader.error_context, "KIRANA-MODULE-001", cli_diagnostics.moduleErrorMessage(err), cli_diagnostics.moduleErrorHint(err), .{ .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = loader.error_column });
             std.process.exit(1);
         };
         defer collector.allocator().free(order);
+        logger.log(.debug, "module", "resolved {d} modules for '{s}'", .{ order.len, file_path });
         for (loader.modules.items, 0..) |loaded, index| {
             if (index == 0) continue;
             _ = try source_manager.add(loaded.path, loaded.source);
         }
         linked = linker.link(&loader, order) catch |err| {
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, file_path, source, "KIRANA-MODULE-002", @errorName(err), .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 });
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, file_path, source, "KIRANA-MODULE-002", cli_diagnostics.moduleErrorMessage(err), cli_diagnostics.moduleErrorHint(err), .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 });
             std.process.exit(1);
         };
         profile.end(.link);
@@ -201,12 +221,13 @@ pub fn main(init: std.process.Init) !void {
     var pipeline = Pipeline{ .allocator = collector.allocator(), .profile_io = if (profile.enabled) init.io else null };
     var chunk = pipeline.compile(if (linked) |*value| value else &module) catch |err| {
         const location = pipeline.last_location;
-        const origin = source_manager.get(@enumFromInt(location.source_id)) orelse managed_source;
-        cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-COMPILE-001", cli_diagnostics.compilerErrorMessage(err), location);
+        const origin = source_manager.get(@fromBackingInt(@intCast(location.source_id))) orelse managed_source;
+        cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-COMPILE-001", cli_diagnostics.compilerErrorMessage(err), cli_diagnostics.compilerErrorHint(err), location);
         std.process.exit(1);
     };
     defer chunk.deinit();
     profile.end(.compile);
+    logger.log(.debug, "compile", "emitted {d} bytecode instructions ({d} functions)", .{ chunk.code.items.len, chunk.functions.items.len });
     if (std.mem.eql(u8, mode, "check")) {
         std.debug.print("valid KiranaLang module: {d} syntax nodes\n", .{module.statements.items.len});
         return;
@@ -264,19 +285,19 @@ pub fn main(init: std.process.Init) !void {
         vm.collector.profile_io = if (profile.enabled) init.io else null;
         defer vm.deinit();
         profile.begin();
+        logger.log(.debug, "vm", "executing chunk ({d} instructions)", .{chunk.code.items.len});
         const result = vm.run(&chunk) catch |err| {
             const location: @import("kirana_bytecode").SourceLocation = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
-            var exception_message_buffer: [256]u8 = undefined;
-            const origin = source_manager.get(@enumFromInt(location.source_id)) orelse managed_source;
-            cli_diagnostics.print(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", exception_diagnostics.formatMessage(&exception_message_buffer, err), location);
-            if (err == error.RaisedException) exception_diagnostics.printRaised(vm, vm.last_exception);
-            var frame_index = vm.trace_count;
-            while (frame_index > 0) {
-                frame_index -= 1;
-                const frame = vm.trace[frame_index];
-                const frame_location: @import("kirana_bytecode").SourceLocation = if (frame.instruction < chunk.source_map.items.len) chunk.source_map.items[frame.instruction] else .{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
-                const frame_source = source_manager.get(@enumFromInt(frame_location.source_id)) orelse managed_source;
-                std.debug.print("  at {s} ({s}:{d}:{d})\n", .{ frame.function, frame_source.name, frame_location.line, frame_location.column });
+            var exception_message_buffer: [512]u8 = undefined;
+            const origin = source_manager.get(@fromBackingInt(@intCast(location.source_id))) orelse managed_source;
+            const primary_msg = if (err == error.RaisedException and !vm.last_exception.isNil())
+                exception_diagnostics.formatRaised(&exception_message_buffer, vm, vm.last_exception)
+            else
+                exception_diagnostics.formatMessage(&exception_message_buffer, err);
+            const hint = if (err == error.RaisedException) "handle this exception with try/except (nodu/tappu) or inspect the traceback below" else cli_diagnostics.runtimeErrorHint(err);
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", primary_msg, hint, location);
+            if (diagnostic_format == .human) {
+                cli_diagnostics.printTraceback(&vm, &chunk, &source_manager, managed_source, @backingInt(logger.level) >= @backingInt(cli_diagnostics.LogLevel.debug));
             }
             std.process.exit(1);
         };
@@ -312,7 +333,9 @@ fn printHelp() void {
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'
         \\  --diagnostic-format human|compact|json
-        \\  --profile     Report phase timings and root VM/scheduler counters
+        \\  --log-level LEVEL  Set debug log level (error|warn|info|debug|trace) or KIRANA_LOG
+        \\  -v, --verbose      Enable debug logging and crash local-variable snapshots
+        \\  --profile          Report phase timings and root VM/scheduler counters
         \\  -h, --help    Show this help
         \\  -V, --version Show the compiler version
         \\

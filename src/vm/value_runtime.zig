@@ -28,5 +28,5 @@ pub fn toLegacy(value: Value) i64 {
     if (value.isInt()) return value.asInt();
     if (value.isBool()) return @intFromBool(value.asBool());
     if (value.isNil()) return 0;
-    return @bitCast(@intFromEnum(value));
+    return @bitCast(@backingInt(value));
 }

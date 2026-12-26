@@ -44,18 +44,18 @@ pub const Graph = struct {
     }
 
     pub fn pushScope(self: *Graph, parent: ?ScopeId) !ScopeId {
-        const id: ScopeId = @enumFromInt(self.scopes.items.len);
+        const id: ScopeId = @fromBackingInt(@intCast(self.scopes.items.len));
         try self.scopes.append(self.allocator, .{ .id = id, .parent = parent });
         return id;
     }
 
     pub fn declare(self: *Graph, scope_id: ScopeId, name: []const u8, ty: types.Type, visibility: Visibility) !SymbolId {
-        const scope_index = @intFromEnum(scope_id);
+        const scope_index = @backingInt(scope_id);
         if (scope_index >= self.scopes.items.len) return error.InvalidScope;
         for (self.scopes.items[scope_index].symbols.items) |symbol| {
             if (std.mem.eql(u8, symbol.name, name)) return error.DuplicateDeclaration;
         }
-        const id: SymbolId = @enumFromInt(self.next_symbol);
+        const id: SymbolId = @fromBackingInt(@intCast(self.next_symbol));
         self.next_symbol += 1;
         try self.scopes.items[scope_index].symbols.append(self.allocator, .{ .id = id, .name = name, .type = ty, .visibility = visibility, .scope = scope_id });
         return id;
@@ -64,7 +64,7 @@ pub const Graph = struct {
     pub fn resolve(self: *const Graph, scope_id: ScopeId, name: []const u8) ?Symbol {
         var current: ?ScopeId = scope_id;
         while (current) |id| {
-            const index = @intFromEnum(id);
+            const index = @backingInt(id);
             if (index >= self.scopes.items.len) return null;
             for (self.scopes.items[index].symbols.items) |symbol| {
                 if (std.mem.eql(u8, symbol.name, name)) return symbol;
@@ -86,7 +86,7 @@ pub const Graph = struct {
     }
 
     pub fn capture(self: *Graph, scope_id: ScopeId, symbol_id: SymbolId) !void {
-        const index = @intFromEnum(scope_id);
+        const index = @backingInt(scope_id);
         if (index >= self.scopes.items.len) return error.InvalidScope;
         const symbol = self.lookup(symbol_id) orelse return error.InvalidSymbol;
         var parent = self.scopes.items[index].parent;
@@ -96,7 +96,7 @@ pub const Graph = struct {
                 visible = true;
                 break;
             }
-            parent = self.scopes.items[@intFromEnum(parent_id)].parent;
+            parent = self.scopes.items[@backingInt(parent_id)].parent;
         }
         if (!visible) return error.InvalidCapture;
         for (self.scopes.items[index].captures.items) |existing| if (existing == symbol_id) return;
@@ -111,12 +111,12 @@ test "symbol graph assigns stable ids and resolves lexical shadowing" {
     const outer = try graph.declare(root, "value", types.fromName("int"), .internal);
     const child = try graph.pushScope(root);
     const inner = try graph.declare(child, "value", types.fromName("float"), .private);
-    try std.testing.expect(@intFromEnum(inner) != @intFromEnum(outer));
+    try std.testing.expect(@backingInt(inner) != @backingInt(outer));
     try std.testing.expectEqual(types.Kind.float, (graph.resolve(child, "value") orelse return error.TestExpectedEqual).type.kind);
     try std.testing.expectEqual(outer, graph.resolve(root, "value").?.id);
     try graph.capture(child, outer);
     try graph.capture(child, outer);
-    try std.testing.expectEqual(@as(usize, 1), graph.scopes.items[@intFromEnum(child)].captures.items.len);
+    try std.testing.expectEqual(@as(usize, 1), graph.scopes.items[@backingInt(child)].captures.items.len);
     try std.testing.expectEqual(outer, graph.lookup(outer).?.id);
     try std.testing.expectError(error.InvalidCapture, graph.capture(child, inner));
     try std.testing.expectEqual(inner, try graph.reference(child, "value"));

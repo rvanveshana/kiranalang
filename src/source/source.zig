@@ -44,13 +44,13 @@ pub const Manager = struct {
         for (text, 0..) |byte, offset| if (byte == '\n' and offset + 1 <= text.len) try starts.append(self.allocator, offset + 1);
         const owned_starts = try starts.toOwnedSlice(self.allocator);
         errdefer self.allocator.free(owned_starts);
-        const id: SourceId = @enumFromInt(@as(u32, @intCast(self.sources.items.len)));
+        const id: SourceId = @fromBackingInt(@intCast(@as(u32, @intCast(self.sources.items.len))));
         try self.sources.append(self.allocator, .{ .name = owned_name, .text = owned_text, .line_starts = owned_starts });
         return id;
     }
 
     pub fn get(self: *const Manager, id: SourceId) ?Source {
-        const index: usize = @intFromEnum(id);
+        const index: usize = @backingInt(id);
         if (index >= self.sources.items.len) return null;
         return self.sources.items[index];
     }

@@ -49,6 +49,7 @@ pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import
     }
     try self.strings.ensureUnusedCapacity(self.allocator, 1);
     try self.gc_roots.ensureUnusedCapacity(self.allocator, 1);
+    try self.string_map.ensureUnusedCapacity(self.allocator, 1);
     const owned = try self.allocator.dupe(u8, text);
     const managed = self.collector.createManaged(heap.ManagedString, heap.destroyString) catch {
         self.allocator.free(owned);
@@ -57,10 +58,10 @@ pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import
     managed.* = .{ .bytes = owned };
     errdefer self.collector.discardUnpublished(@ptrCast(managed));
     self.collector.addRoot(@ptrCast(managed)) catch return error.OutOfMemory;
-    self.gc_roots.append(self.allocator, @ptrCast(managed)) catch return error.OutOfMemory;
+    self.gc_roots.appendAssumeCapacity(@ptrCast(managed));
     const slot = self.strings.items.len;
-    try self.strings.append(self.allocator, managed);
-    self.string_map.put(self.allocator, managed.bytes, slot) catch {};
+    self.strings.appendAssumeCapacity(managed);
+    self.string_map.putAssumeCapacity(managed.bytes, slot);
     return Value.fromHandle(.string, slot) catch unreachable;
 }
 

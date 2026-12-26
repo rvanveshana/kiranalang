@@ -10,10 +10,10 @@ pub fn functionReference(comptime Error: type, compiler: anytype, chunk: anytype
 
 pub fn hostCall(comptime Error: type, compiler: anytype, chunk: anytype, module: anytype, name: []const u8, call: anytype, names: anytype, expression: anytype) Error!bool {
     const id = config.hostBuiltin(name) orelse return false;
-    const spec = config.host_builtins[@intFromEnum(id)];
+    const spec = config.host_builtins[@backingInt(id)];
     if (call.arg_count != spec.arguments or call.keyword_count != 0) return error.InvalidFunction;
     for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument| try expression(Error, compiler, chunk, module, argument, names);
-    try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @intFromEnum(id)) * 256 + spec.arguments });
+    try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(id)) * 256 + spec.arguments });
     return true;
 }
 
