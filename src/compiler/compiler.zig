@@ -31,6 +31,7 @@ pub const Compiler = struct {
     allocator: std.mem.Allocator,
     language: config.SourceLanguage = .kn,
     last_location: bytecode.SourceLocation = .{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 },
+    last_error_detail: ?[]const u8 = null,
     ast_state: ast_helpers.State = .{},
     pub fn init(allocator: std.mem.Allocator) Compiler {
         return .{ .allocator = allocator };

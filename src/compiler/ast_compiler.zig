@@ -75,7 +75,10 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 try chunk.emit(.{ .op = .load_capture, .operand = @intCast(capture) });
             } else if ((std.mem.eql(u8, name, "guru") or std.mem.eql(u8, name, "super")) and helpers.findLocal(names.items, "tanna") != null) {
                 try chunk.emit(.{ .op = .load_local, .operand = @intCast(helpers.findLocal(names.items, "tanna").?) });
-            } else if (!try builtins.functionReference(Error, self, chunk, module, name)) return error.InvalidName;
+            } else if (!try builtins.functionReference(Error, self, chunk, module, name)) {
+                self.last_error_detail = name;
+                return error.InvalidName;
+            }
         },
         .spawn => |operand| {
             if (@as(usize, operand) >= module.expressions.items.len) return error.InvalidExpression;
@@ -288,8 +291,10 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                         const is_super = object == .name and (std.mem.eql(u8, object.name, "guru") or std.mem.eql(u8, object.name, "super"));
                         try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(function_index) });
                     } else if (method_name_exists) {
+                        self.last_error_detail = method;
                         return error.ArgumentCountMismatch;
                     } else {
+                        self.last_error_detail = method;
                         return error.UnknownMethod;
                     }
                 }

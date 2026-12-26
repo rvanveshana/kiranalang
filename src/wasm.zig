@@ -158,7 +158,12 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
     var compiler = Compiler.initWithLanguage(allocator, lang);
     var chunk = compiler.lowerModule(&module) catch |err| {
         const info = friendlyCompileError(err);
-        formatDiagnostic(allocator, source, "KIRANA-COMPILE-001", info.msg, compiler.last_location.line, compiler.last_location.column, info.note);
+        var msg_buf: [256]u8 = undefined;
+        const msg = if (compiler.last_error_detail) |sym|
+            std.fmt.bufPrint(&msg_buf, "{s}: '{s}'", .{ info.msg, sym }) catch info.msg
+        else
+            info.msg;
+        formatDiagnostic(allocator, source, "KIRANA-COMPILE-001", msg, compiler.last_location.line, compiler.last_location.column, info.note);
         return -6;
     };
     defer chunk.deinit();
