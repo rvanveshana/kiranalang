@@ -6,13 +6,13 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KiranaLang Live Playground — Run Kannada & English Code in Browser (WASM)</title>
-  <meta name="description" content="Run KiranaLang directly in your browser via WebAssembly on Windows, macOS, Linux, Android, or iOS. Zero installation required." />
+  <title>KiranaLang Live Playground — Syntax Highlighting, Autocomplete &amp; WASM</title>
+  <meta name="description" content="Run KiranaLang directly in your browser via WebAssembly on Windows, macOS, Linux, Android, or iOS. Trilingual syntax highlighting, autocomplete, and live diagnostics." />
   <style>
     :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --accent: #f59e0b; --text: #f8fafc; --muted: #94a3b8; --ok: #22c55e; --err: #ef4444; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
-    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--border); }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--border); }
     .brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; font-size: 1.15rem; }
     .brand a { color: var(--text); text-decoration: none; }
     .brand span { color: var(--accent); }
@@ -22,12 +22,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     select, button { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .48rem .85rem; font-size: .9rem; cursor: pointer; }
     button.primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
     button.primary:hover { filter: brightness(1.08); }
-    main { flex: 1; display: grid; grid-template-columns: 1.2fr .8fr; gap: 1rem; padding: 1.25rem; max-width: 1440px; width: 100%; margin: 0 auto; }
-    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+    main { flex: 1; display: grid; grid-template-columns: 1.25fr .75fr; gap: 1rem; padding: 1.25rem; max-width: 1600px; width: 100%; margin: 0 auto; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; min-height: 520px; }
     .card-head { padding: .65rem 1rem; border-bottom: 1px solid var(--border); font-size: .85rem; color: var(--muted); display: flex; justify-content: space-between; gap: 1rem; }
-    textarea { flex: 1; min-height: 440px; width: 100%; background: transparent; color: var(--text); border: none; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95rem; line-height: 1.55; resize: vertical; outline: none; }
-    pre { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; flex: 1; }
+    #editorHost { flex: 1; display: flex; flex-direction: column; overflow: auto; }
+    #editorHost .cm-editor { flex: 1; height: 100%; font-size: .95rem; background: transparent; color: var(--text); }
+    #editorHost .cm-gutters { background: #162033; color: #64748b; border-right: 1px solid var(--border); }
+    #editorHost .cm-activeLine { background: rgba(245, 158, 11, 0.08); }
+    #editorHost .cm-activeLineGutter { background: rgba(245, 158, 11, 0.14); color: var(--accent); }
+    #editorHost .cm-tooltip-autocomplete { background: #0f172a; border: 1px solid var(--border); color: var(--text); }
+    textarea.fallback { flex: 1; min-height: 460px; width: 100%; background: transparent; color: var(--text); border: none; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95rem; line-height: 1.55; outline: none; }
+    pre { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; flex: 1; overflow: auto; }
     .ok { color: var(--ok); }
     .err { color: var(--err); }
     footer { text-align: center; padding: .75rem; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--border); }
@@ -44,7 +50,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       <select id="preset">
         <option value="kn_unicode">Kannada Unicode (ಕನ್ನಡ)</option>
         <option value="kanglish">Kanglish (Default .krn)</option>
-        <option value="en_oop">English (OOP + Closures + Loops)</option>
+        <option value="en_oop">English (OOP + Inheritance)</option>
         <option value="fib">Recursive Fibonacci (fib(20))</option>
         <option value="traceback">Error &amp; Traceback Demo</option>
       </select>
@@ -58,16 +64,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   </header>
   <main>
     <section class="card">
-      <div class="card-head"><span>Editor (<code>main.krn</code> · Ctrl/Cmd+Enter to run)</span><span id="wasmStatus">Loading WASM VM…</span></div>
-      <textarea id="editor" spellcheck="false"></textarea>
+      <div class="card-head"><span>Editor (<code>main.krn</code> · Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete)</span><span id="wasmStatus">Loading WASM VM…</span></div>
+      <div id="editorHost"><textarea id="fallbackEditor" class="fallback" spellcheck="false"></textarea></div>
     </section>
     <section class="card">
       <div class="card-head"><span>Program Output</span><span id="timing"></span></div>
       <pre id="output">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre>
     </section>
   </main>
-  <footer>KiranaLang by <strong>Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank">RV Anveshana</a> · Runs 100% client-side in WebAssembly on any OS</footer>
-  <script define:vars={{ wasmBase: base }}>
+  <footer>KiranaLang by <strong>Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank">RV Anveshana</a> · ~211 KB WebAssembly VM + CodeMirror 6</footer>
+  <script type="module" define:vars={{ wasmBase: base }}>
     const PRESETS = {
       kn_unicode: {
         profile: "kn",
@@ -91,36 +97,141 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       }
     };
 
+    const COMPLETIONS = [
+      // English keywords & builtins
+      { label: "def", type: "keyword", detail: "define function" },
+      { label: "class", type: "keyword", detail: "define class" },
+      { label: "public", type: "keyword", detail: "public visibility" },
+      { label: "private", type: "keyword", detail: "private visibility" },
+      { label: "return", type: "keyword", detail: "return value" },
+      { label: "if", type: "keyword" }, { label: "elif", type: "keyword" }, { label: "else", type: "keyword" },
+      { label: "for", type: "keyword" }, { label: "in", type: "keyword" }, { label: "while", type: "keyword" },
+      { label: "try", type: "keyword" }, { label: "except", type: "keyword" }, { label: "finally", type: "keyword" },
+      { label: "raise", type: "keyword" }, { label: "with", type: "keyword" }, { label: "as", type: "keyword" },
+      { label: "async", type: "keyword", detail: "colorless async call" },
+      { label: "await", type: "keyword", detail: "await async task" },
+      { label: "import", type: "keyword" }, { label: "from", type: "keyword" },
+      { label: "print", type: "function", detail: "print(value)" },
+      { label: "range", type: "function", detail: "range(start, stop)" },
+      { label: "len", type: "function", detail: "len(collection)" },
+      { label: "tanna", type: "variable", detail: "current instance (self)" },
+      { label: "super", type: "variable", detail: "parent class" },
+      // Kanglish keywords & builtins
+      { label: "kriya", type: "keyword", detail: "def (Kanglish)" },
+      { label: "roopa", type: "keyword", detail: "class (Kanglish)" },
+      { label: "sarva", type: "keyword", detail: "public (Kanglish)" },
+      { label: "khasagi", type: "keyword", detail: "private (Kanglish)" },
+      { label: "kodu", type: "keyword", detail: "return (Kanglish)" },
+      { label: "adre", type: "keyword", detail: "if (Kanglish)" },
+      { label: "illadre", type: "keyword", detail: "elif (Kanglish)" },
+      { label: "illa", type: "keyword", detail: "else (Kanglish)" },
+      { label: "prati", type: "keyword", detail: "for (Kanglish)" },
+      { label: "alli", type: "keyword", detail: "in (Kanglish)" },
+      { label: "varege", type: "keyword", detail: "while (Kanglish)" },
+      { label: "nodu", type: "keyword", detail: "try (Kanglish)" },
+      { label: "tappu", type: "keyword", detail: "except (Kanglish)" },
+      { label: "konege", type: "keyword", detail: "finally (Kanglish)" },
+      { label: "asama", type: "keyword", detail: "async (Kanglish)" },
+      { label: "kaayu", type: "keyword", detail: "await (Kanglish)" },
+      { label: "mudrisu", type: "function", detail: "print (Kanglish)" },
+      { label: "shreni", type: "function", detail: "range (Kanglish)" },
+      { label: "udda", type: "function", detail: "len (Kanglish)" },
+      // Kannada Unicode
+      { label: "ಕ್ರಿಯೆ", type: "keyword", detail: "def (Kannada)" },
+      { label: "ರೂಪ", type: "keyword", detail: "class (Kannada)" },
+      { label: "ಸಾರ್ವ", type: "keyword", detail: "public (Kannada)" },
+      { label: "ಕೊಡು", type: "keyword", detail: "return (Kannada)" },
+      { label: "ಆದರೆ", type: "keyword", detail: "if (Kannada)" },
+      { label: "ಪ್ರತಿ", type: "keyword", detail: "for (Kannada)" },
+      { label: "ಅಲ್ಲಿ", type: "keyword", detail: "in (Kannada)" },
+      { label: "ಅಸಮ", type: "keyword", detail: "async (Kannada)" },
+      { label: "ಕಾಯು", type: "keyword", detail: "await (Kannada)" },
+      { label: "ಮುದ್ರಿಸು", type: "function", detail: "print (Kannada)" },
+      { label: "ಶ್ರೇಣಿ", type: "function", detail: "range (Kannada)" },
+      // Stdlib modules
+      { label: "kirana.math", type: "namespace" },
+      { label: "kirana.collections", type: "namespace" },
+      { label: "kirana.json", type: "namespace" },
+      { label: "kirana.http", type: "namespace" },
+      { label: "kirana.testing", type: "namespace" },
+      { label: "kirana.tasks", type: "namespace" },
+      { label: "kirana.time", type: "namespace" },
+      { label: "kirana.files", type: "namespace" },
+    ];
+
     let wasm = null;
-    const editor = document.getElementById("editor");
+    let cmView = null;
+    const host = document.getElementById("editorHost");
+    const fallback = document.getElementById("fallbackEditor");
     const preset = document.getElementById("preset");
     const profile = document.getElementById("profile");
     const output = document.getElementById("output");
     const timing = document.getElementById("timing");
     const status = document.getElementById("wasmStatus");
 
+    function getCode() {
+      return cmView ? cmView.state.doc.toString() : fallback.value;
+    }
+    function setCode(text) {
+      if (cmView) {
+        cmView.dispatch({ changes: { from: 0, to: cmView.state.doc.length, insert: text } });
+      } else {
+        fallback.value = text;
+      }
+    }
+
     function loadPreset(key) {
-      editor.value = PRESETS[key].code;
+      setCode(PRESETS[key].code);
       profile.value = PRESETS[key].profile;
     }
-    preset.addEventListener("change", () => loadPreset(preset.value));
+
+    async function initCodeMirror(initialCode) {
+      try {
+        const [{ EditorView, basicSetup }, { keymap }, { python }, { autocompletion }, { oneDark }] = await Promise.all([
+          import("https://esm.sh/codemirror@6.0.1"),
+          import("https://esm.sh/@codemirror/view@6"),
+          import("https://esm.sh/@codemirror/lang-python@6"),
+          import("https://esm.sh/@codemirror/autocomplete@6"),
+          import("https://esm.sh/@codemirror/theme-one-dark@6"),
+        ]);
+        const kiranaComplete = (ctx) => {
+          const word = ctx.matchBefore(/[\w\u0C80-\u0CFF.]+/);
+          if (!word || (word.from === word.to && !ctx.explicit)) return null;
+          return { from: word.from, options: COMPLETIONS };
+        };
+        host.innerHTML = "";
+        cmView = new EditorView({
+          doc: initialCode,
+          extensions: [
+            basicSetup,
+            python(),
+            oneDark,
+            autocompletion({ override: [kiranaComplete] }),
+            keymap.of([{ key: "Mod-Enter", run: () => { runCode(); return true; } }]),
+          ],
+          parent: host,
+        });
+      } catch (_) {
+        fallback.value = initialCode;
+      }
+    }
+
+    let initialCode = PRESETS.kn_unicode.code;
     if (location.hash.startsWith("#code=")) {
       try {
         const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
-        editor.value = payload.code || PRESETS.kn_unicode.code;
+        initialCode = payload.code || initialCode;
         profile.value = payload.profile || "kn";
-      } catch (_) { loadPreset("kn_unicode"); }
+      } catch (_) {}
     } else {
-      loadPreset("kn_unicode");
+      profile.value = PRESETS.kn_unicode.profile;
     }
+    await initCodeMirror(initialCode);
+
+    preset.addEventListener("change", () => loadPreset(preset.value));
 
     async function initWasm() {
-      const candidates = [
-        `${wasmBase}/kirana-playground.wasm`,
-        "./kirana-playground.wasm",
-        "../kirana-playground.wasm"
-      ];
-      for (const url of candidates) {
+      for (const url of [`${wasmBase}/kirana-playground.wasm`, "./kirana-playground.wasm", "../kirana-playground.wasm"]) {
         try {
           const res = await fetch(url);
           if (!res.ok) continue;
@@ -143,7 +254,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
         output.textContent = "WASM VM not loaded yet.";
         return;
       }
-      const encoded = new TextEncoder().encode(editor.value);
+      const encoded = new TextEncoder().encode(getCode());
       const ptr = wasm.kirana_wasm_buffer();
       new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
       const t0 = performance.now();
@@ -165,20 +276,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
     document.getElementById("runBtn").addEventListener("click", runCode);
     document.getElementById("shareBtn").addEventListener("click", () => {
-      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ profile: profile.value, code: editor.value }))));
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ profile: profile.value, code: getCode() }))));
       const url = location.origin + location.pathname + "#code=" + encoded;
       history.replaceState(null, "", "#code=" + encoded);
       if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
       timing.textContent = "Share link copied!";
-    });
-    editor.addEventListener("keydown", (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runCode(); }
-      if (e.key === "Tab") {
-        e.preventDefault();
-        const s = editor.selectionStart, end = editor.selectionEnd;
-        editor.value = editor.value.slice(0, s) + "    " + editor.value.slice(end);
-        editor.selectionStart = editor.selectionEnd = s + 4;
-      }
     });
 
     initWasm();

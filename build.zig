@@ -23,6 +23,13 @@ pub fn build(b: *std.Build) void {
     const run = b.addRunArtifact(exe);
     b.step("run", "Run KiranaLang CLI").dependOn(&run.step);
 
+    // Standalone Language Server binary (`zig build lsp` -> zig-out/bin/kirana-lsp)
+    const lsp_module = b.createModule(.{ .root_source_file = b.path("src/lsp_main.zig"), .target = target, .optimize = optimize });
+    language.addRootImports(lsp_module, core_modules, runtime_modules, compiler_modules, language_modules);
+    const lsp_exe = b.addExecutable(.{ .name = "kirana-lsp", .root_module = lsp_module });
+    const install_lsp = b.addInstallArtifact(lsp_exe, .{});
+    b.step("lsp", "Build standalone KiranaLang Language Server (kirana-lsp)").dependOn(&install_lsp.step);
+
     // WebAssembly browser playground target (`zig build wasm`)
     const wasm_target = b.resolveTargetQuery(.{ .cpu_arch = .wasm32, .os_tag = .freestanding });
     const wasm_core = core.add(b, wasm_target, .ReleaseSmall);

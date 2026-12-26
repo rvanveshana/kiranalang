@@ -1,9 +1,15 @@
-name: Deploy Docs & WASM Playground to GitHub Pages
+name: Deploy Versioned Docs & WASM Playground
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Official docs version (e.g. v0.2). Leave empty to deploy dev only."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -38,18 +44,38 @@ jobs:
       - name: Install Astro Docs dependencies
         working-directory: website
         run: npm ci
-      - name: Stage WASM binary and build Astro Starlight docs
+      - name: Build versioned Astro Starlight docs + WASM playground
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          mkdir -p website/public
+          mkdir -p website/public _site
           cp zig-out/bin/kirana-playground.wasm website/public/kirana-playground.wasm
-          npm --prefix website run build
-          touch website/dist/.nojekyll
+
+          # Always publish latest main branch under /kiranalang/dev/
+          DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
+          mkdir -p _site/dev
+          cp -r website/dist/* _site/dev/
+
+          # Publish root (/kiranalang/) and optional versioned release (/kiranalang/vX.Y/)
+          if [ -n "$RELEASE_VERSION" ]; then
+            DOCS_BASE="/kiranalang/${RELEASE_VERSION}" DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
+            mkdir -p "_site/${RELEASE_VERSION}"
+            cp -r website/dist/* "_site/${RELEASE_VERSION}/"
+
+            DOCS_BASE=/kiranalang DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
+            cp -r website/dist/* _site/
+          else
+            DOCS_BASE=/kiranalang DOCS_VERSION=dev npm --prefix website run build
+            cp -r website/dist/* _site/
+          fi
+
+          touch _site/.nojekyll
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: website/dist
+          path: _site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

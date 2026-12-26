@@ -7,7 +7,21 @@ const ast_helpers = @import("kirana_ast_helpers");
 const ast_compiler = @import("ast_compiler.zig");
 const ast_statements = @import("ast_statements.zig");
 
-pub const CompileError = std.mem.Allocator.Error || error{ NoExecutableExpression, InvalidNumber, UnsupportedOperator, InvalidName, InvalidFunction, InvalidExpression, PrivateAccess, UnterminatedCall };
+pub const CompileError = std.mem.Allocator.Error || error{
+    NoExecutableExpression,
+    InvalidNumber,
+    UnsupportedOperator,
+    InvalidName,
+    InvalidFunction,
+    InvalidExpression,
+    PrivateAccess,
+    UnterminatedCall,
+    ArgumentCountMismatch,
+    UnknownMethod,
+    UnexpectedKeywordArgument,
+    BreakOutsideLoop,
+    ContinueOutsideLoop,
+};
 
 const AstLoopContext = ast_helpers.LoopContext;
 const AstFinallyContext = ast_helpers.FinallyContext;

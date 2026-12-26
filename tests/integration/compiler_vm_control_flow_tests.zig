@@ -55,7 +55,7 @@ test "AST control flow rejects transfers outside loops" {
     defer module.deinit();
     try std.testing.expectEqual(@as(usize, 0), module.diagnostics.items.len);
     var compile = compiler.Compiler.initWithLanguage(std.testing.allocator, .en);
-    try std.testing.expectError(error.UnsupportedOperator, compile.lowerModule(&module));
+    try std.testing.expectError(error.BreakOutsideLoop, compile.lowerModule(&module));
 }
 
 test "pass is an executable no-op in both compiler paths" {

@@ -1,0 +1,63 @@
+{
+  "name": "kiranalang",
+  "displayName": "KiranaLang (Kannada & English)",
+  "description": "Syntax highlighting, LSP diagnostics, autocomplete, formatting, and debugging for KiranaLang (.krn) across Kannada Unicode, Kanglish, and English.",
+  "version": "0.2.0",
+  "publisher": "rvanveshana",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rvanveshana/kiranalang"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Programming Languages", "Debuggers", "Formatters"],
+  "activationEvents": ["onLanguage:kirana"],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "kirana",
+        "aliases": ["KiranaLang", "kirana", "ಕಿರಣ"],
+        "extensions": [".krn"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "kirana",
+        "scopeName": "source.kirana",
+        "path": "./syntaxes/kirana.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "kirana.runFile",
+        "title": "KiranaLang: Run Current File"
+      },
+      {
+        "command": "kirana.debugFile",
+        "title": "KiranaLang: Debug Current File"
+      }
+    ],
+    "configuration": {
+      "title": "KiranaLang",
+      "properties": {
+        "kirana.lspPath": {
+          "type": "string",
+          "default": "kirana-lsp",
+          "description": "Path to the kirana-lsp executable (built via `zig build lsp`)."
+        },
+        "kirana.cliPath": {
+          "type": "string",
+          "default": "kirana",
+          "description": "Path to the kirana CLI executable (built via `zig build`)."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

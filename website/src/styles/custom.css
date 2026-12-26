@@ -2,12 +2,36 @@
   --sl-color-accent-low: #451a03;
   --sl-color-accent: #f59e0b;
   --sl-color-accent-high: #fde68a;
+
+  /* Full-width 3-column layout: Topics (left) | Wide Content (center) | Sections TOC (right) */
+  --sl-sidebar-width: 17.5rem;
+  --sl-content-width: 62rem;
+  --sl-content-pad-x: 2rem;
 }
 
 :root[data-theme='light'] {
   --sl-color-accent-low: #fef3c7;
   --sl-color-accent: #d97706;
   --sl-color-accent-high: #78350f;
+}
+
+/* Utilize wide desktop screens cleanly across all 3 columns */
+@media (min-width: 72rem) {
+  .main-pane {
+    width: 100%;
+  }
+  .sl-container {
+    max-width: var(--sl-content-width);
+  }
+  .right-sidebar-container {
+    width: 16.5rem;
+  }
+}
+
+/* Crisp tables & code blocks */
+.sl-markdown-content table {
+  width: 100%;
+  display: table;
 }
 
 .hero-badge {

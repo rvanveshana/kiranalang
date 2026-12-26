@@ -1,15 +1,19 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
+const docsBase = process.env.DOCS_BASE || '/kiranalang';
+const docsVersion = process.env.DOCS_VERSION || 'dev';
+
 export default defineConfig({
   site: 'https://rvanveshana.github.io',
-  base: '/kiranalang',
+  base: docsBase,
   integrations: [
     starlight({
-      title: 'KiranaLang',
+      title: `KiranaLang (${docsVersion})`,
       description:
         'Lightweight, fast, open-source bilingual (Kannada Unicode, Kanglish & English) programming language built in Zig with colorless async/await, serverless HTTP, native AOT, and browser WASM.',
       customCss: ['./src/styles/custom.css'],
+      tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       social: [
         { icon: 'github', label: 'GitHub', href: 'https://github.com/rvanveshana/kiranalang' },
       ],
@@ -18,12 +22,19 @@ export default defineConfig({
       },
       sidebar: [
         {
+          label: 'Versions',
+          items: [
+            { label: 'Latest Stable (/)', link: 'https://rvanveshana.github.io/kiranalang/' },
+            { label: 'Dev (main → /dev/)', link: 'https://rvanveshana.github.io/kiranalang/dev/' },
+            { label: '▶ Live WASM Playground', link: `${docsBase.replace(/\/$/, '')}/playground/` },
+          ],
+        },
+        {
           label: 'Getting Started',
           items: [
             { label: 'Installation & Setup', slug: 'getting-started/installation' },
             { label: 'Quickstart (Trilingual)', slug: 'getting-started/quickstart' },
             { label: 'Trilingual Keyword Reference', slug: 'getting-started/trilingual-guide' },
-            { label: '▶ Live WASM Playground', link: '/playground/' },
           ],
         },
         {

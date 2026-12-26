@@ -73,6 +73,19 @@ fn formatDiagnostic(allocator: std.mem.Allocator, source: []const u8, code: []co
     writeOutput(out.items);
 }
 
+fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
+    return switch (err) {
+        error.ArgumentCountMismatch => .{ .msg = "ArgumentCountMismatch: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
+        error.UnknownMethod => .{ .msg = "UnknownMethod: method does not exist on this class or object", .note = "verify the method name and make sure it is declared cleanly (e.g. 'public def', not a typo like 'publich')" },
+        error.InvalidName => .{ .msg = "InvalidName: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
+        error.PrivateAccess => .{ .msg = "PrivateAccess: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('sarva' / 'ಸಾರ್ವ') if external callers need it" },
+        error.BreakOutsideLoop => .{ .msg = "BreakOutsideLoop: 'break' used outside a loop", .note = "place 'break' inside a while or for loop" },
+        error.ContinueOutsideLoop => .{ .msg = "ContinueOutsideLoop: 'continue' used outside a loop", .note = "place 'continue' inside a while or for loop" },
+        error.UnexpectedKeywordArgument => .{ .msg = "UnexpectedKeywordArgument: function does not accept keyword arguments", .note = "pass positional arguments or add **kwargs to the function signature" },
+        else => .{ .msg = @errorName(err), .note = "check variable names, method signatures, or type annotations" },
+    };
+}
+
 /// Tokenizes, parses, compiles, verifies, and EXECUTES KiranaLang source in-browser!
 /// Returns emitted bytecode instruction count (>= 0) on success, or negative error code.
 /// Captured program output (or rich diagnostic + traceback) is available via kirana_output_ptr/len.
@@ -109,7 +122,8 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
     }
     var compiler = Compiler.initWithLanguage(allocator, lang);
     var chunk = compiler.lowerModule(&module) catch |err| {
-        formatDiagnostic(allocator, source, "KIRANA-COMPILE-001", @errorName(err), compiler.last_location.line, compiler.last_location.column, "check variable names, imports, or type annotations");
+        const info = friendlyCompileError(err);
+        formatDiagnostic(allocator, source, "KIRANA-COMPILE-001", info.msg, compiler.last_location.line, compiler.last_location.column, info.note);
         return -6;
     };
     defer chunk.deinit();

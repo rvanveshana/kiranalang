@@ -127,20 +127,20 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 const name = module.expressions.items[call.callee].kind.name;
                 if (try builtins.hostCall(Error, self, chunk, module, name, call, names, expression)) return;
                 if (builtins.isPrint(language, name)) {
-                    if (call.arg_count != 1) return error.UnsupportedOperator;
+                    if (call.arg_count != 1) return error.ArgumentCountMismatch;
                     try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
                     try chunk.emit(.{ .op = .print });
                     try chunk.emit(.{ .op = .constant, .operand = 0 });
                     return;
                 }
                 if (builtins.isType(language, name)) {
-                    if (call.arg_count != 1) return error.UnsupportedOperator;
+                    if (call.arg_count != 1) return error.ArgumentCountMismatch;
                     try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
                     try chunk.emit(.{ .op = .type_query });
                     return;
                 }
                 if (builtins.isSleep(language, name)) {
-                    if (call.arg_count != 1) return error.UnsupportedOperator;
+                    if (call.arg_count != 1) return error.ArgumentCountMismatch;
                     try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
                     try chunk.emit(.{ .op = .sleep });
                     return;
@@ -187,7 +187,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                                     try expression(Error, self, chunk, module, argument_id, names);
                                 }
                                 try chunk.emit(.{ .op = .make_dict, .operand = @intCast(call.keyword_count) });
-                            } else if (call.keyword_count != 0) return error.UnsupportedOperator;
+                            } else if (call.keyword_count != 0) return error.UnexpectedKeywordArgument;
                             try chunk.emit(.{ .op = .call_value, .operand = @intCast(function_info.arity) });
                             return;
                         }
@@ -199,15 +199,15 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 if (self.findAstFunction(module, name)) |function_index| {
                     const function_info = chunk.functions.items[function_index];
                     const positional_count = call.arg_count -| call.keyword_count;
-                    if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnsupportedOperator;
+                    if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnexpectedKeywordArgument;
                     const fixed_count = function_info.fixed_count;
-                    if (positional_count > fixed_count and function_info.varargs_index == null) return error.InvalidFunction;
+                    if (positional_count > fixed_count and function_info.varargs_index == null) return error.ArgumentCountMismatch;
                     const positional_args = module.call_args.items[call.first_arg .. call.first_arg + positional_count];
                     const provided_fixed = @min(positional_count, fixed_count);
                     for (positional_args[0..provided_fixed]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
                     if (provided_fixed < fixed_count) {
                         for (provided_fixed..fixed_count) |param_idx| {
-                            const default_val = function_info.defaults[param_idx] orelse return error.InvalidFunction;
+                            const default_val = function_info.defaults[param_idx] orelse return error.ArgumentCountMismatch;
                             try chunk.emit(.{ .op = .constant, .operand = default_val });
                         }
                     }
@@ -272,16 +272,26 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
                 } else {
                     var method_index: ?usize = null;
-                    for (chunk.methods.items) |method_info| if (std.mem.eql(u8, method_info.name, method) and chunk.functions.items[method_info.function_index].arity == call.arg_count) {
-                        method_index = method_info.function_index;
-                        break;
-                    };
+                    var method_name_exists = false;
+                    for (chunk.methods.items) |method_info| {
+                        if (std.mem.eql(u8, method_info.name, method)) {
+                            method_name_exists = true;
+                            if (chunk.functions.items[method_info.function_index].arity == call.arg_count) {
+                                method_index = method_info.function_index;
+                                break;
+                            }
+                        }
+                    }
                     if (method_index) |function_index| {
                         for (chunk.methods.items) |info| if (info.function_index == function_index and info.visibility == 1 and helpers.findLocal(names.items, "tanna") == null) return error.PrivateAccess;
                         const object = module.expressions.items[member.object].kind;
                         const is_super = object == .name and (std.mem.eql(u8, object.name, "guru") or std.mem.eql(u8, object.name, "super"));
                         try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(function_index) });
-                    } else return error.UnsupportedOperator;
+                    } else if (method_name_exists) {
+                        return error.ArgumentCountMismatch;
+                    } else {
+                        return error.UnknownMethod;
+                    }
                 }
 
                 return;

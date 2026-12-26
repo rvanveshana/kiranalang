@@ -115,13 +115,13 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 if (std.mem.eql(u8, transfer_keyword, "pass")) {
                     // Intentional no-op statement.
                 } else if (std.mem.eql(u8, transfer_keyword, "break")) {
-                    if (loops.items.len == 0) return error.UnsupportedOperator;
+                    if (loops.items.len == 0) return error.BreakOutsideLoop;
                     try self.compileAstFinalizers(chunk, module, names, loops, break_targets);
                     const jump = chunk.code.items.len;
                     try chunk.emit(.{ .op = .jump, .operand = 0 });
                     try break_targets.append(self.allocator, jump);
                 } else if (std.mem.eql(u8, transfer_keyword, "continue")) {
-                    if (loops.items.len == 0) return error.UnsupportedOperator;
+                    if (loops.items.len == 0) return error.ContinueOutsideLoop;
                     try self.compileAstFinalizers(chunk, module, names, loops, break_targets);
                     const context = loops.items[loops.items.len - 1];
                     const jump = chunk.code.items.len;

@@ -103,9 +103,16 @@ pub fn compilerErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
         error.InvalidName => "InvalidName: undefined variable, function, or class name",
         error.TypeMismatch => "TypeMismatch: value type does not match the declared type annotation",
+        error.ArgumentCountMismatch => "ArgumentCountMismatch: wrong number of arguments passed to function or method",
+        error.UnknownMethod => "UnknownMethod: method does not exist on this class or object",
+        error.UnexpectedKeywordArgument => "UnexpectedKeywordArgument: function does not accept keyword arguments (**kwargs)",
+        error.PrivateAccess => "PrivateAccess: cannot access a private method from outside its class",
+        error.BreakOutsideLoop => "BreakOutsideLoop: 'break' can only be used inside a while or for loop",
+        error.ContinueOutsideLoop => "ContinueOutsideLoop: 'continue' can only be used inside a while or for loop",
         error.UnsupportedExpression => "UnsupportedExpression: this expression construct is not supported by the compiler",
+        error.UnsupportedOperator => "UnsupportedOperator: this operator is not supported for the given operands",
         error.InvalidExpression => "InvalidExpression: malformed expression shape",
-        error.InvalidFunction => "InvalidFunction: invalid function declaration or signature",
+        error.InvalidFunction => "InvalidFunction: invalid function declaration, call, or signature",
         error.InvalidParameter => "InvalidParameter: invalid function parameter declaration",
         error.DuplicateDefinition => "DuplicateDefinition: symbol was already declared in this scope",
         error.TooManyLocals => "TooManyLocals: function exceeds the maximum number of local variables",
@@ -117,6 +124,10 @@ pub fn compilerErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.InvalidName => "check spelling, define the name before use, or import it from a module",
         error.TypeMismatch => "ensure the assigned or passed value matches the annotated type",
+        error.ArgumentCountMismatch => "check the function/method signature and pass the expected number of arguments",
+        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'sarva kriya' inside the class",
+        error.PrivateAccess => "mark the method 'public' ('sarva' / 'ಸಾರ್ವ') to call it from outside the class",
+        error.BreakOutsideLoop, error.ContinueOutsideLoop => "move this statement inside a 'while' or 'for' loop",
         else => null,
     };
 }
