@@ -33,7 +33,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     #editorHost .cm-activeLineGutter { background: rgba(245, 158, 11, 0.14); color: var(--accent); }
     #editorHost .cm-tooltip-autocomplete { background: #0f172a; border: 1px solid var(--border); color: var(--text); }
     textarea.fallback { flex: 1; min-height: 460px; width: 100%; background: transparent; color: var(--text); border: none; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95rem; line-height: 1.55; outline: none; }
-    pre { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; flex: 1; overflow: auto; }
+    pre { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; flex: 1; overflow: auto; }
     .ok { color: var(--ok); }
     .err { color: var(--err); }
     footer { text-align: center; padding: .75rem; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--border); }
@@ -185,29 +185,87 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       profile.value = PRESETS[key].profile;
     }
 
+    const MEMBER_COMPLETIONS = [
+      { label: "append", type: "method", detail: "list.append(item)" },
+      { label: "pop", type: "method", detail: "list.pop()" },
+      { label: "sort", type: "method", detail: "list.sort()" },
+      { label: "reverse", type: "method", detail: "list.reverse()" },
+      { label: "upper", type: "method", detail: "str.upper()" },
+      { label: "lower", type: "method", detail: "str.lower()" },
+      { label: "strip", type: "method", detail: "str.strip()" },
+      { label: "find", type: "method", detail: "str.find(sub)" },
+      { label: "replace", type: "method", detail: "str.replace(old, new)" },
+      { label: "split", type: "method", detail: "str.split(sep)" },
+      { label: "join", type: "method", detail: "str.join(list)" },
+      { label: "serisu", type: "method", detail: "append / join (Kanglish)" },
+      { label: "jodisu", type: "method", detail: "sort (Kanglish)" },
+      { label: "doddu", type: "method", detail: "upper (Kanglish)" },
+      { label: "chikku", type: "method", detail: "lower (Kanglish)" },
+      { label: "kadi", type: "method", detail: "strip (Kanglish)" },
+    ];
+
+    function extractBufferSymbols(docText) {
+      const seen = new Set();
+      const syms = [];
+      const methods = [];
+      for (const m of docText.matchAll(/(?:public|private|sarva|khasagi|ಸಾರ್ವ|ಖಾಸಗಿ)?\s*(?:def|function|kriya|ಕ್ರಿಯೆ)\s+([\w\u0C80-\u0CFF]+)\s*\(([^)]*)\)/g)) {
+        const name = m[1], params = m[2].trim();
+        if (!seen.has("fn:" + name)) {
+          seen.add("fn:" + name);
+          const item = { label: name, type: "method", detail: `${name}(${params})` };
+          syms.push(item);
+          methods.push(item);
+        }
+      }
+      for (const m of docText.matchAll(/(?:class|roopa|ರೂಪ)\s+([\w\u0C80-\u0CFF]+)/g)) {
+        if (!seen.has("cls:" + m[1])) {
+          seen.add("cls:" + m[1]);
+          syms.push({ label: m[1], type: "class", detail: "class" });
+        }
+      }
+      for (const m of docText.matchAll(/^\s*([\w\u0C80-\u0CFF]+)\s*=/gm)) {
+        if (!seen.has("var:" + m[1])) {
+          seen.add("var:" + m[1]);
+          syms.push({ label: m[1], type: "variable", detail: "local" });
+        }
+      }
+      return { syms, methods };
+    }
+
     async function initCodeMirror(initialCode) {
       try {
-        const [{ EditorView, basicSetup }, { keymap }, { python }, { autocompletion }, { oneDark }] = await Promise.all([
+        const [{ EditorView, basicSetup }, { keymap }, { indentWithTab }, { indentUnit }, { python }, { autocompletion }, { oneDark }] = await Promise.all([
           import("https://esm.sh/codemirror@6.0.1"),
           import("https://esm.sh/@codemirror/view@6"),
+          import("https://esm.sh/@codemirror/commands@6"),
+          import("https://esm.sh/@codemirror/language@6"),
           import("https://esm.sh/@codemirror/lang-python@6"),
           import("https://esm.sh/@codemirror/autocomplete@6"),
           import("https://esm.sh/@codemirror/theme-one-dark@6"),
         ]);
         const kiranaComplete = (ctx) => {
-          const word = ctx.matchBefore(/[\w\u0C80-\u0CFF.]+/);
+          const dotMatch = ctx.matchBefore(/\.[\w\u0C80-\u0CFF]*$/);
+          const { syms, methods } = extractBufferSymbols(ctx.state.doc.toString());
+          if (dotMatch) {
+            return { from: dotMatch.from + 1, options: [...methods, ...MEMBER_COMPLETIONS] };
+          }
+          const word = ctx.matchBefore(/[\w\u0C80-\u0CFF]+/);
           if (!word || (word.from === word.to && !ctx.explicit)) return null;
-          return { from: word.from, options: COMPLETIONS };
+          return { from: word.from, options: [...syms, ...COMPLETIONS] };
         };
         host.innerHTML = "";
         cmView = new EditorView({
           doc: initialCode,
           extensions: [
             basicSetup,
+            indentUnit.of("    "),
             python(),
             oneDark,
             autocompletion({ override: [kiranaComplete] }),
-            keymap.of([{ key: "Mod-Enter", run: () => { runCode(); return true; } }]),
+            keymap.of([
+              indentWithTab,
+              { key: "Mod-Enter", run: () => { runCode(); return true; } },
+            ]),
           ],
           parent: host,
         });

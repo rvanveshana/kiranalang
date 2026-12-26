@@ -79,3 +79,19 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Publish deployment URLs to job summary
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          {
+            echo "### KiranaLang Docs & WASM Playground Deployed"
+            echo ""
+            echo "- **Live Docs**: ${PAGE_URL}"
+            echo "- **Live Browser WASM Playground**: ${PAGE_URL}playground/"
+            echo "- **Dev Docs (\`main\`)**: ${PAGE_URL}dev/"
+            echo "- **Dev Playground (\`main\`)**: ${PAGE_URL}dev/playground/"
+            if [ -n "$RELEASE_VERSION" ]; then
+              echo "- **Versioned Release (\`${RELEASE_VERSION}\`)**: ${PAGE_URL}${RELEASE_VERSION}/"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

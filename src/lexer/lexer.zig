@@ -151,7 +151,6 @@ pub const Lexer = struct {
             self.at_line_start = false;
             return;
         }
-        if (width % config.spaces_per_indent != 0) return error.InvalidIndentation;
         const current = self.indents.items[self.indents.items.len - 1];
         if (width > current) {
             try self.indents.append(self.allocator, width);

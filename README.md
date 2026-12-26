@@ -1,6 +1,6 @@
 # KiranaLang (`kirana`)
 
-**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[▶ Try Live Web Playground (WASM)](https://rvanveshana.github.io/kiranalang/)**
+**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[📚 Documentation](https://rvanveshana.github.io/kiranalang/)** · **[▶ Try Live Playground (WASM)](https://rvanveshana.github.io/kiranalang/playground/)**
 
 **KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, bilingual programming language built in **Zig**. It combines **Python-like simplicity**, **JavaScript-like `async`/`await` concurrency**, **Go-like single-binary portability**, and **PHP-like zero-boilerplate serverless HTTP execution** — with **100% zero-overhead parity** across **Kannada Unicode**, **Kanglish**, and **English**.
 
@@ -116,7 +116,9 @@ zig build test --summary all -j2
 8. [08. Web, Serverless HTTP & WASM](docs/08_web_and_http.md)
 9. [09. Unit Testing & Interactive Debugger](docs/09_testing_and_debugger.md)
 10. [10. Performance Benchmarks](docs/10_benchmarks.md)
-- [Interactive Browser WASM Playground](playground/index.html)
+- [📚 Full Documentation Site (Astro Starlight)](https://rvanveshana.github.io/kiranalang/)
+- [🚧 Dev Documentation (`main` branch)](https://rvanveshana.github.io/kiranalang/dev/)
+- [▶ Interactive Browser WASM Playground](https://rvanveshana.github.io/kiranalang/playground/)
 - [18 Runnable Feature & Trilingual Parity Examples](examples/)
 
 ## Author & Sponsor

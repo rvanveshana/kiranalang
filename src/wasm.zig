@@ -73,6 +73,39 @@ fn formatDiagnostic(allocator: std.mem.Allocator, source: []const u8, code: []co
     writeOutput(out.items);
 }
 
+fn friendlyLexError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
+    return switch (err) {
+        error.InvalidIndentation => .{ .msg = "InvalidIndentation: dedent does not match any outer block indentation level", .note = "align this line with an enclosing block (e.g. 0, 4, or 8 spaces)" },
+        error.TabIndentation => .{ .msg = "TabIndentation: tabs are not allowed for indentation", .note = "replace leading tabs with spaces (4 spaces per level recommended)" },
+        error.UnterminatedString => .{ .msg = "UnterminatedString: string literal was not closed before end of line/file", .note = "add the closing quote (\" or ') or triple-quote (\"\"\")" },
+        error.InvalidNumber => .{ .msg = "InvalidNumber: malformed numeric literal", .note = "check digits, decimal point, or underscore placement in the number" },
+        error.MixedLanguageKeyword => .{ .msg = "MixedLanguageKeyword: keyword belongs to a different language profile", .note = "switch the Profile dropdown (Kannada/Kanglish vs English) or add `# kirana: language=en`" },
+        else => .{ .msg = @errorName(err), .note = "check characters or syntax near the highlighted column" },
+    };
+}
+
+fn friendlyParseError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
+    return switch (err) {
+        error.UnexpectedToken => .{ .msg = "UnexpectedToken: unexpected syntax token here", .note = "check for typos (e.g. 'public def'), missing ':' or parentheses, or wrong language profile" },
+        error.MissingSuite => .{ .msg = "MissingSuite: expected an indented block after ':'", .note = "add at least one indented statement (or 'pass') below the ':' line" },
+        error.MissingName => .{ .msg = "MissingName: expected an identifier (variable, function, or parameter name)", .note = "provide a valid name after def/class/parameter separator" },
+        error.UnterminatedCall => .{ .msg = "UnterminatedCall: missing closing ')' in function call", .note = "add the matching ')' to close the argument list" },
+        else => .{ .msg = @errorName(err), .note = "check syntax near the highlighted line or switch language profile" },
+    };
+}
+
+fn friendlyRuntimeError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
+    return switch (err) {
+        error.DivisionByZero => .{ .msg = "ZeroDivisionError (511): division by zero", .note = "check that the divisor is not 0 before dividing" },
+        error.InvalidIndex => .{ .msg = "IndexError (521): index is outside collection bounds", .note = "check len() / udda() before indexing" },
+        error.MissingKey => .{ .msg = "KeyError (522): dictionary key not found", .note = "verify the key exists in the dictionary before accessing it" },
+        error.TypeGuardFailed => .{ .msg = "TypeError (401): value type does not match annotation or operation", .note = "pass a value matching the declared parameter/operation type" },
+        error.IntegerOutOfRange => .{ .msg = "OverflowError (512): integer exceeded 48-bit signed range", .note = "KiranaLang integers range from -140737488355328 to 140737488355327" },
+        error.CallStackOverflow => .{ .msg = "CallStackOverflowError (553): maximum recursion depth exceeded", .note = "verify recursive functions have a reachable base case" },
+        else => .{ .msg = @errorName(err), .note = "inspect the traceback below for the failing call chain" },
+    };
+}
+
 fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
         error.ArgumentCountMismatch => .{ .msg = "ArgumentCountMismatch: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
@@ -104,13 +137,15 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
     };
     defer lexer.deinit();
     const tokens = lexer.tokenize() catch |err| {
-        formatDiagnostic(allocator, source, "KIRANA-LEX-001", @errorName(err), lexer.error_line, lexer.error_column, "check quotes, indentation, or numeric literals near this line");
+        const info = friendlyLexError(err);
+        formatDiagnostic(allocator, source, "KIRANA-LEX-001", info.msg, lexer.error_line, lexer.error_column, info.note);
         return -3;
     };
     var parser = Parser.initWithLanguage(allocator, tokens, lang);
     var module = parser.parseRecovering() catch |err| {
         const tok = tokens[@min(parser.index, tokens.len - 1)];
-        formatDiagnostic(allocator, source, "KIRANA-PARSE-001", @errorName(err), tok.line, tok.column, "check syntax or switch the language profile (Kannada/Kanglish vs English)");
+        const info = friendlyParseError(err);
+        formatDiagnostic(allocator, source, "KIRANA-PARSE-001", info.msg, tok.line, tok.column, info.note);
         return -4;
     };
     defer module.deinit();
@@ -148,10 +183,12 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
             out.appendSlice(allocator, captured.items) catch {};
             out.append(allocator, '\n') catch {};
         }
-        appendOut(&out, allocator, "main.krn:{d}:{d}: error[KIRANA-RUNTIME-001]: {s}\n", .{ err_line, err_col, @errorName(err) });
+        const info = friendlyRuntimeError(err);
+        appendOut(&out, allocator, "main.krn:{d}:{d}: error[KIRANA-RUNTIME-001]: {s}\n", .{ err_line, err_col, info.msg });
         if (lineAt(source, err_line)) |excerpt| {
             appendOut(&out, allocator, "> {d:>3} | {s}\n", .{ err_line, excerpt });
         }
+        appendOut(&out, allocator, "      = note: {s}\n", .{info.note});
         if (vm.trace_count > 0) {
             out.appendSlice(allocator, "Traceback (most recent call last):\n") catch {};
             var idx: usize = 0;
