@@ -1,99 +1,69 @@
 ---
 title: Variables, Types & Operators
-description: Dynamic and gradually typed variables, 48-bit NaN-boxed integers, floats, strings, f-strings, and operators in KiranaLang.
+description: Gradual typing, 48-bit integers, floats, booleans, strings, none, and operators in KiranaLang.
 ---
 
-import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Variables & Assignment
+## Variables & Gradual Typing
 
-Variables are created on first assignment — no `var` or `let` boilerplate is required. Identifiers support full **UTF-8**, including Kannada script (`ಹೆಸರು`, `ಮೊತ್ತ`, `ಬ್ಯಾಲೆನ್ಸ್`).
+Variables are created by assignment. Type annotations are optional — when provided on parameters or assignments, KiranaLang enforces them statically and emits runtime type guards for `int`, `float`, `bool`, and `string` across all three language profiles.
 
 <Tabs>
+  <TabItem label="English (Default)">
+```python
+count: int = 42
+pi: float = 3.14159
+active: bool = true
+name: string = "KiranaLang"
+nothing = none
+scores: int[] = [10, 20, 30]
+```
+  </TabItem>
   <TabItem label="Kannada Unicode">
 ```python
-ಹೆಸರು = "ಕಿರಣ"
-ವಯಸ್ಸು = 25
-ಬೆಲೆ = 99.50
-ಸಕ್ರಿಯ = ನಿಜ
+# kirana: language=kn
+ಸಂಖ್ಯೆ_ಮೌಲ್ಯ: ಸಂಖ್ಯೆ = 42
+ಪೈ: ದಶಾಂಶ = 3.14159
+ಸಕ್ರಿಯ: ತರ್ಕ = ಸರಿ
+ಹೆಸರು: ಪಠ್ಯ = "ಕಿರಣ"
 ಖಾಲಿ = ಶೂನ್ಯ
 ```
   </TabItem>
   <TabItem label="Kanglish">
 ```python
-hesaru = "Kirana"
-vayassu = 25
-bele = 99.50
-sakriya = nija
-khali = none
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-name = "Kirana"
-age = 25
-price = 99.50
-active = true
-empty = none
+# kirana: language=kn
+lekka: sankhye = 42
+pi: dashamsha = 3.14159
+sariya: tarka = houdu
+hesaru: padya = "Kirana"
+khali = shunya
 ```
   </TabItem>
 </Tabs>
 
-## Primitive Data Types
+## Scalar Types & Ranges
 
-KiranaLang represents all runtime values in a compact **64-bit NaN-boxed `Value`**:
+| Type | Aliases (`en` / `kn` / Kannada) | Representation |
+| :--- | :--- | :--- |
+| Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked overflow |
+| Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 floating point |
+| Boolean | `bool`, `boolean`, `tarka`, `ತರ್ಕ` | `true`/`false`, `houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು` |
+| String | `str`, `string`, `padya`, `ಪಠ್ಯ` | Immutable UTF-8 (codepoint-indexed) |
+| None | `none`, `shunya`, `ಶೂನ್ಯ` | Absence of a value |
+| Dynamic | `dynamic`, `dinamika` | Any runtime value |
 
-| Type | English | Kanglish | Kannada | Range / Details |
-| :--- | :--- | :--- | :--- | :--- |
-| Integer | `int` | `int` | `ಸಂಖ್ಯೆ` | Signed 48-bit (`-140,737,488,355,328` to `140,737,488,355,327`), checked overflow (`OverflowError [512]`) |
-| Float | `float` | `float` | `ದಶಮಾಂಶ` | IEEE-754 64-bit double-precision floating point |
-| Boolean | `bool` | `bool` | `ತರ್ಕ` | `true` / `false` (`nija` / `sullu`, `ನಿಜ` / `ಸುಳ್ಳು`) |
-| String | `string` | `text` | `ಪಠ್ಯ` | Immutable UTF-8 interned strings, supports f-strings & triple-quoted multiline strings |
-| Null | `none` | `none` | `ಶೂನ್ಯ` | Absence of a value |
-
-<Aside type="caution">
-Integer arithmetic is overflow-checked. Exceeding the 48-bit signed integer range raises `OverflowError (512)` instead of silently wrapping around.
-</Aside>
-
-### Numeric Underscores & F-Strings
-
-```python
-# kirana: language=en
-population = 1_400_000_000
-pi = 3.14159
-msg = f"Population: {population}, pi ≈ {pi}"
-print(msg)
-```
-
-## Optional Static Type Annotations
-
-You can annotate function parameters and return types for compile-time & runtime type guards (`TypeMismatch` / `TypeError`):
-
-```python
-# kirana: language=en
-def compute_total(price: int, qty: int) -> int:
-    return price * qty
-```
+Use `type(x)` (`vidha(x)` / `ವಿಧ(x)`) to inspect the runtime type name of any value.
 
 ## Operators & Precedence
 
-From highest to lowest precedence:
+| Category | Operators | Notes |
+| :--- | :--- | :--- |
+| Arithmetic | `+`, `-`, `*`, `/`, `%`, unary `-` | Checked integer overflow; `/` divides numbers; `+` also concatenates strings |
+| Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` | Supports chained comparisons (`0 < x < 10`) |
+| Membership & Identity | `in` (`alli`/`ಅಲ್ಲಿ`), `is` (`ide`/`ಇದೆ`) | `x in list` checks membership |
+| Logical | `not` (`alla`/`ಅಲ್ಲ`), `and` (`mattu`/`ಮತ್ತು`), `or` (`athva`/`ಅಥವಾ`) | `not` binds looser than comparisons (`not a == b` is `not (a == b)`) |
 
-1. **Grouping & Access**: `(expr)`, `a[i]`, `a.field`, `fn(args)`
-2. **Unary**: `-x`, `not x` (`alla` / `ಅಲ್ಲ`), `async fn()`, `await task`
-3. **Multiplicative**: `*`, `/`, `//`, `%`
-4. **Additive**: `+`, `-`
-5. **Comparison**: `<`, `<=`, `>`, `>=`, `==`, `!=`
-6. **Logical AND**: `and` (`mattu` / `ಮತ್ತು`) — short-circuiting
-7. **Logical OR**: `or` (`athava` / `ಅಥವಾ`) — short-circuiting
-
-## Truthiness Rules
-
-Values evaluate to `false` in boolean contexts (`if`, `while`, `not`) if they are:
-- `false` (`sullu` / `ಸುಳ್ಳು`)
-- `none` (`ಶೂನ್ಯ`)
-- `0` or `0.0`
-- Empty string `""`, empty list `[]`, or empty dictionary `{}`
-
-Everything else is truthy.
+:::note[Supported Arithmetic Operators]
+Use `kirana.math.pow_int(base, exp)` for integer exponentiation. Floor division (`//`) and compound assignments (`+=`, `-=`) are not part of the grammar — write `x = x + 1`.
+:::

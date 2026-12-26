@@ -1,0 +1,36 @@
+---
+title: Troubleshooting & FAQ
+description: Solutions for common KiranaLang compiler, runtime, module, LSP, and AOT errors.
+---
+
+## Common Errors & Fixes
+
+### `MixedLanguageKeyword`
+**Cause:** You used a Kannada/Kanglish keyword in an English file (default), or an English keyword in a `# kirana: language=kn` file.
+**Fix:**
+- For Kannada Unicode or Kanglish files, add `# kirana: language=kn` on **line 1** (or pass `--lang kn`).
+- For English files, use English keywords (no header needed).
+
+### `TabIndentation`
+**Cause:** A line starts with a tab character (`\t`).
+**Fix:** Use spaces (4 spaces per indentation level), or run `kirana fmt <file.krn>` to convert leading tabs to 4 spaces automatically.
+
+### `FileNotFound` when importing `kirana.*`
+**Cause:** `kirana` searches `./lib/` relative to the current working directory for `kirana.*` stdlib modules.
+**Fix:** Run `kirana` from the repository root (where `lib/kirana/` exists), or copy `lib/` alongside your project.
+
+### `OverflowError (512): integer exceeded 48-bit signed range`
+**Cause:** KiranaLang integers are NaN-boxed 48-bit signed integers (`-140737488355328` to `140737488355327`).
+**Fix:** Use `float` (64-bit IEEE-754) for values outside the 48-bit integer range.
+
+### `kirana.http.get("https://...")` fails with `IoError`
+**Cause:** The built-in HTTP/1.1 client currently supports plaintext `http://` URLs only (TLS/HTTPS is not yet bundled).
+**Fix:** Use `http://` endpoints (e.g. local services or reverse-proxied endpoints).
+
+### `kirana build` fails with `UnsupportedAotConstruct`
+**Cause:** The Zig/LLVM AOT backend (`kirana build`) targets numeric, control-flow (`if`/`while`), function, and basic OOP workloads. Dynamic collections, `for` loops, `try`/`except`, `import`, f-strings, closures, and `async`/`await` run on the bytecode VM (`kirana run`).
+**Fix:** Use `kirana run` for full-feature programs, and ensure `zig` is on your `PATH` when using `kirana build`.
+
+### VS Code shows `Could not start 'kirana-lsp'`
+**Cause:** `kirana-lsp` is not built or not on `PATH`.
+**Fix:** Run `zig build lsp -Doptimize=ReleaseFast` from the repo root and set `kirana.lspPath` in VS Code Settings to the full path of `zig-out/bin/kirana-lsp` (or `kirana-lsp.exe` on Windows).

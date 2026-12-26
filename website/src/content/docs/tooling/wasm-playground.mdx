@@ -1,0 +1,28 @@
+---
+title: WASM Browser Playground
+description: Build, run, and understand KiranaLang's client-side WebAssembly playground module.
+---
+
+## Building `kirana-playground.wasm`
+
+KiranaLang compiles its full lexer, parser, semantic analyzer, bytecode compiler, verifier, and VM to `wasm32-freestanding`:
+
+```bash
+zig build wasm
+# Produces: zig-out/bin/kirana-playground.wasm
+```
+
+You can try the hosted playground at [rvanveshana.github.io/kiranalang/playground](https://rvanveshana.github.io/kiranalang/playground/), or serve `playground/index.html` locally over HTTP.
+
+## Exported WASM ABI (`src/wasm.zig`)
+
+- `kirana_wasm_buffer() -> [*]u8` — 256 KiB UTF-8 source input buffer.
+- `kirana_run(ptr, len, english: u32) -> i32` — Runs lex -> parse -> semantic analyze -> compile -> verify -> execute; returns emitted instruction count (`>= 0`) or negative error code (`-1..-9`).
+- `kirana_output_ptr() -> [*]const u8` & `kirana_output_len() -> usize` — Captured program stdout or formatted diagnostic + traceback (256 KiB buffer).
+
+## Browser Sandbox Limitations
+
+Because `wasm32-freestanding` has no OS host bindings:
+- **Single-file execution only** (no `import` / `from` module loading).
+- **No filesystem, OS environment, or network I/O** (`kirana.files`, `kirana.http`).
+- **Fixed 8 MiB arena** per run and 256 KiB input/output buffers.

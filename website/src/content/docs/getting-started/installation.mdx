@@ -1,74 +1,54 @@
 ---
 title: Installation & Setup
-description: Install KiranaLang from source with official Zig 0.17.1 or run instantly in any browser via WebAssembly.
+description: Build KiranaLang CLI, Language Server (kirana-lsp), and WASM playground from source using Zig 0.17.x.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
+## Prerequisites
 
-## Option 1: Zero-Install Browser Playground (Any OS)
+- **Zig `0.17.x`** — Download from [ziglang.org/download](https://ziglang.org/download/) and ensure `zig` is on your `PATH`.
+- **Git** — To clone the repository.
 
-You can run KiranaLang right now on **Windows, macOS, Linux, Android, or iOS** without installing anything:
-
-- Open the **[▶ Live KiranaLang WASM Playground](../../playground/)**.
-- The full compiler and bytecode VM run 100% locally inside your browser via WebAssembly (~216 KB).
-
----
-
-## Option 2: Build the Native CLI from Source
-
-KiranaLang has **zero external dependencies** beyond the official **Zig 0.17.1** toolchain and builds in seconds.
-
-<Steps>
-1. **Install Zig 0.17.1** from [ziglang.org/download](https://ziglang.org/download/) and verify it is on your `PATH`:
-
-   ```bash
-   zig version
-   # 0.17.1
-   ```
-
-2. **Clone the repository**:
-
-   ```bash
-   git clone https://github.com/rvanveshana/kiranalang.git
-   cd kiranalang
-   ```
-
-3. **Build the optimized `kirana` binary**:
-
-   ```bash
-   zig build -Doptimize=ReleaseFast
-   ```
-
-   This produces a single self-contained binary at `zig-out/bin/kirana` (or `zig-out/bin/kirana.exe` on Windows).
-
-4. **Verify your installation**:
-
-   ```bash
-   ./zig-out/bin/kirana --version
-   ./zig-out/bin/kirana run examples/01_hello_world.krn
-   ```
-</Steps>
-
-<Aside type="tip">
-Add `zig-out/bin` to your system `PATH` so you can run `kirana` from any directory. When importing standard library modules (`lib/kirana/`), run from the repository root or place `lib/` next to your project.
-</Aside>
-
-## Optional: Build the WebAssembly Module Locally
-
-To compile the browser playground VM yourself:
+Verify Zig is installed:
 
 ```bash
-zig build wasm
-# Output: zig-out/bin/kirana-playground.wasm (~216 KB)
+zig version
 ```
 
-## Run the Verification Suite
+## Build from Source
 
 ```bash
-# Unit & integration tests (279 tests)
-zig build test --summary all -j2
+git clone https://github.com/rvanveshana/kiranalang.git
+cd kiranalang
 
-# All 22 runnable examples & 31 CLI regression checks (requires PowerShell / pwsh)
-./tools/test_examples.ps1
+# 1. Build the KiranaLang CLI (`zig-out/bin/kirana`)
+zig build -Doptimize=ReleaseFast
+
+# 2. Build the standalone Language Server (`zig-out/bin/kirana-lsp`)
+zig build lsp -Doptimize=ReleaseFast
+
+# 3. (Optional) Build the WebAssembly browser playground (`zig-out/bin/kirana-playground.wasm`)
+zig build wasm
+```
+
+Verify the installation:
+
+```bash
+./zig-out/bin/kirana --version
+./zig-out/bin/kirana --help
+```
+
+## Adding to `PATH`
+
+Add `<repo>/zig-out/bin` to your system `PATH` so `kirana` and `kirana-lsp` can be invoked from any directory.
+
+:::note[Standard Library Resolution]
+When importing `kirana.*` standard library modules (`kirana.math`, `kirana.json`, `kirana.http`, etc.), run `kirana` from the repository root (or ensure a `lib/kirana/` folder is in the working directory) so the module loader resolves `lib/kirana/*.krn`.
+:::
+
+## Running the Verification Suite
+
+```powershell
+zig build test
 ./tools/test_cli.ps1
+./tools/test_examples.ps1
 ```

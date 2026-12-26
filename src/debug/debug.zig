@@ -11,6 +11,7 @@ pub const StepMode = enum { none, into, over, out };
 pub const Debugger = struct {
     allocator: std.mem.Allocator,
     breakpoints: std.ArrayListUnmanaged(Breakpoint) = .empty,
+    next_breakpoint_id: usize = 0,
     frames: std.ArrayListUnmanaged(Frame) = .empty,
     scopes: std.ArrayListUnmanaged(Scope) = .empty,
     step_mode: StepMode = .none,
@@ -18,6 +19,7 @@ pub const Debugger = struct {
     step_instruction: usize = 0,
     paused: bool = false,
     paused_instruction: ?usize = null,
+    skip_breakpoint_once: ?usize = null,
     break_on_throw: bool = false,
     break_on_unhandled: bool = true,
     pub fn init(allocator: std.mem.Allocator) Debugger {
@@ -29,7 +31,8 @@ pub const Debugger = struct {
         self.scopes.deinit(self.allocator);
     }
     pub fn addBreakpoint(self: *Debugger, instruction: usize) !usize {
-        const id = self.breakpoints.items.len;
+        const id = self.next_breakpoint_id;
+        self.next_breakpoint_id += 1;
         try self.breakpoints.append(self.allocator, .{ .id = id, .instruction = instruction });
         return id;
     }
@@ -57,7 +60,9 @@ pub const Debugger = struct {
     }
 
     pub fn onInstruction(self: *Debugger, instruction: usize, depth: usize) bool {
-        var stop = self.shouldStop(instruction);
+        const skip_bp = self.skip_breakpoint_once != null and self.skip_breakpoint_once.? == instruction;
+        self.skip_breakpoint_once = null;
+        var stop = if (skip_bp) self.paused else self.shouldStop(instruction);
         if (!stop and instruction != self.step_instruction) stop = switch (self.step_mode) {
             .none => false,
             .into => true,
@@ -84,6 +89,7 @@ pub const Debugger = struct {
         self.paused = true;
     }
     pub fn continueExecution(self: *Debugger) void {
+        self.skip_breakpoint_once = self.paused_instruction;
         self.paused = false;
         self.paused_instruction = null;
         self.step_mode = .none;
@@ -92,6 +98,7 @@ pub const Debugger = struct {
         self.beginStep(mode, 0, 0);
     }
     pub fn beginStep(self: *Debugger, mode: StepMode, depth: usize, instruction: usize) void {
+        self.skip_breakpoint_once = self.paused_instruction;
         self.paused = false;
         self.paused_instruction = null;
         self.step_mode = mode;

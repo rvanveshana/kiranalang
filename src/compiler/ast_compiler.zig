@@ -1,4 +1,5 @@
 const std = @import("std");
+const config = @import("kirana_config");
 const method_catalog = @import("builtin_methods.zig");
 const bytecode = @import("kirana_bytecode");
 const ast = @import("kirana_ast");
@@ -73,8 +74,8 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 try chunk.emit(.{ .op = .load_local, .operand = @intCast(slot) });
             } else if (helpers.findCapture(self.ast_state.active_captures, name)) |capture| {
                 try chunk.emit(.{ .op = .load_capture, .operand = @intCast(capture) });
-            } else if ((std.mem.eql(u8, name, "guru") or std.mem.eql(u8, name, "super")) and helpers.findLocal(names.items, "tanna") != null) {
-                try chunk.emit(.{ .op = .load_local, .operand = @intCast(helpers.findLocal(names.items, "tanna").?) });
+            } else if (config.isSuperName(name) and helpers.findLocal(names.items, config.canonical_receiver_name) != null) {
+                try chunk.emit(.{ .op = .load_local, .operand = @intCast(helpers.findLocal(names.items, config.canonical_receiver_name).?) });
             } else if (!try builtins.functionReference(Error, self, chunk, module, name)) {
                 self.last_error_detail = name;
                 return error.InvalidName;
@@ -286,9 +287,9 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                         }
                     }
                     if (method_index) |function_index| {
-                        for (chunk.methods.items) |info| if (info.function_index == function_index and info.visibility == 1 and helpers.findLocal(names.items, "tanna") == null) return error.PrivateAccess;
+                        for (chunk.methods.items) |info| if (info.function_index == function_index and info.visibility == 1 and helpers.findLocal(names.items, config.canonical_receiver_name) == null) return error.PrivateAccess;
                         const object = module.expressions.items[member.object].kind;
-                        const is_super = object == .name and (std.mem.eql(u8, object.name, "guru") or std.mem.eql(u8, object.name, "super"));
+                        const is_super = object == .name and config.isSuperName(object.name);
                         try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(function_index) });
                     } else if (method_name_exists) {
                         self.last_error_detail = method;

@@ -1,52 +1,66 @@
 ---
-title: KiranaLang (ಕಿರಣ)
-description: Lightweight, fast, open-source bilingual (Kannada Unicode, Kanglish & English) programming language built in Zig.
+title: KiranaLang
+description: Lightweight, fast, open-source trilingual (English, Kannada Unicode & Kanglish) programming language built in Zig.
 template: splash
 hero:
-  tagline: Lightweight, fast, bilingual (Kannada & English) programming language — Python simplicity, colorless async/await, serverless HTTP, native AOT, and a 216 KB browser WASM VM.
+  tagline: Python-like simplicity, colorless async/await, serverless HTTP, native AOT, and browser WASM — with zero-overhead parity across English, Kannada Unicode, and Kanglish.
   actions:
     - text: Get Started
-      link: ./getting-started/quickstart/
+      link: /kiranalang/getting-started/quickstart/
       icon: right-arrow
-    - text: ▶ Try Live Playground (No Install)
-      link: ./playground/
-      variant: secondary
-    - text: GitHub
+      variant: primary
+    - text: Try Live Playground (WASM)
+      link: /kiranalang/playground/
+      icon: rocket
+    - text: View on GitHub
       link: https://github.com/rvanveshana/kiranalang
       icon: external
-      variant: minimal
 ---
 
 import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Write in Kannada Unicode, Kanglish, or English — Zero Overhead
+## One VM, Three Language Profiles
 
-Every profile maps to the **exact same token enum at compile time** (`std.StaticStringMap`). There is zero runtime translation cost.
+**English** is the default profile for `.krn` files. Add `# kirana: language=kn` on line 1 (or pass `--lang kn`) to write in **Kannada Unicode** or **Kanglish** — keywords normalize at lex time with zero runtime overhead.
 
 <Tabs>
-  <TabItem label="Kannada Unicode (ಕನ್ನಡ)">
+  <TabItem label="English (Default)">
 ```python
-ರೂಪ ಖಾತೆ:
-    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
-        tanna.ಹೆಸರು = ಹೆಸರು
-        tanna.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್
+class Account:
+    public def init(name: string, balance: int):
+        self.name = name
+        self.balance = balance
+    public def deposit(amount: int):
+        self.balance = self.balance + amount
+        return self.balance
 
-    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
-        tanna.ಬ್ಯಾಲೆನ್ಸ್ = tanna.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ
-        ಕೊಡು tanna.ಬ್ಯಾಲೆನ್ಸ್
-
-ಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)
-ಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಬ್ಯಾಲೆನ್ಸ್: {ಗ್ರಾಹಕ.ಜಮಾ(500)}")
+acc = Account("Kirana", 1000)
+print(f"Hello {acc.name}! Balance: {acc.deposit(500)}")
 ```
   </TabItem>
-  <TabItem label="Kanglish (Default .krn)">
+  <TabItem label="Kannada Unicode (ಕನ್ನಡ)">
 ```python
+# kirana: language=kn
+ರೂಪ ಖಾತೆ:
+    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
+        ತನ್ನ.ಹೆಸರು = ಹೆಸರು
+        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್
+    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ):
+        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ
+        ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್
+
+ಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)
+ಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಗ್ರಾಹಕ.ಜಮಾ(500)}")
+```
+  </TabItem>
+  <TabItem label="Kanglish">
+```python
+# kirana: language=kn
 roopa Khate:
-    sarva kriya init(hesaru: text, balance: int):
+    saarva kriya init(hesaru: padya, balance: sankhye):
         tanna.hesaru = hesaru
         tanna.balance = balance
-
-    sarva kriya jama(motta: int) -> int:
+    saarva kriya jama(motta: sankhye):
         tanna.balance = tanna.balance + motta
         kodu tanna.balance
 
@@ -54,41 +68,21 @@ grahaka = Khate("Kirana", 1000)
 mudrisu(f"Namaskara {grahaka.hesaru}! Balance: {grahaka.jama(500)}")
 ```
   </TabItem>
-  <TabItem label="English (# kirana: language=en)">
-```python
-# kirana: language=en
-class Account:
-    public def init(name: string, balance: int):
-        tanna.name = name
-        tanna.balance = balance
-
-    public def deposit(amount: int) -> int:
-        tanna.balance = tanna.balance + amount
-        return tanna.balance
-
-user = Account("Kirana", 1000)
-print(f"Hello {user.name}! Balance: {user.deposit(500)}")
-```
-  </TabItem>
 </Tabs>
 
-## Why KiranaLang?
+## Highlights
 
-<CardGrid stagger>
-  <Card title="Beats Python 3.13 on 9/9 Workloads" icon="rocket">
-    Up to **12.6× faster than Python 3.13** and **8/9 faster than Node.js V8** on cold-start & runtime workloads. Compile native binaries with `kirana build` to beat Go AOT 4/4.
+<CardGrid>
+  <Card title="Fast Bytecode VM & Native AOT" icon="rocket">
+    64-bit NaN-boxed values, O(1) GC root tracking, and optional `kirana build` native AOT compilation via Zig/LLVM.
   </Card>
   <Card title="Colorless Async & Channels" icon="random">
-    Call any normal function asynchronously with `async fn()` and collect with `await` — no viral `async def` function coloring.
+    Every function is a normal `def`/`kriya`/`ಕ್ರಿಯೆ`. Callers opt into concurrency at the call site with `async`/`await` and bounded `kirana.tasks` channels.
   </Card>
-  <Card title="Zero-Boilerplate Serverless HTTP" icon="laptop">
-    Run a single `.krn` file as an HTTP/1.1 server (`kirana serve --port 8080`) or stateless CGI handler (`kirana cgi`) with built-in timeout-enforced `kirana.http`.
+  <Card title="Zero-Boilerplate HTTP & CGI" icon="laptop">
+    Run `kirana serve app.krn` or `kirana cgi app.krn` with built-in `kirana.http` handlers and timeout-validated HTTP client.
   </Card>
-  <Card title="Runs Directly in Any Browser (WASM)" icon="open-book">
-    The entire lexer, parser, compiler, verifier, and bytecode VM compiles to a **216 KB WebAssembly binary** — works on Windows, macOS, Linux, Android, and iOS with zero installation.
+  <Card title="LSP, VS Code & WASM Playground" icon="puzzle">
+    Standalone `kirana-lsp` server, official VS Code extension, interactive CLI debugger, and client-side WebAssembly playground.
   </Card>
 </CardGrid>
-
----
-
-**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **License:** MIT

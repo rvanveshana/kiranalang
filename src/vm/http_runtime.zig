@@ -70,20 +70,39 @@ pub fn statusText(code: u16) []const u8 {
         200 => "OK",
         201 => "Created",
         204 => "No Content",
+        301 => "Moved Permanently",
+        302 => "Found",
+        304 => "Not Modified",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
+        409 => "Conflict",
+        422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
         500 => "Internal Server Error",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        504 => "Gateway Timeout",
         else => "OK",
     };
+}
+
+fn isValidHttpMethod(method: []const u8) bool {
+    if (method.len == 0 or method.len > 16) return false;
+    for (method) |c| {
+        if (!std.ascii.isAlphabetic(c) and c != '-' and c != '_') return false;
+    }
+    return true;
 }
 
 /// Robust HTTP/1.1 client with explicit timeout validation and bounded response body.
 /// Returns a dict: {"status": int, "ok": bool, "body": string, "url": string}
 pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []const u8, timeout_ms: i64) Error!Value {
-    if (method.len == 0 or method.len > 16 or timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
+    if (!isValidHttpMethod(method) or timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
+    if (std.mem.indexOfAny(u8, url, "\r\n ") != null) return error.IoError;
     const parsed = parseHttpUrl(url) catch return error.IoError;
     const io = try io_runtime.runtime(vm);
 

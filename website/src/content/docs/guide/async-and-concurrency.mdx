@@ -1,83 +1,52 @@
 ---
 title: Colorless Async & Channels
-description: Call any function asynchronously with async/await without viral function coloring, plus typed channels and non-blocking timers.
+description: Caller-side async/await concurrency, cooperative sleep, and bounded channels via kirana.tasks.
 ---
 
-import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+## Colorless Caller-Side `async` / `await`
 
-## Why "Colorless" Async?
+KiranaLang has **no function coloring**: every function is a normal `def` (`kriya` / `ಕ್ರಿಯೆ`). Callers decide whether to run a call synchronously or concurrently at the call site using `async` (`spawn` / `asama` / `horabidu` / `ಅಸಮ` / `ಹೊರಬಿಡು`) and `await` (`wait` / `kaayu` / `ಕಾಯು`):
 
-In JavaScript and Python, making a function asynchronous forces you to mark it `async def` / `async function`, which then forces every caller up the stack to also become `async` (the "function coloring" problem).
-
-In **KiranaLang**, **every function is just a normal function**. The *caller* decides whether to run it synchronously (`work(10)`) or concurrently (`t = async work(10)` + `await t`).
-
-<Tabs>
-  <TabItem label="Kannada Unicode">
 ```python
-ಕ್ರಿಯೆ ಲೆಕ್ಕ(x: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
-    ಕೊಡು x * x + 1
+def work(n: int):
+    sleep(5)
+    return n * n
 
-t1 = ಅಸಮ ಲೆಕ್ಕ(5)
-t2 = ಅಸಮ ಲೆಕ್ಕ(9)
+# Synchronous call
+print(work(4))  # 16
 
-ಮುದ್ರಿಸು(ಕಾಯು t1 + ಕಾಯು t2)  # 26 + 82 = 108
+# Concurrent call-site spawning
+t1 = async work(5)
+t2 = async work(6)
+print(await t1 + await t2)  # 61
 ```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-kriya lekka(x: int) -> int:
-    kodu x * x + 1
 
-t1 = asama lekka(5)
-t2 = asama lekka(9)
-
-mudrisu(kaayu t1 + kaayu t2)  # 108
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-def compute(x: int) -> int:
-    return x * x + 1
-
-# Call synchronously:
-sync_val = compute(5)
-
-# Or launch concurrently from the caller side:
-t1 = async compute(5)
-t2 = async compute(9)
-print(await t1 + await t2)  # 108
-```
-  </TabItem>
-</Tabs>
-
-## Non-Blocking I/O & Cooperative Scheduling
-
-Under the hood, KiranaLang's scheduler yields tasks automatically during blocking operations such as `time.sleep_ms(...)` or HTTP requests so the CPU is never stalled unnecessarily.
-
-<Aside type="note">
-Because `async` and `await` are unary prefix operators, you can write clean expressions like `result = await t1 + await t2` without extra parentheses.
-</Aside>
-
-## Channels (`kirana.tasks`)
-
-Coordinate concurrent tasks safely via bounded message channels:
+## Bounded Channels & Task Control (`kirana.tasks`)
 
 ```python
-# kirana: language=en
-from kirana.tasks import channel, send, recv, close
+from kirana.tasks import channel, send, receive, close, wait_for, done, cancel
 
 ch = channel(4)
 
-def producer():
-    send(ch, 10)
-    send(ch, 20)
-    close(ch)
+def producer(c):
+    send(c, 10)
+    send(c, 20)
+    close(c)
     return 2
 
-t = async producer()
-a = recv(ch)
-b = recv(ch)
-count = await t
-print(a, b, count)  # 10 20 2
+task = async producer(ch)
+first = receive(ch)
+second = receive(ch)
+count = await task
+print(first + second + count)  # 32
 ```
+
+### All `kirana.tasks` Functions
+- `channel(capacity: int)` — create a bounded channel
+- `send(ch, value)` / `receive(ch)` — blocking cooperative send/receive
+- `send_for(ch, value, timeout_ms: int)` / `receive_for(ch, timeout_ms: int)` — timeout-bounded channel operations
+- `close(ch)` — close a channel
+- `wait_for(task, timeout_ms: int)` — await a task with timeout
+- `done(task)` — returns `true` if the task completed
+- `cancel(task)` — request task cancellation
+- `release(task)` — explicitly release a finished task slot

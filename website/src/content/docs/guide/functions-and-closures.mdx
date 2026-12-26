@@ -1,99 +1,64 @@
 ---
-title: Functions & Closures
-description: First-class functions, default arguments, lambdas, lexical closures, recursion, and higher-order functions in KiranaLang.
+title: Functions, Lambdas & Closures
+description: Named functions, default integer parameters, variadic *args/**kwargs, arrow lambdas, and lexical closures.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Named Functions
 
-## Defining Functions
+Functions are declared with `def` (or `fn` / `function` in English; `kriya` in Kanglish; `ಕ್ರಿಯೆ` in Kannada Unicode).
 
-Functions are declared with `def` / `function` (English), `kriya` (Kanglish), or `ಕ್ರಿಯೆ` (Kannada Unicode).
-
-<Tabs>
-  <TabItem label="Kannada Unicode">
 ```python
-ಕ್ರಿಯೆ ಶುಭಾಶಯ(ಹೆಸರು: ಪಠ್ಯ, ಪೂರ್ವಪ್ರತ್ಯಯ: ಪಠ್ಯ = "ನಮಸ್ಕಾರ") -> ಪಠ್ಯ:
-    ಕೊಡು f"{ಪೂರ್ವಪ್ರತ್ಯಯ}, {ಹೆಸರು}!"
+def add(a: int, b: int = 10) -> int:
+    return a + b
 
-ಮುದ್ರಿಸು(ಶುಭಾಶಯ("ಕಿರಣ"))
-ಮುದ್ರಿಸು(ಶುಭಾಶಯ("ಕಿರಣ", "ಸ್ವಾಗತ"))
+print(add(5))      # 15
+print(add(5, -2))  # 3
 ```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-kriya shubhashaya(hesaru: text, prefix: text = "Namaskara") -> text:
-    kodu f"{prefix}, {hesaru}!"
 
-mudrisu(shubhashaya("Kirana"))
-mudrisu(shubhashaya("Kirana", "Svagata"))
+### Variadic Parameters (`*args` and `**kwargs`)
+
+```python
+def sum_all(first: int, *rest):
+    total = first
+    for x in rest:
+        total = total + x
+    return total
+
+print(sum_all(1, 2, 3, 4))  # 10
 ```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-def greet(name: string, prefix: string = "Hello") -> string:
-    return f"{prefix}, {name}!"
 
-print(greet("Kirana"))
-print(greet("Kirana", "Welcome"))
-```
-  </TabItem>
-</Tabs>
+## Single-Expression Lambdas (`=>`)
 
-## Arrow Lambdas (`=>`)
-
-Single-expression anonymous functions use the compact `=>` syntax:
+Anonymous functions use `function(params) => expr` (or `kriya(params) => expr` / `ಕ್ರಿಯೆ(params) => expr`):
 
 ```python
-# kirana: language=en
-double = def(x) => x * 2
-add = def(a, b) => a + b
+double = function(x: int) => x * 2
 print(double(21))  # 42
-print(add(10, 32)) # 42
 ```
 
-## Lexical Closures & Mutable Captures
+## Lexical Closures
 
-Nested functions capture variables from their enclosing lexical scopes via GC-managed cells:
-
-```python
-# kirana: language=en
-def make_counter(start: int):
-    count = start
-    def next_val():
-        count = count + 1
-        return count
-    return next_val
-
-c = make_counter(10)
-print(c())  # 11
-print(c())  # 12
-print(c())  # 13
-```
-
-## Higher-Order Functions
-
-Functions are first-class values that can be stored in lists, dicts, or passed as arguments:
+Nested functions capture variables from enclosing scopes automatically:
 
 ```python
-# kirana: language=en
-def apply_twice(fn, value):
-    return fn(fn(value))
+def make_adder(base: int):
+    def add_to(x: int):
+        return base + x
+    return add_to
 
-inc = def(n) => n + 5
-print(apply_twice(inc, 10))  # 20
+add10 = make_adder(10)
+print(add10(5))  # 15
 ```
 
 ## Recursion
 
-KiranaLang supports direct and mutual recursion with overflow protection (`CallStackOverflowError [553]`):
+Recursive calls work naturally up to the VM call stack limit (`CallStackOverflowError` on runaway recursion):
 
 ```python
-# kirana: language=en
 def fib(n: int) -> int:
     if n <= 1:
         return n
     return fib(n - 1) + fib(n - 2)
 
-print(fib(15))  # 610
+print(fib(10))  # 55
 ```

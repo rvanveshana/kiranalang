@@ -6,10 +6,12 @@
     { "include": "#comments" },
     { "include": "#strings" },
     { "include": "#numbers" },
+    { "include": "#declarations" },
     { "include": "#keywords" },
     { "include": "#types" },
     { "include": "#builtins" },
-    { "include": "#booleans" }
+    { "include": "#booleans" },
+    { "include": "#operators" }
   ],
   "repository": {
     "comments": {
@@ -19,13 +21,68 @@
     "strings": {
       "patterns": [
         {
-          "name": "string.quoted.triple.kirana",
-          "begin": "f?\"\"\"",
-          "end": "\"\"\""
+          "name": "string.quoted.triple.double.kirana",
+          "begin": "[rRfF]?\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            { "name": "constant.character.escape.kirana", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.triple.single.kirana",
+          "begin": "[rRfF]?'''",
+          "end": "'''",
+          "patterns": [
+            { "name": "constant.character.escape.kirana", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.double.interpolated.kirana",
+          "begin": "[fF]\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.kirana", "match": "\\\\." },
+            {
+              "name": "meta.interpolation.kirana",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.kirana" } },
+              "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.kirana" } },
+              "patterns": [
+                { "include": "#numbers" },
+                { "include": "#keywords" },
+                { "include": "#builtins" },
+                { "include": "#booleans" },
+                { "include": "#operators" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.interpolated.kirana",
+          "begin": "[fF]'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.kirana", "match": "\\\\." },
+            {
+              "name": "meta.interpolation.kirana",
+              "begin": "\\{",
+              "end": "\\}",
+              "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.kirana" } },
+              "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.kirana" } },
+              "patterns": [
+                { "include": "#numbers" },
+                { "include": "#keywords" },
+                { "include": "#builtins" },
+                { "include": "#booleans" },
+                { "include": "#operators" }
+              ]
+            }
+          ]
         },
         {
           "name": "string.quoted.double.kirana",
-          "begin": "f?\"",
+          "begin": "[rR]?\"",
           "end": "\"",
           "patterns": [
             { "name": "constant.character.escape.kirana", "match": "\\\\." }
@@ -33,7 +90,7 @@
         },
         {
           "name": "string.quoted.single.kirana",
-          "begin": "f?'",
+          "begin": "[rR]?'",
           "end": "'",
           "patterns": [
             { "name": "constant.character.escape.kirana", "match": "\\\\." }
@@ -45,21 +102,43 @@
       "name": "constant.numeric.kirana",
       "match": "\\b[0-9][0-9_]*(\\.[0-9_]+)?\\b"
     },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(def|fn|function|kriya)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.kirana" },
+            "2": { "name": "entity.name.function.kirana" }
+          }
+        },
+        {
+          "match": "\\b(class|roopa)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.class.kirana" },
+            "2": { "name": "entity.name.type.class.kirana" }
+          }
+        }
+      ]
+    },
     "keywords": {
       "name": "keyword.control.kirana",
-      "match": "(\\b(def|function|class|public|private|return|if|elif|else|while|for|in|break|continue|match|case|try|except|finally|raise|with|as|pass|import|from|async|await|and|or|not|kriya|roopa|sarva|khasagi|kodu|adre|illadre|illa|varege|prati|alli|nillu|munde|hondisu|sandarbha|nodu|tappu|konege|ettu|jote|agi|bidu|tago|inda|asama|kaayu|mattu|athava|alla|tanna|self|super)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಸಾರ್ವ|ಖಾಸಗಿ|ಕೊಡು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ನಿಲ್ಲು|ಮುಂದೆ|ಹೊಂದಿಸು|ಸಂದರ್ಭ|ನೋಡು|ತಪ್ಪು|ಕೊನೆಗೆ|ಎತ್ತು|ಜೊತೆ|ಆಗಿ|ಬಿಡು|ತಗೋ|ಇಂದ|ಅಸಮ|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ))"
+      "match": "(\\b(def|fn|function|class|public|private|protected|internal|return|yield|if|elif|else|while|for|in|is|break|continue|pass|try|except|finally|raise|with|as|import|from|global|async|spawn|await|wait|and|or|not|self|super|kriya|roopa|saarva|swanta|vansha|olage|kodu|taru|adre|inadre|illa|vargu|prati|alli|ide|nillu|munde|bidu|nodu|tappu|kone|yese|jote|aagi|tago|inda|ella|asama|horabidu|kaayu|mattu|athva|alla|tanna|guru)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಸಾರ್ವ|ಸ್ವಂತ|ವಂಶ|ಒಳಗೆ|ಕೊಡು|ತರು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ಇದೆ|ನಿಲ್ಲು|ಮುಂದೆ|ಬಿಡು|ನೋಡು|ತಪ್ಪು|ಕೊನೆ|ಎಸೆ|ಜೊತೆ|ಆಗಿ|ತಗೋ|ಇಂದ|ಎಲ್ಲ|ಅಸಮ|ಹೊರಬಿಡು|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ|ತನ್ನ))"
     },
     "types": {
       "name": "storage.type.kirana",
-      "match": "(\\b(int|float|string|text|bool)\\b|(ಸಂಖ್ಯೆ|ದಶಮಾಂಶ|ಪಠ್ಯ|ತರ್ಕ))"
+      "match": "(\\b(int|integer|float|bool|boolean|str|string|dynamic|never|sankhye|dashamsha|tarka|padya|dinamika)\\b|(ಸಂಖ್ಯೆ|ದಶಾಂಶ|ತರ್ಕ|ಪಠ್ಯ))"
     },
     "builtins": {
       "name": "support.function.builtin.kirana",
-      "match": "(\\b(print|len|range|type|str|assert|mudrisu|udda|shreni|vidha|pathya|sankhye|khachitapadisu)\\b|(ಮುದ್ರಿಸು|ಉದ್ದ|ಶ್ರೇಣಿ|ವಿಧ|ಖಚಿತಪಡಿಸು))"
+      "match": "(\\b(print|type|sleep|range|mudrisu|vidha|malagu|shreni|Exception|BaseException)\\b|(ಮುದ್ರಿಸು|ವಿಧ|ಮಲಗು|ಶ್ರೇಣಿ))"
     },
     "booleans": {
       "name": "constant.language.kirana",
-      "match": "(\\b(true|false|none|nija|sullu)\\b|(ನಿಜ|ಸುಳ್ಳು|ಶೂನ್ಯ))"
+      "match": "(\\b(true|false|none|houdu|sullu|shunya)\\b|(ಸರಿ|ಸುಳ್ಳು|ಶೂನ್ಯ))"
+    },
+    "operators": {
+      "name": "keyword.operator.kirana",
+      "match": "(==|!=|<=|>=|->|=>|[+\\-*/%=<>@])"
     }
   }
 }

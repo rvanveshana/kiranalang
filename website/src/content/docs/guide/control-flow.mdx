@@ -1,47 +1,60 @@
 ---
 title: Control Flow & Loops
-description: Conditionals, while and for loops, range iteration, break/continue, and match/case pattern matching in KiranaLang.
+description: Conditionals (if/elif/else), while loops, for-in loops, range(), break, continue, and pass.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-KiranaLang uses clean 4-space indentation blocks (like Python) with zero curly-brace noise.
-
 ## Conditionals (`if` / `elif` / `else`)
 
+Blocks are delimited by `:` and 4-space indentation. Multiple `elif` branches chain cleanly.
+
 <Tabs>
+  <TabItem label="English (Default)">
+```python
+def grade(score: int):
+    if score >= 90:
+        return "A"
+    elif score >= 75:
+        return "B"
+    elif score >= 60:
+        return "C"
+    else:
+        return "D"
+
+print(grade(82))
+```
+  </TabItem>
   <TabItem label="Kannada Unicode">
 ```python
-ಅಂಕ = 85
-ಆದರೆ ಅಂಕ >= 90:
-    ಮುದ್ರಿಸು("ಅತ್ಯುತ್ತಮ")
-ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 60:
-    ಮುದ್ರಿಸು("ಉತ್ತೀರ್ಣ")
-ಇಲ್ಲ:
-    ಮುದ್ರಿಸು("ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ")
+# kirana: language=kn
+ಕ್ರಿಯೆ ದರ್ಜೆ(ಅಂಕ: ಸಂಖ್ಯೆ):
+    ಆದರೆ ಅಂಕ >= 90:
+        ಕೊಡು "A"
+    ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 75:
+        ಕೊಡು "B"
+    ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 60:
+        ಕೊಡು "C"
+    ಇಲ್ಲ:
+        ಕೊಡು "D"
+
+ಮುದ್ರಿಸು(ದರ್ಜೆ(82))
 ```
   </TabItem>
   <TabItem label="Kanglish">
 ```python
-anka = 85
-adre anka >= 90:
-    mudrisu("Atyuttama")
-illadre anka >= 60:
-    mudrisu("Utteerna")
-illa:
-    mudrisu("Matte prayatnisi")
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-score = 85
-if score >= 90:
-    print("Excellent")
-elif score >= 60:
-    print("Pass")
-else:
-    print("Try again")
+# kirana: language=kn
+kriya darje(anka: sankhye):
+    adre anka >= 90:
+        kodu "A"
+    inadre anka >= 75:
+        kodu "B"
+    inadre anka >= 60:
+        kodu "C"
+    illa:
+        kodu "D"
+
+mudrisu(darje(82))
 ```
   </TabItem>
 </Tabs>
@@ -49,66 +62,41 @@ else:
 ## `while` Loops
 
 ```python
-# kirana: language=en
-i = 0
+n = 3
+while n > 0:
+    print(n)
+    n = n - 1
+```
+
+Kanglish: `vargu n > 0:` · Kannada Unicode: `ವರೆಗೆ n > 0:`
+
+## `for` Loops & `range()`
+
+Iterate over any list, tuple, set, or use the zero-allocation `range` (`shreni` / `ಶ್ರೇಣಿ`) special form inside `for`:
+
+```python
+# Zero-allocation integer range: range(stop), range(start, stop), range(start, stop, step)
 total = 0
-while i < 10:
-    i = i + 1
-    if i == 3:
-        continue
-    if i == 8:
-        break
+for i in range(1, 6, 1):
     total = total + i
 print(total)
+
+# Iterating over a collection
+for item in ["a", "b", "c"]:
+    print(item)
 ```
 
-## `for` Loops & `range` (`shreni` / `ಶ್ರೇಣಿ`)
+## `break`, `continue`, and `pass`
 
-Iterate over numeric ranges or directly over lists and strings:
-
-<Tabs>
-  <TabItem label="Kannada Unicode">
-```python
-ಒಟ್ಟು = 0
-ಪ್ರತಿ i ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 6):
-    ಒಟ್ಟು = ಒಟ್ಟು + i
-ಮುದ್ರಿಸು(ಒಟ್ಟು)  # 15
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-total = 0
-for i in range(1, 6):
-    total = total + i
-print(total)  # 15
-
-fruits = ["mango", "banana", "coconut"]
-for fruit in fruits:
-    print(fruit)
-```
-  </TabItem>
-</Tabs>
-
-`range` accepts 1, 2, or 3 arguments:
-- `range(stop)` → `0, 1, ..., stop - 1`
-- `range(start, stop)` → `start, ..., stop - 1`
-- `range(start, stop, step)` → custom positive or negative step
-
-## `match` / `case` Pattern Dispatch
+- `break` (`nillu` / `ನಿಲ್ಲು`) — exits the innermost loop.
+- `continue` (`munde` / `ಮುಂದೆ`) — jumps to the next iteration.
+- `pass` (`bidu` / `ಬಿಡು`) — intentional no-op placeholder inside an empty block.
 
 ```python
-# kirana: language=en
-status = 404
-match status:
-    case 200:
-        print("OK")
-    case 404:
-        print("Not Found")
-    case _:
-        print("Other status")
+for i in range(0, 10):
+    if i == 2:
+        continue
+    if i == 5:
+        break
+    print(i)
 ```
-
-## Nested Loops with `break` and `continue`
-
-`break` (`nillu` / `ನಿಲ್ಲು`) exits only the innermost enclosing loop; `continue` (`munde` / `ಮುಂದೆ`) advances to the next iteration of the innermost loop.

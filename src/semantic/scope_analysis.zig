@@ -1,4 +1,5 @@
 const std = @import("std");
+const config = @import("kirana_config");
 const ast = @import("kirana_ast");
 const types = @import("kirana_types");
 const symbols = @import("kirana_semantic_symbols");
@@ -65,7 +66,9 @@ fn Context(comptime Analyzer: type) type {
                     },
                     .function => |function| {
                         const child = try self.analyzer.symbols.pushScope(scope);
-                        if (function.method_name != null or isMethod(self.module, index)) try self.bindVariable(child, "tanna", dynamic);
+                        if (function.method_name != null or isMethod(self.module, index)) {
+                            for (config.receiver_names) |receiver_name| try self.bindVariable(child, receiver_name, dynamic);
+                        }
                         for (self.module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
                             self.analyzer.last_span = parameter.span;
                             _ = try self.declare(child, parameter.name, try self.annotation(parameter.annotation));
@@ -102,6 +105,7 @@ fn Context(comptime Analyzer: type) type {
                     .context => |value| {
                         _ = try self.expression(scope, value.value);
                         if (value.binding) |binding| try self.bindVariable(scope, binding, dynamic);
+                        try self.suite(scope, value.body_first, value.body_count, return_type);
                     },
                     .import => {}, // Resolved and removed by the module linker before lowering.
                     .transfer => {},
@@ -191,8 +195,12 @@ fn Context(comptime Analyzer: type) type {
                     if (value.end) |end| _ = try self.expression(scope, end);
                     break :blk dynamic;
                 },
-                inline .array, .tuple, .set, .map => |value| blk: {
+                inline .array, .tuple, .set => |value| blk: {
                     for (self.module.collection_items.items[value.first .. value.first + value.count]) |element| _ = try self.expression(scope, element);
+                    break :blk dynamic;
+                },
+                .map => |value| blk: {
+                    for (self.module.collection_items.items[value.first .. value.first + value.count * 2]) |element| _ = try self.expression(scope, element);
                     break :blk dynamic;
                 },
                 .formatted_string => |value| blk: {
@@ -220,6 +228,7 @@ fn next(statement: ast.Stmt, index: usize) usize {
         .class_decl => |v| @max(index + 1, v.body_first + v.body_count),
         .control => |v| @max(index + 1, @max(v.body_first + v.body_count, if (v.else_count == 0) 0 else v.else_first + v.else_count)),
         .try_stmt => |v| @max(index + 1, @max(v.body_first + v.body_count, @max(if (v.except_count == 0) 0 else v.except_first + v.except_count, if (v.finally_count == 0) 0 else v.finally_first + v.finally_count))),
+        .context => |v| @max(index + 1, v.body_first + v.body_count),
         else => index + 1,
     };
 }

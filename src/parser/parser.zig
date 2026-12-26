@@ -101,14 +101,38 @@ pub const Parser = struct {
             .expression => |expression| expression,
             else => return error.InvalidExpression,
         };
-        const offset = module.expressions.items.len;
+        const offsets = helpers.RemapOffsets{
+            .expr = module.expressions.items.len,
+            .call_arg = module.call_args.items.len,
+            .call_keyword = module.call_keywords.items.len,
+            .collection_item = module.collection_items.items.len,
+            .parameter = module.parameters.items.len,
+            .format_arg = module.format_args.items.len,
+        };
+        for (nested.call_args.items) |arg| {
+            try module.call_args.append(self.allocator, helpers.remapExpressionId(arg, offsets.expr) catch return error.InvalidExpression);
+        }
+        for (nested.call_keywords.items) |kw| {
+            try module.call_keywords.append(self.allocator, kw);
+        }
+        for (nested.collection_items.items) |item| {
+            try module.collection_items.append(self.allocator, helpers.remapExpressionId(item, offsets.expr) catch return error.InvalidExpression);
+        }
+        for (nested.parameters.items) |param| {
+            var pcopy = param;
+            pcopy.span = .{ .first = start, .last = start, .line = line };
+            try module.parameters.append(self.allocator, pcopy);
+        }
+        for (nested.format_args.items) |farg| {
+            try module.format_args.append(self.allocator, helpers.remapExpressionId(farg, offsets.expr) catch return error.InvalidExpression);
+        }
         for (nested.expressions.items) |expression| {
             var copy = expression;
-            helpers.remapExpressionIds(&copy, offset) catch return error.InvalidExpression;
-            copy.span = .{ .first = start, .last = start + source.len, .line = line };
+            helpers.remapExpressionIds(&copy, offsets) catch return error.InvalidExpression;
+            copy.span = .{ .first = start, .last = start, .line = line };
             try module.expressions.append(self.allocator, copy);
         }
-        return @intCast(offset + @as(usize, nested_id));
+        return @intCast(offsets.expr + @as(usize, nested_id));
     }
 
     fn skipTrivia(self: *Parser) void {

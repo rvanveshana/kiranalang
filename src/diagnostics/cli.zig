@@ -125,8 +125,8 @@ pub fn compilerErrorHint(err: anyerror) ?[]const u8 {
         error.InvalidName => "check spelling, define the name before use, or import it from a module",
         error.TypeMismatch => "ensure the assigned or passed value matches the annotated type",
         error.ArgumentCountMismatch => "check the function/method signature and pass the expected number of arguments",
-        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'sarva kriya' inside the class",
-        error.PrivateAccess => "mark the method 'public' ('sarva' / 'ಸಾರ್ವ') to call it from outside the class",
+        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'saarva kriya' / 'ಸಾರ್ವ ಕ್ರಿಯೆ' inside the class",
+        error.PrivateAccess => "mark the method 'public' ('saarva' / 'ಸಾರ್ವ') to call it from outside the class",
         error.BreakOutsideLoop, error.ContinueOutsideLoop => "move this statement inside a 'while' or 'for' loop",
         else => null,
     };
@@ -135,7 +135,7 @@ pub fn compilerErrorHint(err: anyerror) ?[]const u8 {
 pub fn runtimeErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.DivisionByZero => "guard the divisor against 0 before dividing",
-        error.InvalidIndex => "check list/string length with len() / udda() before indexing",
+        error.InvalidIndex => "check list/string length with .length() / .gatra() before indexing",
         error.MissingKey => "check if the key exists or provide a default before dictionary lookup",
         error.TypeGuardFailed => "verify argument types match the function parameter annotations",
         error.IntegerOutOfRange => "KiranaLang integers are 48-bit signed values (-140737488355328..140737488355327)",

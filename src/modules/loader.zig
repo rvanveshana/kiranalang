@@ -118,7 +118,7 @@ pub const Loader = struct {
         self.error_context = source;
         self.error_span = .{ .first = 0, .last = 0, .line = 1 };
         self.error_column = 1;
-        const language = if (@backingInt(id) == 0 and self.root_language != null) self.root_language.? else (try config.languageFromHeader(source)) orelse .kn;
+        const language = if (@backingInt(id) == 0 and self.root_language != null) self.root_language.? else (try config.languageFromHeader(source)) orelse config.default_language;
         var scan = try lexer.Lexer.initWithLanguage(self.allocator, source, language);
         defer scan.deinit();
         const tokens = scan.tokenize() catch |err| {

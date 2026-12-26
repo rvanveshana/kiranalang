@@ -1,7 +1,9 @@
 const std = @import("std");
+const config = @import("kirana_config");
 const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
 const state_helpers = @import("state_helpers.zig");
+const string_runtime = @import("strings.zig");
 const value_runtime = @import("value_runtime.zig");
 
 pub const Transform = enum { lower, upper, strip };
@@ -33,7 +35,11 @@ pub fn find(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top < 2) return error.StackUnderflow;
     const haystack = self.stringSlice(self.stack[self.stack_top - 2]) orelse return error.InvalidInstruction;
     const needle = self.stringSlice(self.stack[self.stack_top - 1]) orelse return error.InvalidInstruction;
-    self.stack[self.stack_top - 2] = try value_runtime.integer(if (std.mem.indexOf(u8, haystack, needle)) |position| @intCast(position) else -1);
+    const result: i64 = if (std.mem.indexOf(u8, haystack, needle)) |byte_pos|
+        @intCast(string_runtime.length(haystack[0..byte_pos]))
+    else
+        -1;
+    self.stack[self.stack_top - 2] = try value_runtime.integer(result);
     self.stack_top -= 1;
 }
 
@@ -43,23 +49,21 @@ pub fn replace(comptime Error: type, self: anytype) Error!void {
     const old = self.stringSlice(self.stack[self.stack_top - 2]) orelse return error.InvalidInstruction;
     const replacement = self.stringSlice(self.stack[self.stack_top - 1]) orelse return error.InvalidInstruction;
     if (old.len == 0) return error.InvalidInstruction;
-    var output: [256]u8 = undefined;
-    var out: usize = 0;
+    var output: std.ArrayListUnmanaged(u8) = .empty;
+    defer output.deinit(self.allocator);
     var cursor: usize = 0;
     while (cursor < source.len) {
         if (std.mem.startsWith(u8, source[cursor..], old)) {
-            if (out + replacement.len > output.len) return error.StringTooLong;
-            @memcpy(output[out .. out + replacement.len], replacement);
-            out += replacement.len;
+            if (output.items.len + replacement.len > config.max_string_bytes) return error.StringTooLong;
+            output.appendSlice(self.allocator, replacement) catch return error.OutOfMemory;
             cursor += old.len;
         } else {
-            if (out == output.len) return error.StringTooLong;
-            output[out] = source[cursor];
-            out += 1;
+            if (output.items.len + 1 > config.max_string_bytes) return error.StringTooLong;
+            output.append(self.allocator, source[cursor]) catch return error.OutOfMemory;
             cursor += 1;
         }
     }
-    self.stack[self.stack_top - 3] = try state_helpers.internString(self, output[0..out]);
+    self.stack[self.stack_top - 3] = try state_helpers.internString(self, output.items);
     self.stack_top -= 2;
 }
 
@@ -86,19 +90,17 @@ pub fn join(comptime Error: type, self: anytype) Error!void {
     const handle = self.stack[self.stack_top - 1];
     const array_slot = value_runtime.arraySlot(handle) orelse return error.InvalidInstruction;
     if (array_slot >= self.array_count) return error.InvalidInstruction;
-    var output: [256]u8 = undefined;
-    var out: usize = 0;
+    var output: std.ArrayListUnmanaged(u8) = .empty;
+    defer output.deinit(self.allocator);
     for (self.arrays[array_slot].items[0..self.arrays[array_slot].len], 0..) |item, index| {
         const part = self.stringSlice(item) orelse return error.InvalidInstruction;
         if (index > 0) {
-            if (out + delimiter.len > output.len) return error.StringTooLong;
-            @memcpy(output[out .. out + delimiter.len], delimiter);
-            out += delimiter.len;
+            if (output.items.len + delimiter.len > config.max_string_bytes) return error.StringTooLong;
+            output.appendSlice(self.allocator, delimiter) catch return error.OutOfMemory;
         }
-        if (out + part.len > output.len) return error.StringTooLong;
-        @memcpy(output[out .. out + part.len], part);
-        out += part.len;
+        if (output.items.len + part.len > config.max_string_bytes) return error.StringTooLong;
+        output.appendSlice(self.allocator, part) catch return error.OutOfMemory;
     }
-    self.stack[self.stack_top - 2] = try state_helpers.internString(self, output[0..out]);
+    self.stack[self.stack_top - 2] = try state_helpers.internString(self, output.items);
     self.stack_top -= 1;
 }

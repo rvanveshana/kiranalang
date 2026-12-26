@@ -21,3 +21,12 @@ def receive(ch):
 
 def close(ch):
     return __kirana_close_channel(ch)
+
+def release(task):
+    return __kirana_task_release(task)
+
+def send_for(ch, value, timeout_ms: int):
+    return __kirana_send_for(ch, value, timeout_ms)
+
+def receive_for(ch, timeout_ms: int):
+    return __kirana_receive_for(ch, timeout_ms)

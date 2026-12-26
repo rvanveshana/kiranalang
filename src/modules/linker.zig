@@ -205,6 +205,7 @@ fn relocateStatement(statement: *ast.Stmt, o: Offsets, names: *const std.StringH
         .context => |*v| {
             v.value += o.expression;
             if (v.binding) |*binding| binding.* = renamed(names, binding.*);
+            v.body_first += o.statement;
         },
         else => {},
     }

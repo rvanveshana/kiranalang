@@ -13,7 +13,7 @@ test "loader parses imports, orders dependencies, and preserves profiles" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "inda math tago add\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda math tago add\n");
     try files.put("math.krn", "# kirana: language=en\nfunction add():\n    return 1\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
@@ -34,8 +34,8 @@ test "loader rejects import cycles" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("a.krn", "inda b tago x\n");
-    try files.put("b.krn", "inda a tago x\n");
+    try files.put("a.krn", "# kirana: language=kn\ninda b tago x\n");
+    try files.put("b.krn", "# kirana: language=kn\ninda a tago x\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
     try std.testing.expectError(error.ImportCycle, loader.load("a.krn"));
@@ -50,10 +50,10 @@ test "loader searches configured package roots after relative imports" {
     };
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "inda math tago add\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda math tago add\n");
     const package_path = try std.fs.path.join(std.testing.allocator, &.{ "pkg", "math.krn" });
     defer std.testing.allocator.free(package_path);
-    try files.put(package_path, "kriya add():\n    kodu 1\n");
+    try files.put(package_path, "# kirana: language=kn\nkriya add():\n    kodu 1\n");
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrCast(&files));
     defer loader.deinit();
     try loader.addSearchPath("pkg");
@@ -66,7 +66,7 @@ test "loader searches configured package roots after relative imports" {
 test "loader validates cached interface artifacts" {
     const Files = struct {
         fn provide(_: *anyopaque, allocator: std.mem.Allocator, _: []const u8) ![]u8 {
-            return allocator.dupe(u8, "kodu 1\n");
+            return allocator.dupe(u8, "return 1\n");
         }
     };
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrFromInt(1));

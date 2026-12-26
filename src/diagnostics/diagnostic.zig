@@ -159,11 +159,18 @@ pub fn renderJson(allocator: std.mem.Allocator, source_name: []const u8, diagnos
     const escaped_replacement = if (diagnostic.fix) |fix| try escapeJson(allocator, fix.replacement) else try allocator.dupe(u8, "");
     defer allocator.free(escaped_replacement);
     const prefix_args = .{ escaped_source, escaped_code, severityName(diagnostic.severity), escaped_message, @backingInt(diagnostic.primary.source), diagnostic.primary.start_offset, diagnostic.primary.end_offset, diagnostic.primary.line, diagnostic.primary.column };
-    if (diagnostic.fix) |fix| return std.fmt.allocPrint(
-        allocator,
-        "{{\"schema\":1,\"source\":\"{s}\",\"code\":\"{s}\",\"severity\":\"{s}\",\"message\":\"{s}\",\"span\":{{\"source_id\":{d},\"start\":{d},\"end\":{d},\"line\":{d},\"column\":{d}}},\"note\":{s},\"fix\":{{\"start\":{d},\"end\":{d},\"replacement\":\"{s}\"}}}}\n",
-        prefix_args ++ .{ if (diagnostic.note != null) escaped_note else "null", fix.span.start_offset, fix.span.end_offset, escaped_replacement },
-    );
+    if (diagnostic.fix) |fix| {
+        const quoted_note = if (diagnostic.note != null)
+            try std.fmt.allocPrint(allocator, "\"{s}\"", .{escaped_note})
+        else
+            try allocator.dupe(u8, "null");
+        defer allocator.free(quoted_note);
+        return std.fmt.allocPrint(
+            allocator,
+            "{{\"schema\":1,\"source\":\"{s}\",\"code\":\"{s}\",\"severity\":\"{s}\",\"message\":\"{s}\",\"span\":{{\"source_id\":{d},\"start\":{d},\"end\":{d},\"line\":{d},\"column\":{d}}},\"note\":{s},\"fix\":{{\"start\":{d},\"end\":{d},\"replacement\":\"{s}\"}}}}\n",
+            prefix_args ++ .{ quoted_note, fix.span.start_offset, fix.span.end_offset, escaped_replacement },
+        );
+    }
     if (diagnostic.note != null) return std.fmt.allocPrint(
         allocator,
         "{{\"schema\":1,\"source\":\"{s}\",\"code\":\"{s}\",\"severity\":\"{s}\",\"message\":\"{s}\",\"span\":{{\"source_id\":{d},\"start\":{d},\"end\":{d},\"line\":{d},\"column\":{d}}},\"note\":\"{s}\"}}\n",

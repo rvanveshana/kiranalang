@@ -15,3 +15,6 @@ def basename(path: string):
 
 def dirname(path: string):
     return __kirana_dirname(path)
+
+def env_get(name: string):
+    return __kirana_env(name)

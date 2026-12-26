@@ -1,15 +1,17 @@
 //! Standalone KiranaLang Language Server (`kirana-lsp` via `zig build lsp`).
 //! Speaks standard LSP JSON-RPC 2.0 over stdio:
-//! - Live diagnostics on open/change (lex + parse + compile)
-//! - Trilingual completions (Kannada Unicode, Kanglish, English, stdlib)
-//! - Hover documentation
+//! - Live diagnostics on open/change (lex + parse + semantic + compile), cleared on close
+//! - Context-aware trilingual completions (English, Kanglish, Kannada Unicode, dot-methods, stdlib, local symbols)
+//! - Symbol-aware hover documentation (keywords, types, builtins, methods, local defs/classes)
 //! - Document formatting via `kirana_formatter`
 
 const std = @import("std");
 const config = @import("kirana_config");
 const Lexer = @import("kirana_lexer").Lexer;
 const Parser = @import("kirana_parser").Parser;
+const Analyzer = @import("kirana_semantic").Analyzer;
 const Compiler = @import("kirana_compiler").Compiler;
+const builtin_methods = @import("kirana_compiler").builtin_methods;
 const formatter = @import("kirana_formatter");
 const cli_diagnostics = @import("diagnostics/cli.zig");
 
@@ -46,23 +48,20 @@ pub fn main(init: std.process.Init) !void {
         defer parsed.deinit();
         if (parsed.value != .object) continue;
         const root = parsed.value.object;
-        const method_val = root.get("method") orelse continue;
-        if (method_val != .string) continue;
-        const method = method_val.string;
+        const method = getString(root, "method") orelse continue;
         const id_val = root.get("id");
 
         if (std.mem.eql(u8, method, "initialize")) {
-            const resp =
-                \\{"jsonrpc":"2.0","id":
-            ;
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(allocator);
-            try out.appendSlice(allocator, resp);
+            try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
             try appendJsonId(&out, allocator, id_val);
             try out.appendSlice(allocator,
                 \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.2.0"}}}
             );
             try writeMessage(&writer.interface, out.items);
+        } else if (std.mem.eql(u8, method, "initialized") or std.mem.eql(u8, method, "$/cancelRequest")) {
+            // Notifications requiring no response.
         } else if (std.mem.eql(u8, method, "shutdown")) {
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(allocator);
@@ -73,91 +72,79 @@ pub fn main(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, method, "exit")) {
             break;
         } else if (std.mem.eql(u8, method, "textDocument/didOpen")) {
-            if (root.get("params")) |p| if (p == .object) {
-                if (p.object.get("textDocument")) |td| if (td == .object) {
-                    const uri = (td.object.get("uri") orelse continue).string;
-                    const text = (td.object.get("text") orelse continue).string;
-                    try storeDoc(allocator, &docs, uri, text);
-                    try publishDiagnostics(allocator, &writer.interface, uri, text);
-                };
-            };
-        } else if (std.mem.eql(u8, method, "textDocument/didChange")) {
-            if (root.get("params")) |p| if (p == .object) {
-                const td = (p.object.get("textDocument") orelse continue).object;
-                const uri = (td.get("uri") orelse continue).string;
-                const changes = (p.object.get("contentChanges") orelse continue).array;
-                if (changes.items.len > 0 and changes.items[0] == .object) {
-                    const text = (changes.items[0].object.get("text") orelse continue).string;
-                    try storeDoc(allocator, &docs, uri, text);
-                    try publishDiagnostics(allocator, &writer.interface, uri, text);
+            if (getObject(root, "params")) |p| {
+                if (getObject(p, "textDocument")) |td| {
+                    if (getString(td, "uri")) |uri| {
+                        if (getString(td, "text")) |text| {
+                            try storeDoc(allocator, &docs, uri, text);
+                            try publishDiagnostics(allocator, &writer.interface, uri, text);
+                        }
+                    }
                 }
-            };
-        } else if (std.mem.eql(u8, method, "textDocument/completion")) {
-            var out: std.ArrayListUnmanaged(u8) = .empty;
-            defer out.deinit(allocator);
-            try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
-            try appendJsonId(&out, allocator, id_val);
-            try out.appendSlice(allocator, ",\"result\":[");
-            const items = [_]struct { label: []const u8, kind: u8, detail: []const u8 }{
-                .{ .label = "def", .kind = 14, .detail = "define function (kriya / ಕ್ರಿಯೆ)" },
-                .{ .label = "class", .kind = 14, .detail = "define class (roopa / ರೂಪ)" },
-                .{ .label = "public", .kind = 14, .detail = "public visibility (sarva / ಸಾರ್ವ)" },
-                .{ .label = "private", .kind = 14, .detail = "private visibility (khasagi / ಖಾಸಗಿ)" },
-                .{ .label = "async", .kind = 14, .detail = "colorless async call (asama / ಅಸಮ)" },
-                .{ .label = "await", .kind = 14, .detail = "await async task (kaayu / ಕಾಯು)" },
-                .{ .label = "kriya", .kind = 14, .detail = "def (Kanglish)" },
-                .{ .label = "roopa", .kind = 14, .detail = "class (Kanglish)" },
-                .{ .label = "mudrisu", .kind = 3, .detail = "print (Kanglish)" },
-                .{ .label = "ಕ್ರಿಯೆ", .kind = 14, .detail = "def (Kannada Unicode)" },
-                .{ .label = "ರೂಪ", .kind = 14, .detail = "class (Kannada Unicode)" },
-                .{ .label = "ಮುದ್ರಿಸು", .kind = 3, .detail = "print (Kannada Unicode)" },
-                .{ .label = "kirana.math", .kind = 9, .detail = "Checked math stdlib" },
-                .{ .label = "kirana.collections", .kind = 9, .detail = "Collections stdlib" },
-                .{ .label = "kirana.json", .kind = 9, .detail = "Native JSON codec" },
-                .{ .label = "kirana.http", .kind = 9, .detail = "Timeout-enforced HTTP client" },
-                .{ .label = "kirana.testing", .kind = 9, .detail = "Unit test framework" },
-                .{ .label = "kirana.tasks", .kind = 9, .detail = "Channels & concurrency" },
-            };
-            for (items, 0..) |item, i| {
-                if (i > 0) try out.append(allocator, ',');
-                const entry = try std.fmt.allocPrint(allocator, "{{\"label\":\"{s}\",\"kind\":{d},\"detail\":\"{s}\"}}", .{ item.label, item.kind, item.detail });
-                defer allocator.free(entry);
-                try out.appendSlice(allocator, entry);
             }
-            try out.appendSlice(allocator, "]}");
-            try writeMessage(&writer.interface, out.items);
-        } else if (std.mem.eql(u8, method, "textDocument/hover")) {
-            var out: std.ArrayListUnmanaged(u8) = .empty;
-            defer out.deinit(allocator);
-            try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
-            try appendJsonId(&out, allocator, id_val);
-            try out.appendSlice(allocator, ",\"result\":{\"contents\":{\"kind\":\"markdown\",\"value\":\"**KiranaLang** — Trilingual (Kannada Unicode, Kanglish & English) compiled bytecode & native AOT language.\"}}}");
-            try writeMessage(&writer.interface, out.items);
-        } else if (std.mem.eql(u8, method, "textDocument/formatting")) {
-            var out: std.ArrayListUnmanaged(u8) = .empty;
-            defer out.deinit(allocator);
-            try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
-            try appendJsonId(&out, allocator, id_val);
-            if (root.get("params")) |p| if (p == .object) {
-                const td = (p.object.get("textDocument") orelse continue).object;
-                const uri = (td.get("uri") orelse continue).string;
-                if (docs.get(uri)) |text| {
-                    if (formatter.format(allocator, text)) |formatted| {
-                        defer allocator.free(formatted);
-                        const escaped = try escapeJson(allocator, formatted);
-                        defer allocator.free(escaped);
-                        const edit = try std.fmt.allocPrint(allocator, ",\"result\":[{{\"range\":{{\"start\":{{\"line\":0,\"character\":0}},\"end\":{{\"line\":999999,\"character\":0}}}},\"newText\":\"{s}\"}}]}}", .{escaped});
-                        defer allocator.free(edit);
-                        try out.appendSlice(allocator, edit);
-                        try writeMessage(&writer.interface, out.items);
-                        continue;
-                    } else |_| {}
+        } else if (std.mem.eql(u8, method, "textDocument/didChange")) {
+            if (getObject(root, "params")) |p| {
+                if (getObject(p, "textDocument")) |td| {
+                    if (getString(td, "uri")) |uri| {
+                        if (getArray(p, "contentChanges")) |changes| {
+                            if (changes.items.len > 0 and changes.items[changes.items.len - 1] == .object) {
+                                if (getString(changes.items[changes.items.len - 1].object, "text")) |text| {
+                                    try storeDoc(allocator, &docs, uri, text);
+                                    try publishDiagnostics(allocator, &writer.interface, uri, text);
+                                }
+                            }
+                        }
+                    }
                 }
-            };
-            try out.appendSlice(allocator, ",\"result\":[]}");
+            }
+        } else if (std.mem.eql(u8, method, "textDocument/didClose")) {
+            if (getObject(root, "params")) |p| {
+                if (getObject(p, "textDocument")) |td| {
+                    if (getString(td, "uri")) |uri| {
+                        if (docs.fetchRemove(uri)) |removed| {
+                            allocator.free(removed.key);
+                            allocator.free(removed.value);
+                        }
+                        try clearDiagnostics(allocator, &writer.interface, uri);
+                    }
+                }
+            }
+        } else if (std.mem.eql(u8, method, "textDocument/completion")) {
+            try handleCompletion(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/hover")) {
+            try handleHover(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/formatting")) {
+            try handleFormatting(allocator, &writer.interface, &docs, root, id_val);
+        } else if (id_val != null) {
+            var out: std.ArrayListUnmanaged(u8) = .empty;
+            defer out.deinit(allocator);
+            try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+            try appendJsonId(&out, allocator, id_val);
+            try out.appendSlice(allocator, ",\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}");
             try writeMessage(&writer.interface, out.items);
         }
     }
+}
+
+fn getObject(obj: std.json.ObjectMap, key: []const u8) ?std.json.ObjectMap {
+    const val = obj.get(key) orelse return null;
+    return if (val == .object) val.object else null;
+}
+
+fn getString(obj: std.json.ObjectMap, key: []const u8) ?[]const u8 {
+    const val = obj.get(key) orelse return null;
+    return if (val == .string) val.string else null;
+}
+
+fn getArray(obj: std.json.ObjectMap, key: []const u8) ?std.json.Array {
+    const val = obj.get(key) orelse return null;
+    return if (val == .array) val.array else null;
+}
+
+fn getUsize(obj: std.json.ObjectMap, key: []const u8) ?usize {
+    const val = obj.get(key) orelse return null;
+    if (val != .integer or val.integer < 0) return null;
+    return @intCast(val.integer);
 }
 
 fn storeDoc(allocator: std.mem.Allocator, docs: *DocumentStore, uri: []const u8, text: []const u8) !void {
@@ -171,17 +158,247 @@ fn storeDoc(allocator: std.mem.Allocator, docs: *DocumentStore, uri: []const u8,
     }
 }
 
-fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const u8, source: []const u8) !void {
+fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+    try out.appendSlice(allocator, ",\"result\":[");
+
+    var doc_text: []const u8 = "";
+    var cursor_line: usize = 0;
+    var cursor_char: usize = 0;
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| {
+            if (getString(td, "uri")) |uri| {
+                if (docs.get(uri)) |text| doc_text = text;
+            }
+        }
+        if (getObject(p, "position")) |pos| {
+            cursor_line = getUsize(pos, "line") orelse 0;
+            cursor_char = getUsize(pos, "character") orelse 0;
+        }
+    }
+
+    const lang = (config.languageFromHeader(doc_text) catch null) orelse config.default_language;
+    const is_dot = isAfterDot(doc_text, cursor_line, cursor_char);
+    var count: usize = 0;
+
+    if (is_dot) {
+        for (builtin_methods.methods) |m| {
+            const label = if (lang == .kn) m.kannada else m.english;
+            const detail = try std.fmt.allocPrint(allocator, "{s} / {s} / {s} ({d} args)", .{ m.english, m.kannada, m.kannada_unicode, m.arguments });
+            defer allocator.free(detail);
+            try appendCompletionItem(&out, allocator, &count, label, 2, detail);
+            if (lang == .kn) {
+                try appendCompletionItem(&out, allocator, &count, m.kannada_unicode, 2, detail);
+            }
+        }
+    } else {
+        // Dynamically generated from config/constants.zig (single source of truth)
+        for (config.keywordsFor(lang)) |entry| {
+            const detail = try std.fmt.allocPrint(allocator, "keyword ({s})", .{entry[1]});
+            defer allocator.free(detail);
+            try appendCompletionItem(&out, allocator, &count, entry[0], 14, detail);
+        }
+        for (config.core_builtins) |b| {
+            if (lang == .kn) {
+                try appendCompletionItem(&out, allocator, &count, b.kanglish, 3, b.doc);
+                try appendCompletionItem(&out, allocator, &count, b.kannada, 3, b.doc);
+            } else {
+                try appendCompletionItem(&out, allocator, &count, b.english, 3, b.doc);
+            }
+        }
+        for (config.receiver_names) |r| {
+            try appendCompletionItem(&out, allocator, &count, r, 6, "current class instance receiver");
+        }
+        for (config.super_names) |s| {
+            try appendCompletionItem(&out, allocator, &count, s, 6, "parent class receiver");
+        }
+        const stdlib_items = [_]struct { label: []const u8, detail: []const u8 }{
+            .{ .label = "kirana.math", .detail = "Checked math stdlib" },
+            .{ .label = "kirana.collections", .detail = "Collections stdlib" },
+            .{ .label = "kirana.json", .detail = "Native JSON codec" },
+            .{ .label = "kirana.files", .detail = "UTF-8 files & env stdlib" },
+            .{ .label = "kirana.time", .detail = "Clocks & sleep stdlib" },
+            .{ .label = "kirana.tasks", .detail = "Tasks & channels stdlib" },
+            .{ .label = "kirana.testing", .detail = "Unit test framework" },
+            .{ .label = "kirana.http", .detail = "HTTP client & serverless handlers" },
+        };
+        for (stdlib_items) |item| try appendCompletionItem(&out, allocator, &count, item.label, 9, item.detail);
+        try appendDocumentSymbols(&out, allocator, &count, doc_text, lang);
+    }
+
+    try out.appendSlice(allocator, "]}");
+    try writeMessage(writer, out.items);
+}
+
+fn appendCompletionItem(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, count: *usize, label: []const u8, kind: u8, detail: []const u8) !void {
+    if (count.* > 0) try out.append(allocator, ',');
+    const esc_label = try escapeJson(allocator, label);
+    defer allocator.free(esc_label);
+    const esc_detail = try escapeJson(allocator, detail);
+    defer allocator.free(esc_detail);
+    const entry = try std.fmt.allocPrint(allocator, "{{\"label\":\"{s}\",\"kind\":{d},\"detail\":\"{s}\"}}", .{ esc_label, kind, esc_detail });
+    defer allocator.free(entry);
+    try out.appendSlice(allocator, entry);
+    count.* += 1;
+}
+
+fn appendDocumentSymbols(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, count: *usize, source: []const u8, lang: config.SourceLanguage) !void {
+    var it = std.mem.splitScalar(u8, source, '\n');
+    while (it.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (extractDeclName(line, lang)) |decl| {
+            try appendCompletionItem(out, allocator, count, decl.name, if (decl.is_class) 7 else 3, if (decl.is_class) "class in current file" else "function in current file");
+        }
+    }
+}
+
+fn extractDeclName(line: []const u8, lang: config.SourceLanguage) ?struct { name: []const u8, is_class: bool } {
+    var words = std.mem.tokenizeAny(u8, line, " \t(:");
+    var first = words.next() orelse return null;
+    const first_canon = config.keywordCanonicalFor(lang, first) orelse return null;
+    if (std.mem.eql(u8, first_canon, "public") or std.mem.eql(u8, first_canon, "private") or std.mem.eql(u8, first_canon, "protected") or std.mem.eql(u8, first_canon, "internal")) {
+        first = words.next() orelse return null;
+    }
+    const decl_canon = config.keywordCanonicalFor(lang, first) orelse return null;
+    const is_class = std.mem.eql(u8, decl_canon, "class");
+    if (!is_class and !std.mem.eql(u8, decl_canon, "function")) return null;
+    const name = words.next() orelse return null;
+    return if (name.len > 0) .{ .name = name, .is_class = is_class } else null;
+}
+
+fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+
+    var hover_md: ?[]u8 = null;
+    defer if (hover_md) |h| allocator.free(h);
+
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| {
+            if (getString(td, "uri")) |uri| {
+                if (docs.get(uri)) |text| {
+                    if (getObject(p, "position")) |pos| {
+                        const line = getUsize(pos, "line") orelse 0;
+                        const ch = getUsize(pos, "character") orelse 0;
+                        if (wordAtPosition(text, line, ch)) |word| {
+                            hover_md = try describeSymbol(allocator, text, word);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (hover_md) |md| {
+        const esc = try escapeJson(allocator, md);
+        defer allocator.free(esc);
+        const payload = try std.fmt.allocPrint(allocator, ",\"result\":{{\"contents\":{{\"kind\":\"markdown\",\"value\":\"{s}\"}}}}}}", .{esc});
+        defer allocator.free(payload);
+        try out.appendSlice(allocator, payload);
+    } else {
+        try out.appendSlice(allocator, ",\"result\":null}");
+    }
+    try writeMessage(writer, out.items);
+}
+
+fn describeSymbol(allocator: std.mem.Allocator, source: []const u8, word: []const u8) !?[]u8 {
+    if (config.keywordCanonicalFor(.en, word)) |canonical| {
+        return try std.fmt.allocPrint(allocator, "**Keyword `{s}`** (canonical: `{s}`)", .{ word, canonical });
+    }
+    if (config.keywordCanonicalFor(.kn, word)) |canonical| {
+        return try std.fmt.allocPrint(allocator, "**Kannada/Kanglish Keyword `{s}`** -> `{s}`", .{ word, canonical });
+    }
+    if (config.findCoreBuiltin(word)) |b| {
+        return try std.fmt.allocPrint(allocator, "**`{s}()`** (`{s}` / `{s}`) — {s}", .{ b.english, b.kanglish, b.kannada, b.doc });
+    }
+    if (config.isReceiverName(word)) {
+        return try allocator.dupe(u8, "**`self`** (`tanna` / `ತನ್ನ`) — Current class instance receiver inside methods.");
+    }
+    if (config.isSuperName(word)) {
+        return try allocator.dupe(u8, "**`super`** (`guru`) — Dispatches a method call to the parent class.");
+    }
+    for (builtin_methods.methods) |m| {
+        if (std.mem.eql(u8, word, m.english) or std.mem.eql(u8, word, m.kannada) or std.mem.eql(u8, word, m.kannada_unicode)) {
+            return try std.fmt.allocPrint(allocator, "**Built-in method `.{s}()`** — Kanglish: `.{s}()` · Kannada: `.{s}()` ({d} arg{s})", .{ m.english, m.kannada, m.kannada_unicode, m.arguments, if (m.arguments == 1) "" else "s" });
+        }
+    }
+    const lang = (config.languageFromHeader(source) catch null) orelse config.default_language;
+    var it = std.mem.splitScalar(u8, source, '\n');
+    while (it.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (extractDeclName(line, lang)) |decl| {
+            if (std.mem.eql(u8, decl.name, word)) {
+                return try std.fmt.allocPrint(allocator, "```kirana\n{s}\n```", .{line});
+            }
+        }
+    }
+    return null;
+}
+
+fn handleFormatting(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| {
+            if (getString(td, "uri")) |uri| {
+                if (docs.get(uri)) |text| {
+                    if (formatter.format(allocator, text)) |formatted| {
+                        defer allocator.free(formatted);
+                        const end_pos = documentEndPosition(text);
+                        const escaped = try escapeJson(allocator, formatted);
+                        defer allocator.free(escaped);
+                        const edit = try std.fmt.allocPrint(allocator, ",\"result\":[{{\"range\":{{\"start\":{{\"line\":0,\"character\":0}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"newText\":\"{s}\"}}]}}", .{ end_pos.line, end_pos.character, escaped });
+                        defer allocator.free(edit);
+                        try out.appendSlice(allocator, edit);
+                        try writeMessage(writer, out.items);
+                        return;
+                    } else |_| {}
+                }
+            }
+        }
+    }
+    try out.appendSlice(allocator, ",\"result\":[]}");
+    try writeMessage(writer, out.items);
+}
+
+fn documentEndPosition(text: []const u8) struct { line: usize, character: usize } {
     var line: usize = 0;
-    var col: usize = 0;
-    var msg: ?[]const u8 = null;
+    var last_line_start: usize = 0;
+    for (text, 0..) |b, i| {
+        if (b == '\n') {
+            line += 1;
+            last_line_start = i + 1;
+        }
+    }
+    return .{ .line = line, .character = utf16Len(text[last_line_start..]) };
+}
+
+fn clearDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const u8) !void {
+    const esc_uri = try escapeJson(allocator, uri);
+    defer allocator.free(esc_uri);
+    const payload = try std.fmt.allocPrint(allocator, "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{{\"uri\":\"{s}\",\"diagnostics\":[]}}}}", .{esc_uri});
+    defer allocator.free(payload);
+    try writeMessage(writer, payload);
+}
+
+fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const u8, source: []const u8) !void {
+    const DiagItem = struct { line: usize, col: usize, end_col: usize, message: []const u8 };
+    var diags: std.ArrayListUnmanaged(DiagItem) = .empty;
+    defer diags.deinit(allocator);
 
     const lang: config.SourceLanguage = (config.languageFromHeader(source) catch blk: {
-        msg = "Invalid language header (use `# kirana: language=en` or `kn`)";
-        break :blk .kn;
-    }) orelse .kn;
+        try diags.append(allocator, .{ .line = 0, .col = 0, .end_col = 1, .message = "Invalid language header (use `# kirana: language=en` or `# kirana: language=kn`)" });
+        break :blk config.default_language;
+    }) orelse config.default_language;
 
-    if (msg == null) {
+    if (diags.items.len == 0) {
         var lexer = try Lexer.initWithLanguage(allocator, source, lang);
         defer lexer.deinit();
         if (lexer.tokenize()) |tokens| {
@@ -190,30 +407,51 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                 var module = module_val.*;
                 defer module.deinit();
                 if (module.diagnostics.items.len != 0) {
-                    const d = module.diagnostics.items[0];
-                    line = d.span.line -| 1;
-                    msg = d.message;
+                    for (module.diagnostics.items) |d| {
+                        const tok = if (d.span.first < tokens.len) tokens[d.span.first] else tokens[tokens.len - 1];
+                        const line_idx = tok.line -| 1;
+                        const col_u16 = byteColToUtf16(source, line_idx, tok.column -| 1);
+                        const tok_u16 = @max(utf16Len(tok.lexeme), 1);
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = d.message });
+                    }
                 } else {
-                    var compiler = Compiler.initWithLanguage(allocator, lang);
-                    if (compiler.lowerModule(&module)) |*chunk_val| {
-                        var chunk = chunk_val.*;
-                        defer chunk.deinit();
-                    } else |err| {
-                        line = compiler.last_location.line -| 1;
-                        col = compiler.last_location.column -| 1;
-                        msg = cli_diagnostics.compilerErrorMessage(err);
+                    // Only run single-file semantic/compiler checks when there are no external imports.
+                    var has_imports = false;
+                    for (module.statements.items) |stmt| {
+                        if (stmt.kind == .import) {
+                            has_imports = true;
+                            break;
+                        }
+                    }
+                    if (!has_imports) {
+                        var analyzer = Analyzer.init(allocator);
+                        defer analyzer.deinit();
+                        if (analyzer.analyzeModule(&module)) |_| {
+                            var compiler = Compiler.initWithLanguage(allocator, lang);
+                            if (compiler.lowerModule(&module)) |*chunk_val| {
+                                var chunk = chunk_val.*;
+                                defer chunk.deinit();
+                            } else |err| {
+                                const line_idx = compiler.last_location.line -| 1;
+                                const col_u16 = byteColToUtf16(source, line_idx, compiler.last_location.column -| 1);
+                                try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + 1, .message = cli_diagnostics.compilerErrorMessage(err) });
+                            }
+                        } else |err| {
+                            const line_idx = if (analyzer.last_span) |sp| sp.line -| 1 else 0;
+                            try diags.append(allocator, .{ .line = line_idx, .col = 0, .end_col = 1, .message = cli_diagnostics.compilerErrorMessage(err) });
+                        }
                     }
                 }
             } else |err| {
                 const tok = tokens[@min(parser.index, tokens.len - 1)];
-                line = tok.line -| 1;
-                col = tok.column -| 1;
-                msg = cli_diagnostics.parseErrorMessage(err);
+                const line_idx = tok.line -| 1;
+                const col_u16 = byteColToUtf16(source, line_idx, tok.column -| 1);
+                try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + @max(utf16Len(tok.lexeme), 1), .message = cli_diagnostics.parseErrorMessage(err) });
             }
         } else |err| {
-            line = lexer.error_line -| 1;
-            col = lexer.error_column -| 1;
-            msg = cli_diagnostics.lexErrorMessage(err);
+            const line_idx = lexer.error_line -| 1;
+            const col_u16 = byteColToUtf16(source, line_idx, lexer.error_column -| 1);
+            try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + 1, .message = cli_diagnostics.lexErrorMessage(err) });
         }
     }
 
@@ -221,24 +459,93 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
     defer allocator.free(esc_uri);
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(allocator);
-    if (msg) |m| {
-        const esc_msg = try escapeJson(allocator, m);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"");
+    try out.appendSlice(allocator, esc_uri);
+    try out.appendSlice(allocator, "\",\"diagnostics\":[");
+    for (diags.items, 0..) |d, i| {
+        if (i > 0) try out.append(allocator, ',');
+        const esc_msg = try escapeJson(allocator, d.message);
         defer allocator.free(esc_msg);
-        const payload = try std.fmt.allocPrint(allocator, "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{{\"uri\":\"{s}\",\"diagnostics\":[{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":1,\"source\":\"kirana-lsp\",\"message\":\"{s}\"}}]}}}}", .{ esc_uri, line, col, line, col + 1, esc_msg });
-        defer allocator.free(payload);
-        try out.appendSlice(allocator, payload);
-    } else {
-        const payload = try std.fmt.allocPrint(allocator, "{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{{\"uri\":\"{s}\",\"diagnostics\":[]}}}}", .{esc_uri});
-        defer allocator.free(payload);
-        try out.appendSlice(allocator, payload);
+        const item = try std.fmt.allocPrint(allocator, "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":1,\"source\":\"kirana-lsp\",\"message\":\"{s}\"}}", .{ d.line, d.col, d.line, d.end_col, esc_msg });
+        defer allocator.free(item);
+        try out.appendSlice(allocator, item);
     }
+    try out.appendSlice(allocator, "]}}");
     try writeMessage(writer, out.items);
+}
+
+fn lineSlice(source: []const u8, line_idx: usize) []const u8 {
+    var cur: usize = 0;
+    var start: usize = 0;
+    while (start <= source.len) {
+        const end = std.mem.indexOfScalarPos(u8, source, start, '\n') orelse source.len;
+        if (cur == line_idx) return std.mem.trimEnd(u8, source[start..end], "\r");
+        if (end >= source.len) break;
+        start = end + 1;
+        cur += 1;
+    }
+    return "";
+}
+
+fn utf16Len(slice: []const u8) usize {
+    var units: usize = 0;
+    var i: usize = 0;
+    while (i < slice.len) {
+        const seq_len = std.unicode.utf8ByteSequenceLength(slice[i]) catch 1;
+        const next_i = @min(i + seq_len, slice.len);
+        const cp = std.unicode.utf8Decode(slice[i..next_i]) catch 0xFFFD;
+        units += if (cp > 0xFFFF) 2 else 1;
+        i = next_i;
+    }
+    return units;
+}
+
+fn byteColToUtf16(source: []const u8, line_idx: usize, byte_col: usize) usize {
+    const line = lineSlice(source, line_idx);
+    return utf16Len(line[0..@min(byte_col, line.len)]);
+}
+
+fn utf16ColToByte(line: []const u8, utf16_col: usize) usize {
+    var units: usize = 0;
+    var i: usize = 0;
+    while (i < line.len and units < utf16_col) {
+        const seq_len = std.unicode.utf8ByteSequenceLength(line[i]) catch 1;
+        const next_i = @min(i + seq_len, line.len);
+        const cp = std.unicode.utf8Decode(line[i..next_i]) catch 0xFFFD;
+        units += if (cp > 0xFFFF) 2 else 1;
+        i = next_i;
+    }
+    return i;
+}
+
+fn isIdentByte(b: u8) bool {
+    return std.ascii.isAlphanumeric(b) or b == '_' or b >= 0x80;
+}
+
+fn wordAtPosition(source: []const u8, line_idx: usize, utf16_col: usize) ?[]const u8 {
+    const line = lineSlice(source, line_idx);
+    if (line.len == 0) return null;
+    const byte_pos = @min(utf16ColToByte(line, utf16_col), line.len);
+    var start = byte_pos;
+    while (start > 0 and isIdentByte(line[start - 1])) : (start -= 1) {}
+    var end = byte_pos;
+    while (end < line.len and isIdentByte(line[end])) : (end += 1) {}
+    if (start == end) return null;
+    return line[start..end];
+}
+
+fn isAfterDot(source: []const u8, line_idx: usize, utf16_col: usize) bool {
+    const line = lineSlice(source, line_idx);
+    var pos = @min(utf16ColToByte(line, utf16_col), line.len);
+    while (pos > 0 and isIdentByte(line[pos - 1])) : (pos -= 1) {}
+    return pos > 0 and line[pos - 1] == '.';
 }
 
 fn readMessage(allocator: std.mem.Allocator, reader: anytype) ![]u8 {
     var content_length: usize = 0;
     while (true) {
         const line_raw = try reader.takeDelimiterExclusive('\n');
+        _ = reader.takeByte() catch {};
         const line = std.mem.trim(u8, line_raw, "\r\n");
         if (line.len == 0) break;
         if (std.ascii.startsWithIgnoreCase(line, "Content-Length:")) {
@@ -288,7 +595,13 @@ fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
         '\n' => try out.appendSlice(allocator, "\\n"),
         '\r' => try out.appendSlice(allocator, "\\r"),
         '\t' => try out.appendSlice(allocator, "\\t"),
-        else => try out.append(allocator, byte),
+        0x08 => try out.appendSlice(allocator, "\\b"),
+        0x0C => try out.appendSlice(allocator, "\\f"),
+        else => if (byte < 0x20) {
+            const esc = try std.fmt.allocPrint(allocator, "\\u{x:0>4}", .{byte});
+            defer allocator.free(esc);
+            try out.appendSlice(allocator, esc);
+        } else try out.append(allocator, byte),
     };
     return out.toOwnedSlice(allocator);
 }

@@ -1,7 +1,7 @@
 {
   "name": "kiranalang",
-  "displayName": "KiranaLang (Kannada & English)",
-  "description": "Syntax highlighting, LSP diagnostics, autocomplete, formatting, and debugging for KiranaLang (.krn) across Kannada Unicode, Kanglish, and English.",
+  "displayName": "KiranaLang (English, Kannada & Kanglish)",
+  "description": "Syntax highlighting, LSP diagnostics, trilingual autocomplete, hover docs, formatting, and CLI run/debug commands for KiranaLang (.krn).",
   "version": "0.2.0",
   "publisher": "rvanveshana",
   "license": "MIT",
@@ -12,7 +12,7 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Programming Languages", "Debuggers", "Formatters"],
+  "categories": ["Programming Languages", "Formatters"],
   "activationEvents": ["onLanguage:kirana"],
   "main": "./src/extension.js",
   "contributes": {
@@ -34,13 +34,33 @@
     "commands": [
       {
         "command": "kirana.runFile",
-        "title": "KiranaLang: Run Current File"
+        "title": "KiranaLang: Run Current File",
+        "icon": "$(play)"
       },
       {
         "command": "kirana.debugFile",
-        "title": "KiranaLang: Debug Current File"
+        "title": "KiranaLang: Debug Current File",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "kirana.restartLsp",
+        "title": "KiranaLang: Restart Language Server"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "when": "resourceLangId == kirana",
+          "command": "kirana.runFile",
+          "group": "navigation"
+        },
+        {
+          "when": "resourceLangId == kirana",
+          "command": "kirana.debugFile",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "KiranaLang",
       "properties": {

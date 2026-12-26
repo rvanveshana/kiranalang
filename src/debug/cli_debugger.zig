@@ -79,6 +79,7 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
                     error.EndOfStream => return,
                     else => return,
                 };
+                _ = stdin_reader.interface.takeByte() catch {};
                 const cmd = std.mem.trim(u8, maybe_line, " \t\r\n");
                 if (cmd.len == 0 or std.mem.eql(u8, cmd, "s") or std.mem.eql(u8, cmd, "step")) {
                     debugger.beginStep(.into, vm.frame_top, ip);

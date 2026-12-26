@@ -130,7 +130,11 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             if (instruction.operand < 0) return error.InvalidLocal;
             delta = 1;
         },
-        .store_local, .store_capture, .get_property, .length, .iterable, .type_query, .string_lower, .string_upper, .string_strip, .dict_keys, .dict_values, .dict_items, .negate, .not, .guard_integer, .guard_float, .guard_boolean, .guard_string, .box_dynamic, .unbox_integer, .sleep, .wait => required = 1,
+        .get_property => {
+            if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.strings.items.len))) return error.InvalidInstruction;
+            required = 1;
+        },
+        .store_local, .store_capture, .length, .count_collection, .iterable, .type_query, .string_lower, .string_upper, .string_strip, .dict_keys, .dict_values, .dict_items, .negate, .not, .guard_integer, .guard_float, .guard_boolean, .guard_string, .box_dynamic, .unbox_integer, .sleep, .wait => required = 1,
         .spawn => {
             if (instruction.operand < 0 or instruction.operand >= std.math.maxInt(isize)) return error.InvalidInstruction;
             required = @intCast(instruction.operand + 1);
@@ -142,7 +146,7 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             required = @intCast(chunk.functions.items[@intCast(instruction.operand)].capture_count);
             delta = 1 - required;
         },
-        .dup, .count_collection => {
+        .dup => {
             required = 1;
             delta = 1;
         },
@@ -150,7 +154,12 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             required = 1;
             delta = -1;
         },
-        .set_property, .add, .subtract, .multiply, .divide, .modulo, .equal, .not_equal, .less, .less_equal, .greater, .greater_equal, .logic_and, .logic_or, .index, .string_find, .string_split, .string_join, .append_collection, .contains_collection, .dict_get, .dict_remove, .dict_contains, .set_union, .set_intersection, .set_difference => {
+        .set_property => {
+            if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.strings.items.len))) return error.InvalidInstruction;
+            required = 2;
+            delta = -1;
+        },
+        .add, .subtract, .multiply, .divide, .modulo, .equal, .not_equal, .less, .less_equal, .greater, .greater_equal, .logic_and, .logic_or, .index, .string_find, .string_split, .string_join, .contains_collection, .dict_get, .dict_remove, .dict_contains, .set_union, .set_intersection, .set_difference => {
             required = 2;
             delta = -1;
         },
@@ -165,7 +174,7 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             delta = -2;
             if (instruction.op == .insert_collection or instruction.op == .store_index or instruction.op == .dict_put) delta = -3;
         },
-        .remove_collection => {
+        .remove_collection, .append_collection => {
             required = 2;
             delta = -2;
         },

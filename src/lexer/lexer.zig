@@ -185,7 +185,7 @@ pub const Lexer = struct {
             const ch = self.source[self.index];
             if (std.ascii.isDigit(ch) or ch == '_') continue;
             if (ch == '.') {
-                if (self.index + 1 < self.source.len and !std.ascii.isDigit(self.source[self.index + 1])) break;
+                if (self.index + 1 >= self.source.len or !std.ascii.isDigit(self.source[self.index + 1])) break;
                 dots += 1;
                 if (dots > 1) return error.InvalidNumber;
                 continue;
@@ -219,8 +219,13 @@ pub const Lexer = struct {
                 return;
             }
             if (self.source[self.index] == '\\' and self.index + 1 < self.source.len) {
+                if (self.source[self.index + 1] == '\n') {
+                    self.line += 1;
+                    self.column = 1;
+                } else {
+                    self.column += 2;
+                }
                 self.index += 2;
-                self.column += 2;
             } else {
                 if (self.source[self.index] == '\n') {
                     self.line += 1;

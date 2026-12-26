@@ -1,58 +1,26 @@
 ---
 title: Modules & Imports
-description: Organize multi-file KiranaLang projects with Pythonic import and from-import statements, search paths, and cycle detection.
+description: Importing local modules and standard library packages, search paths, visibility, and cycle detection.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Importing Symbols
 
-## Importing Modules
+Use `from <module> import <names>` (`inda <module> tago <names>` / `ಇಂದ <module> ತಗೋ <names>`) or `import <module>` (`tago <module>` / `ತಗೋ <module>`):
 
-KiranaLang uses a single, clean, Pythonic import system across all three language profiles:
-
-<Tabs>
-  <TabItem label="Kannada Unicode">
 ```python
-ಇಂದ kirana.math ತಗೋ abs, gcd, clamp
+from kirana.math import clamp, gcd
+from kirana.json import encode, decode
 
-ಮುದ್ರಿಸು(abs(-42))
-ಮುದ್ರಿಸು(gcd(48, 18))
-ಮುದ್ರಿಸು(clamp(150, 0, 100))
-```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-inda kirana.math tago abs, gcd, clamp
-
-mudrisu(abs(-42))
-mudrisu(gcd(48, 18))
-mudrisu(clamp(150, 0, 100))
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-from kirana.math import abs, gcd, clamp
-
-print(abs(-42))
+print(clamp(25, 0, 10))
 print(gcd(48, 18))
-print(clamp(150, 0, 100))
-```
-  </TabItem>
-</Tabs>
-
-You can also import an entire module:
-
-```python
-# kirana: language=en
-import kirana.json
+print(encode({"ok": true}))
 ```
 
-## Module Resolution & Search Paths
+## Module Resolution & Rules
 
-When resolving `from a.b import sym`, KiranaLang searches in order:
-1. Relative to the importing file's directory (`./a/b.krn`)
-2. The standard library search path (`lib/a/b.krn`)
-
-## Cycle Detection & Linking
-
-The module loader (`src/modules/loader.zig`) builds a dependency graph, detects circular imports immediately with `KIRANA-MODULE-001 (CircularImport)`, and links all imported modules into a single verified bytecode chunk while preserving each module's original file name and line numbers for accurate stack traces.
+1. **Relative imports first**: `from utils import helper` resolves `utils.krn` relative to the importing file's directory.
+2. **Package search path (`lib/`)**: `from kirana.math import gcd` resolves `lib/kirana/math.krn` from the working directory.
+3. **Mixed-profile modules**: Each module retains its own `# kirana: language=en|kn` profile — a Kannada module can freely import an English stdlib module (`ಇಂದ kirana.math ತಗೋ gcd`) and vice versa!
+4. **Private symbols**: `private` (`swanta`/`ಸ್ವಂತ`) functions cannot be imported from another module (`PrivateSymbol`).
+5. **Cycle detection**: Circular imports are rejected at link time with `ImportCycle`.
+6. **Diamond dependencies**: Shared dependencies are linked and initialized once.

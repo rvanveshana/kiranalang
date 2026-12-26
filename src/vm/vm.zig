@@ -178,9 +178,9 @@ pub const Vm = struct {
         if (machine.status == .suspended) machine.resumeExecution() catch return error.InvalidInstruction;
         if (machine.status == .completed) return .{ .completed = machine.result };
         if (machine.status != .running) return error.InvalidInstruction;
-        const result = try execution.executeResumable(self, chunk, machine, &self.resumable_ip, !self.resumable_started);
+        const reset = !self.resumable_started;
         self.resumable_started = true;
-        return result;
+        return execution.executeResumable(self, chunk, machine, &self.resumable_ip, reset);
     }
     pub fn resumableStatus(self: *const Vm) ?async_state.Status {
         return if (self.resumable_machine) |machine| machine.status else null;
@@ -256,6 +256,7 @@ pub const Vm = struct {
         if (handle.handleKind() != .string) return null;
         const slot = handle.handleIndex().?;
         if (slot >= self.strings.items.len) return null;
+        if (!self.collector.isManaged(@ptrCast(self.strings.items[slot]))) return null;
         return self.strings.items[slot].bytes;
     }
     fn internString(self: *Vm, text: []const u8) RuntimeError!Value {

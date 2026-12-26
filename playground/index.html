@@ -130,6 +130,11 @@
         return;
       }
       const encoded = new TextEncoder().encode(editor.value);
+      if (encoded.length > 256 * 1024) {
+        output.className = "err";
+        output.textContent = "Input exceeds 256 KB playground limit.";
+        return;
+      }
       const ptr = wasm.kirana_wasm_buffer();
       new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
       const t0 = performance.now();

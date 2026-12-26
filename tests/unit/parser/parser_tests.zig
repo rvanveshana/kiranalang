@@ -162,7 +162,7 @@ test "parser retains context manager binding and suite" {
     var module = try instance.parseRecovering();
     defer module.deinit();
     try std.testing.expectEqual(@as(usize, 0), module.diagnostics.items.len);
-    switch (module.statements.items[module.statements.items.len - 1].kind) {
+    switch (module.statements.items[0].kind) {
         .context => |context| {
             try std.testing.expectEqualStrings("file", context.binding.?);
             try std.testing.expectEqual(@as(usize, 1), context.body_count);

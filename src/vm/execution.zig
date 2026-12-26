@@ -425,18 +425,28 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         buf.appendSlice(self.allocator, slice) catch return error.OutOfMemory;
                         buf.append(self.allocator, '\n') catch return error.OutOfMemory;
                     } else if (!is_freestanding) {
-                        if (value.handleKind() == .string) {
+                        var tmp: [64]u8 = undefined;
+                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
                             const slot = value.handleIndex().?;
                             if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                            std.debug.print("{s}\n", .{self.strings.items[slot].bytes});
-                        } else if (value.isInt()) {
-                            std.debug.print("{d}\n", .{value.asInt()});
-                        } else if (value.isBool()) {
-                            std.debug.print("{s}\n", .{if (value.asBool()) "true" else "false"});
-                        } else if (value.isFloat()) {
-                            std.debug.print("{d}\n", .{value.asFloat()});
+                            break :blk_s self.strings.items[slot].bytes;
+                        } else if (value.isInt())
+                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
+                        else if (value.isBool())
+                            (if (value.asBool()) "true" else "false")
+                        else if (value.isFloat())
+                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
+                        else
+                            std.fmt.bufPrint(&tmp, "<{s}>", .{if (value.handleKind()) |kind| @tagName(kind) else "none"}) catch "<none>";
+                        if (self.host_io) |io| {
+                            var stdout_file = std.Io.File.stdout();
+                            var out_buf: [512]u8 = undefined;
+                            var w = stdout_file.writer(io, &out_buf);
+                            w.interface.writeAll(slice) catch {};
+                            w.interface.writeByte('\n') catch {};
+                            w.interface.flush() catch {};
                         } else {
-                            std.debug.print("<{s}>\n", .{if (value.handleKind()) |kind| @tagName(kind) else "none"});
+                            std.debug.print("{s}\n", .{slice});
                         }
                     }
                     self.pub_printed = true;
@@ -483,6 +493,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                 frame.captures = &.{};
                                 frame.owner_class = null;
                                 for (0..function.arity) |i| frame.inline_locals[i] = self.stack[base + i];
+                                if (self.trace_count < self.trace.len) {
+                                    self.trace[self.trace_count] = .{ .function = function.name, .instruction = ip };
+                                    self.trace_count += 1;
+                                }
                                 ip = function.entry - 1;
                                 continue;
                             }

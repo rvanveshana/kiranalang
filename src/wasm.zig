@@ -6,6 +6,7 @@ const std = @import("std");
 const config = @import("kirana_config");
 const Lexer = @import("kirana_lexer").Lexer;
 const Parser = @import("kirana_parser").Parser;
+const Analyzer = @import("kirana_semantic").Analyzer;
 const Compiler = @import("kirana_compiler").Compiler;
 const Vm = @import("kirana_vm").Vm;
 
@@ -97,7 +98,7 @@ fn friendlyParseError(err: anyerror) struct { msg: []const u8, note: []const u8 
 fn friendlyRuntimeError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
         error.DivisionByZero => .{ .msg = "ZeroDivisionError (511): division by zero", .note = "check that the divisor is not 0 before dividing" },
-        error.InvalidIndex => .{ .msg = "IndexError (521): index is outside collection bounds", .note = "check len() / udda() before indexing" },
+        error.InvalidIndex => .{ .msg = "IndexError (521): index is outside collection bounds", .note = "check .length() / .gatra() before indexing" },
         error.MissingKey => .{ .msg = "KeyError (522): dictionary key not found", .note = "verify the key exists in the dictionary before accessing it" },
         error.TypeGuardFailed => .{ .msg = "TypeError (401): value type does not match annotation or operation", .note = "pass a value matching the declared parameter/operation type" },
         error.IntegerOutOfRange => .{ .msg = "OverflowError (512): integer exceeded 48-bit signed range", .note = "KiranaLang integers range from -140737488355328 to 140737488355327" },
@@ -111,7 +112,7 @@ fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u
         error.ArgumentCountMismatch => .{ .msg = "ArgumentCountMismatch: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
         error.UnknownMethod => .{ .msg = "UnknownMethod: method does not exist on this class or object", .note = "verify the method name and make sure it is declared cleanly (e.g. 'public def', not a typo like 'publich')" },
         error.InvalidName => .{ .msg = "InvalidName: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
-        error.PrivateAccess => .{ .msg = "PrivateAccess: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('sarva' / 'ಸಾರ್ವ') if external callers need it" },
+        error.PrivateAccess => .{ .msg = "PrivateAccess: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('saarva' / 'ಸಾರ್ವ') if external callers need it" },
         error.BreakOutsideLoop => .{ .msg = "BreakOutsideLoop: 'break' used outside a loop", .note = "place 'break' inside a while or for loop" },
         error.ContinueOutsideLoop => .{ .msg = "ContinueOutsideLoop: 'continue' used outside a loop", .note = "place 'continue' inside a while or for loop" },
         error.UnexpectedKeywordArgument => .{ .msg = "UnexpectedKeywordArgument: function does not accept keyword arguments", .note = "pass positional arguments or add **kwargs to the function signature" },
@@ -130,7 +131,7 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
     const lang: config.SourceLanguage = if (english != 0) .en else (config.languageFromHeader(source) catch {
         formatDiagnostic(allocator, source, "KIRANA-HEADER-001", "Invalid language header", 1, 1, "use `# kirana: language=en` or `# kirana: language=kn`");
         return -1;
-    }) orelse .kn;
+    }) orelse config.default_language;
     var lexer = Lexer.initWithLanguage(allocator, source, lang) catch {
         writeOutput("error[KIRANA-LEX-000]: Lexer initialization failed\n");
         return -2;
@@ -155,6 +156,14 @@ export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
         formatDiagnostic(allocator, source, "KIRANA-PARSE-002", d.message, tok.line, tok.column, "fix the syntax near the highlighted token");
         return -5;
     }
+    var analyzer = Analyzer.init(allocator);
+    defer analyzer.deinit();
+    analyzer.analyzeModule(&module) catch |err| {
+        const info = friendlyCompileError(err);
+        const line_no = if (analyzer.last_span) |sp| sp.line else 1;
+        formatDiagnostic(allocator, source, "KIRANA-SEMANTIC-001", info.msg, line_no, 1, info.note);
+        return -6;
+    };
     var compiler = Compiler.initWithLanguage(allocator, lang);
     var chunk = compiler.lowerModule(&module) catch |err| {
         const info = friendlyCompileError(err);

@@ -35,41 +35,57 @@ pub fn formatExpressionEnd(source: []const u8) usize {
     return source.len;
 }
 
-pub fn remapExpressionIds(expression: *ast.Expr, offset: usize) error{InvalidExpression}!void {
+pub const RemapOffsets = struct {
+    expr: usize,
+    call_arg: usize = 0,
+    call_keyword: usize = 0,
+    collection_item: usize = 0,
+    parameter: usize = 0,
+    format_arg: usize = 0,
+};
+
+pub fn remapExpressionIds(expression: *ast.Expr, offsets: RemapOffsets) error{InvalidExpression}!void {
     switch (expression.kind) {
-        .unary => |*value| value.operand = try remapExpressionId(value.operand, offset),
+        .unary => |*value| value.operand = try remapExpressionId(value.operand, offsets.expr),
         .binary => |*value| {
-            value.left = try remapExpressionId(value.left, offset);
-            value.right = try remapExpressionId(value.right, offset);
+            value.left = try remapExpressionId(value.left, offsets.expr);
+            value.right = try remapExpressionId(value.right, offsets.expr);
         },
         .call => |*value| {
-            value.callee = try remapExpressionId(value.callee, offset);
-            value.first_arg = try remapExpressionIndex(value.first_arg, offset);
+            value.callee = try remapExpressionId(value.callee, offsets.expr);
+            value.first_arg = try remapExpressionIndex(value.first_arg, offsets.call_arg);
+            value.keyword_first = try remapExpressionIndex(value.keyword_first, offsets.call_keyword);
         },
         .assignment => |*value| {
-            value.value = try remapExpressionId(value.value, offset);
-            if (value.target) |target| value.target = try remapExpressionId(target, offset);
+            value.value = try remapExpressionId(value.value, offsets.expr);
+            if (value.target) |target| value.target = try remapExpressionId(target, offsets.expr);
         },
-        .member => |*value| value.object = try remapExpressionId(value.object, offset),
-        .lambda => |*value| value.body = try remapExpressionId(value.body, offset),
-        .array => |*value| value.first = try remapExpressionIndex(value.first, offset),
-        .tuple => |*value| value.first = try remapExpressionIndex(value.first, offset),
-        .set => |*value| value.first = try remapExpressionIndex(value.first, offset),
-        .map => |*value| value.first = try remapExpressionIndex(value.first, offset),
+        .member => |*value| value.object = try remapExpressionId(value.object, offsets.expr),
+        .lambda => |*value| {
+            value.params_first = try remapExpressionIndex(value.params_first, offsets.parameter);
+            value.body = try remapExpressionId(value.body, offsets.expr);
+        },
+        .array => |*value| value.first = try remapExpressionIndex(value.first, offsets.collection_item),
+        .tuple => |*value| value.first = try remapExpressionIndex(value.first, offsets.collection_item),
+        .set => |*value| value.first = try remapExpressionIndex(value.first, offsets.collection_item),
+        .map => |*value| value.first = try remapExpressionIndex(value.first, offsets.collection_item),
         .index => |*value| {
-            value.object = try remapExpressionId(value.object, offset);
-            value.index = try remapExpressionId(value.index, offset);
+            value.object = try remapExpressionId(value.object, offsets.expr);
+            value.index = try remapExpressionId(value.index, offsets.expr);
         },
         .slice => |*value| {
-            if (value.start) |start| value.start = try remapExpressionId(start, offset);
-            if (value.end) |end| value.end = try remapExpressionId(end, offset);
+            value.object = try remapExpressionId(value.object, offsets.expr);
+            if (value.start) |start| value.start = try remapExpressionId(start, offsets.expr);
+            if (value.end) |end| value.end = try remapExpressionId(end, offsets.expr);
         },
+        .spawn => |*value| value.* = try remapExpressionId(value.*, offsets.expr),
+        .wait => |*value| value.* = try remapExpressionId(value.*, offsets.expr),
         .formatted_string => return error.InvalidExpression,
         else => {},
     }
 }
 
-fn remapExpressionId(value: ast.ExprId, offset: usize) error{InvalidExpression}!ast.ExprId {
+pub fn remapExpressionId(value: ast.ExprId, offset: usize) error{InvalidExpression}!ast.ExprId {
     const mapped = std.math.add(usize, @as(usize, value), offset) catch return error.InvalidExpression;
     return @intCast(mapped);
 }

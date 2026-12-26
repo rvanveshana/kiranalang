@@ -1,0 +1,52 @@
+---
+title: Editors & Language Server (VS Code / LSP)
+description: Install and configure the KiranaLang Language Server (kirana-lsp) and official VS Code extension.
+---
+
+## Standalone Language Server (`kirana-lsp`)
+
+KiranaLang includes a built-in LSP server (`src/lsp_main.zig`) speaking JSON-RPC 2.0 over `stdio`:
+
+```bash
+zig build lsp -Doptimize=ReleaseFast
+# Produces: zig-out/bin/kirana-lsp (or kirana-lsp.exe on Windows)
+```
+
+### Supported LSP Features
+- **Live Diagnostics** (`textDocument/didOpen`, `didChange`, `didClose`): Lexer, parser, semantic analyzer, and compiler errors with UTF-16 Kannada-accurate column positions; automatically cleared on file close.
+- **Trilingual Completions** (`textDocument/completion`): Profile-aware English, Kanglish, and Kannada Unicode keywords, all 8 `kirana.*` stdlib modules, local file functions/classes, and dot-triggered (`.`) built-in method completions.
+- **Symbol-Aware Hover** (`textDocument/hover`): Hover over keywords, builtins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, or local `def`/`class` declarations for instant docs.
+- **Document Formatting** (`textDocument/formatting`): Formats `.krn` documents using `kirana_formatter`.
+
+## Official VS Code Extension (`editors/vscode/`)
+
+The VS Code extension provides:
+- Trilingual TextMate syntax highlighting (`syntaxes/kirana.tmLanguage.json`) including f-string `{...}` interpolation, raw/triple-quoted strings, and English/Kanglish/Kannada keywords.
+- Automatic `kirana-lsp` integration.
+- Editor title buttons and Command Palette commands: **Run Current File** (`kirana.runFile`), **Debug Current File** (`kirana.debugFile`), and **Restart Language Server** (`kirana.restartLsp`).
+
+### Setup & Packaging
+
+```bash
+# 1. Build both binaries from the repository root
+zig build -Doptimize=ReleaseFast
+zig build lsp -Doptimize=ReleaseFast
+
+# 2. Install VS Code extension dependencies
+cd editors/vscode
+npm install
+
+# 3. Press F5 in VS Code to launch Extension Development Host, or package:
+npx @vscode/vsce package
+```
+
+### VS Code Settings
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| `kirana.lspPath` | `kirana-lsp` | Full path or `PATH` name of `kirana-lsp` |
+| `kirana.cliPath` | `kirana` | Full path or `PATH` name of `kirana` |
+
+## Other Editors (Neovim / Helix / Zed)
+
+Point any LSP-capable editor at `kirana-lsp` over stdio for `*.krn` files (filetype `kirana`).

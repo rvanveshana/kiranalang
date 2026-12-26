@@ -1,3 +1,4 @@
+# kirana: language=kn
 # 15: Kanglish Profile Tour (loops, conditions, OOP, sets, exceptions, async)
 
 kriya gunisu(x: int, y: int):

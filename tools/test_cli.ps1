@@ -48,11 +48,13 @@ function Assert-Result($Result, [int]$Code, [string]$Contains, [string]$Name) {
 try {
     $english = Write-Fixture 'english.krn' "def square(x: int):`n    return x * x`nprint(square(6))`n"
     foreach ($mode in @('check', 'run', 'trace', 'bytecode')) {
-        $result = Invoke-Kirana @($mode, '--lang', 'en', $english)
-        Assert-Result $result 0 $(if ($mode -eq 'check') { 'valid KiranaLang module' } elseif ($mode -eq 'bytecode') { 'call_value' } else { '36' }) "English override / $mode"
+        $result = Invoke-Kirana @($mode, $english)
+        Assert-Result $result 0 $(if ($mode -eq 'check') { 'valid KiranaLang module' } elseif ($mode -eq 'bytecode') { 'call_value' } else { '36' }) "Default English / $mode"
     }
-    $unknown = Write-Fixture 'unknown.krn' "# kirana: language=en`nprint(missing)`n"
-    $missing = Write-Fixture 'missing.krn' "inda absent tago x`nmudrisu(36)`n"
+    $kanglish = Write-Fixture 'kanglish.krn' "kriya square(x: int):`n    kodu x * x`nmudrisu(square(6))`n"
+    Assert-Result (Invoke-Kirana @('run', '--lang', 'kn', $kanglish)) 0 '36' 'Kanglish --lang kn override'
+    $unknown = Write-Fixture 'unknown.krn' "print(missing)`n"
+    $missing = Write-Fixture 'missing.krn' "# kirana: language=kn`ninda absent tago x`nmudrisu(36)`n"
     foreach ($mode in @('check', 'run', 'trace', 'bytecode')) {
         Assert-Result (Invoke-Kirana @($mode, $unknown)) 1 'InvalidName' "Unresolved name / $mode"
         Assert-Result (Invoke-Kirana @($mode, $missing)) 1 'FileNotFound' "Missing dependency / $mode"
@@ -70,7 +72,7 @@ try {
     Assert-Result (Invoke-Kirana @('fmt-check', $literal)) 0 '' 'Formatter idempotence'
 
     [void](Write-Fixture 'math.krn' "# kirana: language=en`ndef fail():`n    return 1 / 0`n")
-    $importer = Write-Fixture 'importer.krn' "inda math tago fail`nfail()`n"
+    $importer = Write-Fixture 'importer.krn' "# kirana: language=kn`ninda math tago fail`nfail()`n"
     foreach ($mode in @('run', 'trace')) {
         Assert-Result (Invoke-Kirana @($mode, $importer)) 1 'math.krn:3:' "Imported fault source / $mode"
     }
@@ -95,8 +97,64 @@ try {
         Assert-Result (Invoke-Kirana @('test', $suite.FullName)) 0 '0 failed' ("Language suite / " + $suite.Name)
     }
 
-    # Verify serverless CGI output
-    Assert-Result (Invoke-Kirana @('cgi', (Join-Path $workspace 'examples/12_web_serverless_http.krn'))) 0 'Status: 200 OK' 'Serverless CGI mode'
+    # Verify serverless CGI output goes to stdout (not stderr)
+    $cgiProc = [Diagnostics.Process]::new()
+    $cgiProc.StartInfo.FileName = $binary
+    $cgiProc.StartInfo.WorkingDirectory = $workspace
+    $cgiProc.StartInfo.UseShellExecute = $false
+    $cgiProc.StartInfo.CreateNoWindow = $true
+    $cgiProc.StartInfo.RedirectStandardOutput = $true
+    $cgiProc.StartInfo.RedirectStandardError = $true
+    $cgiProc.StartInfo.Arguments = "cgi `"$(Join-Path $workspace 'examples/12_web_serverless_http.krn')`""
+    try {
+        [void]$cgiProc.Start()
+        $cgiOut = $cgiProc.StandardOutput.ReadToEnd()
+        $cgiErr = $cgiProc.StandardError.ReadToEnd()
+        [void]$cgiProc.WaitForExit(10000)
+        if ($cgiProc.ExitCode -ne 0 -or !$cgiOut.Contains('Status: 200 OK') -or $cgiErr.Length -ne 0) {
+            throw "Serverless CGI stdout check failed (exit $($cgiProc.ExitCode)): stdout=[$cgiOut] stderr=[$cgiErr]"
+        }
+        $passed++
+    } finally { $cgiProc.Dispose() }
+
+    # Verify kirana-lsp protocol if built
+    $lspExe = Join-Path $workspace 'zig-out/bin/kirana-lsp'
+    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { $lspExe += '.exe' }
+    if (Test-Path -LiteralPath $lspExe) {
+        $lspProc = [Diagnostics.Process]::new()
+        $lspProc.StartInfo.FileName = $lspExe
+        $lspProc.StartInfo.WorkingDirectory = $workspace
+        $lspProc.StartInfo.UseShellExecute = $false
+        $lspProc.StartInfo.CreateNoWindow = $true
+        $lspProc.StartInfo.RedirectStandardInput = $true
+        $lspProc.StartInfo.RedirectStandardOutput = $true
+        $lspProc.StartInfo.RedirectStandardError = $true
+        try {
+            [void]$lspProc.Start()
+            $msgs = @(
+                '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///a.krn","languageId":"kirana","version":1,"text":"def add(a: int):\n    return a\n"}}}',
+                '{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":0,"character":1}}}',
+                '{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":1,"character":4}}}',
+                '{"jsonrpc":"2.0","id":4,"method":"unknown/method","params":{}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///a.krn"}}}',
+                '{"jsonrpc":"2.0","id":5,"method":"shutdown","params":null}',
+                '{"jsonrpc":"2.0","method":"exit","params":null}'
+            )
+            foreach ($m in $msgs) {
+                $b = [Text.Encoding]::UTF8.GetBytes($m)
+                $lspProc.StandardInput.Write("Content-Length: $($b.Length)`r`n`r`n$m")
+            }
+            $lspProc.StandardInput.Flush()
+            $lspProc.StandardInput.Close()
+            $lspOut = $lspProc.StandardOutput.ReadToEnd()
+            [void]$lspProc.WaitForExit(10000)
+            if ($lspProc.ExitCode -ne 0 -or !$lspOut.Contains('"kirana-lsp"') -or !$lspOut.Contains('Keyword') -or !$lspOut.Contains('-32601')) {
+                throw "LSP protocol regression failed (exit $($lspProc.ExitCode)): $lspOut"
+            }
+            $passed++
+        } finally { $lspProc.Dispose() }
+    }
 
     Write-Output "CLI & language test regressions: $passed passed"
 } finally {

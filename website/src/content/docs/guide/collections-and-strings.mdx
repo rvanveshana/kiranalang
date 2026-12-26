@@ -1,84 +1,66 @@
 ---
 title: Strings & Collections
-description: UTF-8 strings, lists, tuples, sets, dictionaries, slicing, and built-in collection methods in KiranaLang.
+description: UTF-8 strings, f-strings, raw/multiline strings, lists, tuples, sets, dictionaries, slicing, and built-in methods.
 ---
 
 ## Strings
 
-Strings are immutable, UTF-8 encoded, and O(1) hash-interned by the VM.
+KiranaLang strings are immutable UTF-8 values indexed by **Unicode codepoints** (so Kannada Unicode indexing, slicing, `.length()`, and `.find()` are all codepoint-accurate).
+
+- **Quotes**: `'single'`, `"double"`, `'''triple single'''`, `"""triple double"""`
+- **Raw strings**: `r"C:\path\no\escape"` or `R'raw'`
+- **F-strings**: `f"Sum = {a + b}, len = {word.length()}"` (supports arbitrary expressions, calls, slices, and collections)
 
 ```python
-# kirana: language=en
 s = "  KiranaLang  "
-print(s.strip())            # "KiranaLang"
-print(s.strip().upper())    # "KIRANALANG"
-print(s.strip().lower())    # "kiranalang"
-print("hello world".find("world"))         # 6
-print("hello world".replace("world", "kn")) # "hello kn"
-print("a,b,c".split(","))                  # ["a", "b", "c"]
-print("-".join(["a", "b", "c"]))           # "a-b-c"
+print(s.strip().upper())         # KIRANALANG
+print("a,b,c".split(","))        # <array>
+print("-".join(["x", "y", "z"])) # x-y-z
+print("ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")) # 8 (codepoint index)
+print("KiranaLang"[0:6])         # Kirana
 ```
 
-### String Method Trilingual Aliases
-
-| English | Kanglish | Behavior |
-| :--- | :--- | :--- |
-| `.upper()` | `.doddu()` | Uppercase ASCII characters |
-| `.lower()` | `.chikku()` | Lowercase ASCII characters |
-| `.strip()` | `.kadi()` | Trim leading/trailing whitespace |
-| `.find(sub)` | `.huduk(sub)` | First index of `sub`, or `-1` |
-| `.replace(a, b)` | `.badla(a, b)` | Replace occurrences of `a` with `b` |
-| `.split(sep)` | `.vibhagisu(sep)` | Split into a list of substrings |
-| `.join(list)` | `.serisu(list)` | Join list elements with separator |
-
-## Lists (`[...]`)
-
-Lists are dynamic, mutable, heterogeneous arrays supporting indexing, negative indexing, slicing, and in-place sorting (both numbers and strings!):
+## Lists, Tuples, Sets & Dictionaries
 
 ```python
-# kirana: language=en
-nums = [4, 2, 5, 1, 3]
-nums.append(6)
-last = nums.pop()
-nums.sort()           # [1, 2, 3, 4, 5]
-nums.reverse()        # [5, 4, 3, 2, 1]
-print(len(nums))      # 5
-print(nums[1:4])      # [4, 3, 2]
+# List (mutable)
+nums = [3, 1, 2]
+nums.append(4)
+nums.sort()
+nums.reverse()
+print(nums.length())  # 4
+print(nums[0:2])      # slice
 
-words = ["zebra", "apple", "mango"]
-words.sort()          # ["apple", "mango", "zebra"]
-```
-
-### List Method Aliases
-
-| English | Kanglish | Behavior |
-| :--- | :--- | :--- |
-| `.append(x)` | `.serisu(x)` | Append item to end |
-| `.pop()` | `.tegi()` | Remove and return last item |
-| `.sort()` | `.jodisu()` | Sort in-place (numeric or lexicographical string) |
-| `.reverse()` | `.tirugisu()` | Reverse list in-place |
-
-## Dictionaries (`{k: v}`)
-
-Dictionaries are open-addressed hash tables supporting string, integer, and boolean keys:
-
-```python
-# kirana: language=en
-user = {"name": "Kirana", "role": "maintainer", "stars": 100}
-user["stars"] = user["stars"] + 1
-print(user["name"])
-print(len(user))
-```
-
-Looking up a missing key raises `KeyError (522)`.
-
-## Tuples & Sets
-
-```python
-# kirana: language=en
+# Tuple (immutable sequence)
 point = (10, 20)
-print(point[0], point[1])
+print(point[0])       # 10
 
-tags = {"zig", "wasm", "kannada"}
-print(len(tags))
+# Set (unique elements)
+a = {1, 2, 3}
+b = {2, 3, 4}
+print(a.union(b).length())        # 4
+print(a.intersection(b).length()) # 2
+print(a.difference(b).length())   # 1
+
+# Dictionary (key-value map)
+user = {"name": "Kirana", "role": "dev"}
+user.update("lang", "zig")
+print(user.get("name"))           # Kirana
+print(user.contains("role"))      # true
 ```
+
+## Complete Built-In Method Table
+
+| Category | English | Kanglish | Kannada Unicode | Args |
+| :--- | :--- | :--- | :--- | :---: |
+| **String** | `lower`, `upper`, `strip` | `chikku`, `doddu`, `kadi` | `ಚಿಕ್ಕದು`, `ದೊಡ್ಡದು`, `ಕಡಿ` | 0 |
+| **String** | `find(sub)`, `split(sep)`, `join(list)` | `huduk`, `ode`, `jote` | `ಹುಡುಕು`, `ಒಡೆ`, `ಜೊತೆ` | 1 |
+| **String** | `replace(old, new)` | `badla` | `ಬದಲಿಸು` | 2 |
+| **All** | `length()` | `gatra()` | `ಗಾತ್ರ()` | 0 |
+| **List** | `append(x)`, `remove(x)`, `contains(x)` | `serisu`, `tegi`, `olagide` | `ಸೇರಿಸು`, `ತೆಗೆ`, `ಒಳಗಿದೆ` | 1 |
+| **List** | `insert(i, x)` | `haku` | `ಹಾಕು` | 2 |
+| **List** | `pop()`, `clear()`, `count()`, `reverse()`, `sort()` | `kithu`, `khaali`, `enisu`, `ultha`, `jodisu` | `ಕಿತ್ತು`, `ಖಾಲಿ`, `ಎಣಿಸು`, `ಉಲ್ಟಾ`, `ಜೋಡಿಸು` | 0 |
+| **Dict** | `get(k)`, `pop(k)`, `remove(k)`, `contains(k)` | `tago`, `kithu`, `tegi`, `olagide` | `ತಗೋ`, `ಕಿತ್ತು`, `ತೆಗೆ`, `ಒಳಗಿದೆ` | 1 |
+| **Dict** | `update(k, v)` | `badala` | `ನವೀಕರಿಸು` | 2 |
+| **Dict** | `keys()`, `values()`, `items()`, `clear()`, `count()` | `kili`, `bele`, `jodi`, `khaali`, `enisu` | `ಕೀಲಿ`, `ಬೆಲೆ`, `ಜೋಡಿ`, `ಖಾಲಿ`, `ಎಣಿಸು` | 0 |
+| **Set** | `union(s)`, `intersection(s)`, `difference(s)` | `koodu`, `ondu`, `bere` | `ಕೂಡು`, `ಒಂದು`, `ಬೇರೆ` | 1 |

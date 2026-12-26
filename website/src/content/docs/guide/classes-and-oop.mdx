@@ -1,76 +1,60 @@
 ---
-title: Classes, OOP & Context Managers
-description: Classes, constructors, single inheritance with super, encapsulation, and with-statement context managers in KiranaLang.
+title: Classes, OOP & Contexts
+description: Classes, constructors, single inheritance, super/guru dispatch, visibility modifiers, and with-as context blocks.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Classes & Constructors
+## Classes, `self` / `tanna` / `ತನ್ನ`, and Inheritance
 
-Classes are declared with `class` (English), `roopa` (Kanglish), or `ರೂಪ` (Kannada Unicode). Use `init` for constructors and `tanna` (or `self`) to access instance fields.
+Inside class methods, `self`, `tanna`, and `ತನ್ನ` all refer to the current instance receiver. Constructors are named `init` (or `huttu`). Single inheritance uses `class Child(Base):`, and parent methods are called via `super.method()` (or `guru.method()`).
 
 <Tabs>
-  <TabItem label="Kannada Unicode">
+  <TabItem label="English (Default)">
 ```python
-ರೂಪ ವಾಹನ:
-    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ವೇಗ: ಸಂಖ್ಯೆ):
-        tanna.ಹೆಸರು = ಹೆಸರು
-        tanna.ವೇಗ = ವೇಗ
+class Animal:
+    public def init(name: string):
+        self.name = name
+    public def speak():
+        return f"{self.name} makes a sound"
 
-    ಸಾರ್ವ ಕ್ರಿಯೆ ವಿವರ() -> ಪಠ್ಯ:
-        ಕೊಡು f"{tanna.ಹೆಸರು} ({tanna.ವೇಗ} km/h)"
+class Dog(Animal):
+    public def speak():
+        return super.speak() + " — Woof!"
 
-ರೂಪ ಕಾರು(ವಾಹನ):
-    ಸಾರ್ವ ಕ್ರಿಯೆ ವಿವರ() -> ಪಠ್ಯ:
-        ಕೊಡು super.ವಿವರ() + " [ಕಾರು]"
-
-c = ಕಾರು("ಕಿರಣ EV", 120)
-ಮುದ್ರಿಸು(c.ವಿವರ())
+dog = Dog("Kirana")
+print(dog.speak())
 ```
   </TabItem>
-  <TabItem label="English">
+  <TabItem label="Kannada Unicode">
 ```python
-# kirana: language=en
-class Vehicle:
-    public def init(name: string, speed: int):
-        tanna.name = name
-        tanna.speed = speed
+# kirana: language=kn
+ರೂಪ ಪ್ರಾಣಿ:
+    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ):
+        ತನ್ನ.ಹೆಸರು = ಹೆಸರು
+    ಸಾರ್ವ ಕ್ರಿಯೆ ಧ್ವನಿ():
+        ಕೊಡು f"{ತನ್ನ.ಹೆಸರು} ಧ್ವನಿ ಮಾಡುತ್ತದೆ"
 
-    public def describe() -> string:
-        return f"{tanna.name} ({tanna.speed} km/h)"
-
-class Car(Vehicle):
-    public def describe() -> string:
-        return super.describe() + " [Car]"
-
-c = Car("Kirana EV", 120)
-print(c.describe())
+ನಾಯಿ = ಪ್ರಾಣಿ("ಕಿರಣ")
+ಮುದ್ರಿಸು(ನಾಯಿ.ಧ್ವನಿ())
 ```
   </TabItem>
 </Tabs>
 
-## Inheritance & `super`
+## Method Visibility Modifiers
 
-- KiranaLang supports clean **single inheritance**: `class Child(Base):`.
-- If `Child` does not define its own `init`, the parent class's `init` constructor is automatically inherited.
-- Call overridden base methods with `super.method(...)`.
-- Method visibility supports `public` (`sarva` / `ಸಾರ್ವ`) and `private` (`khasagi` / `ಖಾಸಗಿ`).
+| English | Kanglish | Kannada Unicode | Behavior |
+| :--- | :--- | :--- | :--- |
+| `public` | `saarva` | `ಸಾರ್ವ` | Callable from anywhere |
+| `private` | `swanta` | `ಸ್ವಂತ` | Rejects external calls (`PrivateAccess`) |
+| `protected` | `vansha` | `ವಂಶ` | Declared for subclass visibility |
+| `internal` | `olage` | `ಒಳಗೆ` | Module-internal visibility |
 
-## Context Managers (`with ... as ...:`)
+## Context Blocks (`with ... as ...`)
 
-Manage resources deterministically with `with` (`jote` / `ಜೊತೆ`) and `as` (`agi` / `ಆಗಿ`):
+Use `with` (`jote` / `ಜೊತೆ`) and `as` (`aagi` / `ಆಗಿ`) to bind a scoped resource or value for a block:
 
 ```python
-# kirana: language=en
-class ManagedResource:
-    public def init(label: string):
-        tanna.label = label
-    public def __enter__():
-        print(f"open: {tanna.label}")
-        return tanna
-    public def __exit__():
-        print(f"close: {tanna.label}")
-
-with ManagedResource("db-pool") as res:
-    print(f"using {res.label}")
+with {"host": "127.0.0.1", "port": 8080} as cfg:
+    print(f"{cfg.get('host')}:{cfg.get('port')}")
 ```

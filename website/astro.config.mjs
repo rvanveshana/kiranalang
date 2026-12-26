@@ -29,6 +29,7 @@ export default defineConfig({
             { label: 'Installation & Setup', slug: 'getting-started/installation' },
             { label: 'Quickstart (Trilingual)', slug: 'getting-started/quickstart' },
             { label: 'Trilingual Keyword Reference', slug: 'getting-started/trilingual-guide' },
+            { label: 'Troubleshooting & FAQ', slug: 'getting-started/troubleshooting' },
           ],
         },
         {
@@ -52,11 +53,13 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Tooling & Performance',
+          label: 'Tooling, Editors & Performance',
           items: [
-            { label: 'CLI, Debugger & Logging', slug: 'tooling/cli-and-debugger' },
+            { label: 'CLI, Formatter & Debugger', slug: 'tooling/cli-and-debugger' },
+            { label: 'Editors & Language Server (LSP)', slug: 'tooling/editors-and-lsp' },
             { label: 'Unit Testing Framework', slug: 'tooling/testing-framework' },
             { label: 'Native AOT & Benchmarks', slug: 'tooling/aot-and-benchmarks' },
+            { label: 'WASM Browser Playground', slug: 'tooling/wasm-playground' },
           ],
         },
       ],

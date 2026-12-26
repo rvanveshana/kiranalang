@@ -18,14 +18,26 @@ const cli_debugger = @import("debug/cli_debugger.zig");
 const aot_zig = @import("compiler/aot_zig.zig");
 const version = "0.2.0-dev";
 const sample =
-    "kriya calculate(a: int, b: int):\n" ++
-    "    nodu:\n" ++
-    "        adre a > 10:\n" ++
-    "            kodu a + b\n" ++
-    "        illa:\n" ++
-    "            kodu a\n" ++
-    "    tappu:\n" ++
-    "        kodu none\n";
+    "def calculate(a: int, b: int):\n" ++
+    "    try:\n" ++
+    "        if a > 10:\n" ++
+    "            return a + b\n" ++
+    "        else:\n" ++
+    "            return a\n" ++
+    "    except:\n" ++
+    "        return none\n";
+
+fn writeStdout(io: std.Io, comptime fmt: []const u8, args: anytype) void {
+    var stdout_file = std.Io.File.stdout();
+    var buf: [4096]u8 = undefined;
+    var w = stdout_file.writer(io, &buf);
+    w.interface.print(fmt, args) catch {};
+    w.interface.flush() catch {};
+}
+
+fn isCommand(arg: []const u8) bool {
+    return std.mem.eql(u8, arg, "check") or std.mem.eql(u8, arg, "run") or std.mem.eql(u8, arg, "build") or std.mem.eql(u8, arg, "test") or std.mem.eql(u8, arg, "debug") or std.mem.eql(u8, arg, "serve") or std.mem.eql(u8, arg, "cgi") or std.mem.eql(u8, arg, "trace") or std.mem.eql(u8, arg, "tokens") or std.mem.eql(u8, arg, "bytecode") or std.mem.eql(u8, arg, "fmt") or std.mem.eql(u8, arg, "fmt-check");
+}
 
 pub fn main(init: std.process.Init) !void {
     var collector = gc.Collector.init(std.heap.smp_allocator);
@@ -33,16 +45,7 @@ pub fn main(init: std.process.Init) !void {
     var args = try std.process.Args.Iterator.initAllocator(init.minimal.args, collector.allocator());
     defer args.deinit();
     _ = args.next();
-    const first_arg = args.next() orelse "check";
-    if (std.mem.eql(u8, first_arg, "--help") or std.mem.eql(u8, first_arg, "-h")) {
-        printHelp();
-        return;
-    }
-    if (std.mem.eql(u8, first_arg, "--version") or std.mem.eql(u8, first_arg, "-V")) {
-        std.debug.print("kirana {s}\n", .{version});
-        return;
-    }
-    var mode: []const u8 = "check";
+    var mode: ?[]const u8 = null;
     var path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
     var port: u16 = 8080;
@@ -55,23 +58,14 @@ pub fn main(init: std.process.Init) !void {
         if (cli_diagnostics.LogLevel.parse(env_level)) |parsed| logger.level = parsed;
     } else |_| {}
     var profile = @import("profiling.zig").Profile{ .io = init.io };
-    if (std.mem.eql(u8, first_arg, "check") or std.mem.eql(u8, first_arg, "run") or std.mem.eql(u8, first_arg, "build") or std.mem.eql(u8, first_arg, "test") or std.mem.eql(u8, first_arg, "debug") or std.mem.eql(u8, first_arg, "serve") or std.mem.eql(u8, first_arg, "cgi") or std.mem.eql(u8, first_arg, "trace") or std.mem.eql(u8, first_arg, "tokens") or std.mem.eql(u8, first_arg, "bytecode") or std.mem.eql(u8, first_arg, "fmt") or std.mem.eql(u8, first_arg, "fmt-check")) {
-        mode = first_arg;
-    } else if (std.mem.eql(u8, first_arg, "--lang")) {
-        const name = args.next() orelse {
-            std.debug.print("missing language after --lang\n", .{});
-            std.process.exit(2);
-        };
-        if (std.mem.eql(u8, name, "kn")) language_override = .kn else if (std.mem.eql(u8, name, "en")) language_override = .en else {
-            std.debug.print("unknown language: {s}\n", .{name});
-            std.process.exit(2);
-        }
-    } else {
-        path = first_arg;
-        mode = "run";
-    }
     while (args.next()) |argument| {
-        if (std.mem.eql(u8, argument, "--lang")) {
+        if (std.mem.eql(u8, argument, "--help") or std.mem.eql(u8, argument, "-h")) {
+            printHelp(init.io);
+            return;
+        } else if (std.mem.eql(u8, argument, "--version") or std.mem.eql(u8, argument, "-V")) {
+            writeStdout(init.io, "kirana {s}\n", .{version});
+            return;
+        } else if (std.mem.eql(u8, argument, "--lang")) {
             const name = args.next() orelse {
                 std.debug.print("missing language after --lang\n", .{});
                 std.process.exit(2);
@@ -125,8 +119,16 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("unknown log level: {s} (use: error|warn|info|debug|trace)\n", .{raw_level});
                 std.process.exit(2);
             };
-        } else if (path == null) path = argument;
+        } else if (std.mem.startsWith(u8, argument, "-")) {
+            std.debug.print("unknown option: {s} (try 'kirana --help')\n", .{argument});
+            std.process.exit(2);
+        } else if (mode == null and path == null and isCommand(argument)) {
+            mode = argument;
+        } else if (path == null) {
+            path = argument;
+        }
     }
+    const active_mode = mode orelse (if (path != null) "run" else "check");
     profile.begin();
     const loaded_source = if (path) |file_path| try std.Io.Dir.cwd().readFileAlloc(init.io, file_path, collector.allocator(), .limited(16 * 1024 * 1024)) else sample;
     profile.end(.load);
@@ -135,23 +137,23 @@ pub fn main(init: std.process.Init) !void {
     const source_id = try source_manager.add(path orelse "<sample>", loaded_source);
     const managed_source = source_manager.get(source_id).?;
     const source = managed_source.text;
-    if (std.mem.eql(u8, mode, "fmt") or std.mem.eql(u8, mode, "fmt-check")) {
+    if (std.mem.eql(u8, active_mode, "fmt") or std.mem.eql(u8, active_mode, "fmt-check")) {
         const formatted = try formatter.format(collector.allocator(), source);
         defer collector.allocator().free(formatted);
-        if (std.mem.eql(u8, mode, "fmt-check")) {
+        if (std.mem.eql(u8, active_mode, "fmt-check")) {
             if (!std.mem.eql(u8, source, formatted)) std.process.exit(1);
         } else if (path) |file_path| {
             try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = file_path, .data = formatted });
         } else {
-            std.debug.print("{s}", .{formatted});
+            writeStdout(init.io, "{s}", .{formatted});
         }
         return;
     }
     const language = if (language_override) |selected| selected else (config.languageFromHeader(source) catch |err| {
         std.debug.print("language header error: {s}\n", .{@errorName(err)});
         std.process.exit(1);
-    }) orelse .kn;
-    logger.log(.debug, "load", "loaded '{s}' ({d} bytes, mode={s})", .{ managed_source.name, source.len, mode });
+    }) orelse config.default_language;
+    logger.log(.debug, "load", "loaded '{s}' ({d} bytes, mode={s})", .{ managed_source.name, source.len, active_mode });
     profile.begin();
     var lexer = try Lexer.initWithLanguage(collector.allocator(), source, language);
     defer lexer.deinit();
@@ -161,8 +163,8 @@ pub fn main(init: std.process.Init) !void {
     };
     profile.end(.lex);
     logger.log(.debug, "lex", "tokenized {d} tokens (lang={s})", .{ tokens.len, @tagName(language) });
-    if (std.mem.eql(u8, mode, "tokens")) {
-        for (tokens) |token| std.debug.print("{d}:{d} {s} {s}\n", .{ token.line, token.column, @tagName(token.kind), token.lexeme });
+    if (std.mem.eql(u8, active_mode, "tokens")) {
+        for (tokens) |token| writeStdout(init.io, "{d}:{d} {s} {s}\n", .{ token.line, token.column, @tagName(token.kind), token.lexeme });
         return;
     }
     profile.begin();
@@ -228,23 +230,37 @@ pub fn main(init: std.process.Init) !void {
     defer chunk.deinit();
     profile.end(.compile);
     logger.log(.debug, "compile", "emitted {d} bytecode instructions ({d} functions)", .{ chunk.code.items.len, chunk.functions.items.len });
-    if (std.mem.eql(u8, mode, "check")) {
-        std.debug.print("valid KiranaLang module: {d} syntax nodes\n", .{module.statements.items.len});
+    if (std.mem.eql(u8, active_mode, "check")) {
+        writeStdout(init.io, "valid KiranaLang module: {d} syntax nodes\n", .{module.statements.items.len});
         return;
     }
-    if (std.mem.eql(u8, mode, "serve")) {
+    if (std.mem.eql(u8, active_mode, "serve")) {
         try @import("kirana_vm").http.serveTcp(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, port);
         return;
     }
-    if (std.mem.eql(u8, mode, "cgi")) {
+    if (std.mem.eql(u8, active_mode, "cgi")) {
         const method = init.minimal.environ.getAlloc(collector.allocator(), "REQUEST_METHOD") catch "GET";
-        const req_path = init.minimal.environ.getAlloc(collector.allocator(), "PATH_INFO") catch "/";
-        const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path });
+        const base_path = init.minimal.environ.getAlloc(collector.allocator(), "PATH_INFO") catch "/";
+        const query = init.minimal.environ.getAlloc(collector.allocator(), "QUERY_STRING") catch "";
+        const req_path = if (query.len > 0) try std.fmt.allocPrint(collector.allocator(), "{s}?{s}", .{ base_path, query }) else base_path;
+        var body: []const u8 = "";
+        if (init.minimal.environ.getAlloc(collector.allocator(), "CONTENT_LENGTH")) |cl_str| {
+            const cl = std.fmt.parseInt(usize, std.mem.trim(u8, cl_str, " \t\r\n"), 10) catch 0;
+            if (cl > 0 and cl <= 4 * 1024 * 1024) {
+                const body_buf = try collector.allocator().alloc(u8, cl);
+                var stdin_file = std.Io.File.stdin();
+                var rbuf: [4096]u8 = undefined;
+                var r = stdin_file.reader(init.io, &rbuf);
+                r.interface.readSliceAll(body_buf) catch {};
+                body = body_buf;
+            }
+        } else |_| {}
+        const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path, .body = body });
         defer std.heap.smp_allocator.free(res.body);
-        std.debug.print("Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.body });
+        writeStdout(init.io, "Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.body });
         return;
     }
-    if (std.mem.eql(u8, mode, "build")) {
+    if (std.mem.eql(u8, active_mode, "build")) {
         const target_mod = if (linked) |*value| value else &module;
         const zig_src = aot_zig.emitZig(collector.allocator(), target_mod) catch |err| {
             std.debug.print("AOT build error: {s}\n", .{@errorName(err)});
@@ -254,29 +270,34 @@ pub fn main(init: std.process.Init) !void {
         const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
         defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
-        const emit_arg = if (out_path) |o| try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{o}) else try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}.exe", .{stem});
+        const default_bin = if (@import("builtin").os.tag == .windows)
+            try std.fmt.allocPrint(collector.allocator(), "{s}.exe", .{stem})
+        else
+            stem;
+        const final_out = out_path orelse default_bin;
+        const emit_arg = try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{final_out});
         var child = try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
         const term = try child.wait(init.io);
         if (term != .exited or term.exited != 0) {
             std.debug.print("AOT native compilation failed\n", .{});
             std.process.exit(1);
         }
-        std.debug.print("Built native AOT binary: {s}\n", .{out_path orelse stem});
+        writeStdout(init.io, "Built native AOT binary: {s}\n", .{final_out});
         return;
     }
-    if (std.mem.eql(u8, mode, "debug")) {
+    if (std.mem.eql(u8, active_mode, "debug")) {
         try cli_debugger.run(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, &source_manager, break_line);
         return;
     }
-    if (std.mem.eql(u8, mode, "run") or std.mem.eql(u8, mode, "test") or std.mem.eql(u8, mode, "trace") or std.mem.eql(u8, mode, "bytecode")) {
-        if (std.mem.eql(u8, mode, "bytecode") or std.mem.eql(u8, mode, "trace")) {
+    if (std.mem.eql(u8, active_mode, "run") or std.mem.eql(u8, active_mode, "test") or std.mem.eql(u8, active_mode, "trace") or std.mem.eql(u8, active_mode, "bytecode")) {
+        if (std.mem.eql(u8, active_mode, "bytecode") or std.mem.eql(u8, active_mode, "trace")) {
             var buffer: [192]u8 = undefined;
             for (chunk.code.items, 0..) |_, instruction| {
                 const text = debug_mod.formatInstruction(&buffer, &chunk, instruction) catch "<invalid instruction>";
-                std.debug.print("{s}\n", .{text});
+                writeStdout(init.io, "{s}\n", .{text});
             }
-            if (std.mem.eql(u8, mode, "bytecode")) return;
-            std.debug.print("--- execution ---\n", .{});
+            if (std.mem.eql(u8, active_mode, "bytecode")) return;
+            writeStdout(init.io, "--- execution ---\n", .{});
         }
         var vm = try Vm.init(std.heap.smp_allocator);
         vm.host_io = init.io;
@@ -303,16 +324,16 @@ pub fn main(init: std.process.Init) !void {
         };
         profile.end(.execute);
         profile.report(&vm, pipeline.timings);
-        if (!vm.pub_printed) std.debug.print("{d}\n", .{result});
+        if (!vm.pub_printed) writeStdout(init.io, "{d}\n", .{result});
         return;
     }
     unreachable;
 }
-fn printHelp() void {
-    std.debug.print(
-        \\KiranaLang — lightweight bilingual (Kannada & English) programming language
+fn printHelp(io: std.Io) void {
+    writeStdout(io,
+        \\KiranaLang — lightweight trilingual (English, Kannada Unicode & Kanglish) programming language
         \\
-        \\Usage: kirana <command> [--lang kn|en] [--port N] <file.krn>
+        \\Usage: kirana <command> [--lang en|kn] [--port N] <file.krn>
         \\
         \\Commands:
         \\  check       Resolve, type-check, compile and verify a module
@@ -329,7 +350,8 @@ fn printHelp() void {
         \\  fmt-check   Exit nonzero when formatting differs
         \\
         \\Options:
-        \\  --lang kn|en  Override the source language profile (Kanglish/Kannada or English)
+        \\  --lang en|kn  Override the source language profile (default: en; kn = Kannada/Kanglish)
+        \\  -o, --out     Output path for 'build'
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'
         \\  --diagnostic-format human|compact|json

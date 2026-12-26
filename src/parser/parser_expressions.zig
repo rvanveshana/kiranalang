@@ -121,7 +121,7 @@ fn parsePrefix(
     }
     if (parser.word("not")) {
         parser.index += 1;
-        const operand = try parseExpression(parser, module, 80, parseFormattedExpressionFn);
+        const operand = try parseExpression(parser, module, 25, parseFormattedExpressionFn);
         return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = .{ .unary = .{ .op = .not, .operand = operand } } });
     }
     if (token.kind == .string and token.lexeme.len > 1 and (token.lexeme[0] == 'f' or token.lexeme[0] == 'F')) {

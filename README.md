@@ -1,125 +1,116 @@
 # KiranaLang (`kirana`)
 
-**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[📚 Documentation](https://rvanveshana.github.io/kiranalang/)** · **[▶ Try Live Playground (WASM)](https://rvanveshana.github.io/kiranalang/playground/)**
+**Author:** Ravikirana Byadarahalli · **Sponsored by:** [RV Anveshana](https://rvanveshana.com) · **[Documentation](https://rvanveshana.github.io/kiranalang/)** · **[Try Live Playground (WASM)](https://rvanveshana.github.io/kiranalang/playground/)**
 
-**KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, bilingual programming language built in **Zig**. It combines **Python-like simplicity**, **JavaScript-like `async`/`await` concurrency**, **Go-like single-binary portability**, and **PHP-like zero-boilerplate serverless HTTP execution** — with **100% zero-overhead parity** across **Kannada Unicode**, **Kanglish**, and **English**.
+**KiranaLang** (*ಕಿರಣ* — "Ray of Light") is a lightweight, open-source, trilingual programming language built in **Zig**. It combines **Python-like simplicity**, **colorless `async`/`await` concurrency**, **single-binary portability**, and **zero-boilerplate serverless HTTP execution** — with **zero-overhead parity** across **English (default)**, **Kannada Unicode**, and **Kanglish**.
 
-## Performance Highlights (`ReleaseFast` vs Python 3.13 / Node V8 / Go)
+## Performance Benchmarks (`ReleaseFast` vs Python 3.13 / Node.js v24 / Go 1.26)
 
-KiranaLang beats **Python 3.13 on 9/9 workloads** (up to **12.6× faster**), **Node.js V8 on 8/9 workloads**, and **Go AOT on 5/9 end-to-end workloads** (Windows x86_64, median of 3 runs):
+Measured on Windows x86_64 via `./tools/run_benchmarks.ps1` (median of 3 runs). KiranaLang VM beats **Python 3.13 on 9/9**, **Node.js v24 V8 on 8/9**, and **Go 1.26 AOT on 5/9** end-to-end workloads:
 
-| Workload | KiranaLang | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | **30.05 ms** | 166.56 ms | 371.17 ms | 32.03 ms | **5.54× faster** |
-| Collections (`collections_work`) | **23.95 ms** | 50.92 ms | 85.66 ms | 30.77 ms | **2.13× faster** |
-| Dictionaries (`dict_work`) | **27.86 ms** | 48.24 ms | 83.78 ms | 32.15 ms | **1.73× faster** |
-| Strings (`strings_work`) | **29.23 ms** | 50.47 ms | 92.93 ms | 32.51 ms | **1.73× faster** |
-| JSON Encode/Decode (`json_work`) | **30.52 ms** | 101.01 ms | 87.61 ms | 33.63 ms | **3.31× faster** |
-| Async/Await (`async_work`) | **38.11 ms** | 480.58 ms | 79.88 ms | 31.28 ms | **12.61× faster** |
-| OOP & `super` (`oop_work`) | **44.99 ms** | 57.81 ms | 80.32 ms | 31.98 ms | **1.28× faster** |
-| Arithmetic Loop (`loop_sum`, 1M) | **94.13 ms** | 212.26 ms | 124.51 ms | 32.66 ms | **2.25× faster** |
-| Recursion (`fib(28)`) | **94.22 ms** | 138.52 ms | 84.84 ms | 32.75 ms | **1.47× faster** |
+| Workload | Result | KiranaLang VM | Python 3.13 | Node.js v24 (V8) | Go 1.26 (AOT) | Kirana vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | `ok` | **34.95 ms** | 69.72 ms | 103.30 ms | 38.62 ms | **1.99× faster** |
+| Collections (`collections_work`) | `50000` | **37.34 ms** | 54.86 ms | 119.07 ms | 53.57 ms | **1.47× faster** |
+| Dictionaries (`dict_work`) | `25010000` | **35.37 ms** | 61.97 ms | 131.59 ms | 42.12 ms | **1.75× faster** |
+| Strings (`strings_work`) | `85000` | **38.63 ms** | 68.90 ms | 111.88 ms | 44.99 ms | **1.78× faster** |
+| JSON Encode/Decode (`json_work`) | `2083000` | **36.46 ms** | 103.97 ms | 116.70 ms | 43.34 ms | **2.85× faster** |
+| Async/Await (`async_work`) | `120400` | **49.32 ms** | 258.23 ms | 119.31 ms | 45.31 ms | **5.24× faster** |
+| OOP & `super` (`oop_work`, 20k) | `400000000` | **50.90 ms** | 75.40 ms | 112.16 ms | 38.61 ms | **1.48× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | **113.70 ms** | 375.41 ms | 107.57 ms | 43.07 ms | **3.30× faster** |
+| Recursion (`fib(28)`) | `317811` | **105.78 ms** | 118.95 ms | 113.22 ms | 37.35 ms | **1.12× faster** |
 
-### Native AOT Mode (`kirana build` via Zig/LLVM — Beats Go AOT 4/4!)
+### Native AOT Mode (`kirana build` via Zig/LLVM — Beats Go 1.26 AOT 4/4)
 
-For maximum CPU performance, `kirana build <file.krn>` compiles directly to a native static binary:
-
-| Workload | Result | **Kirana AOT (`kirana build`)** | **Go AOT** | **Kirana AOT vs Go** |
+| Workload | Result | **Kirana AOT (`kirana build`)** | **Go 1.26 AOT** | **Kirana AOT vs Go** |
 | :--- | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | **7.50 ms** | 12.09 ms | **1.61× faster than Go** |
-| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | **9.76 ms** | 14.18 ms | **1.45× faster than Go** |
-| Recursion (`fib(28)`) | `317811` | **8.51 ms** | 15.26 ms | **1.79× faster than Go** |
-| OOP & `super` (`oop_work`, 20k) | `400000000` | **8.16 ms** | 12.46 ms | **1.53× faster than Go** |
-
-Reproduce locally with `./tools/run_benchmarks.ps1` — full breakdown & bottleneck analysis in [docs/10_benchmarks.md](docs/10_benchmarks.md).
+| Cold Startup (`startup`) | `ok` | **26.84 ms** | 29.55 ms | **1.10× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | **26.90 ms** | 28.79 ms | **1.07× faster** |
+| Recursion (`fib(28)`) | `317811` | **28.67 ms** | 29.91 ms | **1.04× faster** |
+| OOP & `super` (`oop_work`, 20k) | `400000000` | **24.74 ms** | 26.59 ms | **1.07× faster** |
 
 ## Three Profiles, One Zero-Overhead Bytecode VM
 
-Keywords normalize at lex time via comptime O(1) `StaticStringMap` lookup. The VM has **zero language branches** on the hot path.
+Keywords normalize at lex time via comptime O(1) `StaticStringMap` lookup. **English is the default profile** for `.krn` files; add `# kirana: language=kn` on line 1 (or pass `--lang kn`) to write in **Kannada Unicode** or **Kanglish**.
 
-**Kannada Unicode (`ಕನ್ನಡ`)**
+**English (Default `.krn`)**
 ```python
-ಕ್ರಿಯೆ ಲೆಕ್ಕ(x: ಸಂಖ್ಯೆ):
-    ಕೊಡು x * x
-
-ಮುದ್ರಿಸು(ಕಾಯು ಅಸಮ ಲೆಕ್ಕ(6))
-```
-
-**Kanglish (Default `.krn`)**
-```python
-kriya lekka(x: int):
-    kodu x * x
-
-mudrisu(kaayu asama lekka(6))
-```
-
-**English (`# kirana: language=en`)**
-```python
-# kirana: language=en
 def square(x: int):
     return x * x
 
 print(await async square(6))
 ```
 
-## Serverless & Built-In HTTP (PHP Simplicity + Compiled Bytecode Speed)
+**Kannada Unicode (`# kirana: language=kn`)**
+```python
+# kirana: language=kn
+ಕ್ರಿಯೆ ವರ್ಗ(x: ಸಂಖ್ಯೆ):
+    ಕೊಡು x * x
 
-Drop a single `.krn` file and serve it with zero frameworks or external servers — KiranaLang compiles the module **once** in memory and executes each request in microseconds:
-
-```powershell
-kirana serve examples/kirana_async_http.krn --port 8080
-# or zero-server CGI / serverless mode:
-kirana cgi examples/kirana_async_http.krn
+ಮುದ್ರಿಸು(ಕಾಯು ಅಸಮ ವರ್ಗ(6))
 ```
 
-## Build & Run (Official Zig `0.17.x`)
+**Kanglish (`# kirana: language=kn`)**
+```python
+# kirana: language=kn
+kriya lekka(x: sankhye):
+    kodu x * x
 
-Install the official [Zig `0.17.x`](https://ziglang.org/download/) release, then run:
+mudrisu(kaayu asama lekka(6))
+```
+
+## Build & Run (Zig `0.17.x`)
+
+Install [Zig `0.17.x`](https://ziglang.org/download/), then run:
 
 ```powershell
-# Build native single binary (~5s)
+# Build CLI binary
 zig build -Doptimize=ReleaseFast
 
-# Run a program
-./zig-out/bin/kirana run examples/kirana_async_http.krn
-./zig-out/bin/kirana run examples/kirana_kannada_unicode.krn
+# Build standalone Language Server (kirana-lsp)
+zig build lsp -Doptimize=ReleaseFast
 
 # Build WebAssembly browser playground module
 zig build wasm
+
+# Run examples
+./zig-out/bin/kirana run examples/01_hello_world.krn
+./zig-out/bin/kirana run examples/12_web_serverless_http.krn
+./zig-out/bin/kirana run examples/14_kannada_unicode.krn
 ```
 
-To run the full verification suite:
+## Serverless & Built-In HTTP
+
+Serve a single `.krn` file with zero frameworks — KiranaLang compiles the module once and runs each request on the bytecode VM:
 
 ```powershell
-zig build test --summary all -j2
-./tools/test_examples.ps1
-./tools/test_cli.ps1
+./zig-out/bin/kirana serve examples/12_web_serverless_http.krn --port 8080
+# or serverless CGI mode:
+./zig-out/bin/kirana cgi examples/12_web_serverless_http.krn
 ```
 
-## Why KiranaLang?
+## Editor Support (VS Code & LSP)
 
-- **Lightweight & Fast**: 64-bit NaN-boxed `Value`, `SmpAllocator` runtime, O(1) GC root tracking, iterative root tracing, and single static binary with zero external dependencies.
-- **Python-Like Syntax**: Clean indentation, multiline `()`/`[]`/`{}`, `class Child(Base):`, `from mod import x`, `with ctx as c:`, f-strings, closures, and nested `try`/`except`/`finally`.
-- **Colorless Caller-Side `async`/`await`**: No function coloring! Every function is a normal `def`/`kriya`/`ಕ್ರಿಯೆ` (synchronous by default, with non-blocking timers & I/O behind the scenes); callers choose concurrency at the call site with `async fn()` / `asama fn()` / `ಅಸಮ fn()` and `await` / `kaayu` / `ಕಾಯು`.
-- **Bilingual Accessibility**: Learn and build production scripts in Kannada Unicode, Kanglish, or English without sacrificing speed or switching runtimes.
-- **WASM Playground Ready**: `zig build wasm` compiles the frontend & verifier to `wasm32-freestanding` for zero-install browser execution.
+KiranaLang ships a standalone LSP server (`kirana-lsp` via `zig build lsp`) and an official VS Code extension in [`editors/vscode/`](editors/vscode/README.md) with trilingual syntax highlighting, live diagnostics, hover docs, dot-method completions, formatting, and one-click Run/Debug.
 
-## User Handbook & Playground
+## Verification Suite
 
-1. [01. Quickstart & CLI](docs/01_quickstart.md)
-2. [02. Variables, Types & Operators](docs/02_variables_and_types.md)
-3. [03. Control Flow (Conditions & Loops)](docs/03_control_flow.md)
-4. [04. Functions, Closures & Async/Await](docs/04_functions_and_async.md)
-5. [05. Strings & Collections](docs/05_strings_and_collections.md)
-6. [06. Classes, Visibility & Exceptions](docs/06_classes_and_exceptions.md)
-7. [07. Modules & Standard Library](docs/07_modules_and_stdlib.md)
-8. [08. Web, Serverless HTTP & WASM](docs/08_web_and_http.md)
-9. [09. Unit Testing & Interactive Debugger](docs/09_testing_and_debugger.md)
-10. [10. Performance Benchmarks](docs/10_benchmarks.md)
-- [📚 Full Documentation Site (Astro Starlight)](https://rvanveshana.github.io/kiranalang/)
-- [🚧 Dev Documentation (`main` branch)](https://rvanveshana.github.io/kiranalang/dev/)
-- [▶ Interactive Browser WASM Playground](https://rvanveshana.github.io/kiranalang/playground/)
-- [18 Runnable Feature & Trilingual Parity Examples](examples/)
+```powershell
+zig build test
+./tools/test_cli.ps1
+./tools/test_examples.ps1
+./tools/run_benchmarks.ps1
+```
+
+## Documentation & Examples
+
+All user documentation is maintained as a single source of truth in [`website/src/content/docs/`](website/src/content/docs/) (see [`docs/README.md`](docs/README.md) for the complete local index):
+
+- [Full Documentation Site (Astro Starlight)](https://rvanveshana.github.io/kiranalang/)
+- [Interactive Browser WASM Playground](https://rvanveshana.github.io/kiranalang/playground/)
+- [24 Runnable Feature, Edge-Case & Trilingual Parity Examples](examples/)
+- [Standard Library (`lib/kirana/`)](lib/README.md)
+- [VS Code Extension & LSP Setup](editors/vscode/README.md)
 
 ## Author & Sponsor
 
@@ -128,4 +119,4 @@ zig build test --summary all -j2
 
 ## Contribute
 
-KiranaLang is MIT-licensed open source. Contributions of code, tests, docs, examples, and language design feedback are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).
+KiranaLang is MIT-licensed open source. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

@@ -1,4 +1,5 @@
 const std = @import("std");
+const config = @import("kirana_config");
 const lexer = @import("kirana_lexer");
 const bytecode = @import("kirana_bytecode");
 
@@ -24,6 +25,9 @@ pub fn localSlot(names: *std.ArrayListUnmanaged([]const u8), allocator: std.mem.
 
 pub fn findLocal(names: []const []const u8, name: []const u8) ?usize {
     for (names, 0..) |existing, index| if (std.mem.eql(u8, existing, name)) return index;
+    if (names.len > 0 and std.mem.eql(u8, names[0], config.canonical_receiver_name) and config.isReceiverName(name)) {
+        return 0;
+    }
     return null;
 }
 

@@ -4,6 +4,7 @@ const config = @import("kirana_config");
 const helpers = @import("helpers.zig");
 const ast = @import("kirana_ast");
 const ast_helpers = @import("kirana_ast_helpers");
+pub const builtin_methods = @import("builtin_methods.zig");
 const ast_compiler = @import("ast_compiler.zig");
 const ast_statements = @import("ast_statements.zig");
 
@@ -174,7 +175,7 @@ pub const Compiler = struct {
             var function_names: std.ArrayListUnmanaged([]const u8) = .empty;
             defer function_names.deinit(self.allocator);
             for (module.statements.items) |statement| switch (statement.kind) {
-                .class_decl => |class_decl| if (statement_index >= class_decl.body_first and statement_index < class_decl.body_first + class_decl.body_count) try function_names.append(self.allocator, "tanna"),
+                .class_decl => |class_decl| if (statement_index >= class_decl.body_first and statement_index < class_decl.body_first + class_decl.body_count) try function_names.append(self.allocator, config.canonical_receiver_name),
                 else => {},
             };
             for (module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| try function_names.append(self.allocator, parameter.name);

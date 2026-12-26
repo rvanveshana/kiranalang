@@ -6,6 +6,20 @@ const std = @import("std");
 pub const language_name = "KiranaLang";
 pub const source_extension = ".krn";
 pub const SourceLanguage = enum { kn, en };
+pub const default_language: SourceLanguage = .en;
+pub const canonical_receiver_name = "tanna";
+pub const receiver_names = [_][]const u8{ "tanna", "self", "ತನ್ನ" };
+pub const super_names = [_][]const u8{ "super", "guru" };
+
+pub fn isReceiverName(name: []const u8) bool {
+    for (receiver_names) |candidate| if (std.mem.eql(u8, candidate, name)) return true;
+    return false;
+}
+
+pub fn isSuperName(name: []const u8) bool {
+    for (super_names) |candidate| if (std.mem.eql(u8, candidate, name)) return true;
+    return false;
+}
 pub const LanguageHeaderError = error{InvalidLanguageHeader};
 pub const spaces_per_indent: usize = 4;
 pub const tab_width: usize = 4;
@@ -119,7 +133,40 @@ comptime {
         @compileError("host builtin descriptors must match the opcode registry");
 }
 
-const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(.{
+pub const CoreBuiltin = enum { print, type_query, sleep, range };
+pub const CoreBuiltinDescriptor = struct {
+    kind: CoreBuiltin,
+    english: []const u8,
+    kanglish: []const u8,
+    kannada: []const u8,
+    doc: []const u8,
+};
+
+pub const core_builtins = [_]CoreBuiltinDescriptor{
+    .{ .kind = .print, .english = "print", .kanglish = "mudrisu", .kannada = "ಮುದ್ರಿಸು", .doc = "Writes a value to stdout." },
+    .{ .kind = .type_query, .english = "type", .kanglish = "vidha", .kannada = "ವಿಧ", .doc = "Returns the runtime type name of a value." },
+    .{ .kind = .sleep, .english = "sleep", .kanglish = "malagu", .kannada = "ಮಲಗು", .doc = "Cooperatively suspends the current task for ms milliseconds." },
+    .{ .kind = .range, .english = "range", .kanglish = "shreni", .kannada = "ಶ್ರೇಣಿ", .doc = "Zero-allocation integer loop range in for loops." },
+};
+
+pub fn isCoreBuiltin(language: SourceLanguage, name: []const u8, kind: CoreBuiltin) bool {
+    const desc = core_builtins[@intFromEnum(kind)];
+    return if (language == .kn)
+        (std.mem.eql(u8, name, desc.kanglish) or std.mem.eql(u8, name, desc.kannada))
+    else
+        std.mem.eql(u8, name, desc.english);
+}
+
+pub fn findCoreBuiltin(name: []const u8) ?CoreBuiltinDescriptor {
+    for (core_builtins) |desc| {
+        if (std.mem.eql(u8, name, desc.english) or std.mem.eql(u8, name, desc.kanglish) or std.mem.eql(u8, name, desc.kannada)) return desc;
+    }
+    return null;
+}
+
+pub const KeywordEntry = struct { []const u8, []const u8 };
+
+pub const kn_keywords = [_]KeywordEntry{
     // Kanglish profile
     .{ "adre", "if" },        .{ "inadre", "elif" },      .{ "illa", "else" },
     .{ "vargu", "while" },    .{ "prati", "for" },        .{ "nillu", "break" },
@@ -171,9 +218,9 @@ const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(.{
     .{ "ಸ್ವಂತ", "private" },
     .{ "ವಂಶ", "protected" },
     .{ "ಒಳಗೆ", "internal" },
-});
+};
 
-const en_keyword_map = std.StaticStringMap([]const u8).initComptime(.{
+pub const en_keywords = [_]KeywordEntry{
     .{ "if", "if" },             .{ "elif", "elif" },           .{ "else", "else" },
     .{ "while", "while" },       .{ "for", "for" },             .{ "break", "break" },
     .{ "continue", "continue" }, .{ "pass", "pass" },           .{ "function", "function" },
@@ -187,7 +234,14 @@ const en_keyword_map = std.StaticStringMap([]const u8).initComptime(.{
     .{ "not", "not" },           .{ "in", "in" },               .{ "is", "is" },
     .{ "class", "class" },       .{ "global", "global" },       .{ "public", "public" },
     .{ "private", "private" },   .{ "protected", "protected" }, .{ "internal", "internal" },
-});
+};
+
+const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(kn_keywords);
+const en_keyword_map = std.StaticStringMap([]const u8).initComptime(en_keywords);
+
+pub fn keywordsFor(language: SourceLanguage) []const KeywordEntry {
+    return if (language == .kn) &kn_keywords else &en_keywords;
+}
 
 pub fn keywordCanonical(spelling: []const u8) ?[]const u8 {
     return kn_keyword_map.get(spelling);

@@ -15,6 +15,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     compiler.addImport("kirana_ast", modules.ast);
     compiler.addImport("kirana_bytecode", modules.bytecode);
     compiler.addImport("kirana_config", modules.config);
+    compiler.addImport("kirana_types", modules.types);
     compiler.addImport("kirana_ast_helpers", modules.ast_helpers);
     const optimizer = b.createModule(.{ .root_source_file = b.path("src/optimizer/optimizer.zig"), .target = target, .optimize = optimize });
     optimizer.addImport("kirana_bytecode", modules.bytecode);

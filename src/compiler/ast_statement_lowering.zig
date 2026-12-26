@@ -88,20 +88,18 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                     try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
                 }
                 if (try_stmt.except_count != 0) {
-                    if (try_stmt.except_binding != null or try_stmt.except_match != null) {
-                        try chunk.emit(.{ .op = .pop });
-                    } else {
-                        try chunk.emit(.{ .op = .pop });
-                    }
+                    try chunk.emit(.{ .op = .pop });
                     try self.compileAstStatements(chunk, module, try_stmt.except_first, try_stmt.except_count, names, true, loops, break_targets);
+                    if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
                 } else {
+                    if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
                     try chunk.emit(.{ .op = .raise_value });
                 }
-                if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
                 if (no_match) |match_jump| {
                     const matched_end = chunk.code.items.len;
                     try chunk.emit(.{ .op = .jump, .operand = 0 });
                     chunk.code.items[match_jump].operand = @intCast(chunk.code.items.len);
+                    if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
                     try chunk.emit(.{ .op = .raise_value });
                     chunk.code.items[matched_end].operand = @intCast(chunk.code.items.len);
                 }
@@ -129,6 +127,16 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                     try chunk.emit(.{ .op = .jump, .operand = if (pending) 0 else @intCast(context.continue_target) });
                     if (pending) if (self.ast_state.continue_targets) |targets| try targets.append(self.allocator, jump);
                 } else return error.UnsupportedOperator;
+            },
+            .context => |ctx| {
+                try self.compileAstExpression(chunk, module, ctx.value, names);
+                if (ctx.binding) |binding| {
+                    const slot = try helpers.localSlot(names, self.allocator, binding);
+                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
+                }
+                try chunk.emit(.{ .op = .pop });
+                try self.compileAstStatements(chunk, module, ctx.body_first, ctx.body_count, names, true, loops, break_targets);
+                statement_index = @max(statement_index + 1, ctx.body_first + ctx.body_count) - 1;
             },
             .control => |control| try @import("ast_control_flow.zig").lower(CompileError, self, chunk, module, control, names, loops, break_targets, &statement_index),
             else => return error.UnsupportedOperator,

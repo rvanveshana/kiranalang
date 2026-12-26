@@ -1,81 +1,65 @@
 ---
 title: Quickstart (Trilingual)
-description: Write and run your first KiranaLang program in Kannada Unicode, Kanglish, or English in under 2 minutes.
+description: Write and run your first KiranaLang program in English, Kannada Unicode, or Kanglish.
 ---
 
-import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
-
-KiranaLang files use the **`.krn`** extension. By default, `.krn` files accept **both Kannada Unicode and Kanglish** keywords seamlessly. To use English keywords, add `# kirana: language=en` on line 1 (or pass `--lang en`).
+import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Your First Program
 
-Save any of the snippets below as `hello.krn`:
+Create a file named `hello.krn`. **English is the default profile** — no header comment is required. To write in **Kannada Unicode** or **Kanglish**, put `# kirana: language=kn` on line 1 (or pass `--lang kn`).
 
 <Tabs>
+  <TabItem label="English (Default)">
+```python
+def greet(name: string):
+    return f"Hello, {name}!"
+
+print(greet("KiranaLang"))
+```
+  </TabItem>
   <TabItem label="Kannada Unicode">
 ```python
-# ಕನ್ನಡ ಯೂನಿಕೋಡ್ (default profile)
-ಹೆಸರು = "ಕಿರಣ"
-ಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ, {ಹೆಸರು}!")
+# kirana: language=kn
+ಕ್ರಿಯೆ ನಮಸ್ಕಾರ(ಹೆಸರು: ಪಠ್ಯ):
+    ಕೊಡು f"ನಮಸ್ಕಾರ, {ಹೆಸರು}!"
 
-ಕ್ರಿಯೆ ವರ್ಗ(x: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
-    ಕೊಡು x * x
-
-ಪ್ರತಿ n ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 6):
-    ಮುದ್ರಿಸು(f"{n}^2 = {ವರ್ಗ(n)}")
+ಮುದ್ರಿಸು(ನಮಸ್ಕಾರ("ಕಿರಣ"))
 ```
   </TabItem>
-  <TabItem label="Kanglish (Default)">
+  <TabItem label="Kanglish">
 ```python
-# Kanglish (default profile)
-hesaru = "Kirana"
-mudrisu(f"Namaskara, {hesaru}!")
+# kirana: language=kn
+kriya namaskara(hesaru: padya):
+    kodu f"Namaskara, {hesaru}!"
 
-kriya varga(x: int) -> int:
-    kodu x * x
-
-prati n alli shreni(1, 6):
-    mudrisu(f"{n}^2 = {varga(n)}")
-```
-  </TabItem>
-  <TabItem label="English">
-```python
-# kirana: language=en
-name = "Kirana"
-print(f"Hello, {name}!")
-
-def square(x: int) -> int:
-    return x * x
-
-for n in range(1, 6):
-    print(f"{n}^2 = {square(n)}")
+mudrisu(namaskara("KiranaLang"))
 ```
   </TabItem>
 </Tabs>
 
-## Run, Check, or Compile to Native Machine Code
+## Run, Check, Format & Build
 
 ```bash
-# 1. Static check (lex, parse, resolve, type-check, bytecode verify)
-kirana check hello.krn
-
-# 2. Execute on the fast bytecode VM
+# Run on the bytecode VM (shorthand: `kirana hello.krn`)
 kirana run hello.krn
 
-# 3. Compile AOT to a standalone native binary via Zig/LLVM
-kirana build hello.krn -o hello
-./hello
+# Static syntax, semantic & bytecode verification without executing
+kirana check hello.krn
 
-# 4. Run with debug logging & crash local-variable snapshots
-kirana run --verbose hello.krn
+# Format in place (4-space indentation, LF line endings)
+kirana fmt hello.krn
+
+# Override profile from CLI (useful for headerless Kanglish/Kannada files)
+kirana run --lang kn hello.krn
+
+# Compile supported numeric/OOP programs to a native binary via Zig/LLVM
+kirana build hello.krn -o hello
 ```
 
-<Aside type="note">
-You can also paste any snippet above straight into the **[▶ Live WASM Playground](../../playground/)** and press `Ctrl+Enter` (`Cmd+Enter` on macOS).
-</Aside>
+## Key Syntax Rules
 
-## What's Next?
-
-- Browse the complete **[Trilingual Keyword Reference](../trilingual-guide/)**
-- Dive into **[Variables, Types & Operators](../../guide/variables-and-types/)**
-- Explore **[Colorless Async & Channels](../../guide/async-and-concurrency/)** or **[Serverless HTTP](../../stdlib/web-and-serverless/)**
+1. **Indentation uses spaces only** (4 spaces recommended). Leading tabs raise `TabIndentation`.
+2. **One language profile per file**: Mixing English and Kannada/Kanglish keywords in the same file raises `MixedLanguageKeyword`.
+3. **Header placement**: `# kirana: language=kn` or `# kirana: language=en` must be on **line 1** when used.
+4. **Output goes to `stdout`**, while diagnostics, `--profile` reports, and debug logs go to `stderr`.

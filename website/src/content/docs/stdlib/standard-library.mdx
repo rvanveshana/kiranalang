@@ -1,66 +1,82 @@
 ---
 title: Standard Library Reference
-description: Complete API reference for KiranaLang's minimal, DRY standard library in lib/kirana/.
+description: Complete verified API reference for all 8 built-in KiranaLang standard library modules in lib/kirana/.
 ---
 
-KiranaLang ships a minimal, batteries-included standard library under `lib/kirana/`:
+All 8 standard library modules live in `lib/kirana/*.krn`.
 
 ## `kirana.math`
-
-Checked integer math utilities with overflow and type validation:
-
-- `abs(x: int) -> int` — Absolute value (raises `OverflowError` on min 48-bit int)
-- `min(a, b)` / `max(a, b)` — Minimum and maximum
-- `clamp(value, low, high)` — Clamp `value` into `[low, high]` (raises `ValueError` if `low > high`)
-- `gcd(a: int, b: int) -> int` — Greatest common divisor
-- `lcm(a: int, b: int) -> int` — Least common multiple
-- `pow(base: int, exp: int) -> int` — Integer exponentiation
+| Function | Description |
+| :--- | :--- |
+| `abs(value)` | Checked absolute value (raises `OverflowError` on min 48-bit int) |
+| `minimum(left, right)` | Smaller of two comparable values |
+| `maximum(left, right)` | Larger of two comparable values |
+| `clamp(value, lower, upper)` | Clamps `value` to `[lower, upper]` (raises if `lower > upper`) |
+| `gcd(left: int, right: int)` | Greatest common divisor (checked integer arithmetic) |
+| `pow_int(base: int, exp: int)` | Checked integer exponentiation (`exp >= 0`) |
 
 ## `kirana.collections`
-
-- `sum(items)` — Checked sum of numeric elements (raises `OverflowError` or `TypeError` on invalid elements)
-- `contains(items, target) -> bool` — Membership test
-- `unique(items)` — Deduplicated list preserving order
-- `reverse(items)` — Returns reversed copy
-- `flatten(nested)` — Flattens one level of nested lists
+| Function | Description |
+| :--- | :--- |
+| `sum(values)` | Checked sum of numeric list/tuple elements |
+| `sum_from(values, start)` | Checked sum starting from `start` |
+| `all(values)` | Returns `true` if every element is truthy |
+| `any(values)` | Returns `true` if at least one element is truthy |
 
 ## `kirana.json`
-
-Fast native JSON codec backed by Zig's runtime parser/serializer:
-
-```python
-# kirana: language=en
-from kirana.json import encode, decode
-
-payload = encode({"lang": "KiranaLang", "fast": true, "score": 100})
-parsed = decode(payload)
-print(parsed["lang"])
-```
+| Function | Description |
+| :--- | :--- |
+| `encode(value)` | Encodes ints, floats, bools, strings, `none`, lists, and dicts to JSON |
+| `decode(text: string)` | Parses JSON text into native KiranaLang values (raises `JsonError` on invalid JSON) |
 
 ## `kirana.files`
-
-- `read_text(path: string) -> string` — Read UTF-8 file contents
-- `write_text(path: string, content: string)` — Write UTF-8 text to disk
-- `exists(path: string) -> bool` — Check if a file exists
-- `remove(path: string)` — Delete a file
+| Function | Description |
+| :--- | :--- |
+| `read_text(path: string)` | Reads a UTF-8 file to string |
+| `write_text(path: string, content: string)` | Writes a UTF-8 string to file |
+| `path_join(left: string, right: string)` | Joins two path segments |
+| `basename(path: string)` | Extracts file name component |
+| `dirname(path: string)` | Extracts parent directory component |
+| `env_get(name: string)` | Reads an OS environment variable (or `none`) |
 
 ## `kirana.time`
-
-- `now_ms() -> int` — Current wall-clock timestamp in milliseconds
-- `monotonic_ms() -> int` — High-resolution monotonic clock for benchmarking
-- `sleep_ms(ms: int)` — Non-blocking sleep (yields scheduler when inside an async task)
+| Function | Description |
+| :--- | :--- |
+| `monotonic_ms()` | Monotonic clock timestamp in milliseconds |
+| `wall_ms()` | Wall-clock Unix timestamp in milliseconds |
+| `sleep_ms(ms: int)` | Cooperative sleep for `ms` milliseconds |
 
 ## `kirana.tasks`
-
-- `channel(capacity: int)` — Create a bounded message channel
-- `send(ch, value)` — Send value into channel
-- `recv(ch)` — Receive next value from channel
-- `close(ch)` — Close channel
-
-## `kirana.http`
-
-Robust, timeout-enforced HTTP client (see [Web, Serverless CGI & HTTP](../web-and-serverless/)).
+| Function | Description |
+| :--- | :--- |
+| `channel(capacity: int)` | Creates a bounded channel |
+| `send(ch, value)` / `receive(ch)` | Cooperative send/receive |
+| `send_for(ch, value, timeout_ms: int)` | Send with millisecond timeout |
+| `receive_for(ch, timeout_ms: int)` | Receive with millisecond timeout |
+| `close(ch)` | Closes a channel |
+| `wait_for(task, timeout_ms: int)` | Awaits a task with timeout |
+| `done(task)` | Returns `true` if task finished |
+| `cancel(task)` | Cancels a running task |
+| `release(task)` | Releases a finished task slot |
 
 ## `kirana.testing`
+| Symbol | Description |
+| :--- | :--- |
+| `assert_eq(actual, expected)` | Asserts equality |
+| `assert_ne(actual, unexpected)` | Asserts inequality |
+| `assert_true(value)` / `assert_false(value)` | Asserts boolean truthiness |
+| `assert_contains(container, item)` | Asserts `container.contains(item)` |
+| `assert_raises(fn_body)` | Asserts calling `fn_body()` raises an exception |
+| `TestSuite(name: string)` | Suite class with `before_each(hook)`, `after_each(hook)`, `test(label, fn_case)`, `finish()` |
 
-Customizable unittest framework with suites, hooks, and assertions (see [Unit Testing Framework](../../tooling/testing-framework/)).
+## `kirana.http`
+| Function | Description |
+| :--- | :--- |
+| `request(method, url, body, timeout_ms = 5000)` | Sends an HTTP/1.1 request (`http://` only); returns `{"status", "ok", "body", "url"}` |
+| `get(url, timeout_ms = 5000)` | HTTP `GET` request |
+| `post(url, body, timeout_ms = 5000)` | HTTP `POST` request |
+| `put(url, body, timeout_ms = 5000)` | HTTP `PUT` request |
+| `delete(url, timeout_ms = 5000)` | HTTP `DELETE` request |
+| `req_method()` / `req_path()` / `req_body()` | Reads current request details in `kirana serve` / `kirana cgi` |
+| `respond(status: int, body: string)` | Sets HTTP response status and body |
+| `respond_json(status: int, data)` | Encodes `data` as JSON and sets HTTP response |

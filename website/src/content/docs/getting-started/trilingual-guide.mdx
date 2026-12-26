@@ -1,65 +1,118 @@
 ---
-title: Trilingual Keyword Reference
-description: Complete 1-to-1 mapping across Kannada Unicode, Kanglish, and English keywords, literals, types, and built-in functions.
+title: Trilingual Keyword & Type Reference
+description: Exact 1-to-1 reference of all KiranaLang keywords, types, builtins, and built-in methods across English, Kanglish, and Kannada Unicode.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+This reference is verified directly against `config/constants.zig`, `src/types/type.zig`, `src/compiler/builtins.zig`, and `src/compiler/builtin_methods.zig`.
 
-KiranaLang resolves keywords in **O(1) time** using compile-time `std.StaticStringMap` lookup tables. Kannada Unicode, Kanglish, and English all emit the **exact same bytecode**.
+## Language Profiles
 
-<Aside type="tip">
-The default profile (`kn`) accepts **both Kannada Unicode and Kanglish** in the same file. Pass `--lang en` or put `# kirana: language=en` at the top of a file for English keywords.
-</Aside>
+| Profile | Header (Line 1) | CLI Flag | Default? |
+| :--- | :--- | :--- | :---: |
+| English | `# kirana: language=en` *(optional)* | `--lang en` | **Yes** |
+| Kannada Unicode & Kanglish | `# kirana: language=kn` | `--lang kn` | No |
 
-## Control Flow & Declarations
+:::caution[No Keyword Mixing]
+A single `.krn` file uses either the `en` profile or the `kn` profile. Using a keyword from the other profile raises `MixedLanguageKeyword`. (Member names after `.` are always allowed as identifiers.)
+:::
 
-| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
+## Keywords
+
+| Canonical | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`kn`) |
 | :--- | :--- | :--- | :--- |
-| Function | `ಕ್ರಿಯೆ` | `kriya` | `def` / `function` |
-| Return | `ಕೊಡು` | `kodu` | `return` |
-| Class | `ರೂಪ` | `roopa` | `class` |
-| Public / Private | `ಸಾರ್ವ` / `ಖಾಸಗಿ` | `sarva` / `khasagi` | `public` / `private` |
-| If / Elif / Else | `ಆದರೆ` / `ಇಲ್ಲದಿದ್ದರೆ` / `ಇಲ್ಲ` | `adre` / `illadre` / `illa` | `if` / `elif` / `else` |
-| While loop | `ವರೆಗೆ` | `varege` | `while` |
-| For / In | `ಪ್ರತಿ` / `ಅಲ್ಲಿ` | `prati` / `alli` | `for` / `in` |
-| Break / Continue | `ನಿಲ್ಲು` / `ಮುಂದೆ` | `nillu` / `munde` | `break` / `continue` |
-| Match / Case | `ಹೊಂದಿಸು` / `ಸಂದರ್ಭ` | `hondisu` / `sandarbha` | `match` / `case` |
-| Try / Except / Finally | `ನೋಡು` / `ತಪ್ಪು` / `ಕೊನೆಗೆ` | `nodu` / `tappu` / `konege` | `try` / `except` / `finally` |
-| Raise | `ಎತ್ತು` | `ettu` | `raise` |
-| With / As | `ಜೊತೆ` / `ಆಗಿ` | `jote` / `agi` | `with` / `as` |
-| Pass | `ಬಿಡು` | `bidu` | `pass` |
+| `if` | `if` | `adre` | `ಆದರೆ` |
+| `elif` | `elif` | `inadre` | `ಇಲ್ಲದಿದ್ದರೆ` |
+| `else` | `else` | `illa` | `ಇಲ್ಲ` |
+| `while` | `while` | `vargu` | `ವರೆಗೆ` |
+| `for` | `for` | `prati` | `ಪ್ರತಿ` |
+| `in` | `in` | `alli` | `ಅಲ್ಲಿ` |
+| `is` | `is` | `ide` | `ಇದೆ` |
+| `break` | `break` | `nillu` | `ನಿಲ್ಲು` |
+| `continue` | `continue` | `munde` | `ಮುಂದೆ` |
+| `pass` | `pass` | `bidu` | `ಬಿಡು` |
+| `function` | `def`, `fn`, `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| `return` | `return` | `kodu` | `ಕೊಡು` |
+| `yield` | `yield` | `taru` | `ತರು` |
+| `spawn` | `async`, `spawn` | `asama`, `horabidu` | `ಅಸಮ`, `ಹೊರಬಿಡು` |
+| `wait` | `await`, `wait` | `kaayu` | `ಕಾಯು` |
+| `class` | `class` | `roopa` | `ರೂಪ` |
+| `public` | `public` | `saarva` | `ಸಾರ್ವ` |
+| `private` | `private` | `swanta` | `ಸ್ವಂತ` |
+| `protected` | `protected` | `vansha` | `ವಂಶ` |
+| `internal` | `internal` | `olage` | `ಒಳಗೆ` |
+| `try` | `try` | `nodu` | `ನೋಡು` |
+| `except` | `except` | `tappu` | `ತಪ್ಪು` |
+| `finally` | `finally` | `kone` | `ಕೊನೆ` |
+| `raise` | `raise` | `yese` | `ಎಸೆ` |
+| `with` | `with` | `jote` | `ಜೊತೆ` |
+| `as` | `as` | `aagi` | `ಆಗಿ` |
+| `import` | `import` | `tago` | `ತಗೋ` |
+| `from` | `from` | `inda` | `ಇಂದ` |
+| `and` | `and` | `mattu` | `ಮತ್ತು` |
+| `or` | `or` | `athva` | `ಅಥವಾ` |
+| `not` | `not` | `alla` | `ಅಲ್ಲ` |
+| `true` | `true` | `houdu`, `true` | `ಸರಿ` |
+| `false` | `false` | `sullu`, `false` | `ಸುಳ್ಳು` |
+| `none` | `none` | `shunya`, `none` | `ಶೂನ್ಯ` |
+| `global` *(reserved)* | `global` | `ella` | `ಎಲ್ಲ` |
 
-## Imports & Concurrency
+### Contextual Identifiers
+- **Instance receiver**: `self`, `tanna`, `ತನ್ನ` (all three work inside any class method!)
+- **Superclass dispatch**: `super`, `guru`
+- **Constructor method name**: `init`, `huttu`
 
-| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
-| :--- | :--- | :--- | :--- |
-| Import | `ತಗೋ` | `tago` | `import` |
-| From | `ಇಂದ` | `inda` | `from` |
-| Async call | `ಅಸಮ` | `asama` | `async` |
-| Await task | `ಕಾಯು` | `kaayu` | `await` |
+## Built-in Types
 
-## Literals, Logic & Types
+| Type | English | Kanglish | Kannada Unicode | Runtime Guard? |
+| :--- | :--- | :--- | :--- | :---: |
+| 48-bit signed integer | `int`, `integer` | `sankhye` | `ಸಂಖ್ಯೆ` | Yes |
+| 64-bit float | `float` | `dashamsha` | `ದಶಾಂಶ` | Yes |
+| Boolean | `bool`, `boolean` | `tarka` | `ತರ್ಕ` | Yes |
+| UTF-8 string | `str`, `string` | `padya` | `ಪಠ್ಯ` | Yes |
+| None | `none` | `shunya` | `ಶೂನ್ಯ` | Static |
+| Dynamic | `dynamic` | `dinamika` | — | Dynamic |
+| Function | `function` | `kriya` | `ಕ್ರಿಯೆ` | Static |
+| Never | `never` | — | — | Static |
 
-| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
-| :--- | :--- | :--- | :--- |
-| Boolean true / false | `ನಿಜ` / `ಸುಳ್ಳು` | `nija` / `sullu` | `true` / `false` |
-| Null / None | `ಶೂನ್ಯ` | `none` | `none` |
-| Logical operators | `ಮತ್ತು` / `ಅಥವಾ` / `ಅಲ್ಲ` | `mattu` / `athava` / `alla` | `and` / `or` / `not` |
-| Self reference | `tanna` | `tanna` | `tanna` / `self` |
-| Superclass | `super` | `super` | `super` |
-| Integer type | `ಸಂಖ್ಯೆ` | `int` | `int` |
-| Float type | `ದಶಮಾಂಶ` | `float` | `float` |
-| String type | `ಪಠ್ಯ` | `text` | `string` |
-| Boolean type | `ತರ್ಕ` | `bool` | `bool` |
+## Built-in Functions
 
-## Core Built-in Functions
+| Purpose | English | Kanglish | Kannada Unicode | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Print to stdout | `print(x)` | `mudrisu(x)` | `ಮುದ್ರಿಸು(x)` | 1 argument |
+| Runtime type name | `type(x)` | `vidha(x)` | `ವಿಧ(x)` | 1 argument |
+| Cooperative sleep | `sleep(ms)` | `malagu(ms)` | `ಮಲಗು(ms)` | 1 integer arg (ms) |
+| Loop integer range | `range(...)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` | `for` loops only (1–3 args) |
 
-| Purpose | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
-| :--- | :--- | :--- | :--- |
-| Print to stdout | `ಮುದ್ರಿಸು(x)` | `mudrisu(x)` | `print(x)` |
-| Length | `ಉದ್ದ(x)` | `udda(x)` | `len(x)` |
-| Numeric range | `ಶ್ರೇಣಿ(a, b)` | `shreni(a, b)` | `range(a, b)` |
-| Type tag | `ವಿಧ(x)` | `vidha(x)` | `type(x)` |
-| Convert to string | `ಪಠ್ಯ(x)` | `pathya(x)` | `str(x)` |
-| Convert to int | `ಸಂಖ್ಯೆ(x)` | `sankhye(x)` | `int(x)` |
-| Assert | `ಖಚಿತಪಡಿಸು(c)` | `khachitapadisu(c)` | `assert(c)` |
+:::tip[Collection & String Length]
+KiranaLang uses the method `.length()` / `.gatra()` / `.ಗಾತ್ರ()` instead of a standalone `len()` function.
+:::
+
+## Built-in Methods (Strings, Lists, Dicts & Sets)
+
+| English | Kanglish | Kannada Unicode | Args | Applies To |
+| :--- | :--- | :--- | :---: | :--- |
+| `.lower()` | `.chikku()` | `.ಚಿಕ್ಕದು()` | 0 | String |
+| `.upper()` | `.doddu()` | `.ದೊಡ್ಡದು()` | 0 | String |
+| `.strip()` | `.kadi()` | `.ಕಡಿ()` | 0 | String |
+| `.find(sub)` | `.huduk(sub)` | `.ಹುಡುಕು(sub)` | 1 | String (returns codepoint index or `-1`) |
+| `.replace(old, new)` | `.badla(old, new)` | `.ಬದಲಿಸು(old, new)` | 2 | String |
+| `.split(sep)` | `.ode(sep)` | `.ಒಡೆ(sep)` | 1 | String |
+| `.join(list)` | `.jote(list)` | `.ಜೊತೆ(list)` | 1 | String |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | 0 | String, List, Tuple, Set, Dict |
+| `.append(x)` | `.serisu(x)` | `.ಸೇರಿಸು(x)` | 1 | List |
+| `.insert(i, x)` | `.haku(i, x)` | `.ಹಾಕು(i, x)` | 2 | List |
+| `.remove(x)` | `.tegi(x)` | `.ತೆಗೆ(x)` | 1 | List, Dict |
+| `.contains(x)` | `.olagide(x)` | `.ಒಳಗಿದೆ(x)` | 1 | List, Tuple, Set, Dict |
+| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | 0 | List, Dict |
+| `.pop()` / `.pop(k)` | `.kithu()` / `.kithu(k)` | `.ಕಿತ್ತು()` / `.ಕಿತ್ತು(k)` | 0 / 1 | List (0 args), Dict (1 arg) |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | 0 | List, Dict, Set |
+| `.reverse()` | `.ultha()` | `.ಉಲ್ಟಾ()` | 0 | List |
+| `.sort()` | `.jodisu()` | `.ಜೋಡಿಸು()` | 0 | List |
+| `.get(k)` | `.tago(k)` | `.ತಗೋ(k)` | 1 | Dict |
+| `.update(k, v)` | `.badala(k, v)` | `.ನವೀಕರಿಸು(k, v)` | 2 | Dict |
+| `.keys()` | `.kili()` | `.ಕೀಲಿ()` | 0 | Dict |
+| `.values()` | `.bele()` | `.ಬೆಲೆ()` | 0 | Dict |
+| `.items()` | `.jodi()` | `.ಜೋಡಿ()` | 0 | Dict |
+| `.union(other)` | `.koodu(other)` | `.ಕೂಡು(other)` | 1 | Set |
+| `.intersection(other)` | `.ondu(other)` | `.ಒಂದು(other)` | 1 | Set |
+| `.difference(other)` | `.bere(other)` | `.ಬೇರೆ(other)` | 1 | Set |

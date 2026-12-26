@@ -1,0 +1,65 @@
+# 16: Default English Profile, Edge Cases, Context Blocks & Unicode Strings
+# (No `# kirana: language=en` header required — English is the default profile!)
+
+from kirana.math import clamp # trailing comment on import
+
+# 1. Chained elif (3+ branches) & trailing comments after ':'
+def classify(n: int): # trailing comment on def
+    if n < 0: # negative
+        return "neg"
+    elif n == 0:
+        return "zero"
+    elif n < 10:
+        return "small"
+    else:
+        return "large"
+
+print(f"{classify(-1)},{classify(0)},{classify(5)},{classify(99)}")
+
+# 2. `not` operator precedence (`not a == b` parses as `not (a == b)`)
+print(not 1 == 2)
+print(not 3 == 3)
+
+# 3. `with expr as binding:` context block
+with {"host": "localhost", "port": 8080} as cfg:
+    print(f"{cfg.get('host')}:{cfg.get('port')}")
+
+# 4. `finally` runs even on unhandled inner exception
+log = []
+try:
+    try:
+        log.append("try")
+        x = 1 / 0
+    finally:
+        log.append("finally")
+except ZeroDivisionError as err:
+    log.append("caught")
+print(",".join(log))
+
+# 5. F-strings with calls, slices, and collections
+def square(n: int, delta: int = -1):
+    return n * n + delta
+
+word = "KiranaLang"
+print(f"sq={square(5)} slice={word[0:6]} len={[10, 20, 30].length()}")
+
+# 6. Long string join/replace (> 256 bytes) & Unicode codepoint find()
+parts = []
+for i in range(0, 40):
+    parts.append("kirana-item")
+joined = ",".join(parts)
+replaced = joined.replace("kirana", "ray")
+print(joined.length() > 300)
+print(replaced.length() > 250)
+print("ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ"))
+
+# 7. `self` receiver in English class methods
+class Counter:
+    public def init(start: int):
+        self.value = start
+    public def add(n: int):
+        self.value = self.value + n
+        return self.value
+
+c = Counter(10)
+print(c.add(clamp(50, 0, 25)))

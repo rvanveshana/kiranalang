@@ -30,6 +30,7 @@ pub fn append(comptime Error: type, self: anytype) Error!void {
     const slot = value_runtime.arraySlot(handle) orelse return error.InvalidInstruction;
     if (slot >= self.array_count) return error.InvalidInstruction;
     try collections.append(self.arrays[slot], value);
+    try object_storage.writeBarrierValue(self, handle, value);
     self.stack_top -= 2;
 }
 
@@ -43,6 +44,7 @@ pub fn insert(comptime Error: type, self: anytype) Error!void {
     if (index < 0) return error.InvalidInstruction;
     if (slot >= self.array_count) return error.InvalidInstruction;
     try collections.insert(self.arrays[slot], @intCast(index), value);
+    try object_storage.writeBarrierValue(self, handle, value);
     self.stack_top -= 3;
 }
 

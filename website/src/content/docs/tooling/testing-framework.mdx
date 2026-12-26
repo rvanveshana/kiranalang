@@ -1,64 +1,55 @@
 ---
 title: Unit Testing Framework
-description: Write modular, customizable unit test suites with kirana.testing (TestSuite, hooks, and assertions) and run them with kirana test.
+description: Write and run KiranaLang unit test suites with kirana.testing and kirana test.
 ---
 
-KiranaLang includes a Python `unittest`-inspired testing library (`kirana.testing`) with customizable suites, lifecycle hooks, and expressive assertions.
+## Writing a Test Suite (`kirana.testing`)
 
-## Writing a Test Suite
-
-Save as `tests/language/test_math.krn`:
+Import `TestSuite` and assertion helpers from `kirana.testing`, register test functions (named `def` or single-expression `=>` lambdas), and call `suite.finish()`:
 
 ```python
-# kirana: language=en
-from kirana.testing import TestSuite, assert_eq, assert_true, assert_neq
-from kirana.math import abs, gcd, clamp
-
-suite = TestSuite("Math Suite")
-
-suite.before_each(def():
-    # Runs before every test case
-    return none
+from kirana.testing import (
+    TestSuite, assert_eq, assert_ne, assert_true, assert_false,
+    assert_contains, assert_raises
 )
 
-suite.test("abs handles negative numbers", def():
-    assert_eq(abs(-42), 42)
-    assert_eq(abs(0), 0)
-)
+suite = TestSuite("MathSuite")
 
-suite.test("gcd computes greatest common divisor", def():
-    assert_eq(gcd(48, 18), 6)
-    assert_neq(gcd(7, 5), 2)
-)
+def test_addition():
+    assert_eq(2 + 3, 5)
+    assert_ne(2 + 3, 6)
 
-suite.test("clamp enforces bounds", def():
-    assert_eq(clamp(150, 0, 100), 100)
-    assert_true(clamp(50, 0, 100) == 50)
-)
+def test_collections():
+    items = [1, 2, 3]
+    assert_contains(items, 2)
+    assert_true(items.length() == 3)
+    assert_false(items.contains(99))
 
-suite.run()
+def test_zero_div():
+    def bad():
+        return 1 / 0
+    assert_raises(bad)
+
+suite.test("addition", test_addition)
+suite.test("collections", test_collections)
+suite.test("zero division raises", test_zero_div)
+suite.finish()
 ```
 
-## Running Tests
+Run with:
 
 ```bash
-kirana test tests/language/test_math.krn
+kirana test tests/language/test_all_features.krn
 ```
 
-Sample output:
+## Lifecycle Hooks
 
-```text
-=== Math Suite ===
-  PASS abs handles negative numbers
-  PASS gcd computes greatest common divisor
-  PASS clamp enforces bounds
-Summary: 3 passed, 0 failed
-```
+Use `suite.before_each(hook)` and `suite.after_each(hook)` to run setup and teardown around each test case (`after_each` runs in a `finally` block so it executes even when a test fails).
 
 ## Available Assertions
 
-- `assert_eq(actual, expected)` — Fails with a clear diff if `actual != expected`
-- `assert_neq(actual, unexpected)` — Fails if `actual == unexpected`
-- `assert_true(condition)` — Fails if `condition` is falsy
-- `assert_false(condition)` — Fails if `condition` is truthy
-- `suite.before_each(fn)` / `suite.after_each(fn)` — Per-test setup and teardown hooks
+- `assert_eq(actual, expected)`
+- `assert_ne(actual, unexpected)`
+- `assert_true(value)` / `assert_false(value)`
+- `assert_contains(container, item)`
+- `assert_raises(fn_body)`

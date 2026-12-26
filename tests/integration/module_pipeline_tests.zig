@@ -32,28 +32,28 @@ test "modules retain profiles and isolate identically named helpers" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
     try files.put("left.krn", "# kirana: language=en\nfunction helper():\n    return 1\nfunction left():\n    return helper()\n");
-    try files.put("right.krn", "kriya helper():\n    kodu 2\nkriya right():\n    kodu helper()\n");
-    try files.put("app.krn", "inda left tago left\ninda right tago right\nleft() * 10 + right()\n");
+    try files.put("right.krn", "# kirana: language=kn\nkriya helper():\n    kodu 2\nkriya right():\n    kodu helper()\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda left tago left\ninda right tago right\nleft() * 10 + right()\n");
     try std.testing.expectEqual(@as(i64, 12), try execute(&files, "app.krn"));
 }
 
 test "parameters and local assignments can shadow imported names" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("math.krn", "kriya answer():\n    kodu 42\n");
-    try files.put("app.krn", "inda math tago answer\nkriya identity(answer):\n    kodu answer\nkriya local():\n    answer = 3\n    kodu answer\nidentity(7) + local() + answer()\n");
+    try files.put("math.krn", "# kirana: language=kn\nkriya answer():\n    kodu 42\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda math tago answer\nkriya identity(answer):\n    kodu answer\nkriya local():\n    answer = 3\n    kodu answer\nidentity(7) + local() + answer()\n");
     try std.testing.expectEqual(@as(i64, 52), try execute(&files, "app.krn"));
 }
 
 test "missing modules symbols and private imports are compilation errors" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "inda missing tago x\n1\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda missing tago x\n1\n");
     try std.testing.expectError(error.FileNotFound, execute(&files, "app.krn"));
-    try files.put("app.krn", "inda math tago x\n1\n");
-    try files.put("math.krn", "mudrisu(1)\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda math tago x\n1\n");
+    try files.put("math.krn", "# kirana: language=kn\nmudrisu(1)\n");
     try std.testing.expectError(error.MissingSymbol, execute(&files, "app.krn"));
-    try files.put("math.krn", "swanta kriya x():\n    kodu 1\n");
+    try files.put("math.krn", "# kirana: language=kn\nswanta kriya x():\n    kodu 1\n");
     try std.testing.expectError(error.PrivateSymbol, execute(&files, "app.krn"));
 }
 
@@ -81,10 +81,10 @@ test "root profile overrides are respected by module loading" {
 test "diamond dependencies initialize once and retain source identities" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("leaf.krn", "kriya answer():\n    kodu 42\n");
-    try files.put("left.krn", "inda leaf tago answer\nkriya left():\n    kodu answer()\n");
-    try files.put("right.krn", "inda leaf tago answer\nkriya right():\n    kodu answer()\n");
-    try files.put("app.krn", "inda left tago left\ninda right tago right\nleft() + right()\n");
+    try files.put("leaf.krn", "# kirana: language=kn\nkriya answer():\n    kodu 42\n");
+    try files.put("left.krn", "# kirana: language=kn\ninda leaf tago answer\nkriya left():\n    kodu answer()\n");
+    try files.put("right.krn", "# kirana: language=kn\ninda leaf tago answer\nkriya right():\n    kodu answer()\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda left tago left\ninda right tago right\nleft() + right()\n");
     var loader = Loader.init(std.testing.allocator, Files.read, @ptrCast(&files));
     defer loader.deinit();
     const order = try loader.load("./app.krn");
@@ -108,16 +108,16 @@ test "diamond dependencies initialize once and retain source identities" {
 test "forward inheritance resolves without reading unpublished class metadata" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "roopa Child(Parent):\n    kodu none\nroopa Parent:\n    kriya answer():\n        kodu 42\nchild = Child()\nchild.answer()\n");
+    try files.put("app.krn", "# kirana: language=kn\nroopa Child(Parent):\n    kodu none\nroopa Parent:\n    kriya answer():\n        kodu 42\nchild = Child()\nchild.answer()\n");
     try std.testing.expectEqual(@as(i64, 42), try execute(&files, "app.krn"));
-    try files.put("app.krn", "roopa A(B):\n    kodu none\nroopa B(A):\n    kodu none\n");
+    try files.put("app.krn", "# kirana: language=kn\nroopa A(B):\n    kodu none\nroopa B(A):\n    kodu none\n");
     try std.testing.expectError(error.InvalidFunction, execute(&files, "app.krn"));
 }
 
 fn allocationExercise(allocator: std.mem.Allocator) !void {
     const Provider = struct {
         fn read(_: *anyopaque, memory: std.mem.Allocator, path: []const u8) ![]u8 {
-            const source = if (std.mem.eql(u8, path, "app.krn")) "inda math tago answer\nanswer()\n" else if (std.mem.eql(u8, path, "math.krn")) "kriya answer():\n    kodu 42\n" else return error.FileNotFound;
+            const source = if (std.mem.eql(u8, path, "app.krn")) "# kirana: language=kn\ninda math tago answer\nanswer()\n" else if (std.mem.eql(u8, path, "math.krn")) "# kirana: language=kn\nkriya answer():\n    kodu 42\n" else return error.FileNotFound;
             return memory.dupe(u8, source);
         }
     };

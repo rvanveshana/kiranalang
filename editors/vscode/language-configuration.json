@@ -14,7 +14,18 @@
     { "open": "\"", "close": "\"", "notIn": ["string"] },
     { "open": "'", "close": "'", "notIn": ["string"] }
   ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "folding": {
+    "offSide": true
+  },
   "indentationRules": {
     "increaseIndentPattern": ":\\s*(#.*)?$"
-  }
+  },
+  "wordPattern": "[\\p{L}\\p{N}_\\u0C80-\\u0CFF]+"
 }

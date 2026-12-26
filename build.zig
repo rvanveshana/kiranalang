@@ -40,6 +40,7 @@ pub fn build(b: *std.Build) void {
     wasm_module.addImport("kirana_config", wasm_core.config);
     wasm_module.addImport("kirana_lexer", wasm_core.lexer);
     wasm_module.addImport("kirana_parser", wasm_lang.parser);
+    wasm_module.addImport("kirana_semantic", wasm_compiler.semantic);
     wasm_module.addImport("kirana_compiler", wasm_compiler.compiler);
     wasm_module.addImport("kirana_vm", wasm_runtime.vm);
     const wasm_exe = b.addExecutable(.{ .name = "kirana-playground", .root_module = wasm_module });

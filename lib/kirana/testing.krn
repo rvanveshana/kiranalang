@@ -49,19 +49,20 @@ class TestSuite:
         tanna.after_hook = hook
 
     public def test(label: string, fn_case):
-        if tanna.before_hook != none:
-            hook = tanna.before_hook
-            hook()
         try:
+            if self.before_hook != none:
+                hook = self.before_hook
+                hook()
             fn_case()
-            tanna.passed = tanna.passed + 1
-            print(f"  PASS {tanna.name} :: {label}")
+            self.passed = self.passed + 1
+            print(f"  PASS {self.name} :: {label}")
         except err:
-            tanna.failed = tanna.failed + 1
-            print(f"  FAIL {tanna.name} :: {label}")
-        if tanna.after_hook != none:
-            after = tanna.after_hook
-            after()
+            self.failed = self.failed + 1
+            print(f"  FAIL {self.name} :: {label}")
+        finally:
+            if self.after_hook != none:
+                after = self.after_hook
+                after()
 
     public def finish():
         print(f"Suite [{tanna.name}]: {tanna.passed} passed, {tanna.failed} failed")

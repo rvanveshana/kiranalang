@@ -149,7 +149,10 @@ pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
         if (seen.contains(key)) continue;
         try seen.put(key, {});
         switch (kind) {
-            .string => if (index < self.strings.items.len and self.collector.isManaged(@ptrCast(self.strings.items[index]))) try addRoot(self, @ptrCast(self.strings.items[index])) else return error.InvalidInstruction,
+            .string => if (index < self.strings.items.len and self.collector.isManaged(@ptrCast(self.strings.items[index]))) {
+                try addRoot(self, @ptrCast(self.strings.items[index]));
+                self.string_map.put(self.allocator, self.strings.items[index].bytes, index) catch return error.OutOfMemory;
+            } else return error.InvalidInstruction,
             .array, .tuple, .set => {
                 if (index >= self.array_count or !self.collector.isManaged(@ptrCast(self.arrays[index]))) return error.InvalidInstruction;
                 try addRoot(self, @ptrCast(self.arrays[index]));
