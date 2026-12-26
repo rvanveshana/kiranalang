@@ -1,0 +1,99 @@
+---
+title: Functions & Closures
+description: First-class functions, default arguments, lambdas, lexical closures, recursion, and higher-order functions in KiranaLang.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Defining Functions
+
+Functions are declared with `def` / `function` (English), `kriya` (Kanglish), or `ಕ್ರಿಯೆ` (Kannada Unicode).
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ಕ್ರಿಯೆ ಶುಭಾಶಯ(ಹೆಸರು: ಪಠ್ಯ, ಪೂರ್ವಪ್ರತ್ಯಯ: ಪಠ್ಯ = "ನಮಸ್ಕಾರ") -> ಪಠ್ಯ:
+    ಕೊಡು f"{ಪೂರ್ವಪ್ರತ್ಯಯ}, {ಹೆಸರು}!"
+
+ಮುದ್ರಿಸು(ಶುಭಾಶಯ("ಕಿರಣ"))
+ಮುದ್ರಿಸು(ಶುಭಾಶಯ("ಕಿರಣ", "ಸ್ವಾಗತ"))
+```
+  </TabItem>
+  <TabItem label="Kanglish">
+```python
+kriya shubhashaya(hesaru: text, prefix: text = "Namaskara") -> text:
+    kodu f"{prefix}, {hesaru}!"
+
+mudrisu(shubhashaya("Kirana"))
+mudrisu(shubhashaya("Kirana", "Svagata"))
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+def greet(name: string, prefix: string = "Hello") -> string:
+    return f"{prefix}, {name}!"
+
+print(greet("Kirana"))
+print(greet("Kirana", "Welcome"))
+```
+  </TabItem>
+</Tabs>
+
+## Arrow Lambdas (`=>`)
+
+Single-expression anonymous functions use the compact `=>` syntax:
+
+```python
+# kirana: language=en
+double = def(x) => x * 2
+add = def(a, b) => a + b
+print(double(21))  # 42
+print(add(10, 32)) # 42
+```
+
+## Lexical Closures & Mutable Captures
+
+Nested functions capture variables from their enclosing lexical scopes via GC-managed cells:
+
+```python
+# kirana: language=en
+def make_counter(start: int):
+    count = start
+    def next_val():
+        count = count + 1
+        return count
+    return next_val
+
+c = make_counter(10)
+print(c())  # 11
+print(c())  # 12
+print(c())  # 13
+```
+
+## Higher-Order Functions
+
+Functions are first-class values that can be stored in lists, dicts, or passed as arguments:
+
+```python
+# kirana: language=en
+def apply_twice(fn, value):
+    return fn(fn(value))
+
+inc = def(n) => n + 5
+print(apply_twice(inc, 10))  # 20
+```
+
+## Recursion
+
+KiranaLang supports direct and mutual recursion with overflow protection (`CallStackOverflowError [553]`):
+
+```python
+# kirana: language=en
+def fib(n: int) -> int:
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+print(fib(15))  # 610
+```

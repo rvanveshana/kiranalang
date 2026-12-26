@@ -1,0 +1,47 @@
+---
+title: Native AOT & Benchmarks
+description: Cross-language performance benchmarks comparing KiranaLang VM and Native AOT (kirana build) against Python 3.13, Node.js V8, and Go AOT.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+KiranaLang gives you **two execution tiers** from the exact same `.krn` source code:
+1. **Bytecode VM (`kirana run`)**: Instant startup (~24–30 ms), fast NaN-boxed dispatch, SMP allocator, O(1) GC root map, and inline 8-slot call frames.
+2. **Native AOT (`kirana build`)**: Lowers KiranaLang directly to native Zig/LLVM machine code (`-OReleaseFast`), eliminating VM interpreter overhead for CPU-bound workloads.
+
+## Bytecode VM Benchmarks (`ReleaseFast`)
+
+Measured on Windows x86_64 (median of 3 runs via `./tools/run_benchmarks.ps1`). KiranaLang beats **Python 3.13 on 9/9 workloads** (up to **12.6× faster**), **Node.js V8 on 8/9 workloads**, and **Go AOT on 5/9 end-to-end workloads**:
+
+| Workload | KiranaLang VM | Python 3.13 | Node.js (V8) | Go (AOT) | Kirana vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | **30.05 ms** | 166.56 ms | 371.17 ms | 32.03 ms | **5.54× faster** |
+| Collections (`collections_work`) | **23.95 ms** | 50.92 ms | 85.66 ms | 30.77 ms | **2.13× faster** |
+| Dictionaries (`dict_work`) | **27.86 ms** | 48.24 ms | 83.78 ms | 32.15 ms | **1.73× faster** |
+| Strings (`strings_work`) | **29.23 ms** | 50.47 ms | 92.93 ms | 32.51 ms | **1.73× faster** |
+| JSON Encode/Decode (`json_work`) | **30.52 ms** | 101.01 ms | 87.61 ms | 33.63 ms | **3.31× faster** |
+| Async/Await (`async_work`) | **38.11 ms** | 480.58 ms | 79.88 ms | 31.28 ms | **12.61× faster** |
+| OOP & `super` (`oop_work`) | **44.99 ms** | 57.81 ms | 80.32 ms | 31.98 ms | **1.28× faster** |
+| Arithmetic Loop (`loop_sum`, 1M) | **94.13 ms** | 212.26 ms | 124.51 ms | 32.66 ms | **2.25× faster** |
+| Recursion (`fib(28)`) | **94.22 ms** | 138.52 ms | 84.84 ms | 32.75 ms | **1.47× faster** |
+
+## Native AOT Mode (`kirana build`) — Beats Go AOT 4/4
+
+For hot CPU loops and recursion, compile natively with `kirana build <file.krn> -o app`:
+
+| Workload | Result | Kirana AOT (`kirana build`) | Go AOT | Kirana AOT vs Go |
+| :--- | :---: | :---: | :---: | :---: |
+| `loop_sum` (1,000,000 iters) | `499999500000` | **24.64 ms** | 32.66 ms | **1.33× faster than Go** |
+| `fib(28)` (recursive) | `317811` | **24.60 ms** | 32.75 ms | **1.33× faster than Go** |
+| `oop_work` (100k OOP dispatches) | `100000` | **25.00 ms** | 31.98 ms | **1.28× faster than Go** |
+| `startup` (cold binary launch) | `ok` | **24.42 ms** | 32.03 ms | **1.31× faster than Go** |
+
+<Aside type="note">
+Why is the VM slower than Go on `loop_sum` / `fib(28)` / `oop_work`? A bytecode interpreter dispatches one opcode per iteration (~10–15 CPU cycles + NaN-tag checks), whereas Go AOT compiles directly to native machine registers. KiranaLang's `kirana build` AOT backend closes that gap completely — emitting native Zig/LLVM code with no GC runtime pause overhead!
+</Aside>
+
+## Reproduce Locally
+
+```powershell
+./tools/run_benchmarks.ps1
+```

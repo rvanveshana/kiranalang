@@ -1,0 +1,66 @@
+---
+title: Standard Library Reference
+description: Complete API reference for KiranaLang's minimal, DRY standard library in lib/kirana/.
+---
+
+KiranaLang ships a minimal, batteries-included standard library under `lib/kirana/`:
+
+## `kirana.math`
+
+Checked integer math utilities with overflow and type validation:
+
+- `abs(x: int) -> int` — Absolute value (raises `OverflowError` on min 48-bit int)
+- `min(a, b)` / `max(a, b)` — Minimum and maximum
+- `clamp(value, low, high)` — Clamp `value` into `[low, high]` (raises `ValueError` if `low > high`)
+- `gcd(a: int, b: int) -> int` — Greatest common divisor
+- `lcm(a: int, b: int) -> int` — Least common multiple
+- `pow(base: int, exp: int) -> int` — Integer exponentiation
+
+## `kirana.collections`
+
+- `sum(items)` — Checked sum of numeric elements (raises `OverflowError` or `TypeError` on invalid elements)
+- `contains(items, target) -> bool` — Membership test
+- `unique(items)` — Deduplicated list preserving order
+- `reverse(items)` — Returns reversed copy
+- `flatten(nested)` — Flattens one level of nested lists
+
+## `kirana.json`
+
+Fast native JSON codec backed by Zig's runtime parser/serializer:
+
+```python
+# kirana: language=en
+from kirana.json import encode, decode
+
+payload = encode({"lang": "KiranaLang", "fast": true, "score": 100})
+parsed = decode(payload)
+print(parsed["lang"])
+```
+
+## `kirana.files`
+
+- `read_text(path: string) -> string` — Read UTF-8 file contents
+- `write_text(path: string, content: string)` — Write UTF-8 text to disk
+- `exists(path: string) -> bool` — Check if a file exists
+- `remove(path: string)` — Delete a file
+
+## `kirana.time`
+
+- `now_ms() -> int` — Current wall-clock timestamp in milliseconds
+- `monotonic_ms() -> int` — High-resolution monotonic clock for benchmarking
+- `sleep_ms(ms: int)` — Non-blocking sleep (yields scheduler when inside an async task)
+
+## `kirana.tasks`
+
+- `channel(capacity: int)` — Create a bounded message channel
+- `send(ch, value)` — Send value into channel
+- `recv(ch)` — Receive next value from channel
+- `close(ch)` — Close channel
+
+## `kirana.http`
+
+Robust, timeout-enforced HTTP client (see [Web, Serverless CGI & HTTP](/kiranalang/stdlib/web-and-serverless/)).
+
+## `kirana.testing`
+
+Customizable unittest framework with suites, hooks, and assertions (see [Unit Testing Framework](/kiranalang/tooling/testing-framework/)).

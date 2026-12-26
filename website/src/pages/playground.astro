@@ -1,0 +1,187 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KiranaLang Live Playground — Run Kannada & English Code in Browser (WASM)</title>
+  <meta name="description" content="Run KiranaLang directly in your browser via WebAssembly on Windows, macOS, Linux, Android, or iOS. Zero installation required." />
+  <style>
+    :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --accent: #f59e0b; --text: #f8fafc; --muted: #94a3b8; --ok: #22c55e; --err: #ef4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--border); }
+    .brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; font-size: 1.15rem; }
+    .brand a { color: var(--text); text-decoration: none; }
+    .brand span { color: var(--accent); }
+    .nav-link { font-size: .88rem; color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: .3rem .65rem; }
+    .nav-link:hover { color: var(--text); border-color: var(--accent); }
+    .controls { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+    select, button { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: .48rem .85rem; font-size: .9rem; cursor: pointer; }
+    button.primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; }
+    button.primary:hover { filter: brightness(1.08); }
+    main { flex: 1; display: grid; grid-template-columns: 1.2fr .8fr; gap: 1rem; padding: 1.25rem; max-width: 1440px; width: 100%; margin: 0 auto; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+    .card-head { padding: .65rem 1rem; border-bottom: 1px solid var(--border); font-size: .85rem; color: var(--muted); display: flex; justify-content: space-between; gap: 1rem; }
+    textarea { flex: 1; min-height: 440px; width: 100%; background: transparent; color: var(--text); border: none; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .95rem; line-height: 1.55; resize: vertical; outline: none; }
+    pre { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; flex: 1; }
+    .ok { color: var(--ok); }
+    .err { color: var(--err); }
+    footer { text-align: center; padding: .75rem; color: var(--muted); font-size: .82rem; border-top: 1px solid var(--border); }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <a href={`${base}/`}>☀ <span>KiranaLang</span> Playground</a>
+      <a class="nav-link" href={`${base}/getting-started/quickstart/`}>← Back to Docs</a>
+    </div>
+    <div class="controls">
+      <select id="preset">
+        <option value="kn_unicode">Kannada Unicode (ಕನ್ನಡ)</option>
+        <option value="kanglish">Kanglish (Default .krn)</option>
+        <option value="en_oop">English (OOP + Closures + Loops)</option>
+        <option value="fib">Recursive Fibonacci (fib(20))</option>
+        <option value="traceback">Error &amp; Traceback Demo</option>
+      </select>
+      <select id="profile">
+        <option value="kn">Profile: Kannada / Kanglish</option>
+        <option value="en">Profile: English</option>
+      </select>
+      <button id="shareBtn" title="Copy shareable playground URL">🔗 Share</button>
+      <button id="runBtn" class="primary">▶ Run in Browser (WASM)</button>
+    </div>
+  </header>
+  <main>
+    <section class="card">
+      <div class="card-head"><span>Editor (<code>main.krn</code> · Ctrl/Cmd+Enter to run)</span><span id="wasmStatus">Loading WASM VM…</span></div>
+      <textarea id="editor" spellcheck="false"></textarea>
+    </section>
+    <section class="card">
+      <div class="card-head"><span>Program Output</span><span id="timing"></span></div>
+      <pre id="output">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre>
+    </section>
+  </main>
+  <footer>KiranaLang by <strong>Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank">RV Anveshana</a> · Runs 100% client-side in WebAssembly on any OS</footer>
+  <script define:vars={{ wasmBase: base }}>
+    const PRESETS = {
+      kn_unicode: {
+        profile: "kn",
+        code: `# ಕನ್ನಡ ಯೂನಿಕೋಡ್ — ನೇರವಾಗಿ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ರನ್ ಆಗುತ್ತದೆ!\nರೂಪ ಖಾತೆ:\n    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):\n        tanna.ಹೆಸರು = ಹೆಸರು\n        tanna.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್\n    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ):\n        tanna.ಬ್ಯಾಲೆನ್ಸ್ = tanna.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ\n        ಕೊಡು tanna.ಬ್ಯಾಲೆನ್ಸ್\n\nಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)\nಅಂತಿಮ = ಗ್ರಾಹಕ.ಜಮಾ(500)\nಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಅಂತಿಮ}")\n`
+      },
+      kanglish: {
+        profile: "kn",
+        code: `# Kanglish default profile\nkriya square(n: int):\n    kodu n * n\n\npatti = [4, 2, 5, 1, 3]\npatti.jodisu()\n\nprati x alli patti:\n    mudrisu(f"{x}^2 = {square(x)}")\n`
+      },
+      en_oop: {
+        profile: "en",
+        code: `# kirana: language=en\nclass Animal:\n    public def init(name: string):\n        tanna.name = name\n    public def speak():\n        return tanna.name + " says hello!"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " Woof!"\n\ndog = Dog("Kirana")\nprint(dog.speak())\n`
+      },
+      fib: {
+        profile: "en",
+        code: `# kirana: language=en\ndef fib(n: int):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n\nprint(f"fib(20) = {fib(20)}")\n`
+      },
+      traceback: {
+        profile: "en",
+        code: `# kirana: language=en\ndef divide(a: int, b: int):\n    return a / b\n\ndef compute(x: int):\n    return divide(x, 0)\n\nprint(compute(42))\n`
+      }
+    };
+
+    let wasm = null;
+    const editor = document.getElementById("editor");
+    const preset = document.getElementById("preset");
+    const profile = document.getElementById("profile");
+    const output = document.getElementById("output");
+    const timing = document.getElementById("timing");
+    const status = document.getElementById("wasmStatus");
+
+    function loadPreset(key) {
+      editor.value = PRESETS[key].code;
+      profile.value = PRESETS[key].profile;
+    }
+    preset.addEventListener("change", () => loadPreset(preset.value));
+    if (location.hash.startsWith("#code=")) {
+      try {
+        const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
+        editor.value = payload.code || PRESETS.kn_unicode.code;
+        profile.value = payload.profile || "kn";
+      } catch (_) { loadPreset("kn_unicode"); }
+    } else {
+      loadPreset("kn_unicode");
+    }
+
+    async function initWasm() {
+      const candidates = [
+        `${wasmBase}/kirana-playground.wasm`,
+        "./kirana-playground.wasm",
+        "../kirana-playground.wasm"
+      ];
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const bytes = await res.arrayBuffer();
+          const mod = await WebAssembly.instantiate(bytes, {});
+          wasm = mod.instance.exports;
+          status.textContent = "WASM VM Ready (" + Math.round(bytes.byteLength / 1024) + " KB)";
+          status.className = "ok";
+          runCode();
+          return;
+        } catch (_) {}
+      }
+      status.textContent = "WASM binary not found — run `zig build wasm`";
+      status.className = "err";
+    }
+
+    function runCode() {
+      if (!wasm) {
+        output.className = "err";
+        output.textContent = "WASM VM not loaded yet.";
+        return;
+      }
+      const encoded = new TextEncoder().encode(editor.value);
+      const ptr = wasm.kirana_wasm_buffer();
+      new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
+      const t0 = performance.now();
+      const instructions = wasm.kirana_run(ptr, encoded.length, profile.value === "en" ? 1 : 0);
+      const dt = (performance.now() - t0).toFixed(2);
+      const outPtr = wasm.kirana_output_ptr();
+      const outLen = wasm.kirana_output_len();
+      const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
+      if (instructions >= 0) {
+        output.className = "ok";
+        timing.textContent = `${dt} ms · ${instructions} ops`;
+        output.textContent = text || "(program exited with no output)";
+      } else {
+        output.className = "err";
+        timing.textContent = `${dt} ms · error`;
+        output.textContent = text || `Error code ${instructions}`;
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", runCode);
+    document.getElementById("shareBtn").addEventListener("click", () => {
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ profile: profile.value, code: editor.value }))));
+      const url = location.origin + location.pathname + "#code=" + encoded;
+      history.replaceState(null, "", "#code=" + encoded);
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      timing.textContent = "Share link copied!";
+    });
+    editor.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); runCode(); }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const s = editor.selectionStart, end = editor.selectionEnd;
+        editor.value = editor.value.slice(0, s) + "    " + editor.value.slice(end);
+        editor.selectionStart = editor.selectionEnd = s + 4;
+      }
+    });
+
+    initWasm();
+  </script>
+</body>
+</html>

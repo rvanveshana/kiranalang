@@ -1,0 +1,59 @@
+---
+title: Web, Serverless CGI & HTTP
+description: Build zero-boilerplate HTTP/1.1 servers, PHP-style serverless CGI endpoints, and timeout-enforced HTTP clients in KiranaLang.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+KiranaLang combines the **zero-boilerplate simplicity of PHP** (write a single file, serve HTTP immediately) with the **performance of a compiled bytecode VM** (compile once, run per request).
+
+## 1. Built-in HTTP/1.1 Server (`kirana serve`)
+
+Write a single `app.krn` file with a `handle(req)` function:
+
+```python
+# kirana: language=en
+def handle(req):
+    path = req["path"]
+    method = req["method"]
+    if path == "/health":
+        return {"status": 200, "body": "{\"ok\":true}"}
+    return {"status": 200, "body": f"KiranaLang handled {method} {path}"}
+```
+
+Start the server with one command:
+
+```bash
+kirana serve --port 8080 app.krn
+```
+
+KiranaLang compiles `app.krn` **once** at startup and executes `handle(req)` in an isolated VM instance per incoming HTTP request.
+
+## 2. Zero-Boilerplate Serverless CGI (`kirana cgi`)
+
+Run the **exact same `app.krn` file** behind Nginx, Apache, AWS Lambda custom runtimes, or any CGI-compatible serverless gateway with zero code changes:
+
+```bash
+REQUEST_METHOD=GET PATH_INFO=/health kirana cgi app.krn
+# Status: 200 OK
+# Content-Type: text/plain; charset=utf-8
+#
+# {"ok":true}
+```
+
+## 3. Robust HTTP Client (`kirana.http`)
+
+Unlike Python's `requests` (which defaults to infinite timeouts and can hang production services), `kirana.http` enforces **explicit timeouts** and structured responses:
+
+```python
+# kirana: language=en
+from kirana.http import get, post
+
+res = get("https://httpbin.org/get", timeout_ms=5000)
+print(res["status"])
+print(res["body"])
+```
+
+<Aside type="tip">
+Every HTTP client call returns a structured dictionary `{"status": int, "body": string}` and raises `TimeoutError (607)` or `IoError (605)` cleanly on failure.
+</Aside>

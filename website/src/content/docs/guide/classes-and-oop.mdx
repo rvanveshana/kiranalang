@@ -1,0 +1,76 @@
+---
+title: Classes, OOP & Context Managers
+description: Classes, constructors, single inheritance with super, encapsulation, and with-statement context managers in KiranaLang.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Classes & Constructors
+
+Classes are declared with `class` (English), `roopa` (Kanglish), or `ರೂಪ` (Kannada Unicode). Use `init` for constructors and `tanna` (or `self`) to access instance fields.
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ರೂಪ ವಾಹನ:
+    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ವೇಗ: ಸಂಖ್ಯೆ):
+        tanna.ಹೆಸರು = ಹೆಸರು
+        tanna.ವೇಗ = ವೇಗ
+
+    ಸಾರ್ವ ಕ್ರಿಯೆ ವಿವರ() -> ಪಠ್ಯ:
+        ಕೊಡು f"{tanna.ಹೆಸರು} ({tanna.ವೇಗ} km/h)"
+
+ರೂಪ ಕಾರು(ವಾಹನ):
+    ಸಾರ್ವ ಕ್ರಿಯೆ ವಿವರ() -> ಪಠ್ಯ:
+        ಕೊಡು super.ವಿವರ() + " [ಕಾರು]"
+
+c = ಕಾರು("ಕಿರಣ EV", 120)
+ಮುದ್ರಿಸು(c.ವಿವರ())
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+class Vehicle:
+    public def init(name: string, speed: int):
+        tanna.name = name
+        tanna.speed = speed
+
+    public def describe() -> string:
+        return f"{tanna.name} ({tanna.speed} km/h)"
+
+class Car(Vehicle):
+    public def describe() -> string:
+        return super.describe() + " [Car]"
+
+c = Car("Kirana EV", 120)
+print(c.describe())
+```
+  </TabItem>
+</Tabs>
+
+## Inheritance & `super`
+
+- KiranaLang supports clean **single inheritance**: `class Child(Base):`.
+- If `Child` does not define its own `init`, the parent class's `init` constructor is automatically inherited.
+- Call overridden base methods with `super.method(...)`.
+- Method visibility supports `public` (`sarva` / `ಸಾರ್ವ`) and `private` (`khasagi` / `ಖಾಸಗಿ`).
+
+## Context Managers (`with ... as ...:`)
+
+Manage resources deterministically with `with` (`jote` / `ಜೊತೆ`) and `as` (`agi` / `ಆಗಿ`):
+
+```python
+# kirana: language=en
+class ManagedResource:
+    public def init(label: string):
+        tanna.label = label
+    public def __enter__():
+        print(f"open: {tanna.label}")
+        return tanna
+    public def __exit__():
+        print(f"close: {tanna.label}")
+
+with ManagedResource("db-pool") as res:
+    print(f"using {res.label}")
+```

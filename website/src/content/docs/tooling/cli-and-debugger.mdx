@@ -1,0 +1,68 @@
+---
+title: CLI, Debugger & Logging
+description: Complete kirana CLI reference, interactive source-level debugger, structured debug logging, and diagnostic formats.
+---
+
+## CLI Commands
+
+```text
+Usage: kirana <command> [options] <file.krn>
+```
+
+| Command | Description |
+| :--- | :--- |
+| `kirana run <file.krn>` | Compile and execute on the bytecode VM |
+| `kirana check <file.krn>` | Lex, parse, resolve, type-check, and verify bytecode without running |
+| `kirana build <file.krn> -o app` | Compile AOT to a native standalone binary via Zig/LLVM |
+| `kirana test <suite.krn>` | Execute a `kirana.testing` unit test suite |
+| `kirana debug [--break LINE] <file.krn>` | Launch interactive source-level CLI debugger |
+| `kirana serve --port 8080 <app.krn>` | Start built-in HTTP/1.1 server (compile once, run per request) |
+| `kirana cgi <app.krn>` | Execute as a stateless CGI serverless HTTP handler |
+| `kirana fmt <file.krn>` | Format KiranaLang source code in place |
+| `kirana fmt-check <file.krn>` | Exit non-zero if formatting differs (CI gate) |
+| `kirana trace <file.krn>` | Disassemble verified bytecode, then execute |
+| `kirana bytecode <file.krn>` | Print verified bytecode with source map locations |
+| `kirana tokens <file.krn>` | Print the lexer token stream |
+
+## CLI Options & Structured Debug Logging
+
+| Flag / Env | Description |
+| :--- | :--- |
+| `--lang kn \| en` | Override source language profile |
+| `--diagnostic-format human \| compact \| json` | Machine-readable JSON or compact editor diagnostics |
+| `-v`, `--verbose` | Enable debug phase logging (`[kirana:DEBUG:*]`) and crash local-variable snapshots |
+| `--log-level error \| warn \| info \| debug \| trace` | Fine-grained logging level (also configurable via `KIRANA_LOG`) |
+| `--profile` | Print phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and VM/GC counters |
+
+Example debug run:
+
+```bash
+KIRANA_LOG=debug kirana run app.krn
+# [kirana:DEBUG:load] loaded 'app.krn' (342 bytes, mode=run)
+# [kirana:DEBUG:lex] tokenized 74 tokens (lang=en)
+# [kirana:DEBUG:parse] parsed 5 top-level statements (0 diagnostics)
+# [kirana:DEBUG:compile] emitted 48 bytecode instructions (3 functions)
+# [kirana:DEBUG:vm] executing chunk (48 instructions)
+```
+
+## Interactive Source-Level Debugger (`kirana debug`)
+
+Launch the debugger and break immediately or at a specific line:
+
+```bash
+kirana debug --break 12 app.krn
+```
+
+| Command | Alias | Action |
+| :--- | :--- | :--- |
+| `b <line>` | — | Set source-line breakpoint |
+| `s` | `step` | Step into next instruction / call |
+| `n` | `next` | Step over function call |
+| `o` | `out` | Step out of current frame |
+| `c` | `continue` | Resume execution until next breakpoint or end |
+| `p` | `stack` | Inspect VM operand stack and current frame locals |
+| `bt` | — | Print call stack backtrace |
+| `l` | `list` | Show surrounding source lines around current IP |
+| `q` | `quit` | Exit debugger |
+
+If a runtime exception occurs during a debug session, `kirana debug` prints the full line-numbered diagnostic, raised exception details, Python-style traceback, and local variable snapshot.

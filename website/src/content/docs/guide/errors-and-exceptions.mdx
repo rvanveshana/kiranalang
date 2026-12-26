@@ -1,0 +1,87 @@
+---
+title: Errors, Exceptions & Tracebacks
+description: Structured exception handling with nested try/except/finally, error codes, rich source diagnostics, and Python-style tracebacks.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+## Handling Exceptions (`try` / `except` / `finally`)
+
+KiranaLang maintains a full exception handler stack, supporting arbitrarily **nested `try`/`except`/`finally`** blocks across function calls.
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ನೋಡು:
+    ಫಲಿತಾಂಶ = 10 / 0
+ತಪ್ಪು ದೋಷ:
+    ಮುದ್ರಿಸು(f"ದೋಷ ಸಿಕ್ಕಿತು: {ದೋಷ}")
+ಕೊನೆಗೆ:
+    ಮುದ್ರಿಸು("ಸ್ವಚ್ಛಗೊಳಿಸುವಿಕೆ ಮುಗಿಯಿತು")
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+try:
+    result = 10 / 0
+except err:
+    print(f"Caught error: {err}")
+finally:
+    print("Cleanup complete")
+```
+  </TabItem>
+</Tabs>
+
+## Raising Custom Exceptions (`raise` / `ettu` / `ಎತ್ತು`)
+
+You can raise a string message, a structured dictionary (`{"name": ..., "code": ..., "message": ...}`), or a standard numeric error code:
+
+```python
+# kirana: language=en
+def withdraw(balance: int, amount: int) -> int:
+    if amount > balance:
+        raise "InsufficientFunds: withdrawal exceeds balance"
+    return balance - amount
+```
+
+## Built-in Exception Codes
+
+| Exception | Code | Trigger |
+| :--- | :---: | :--- |
+| `ValueError` | `400` | Invalid value or domain error |
+| `TypeError` | `401` | Wrong type for operation or type annotation |
+| `RuntimeError` | `500` | General runtime failure |
+| `ZeroDivisionError` | `511` | Integer or float division/modulo by zero |
+| `OverflowError` | `512` | Signed 48-bit integer overflow |
+| `IndexError` | `521` | List or string index out of bounds |
+| `KeyError` | `522` | Dictionary key not found |
+| `CallStackOverflowError` | `553` | Recursion depth exceeded |
+| `CancelledError` | `600` | Async task cancellation |
+| `ChannelClosedError` | `601` | Send/receive on a closed channel |
+| `JsonError` | `604` | Malformed JSON input |
+| `IoError` | `605` | File or environment I/O error |
+| `AssertionError` | `606` | `assert(...)` condition evaluated false |
+| `TimeoutError` | `607` | HTTP or task deadline exceeded |
+
+## Reading Diagnostics & Tracebacks
+
+When an uncaught error occurs, KiranaLang prints a line-numbered context snippet, an actionable `= note:` hint, and a clickable Python-style traceback:
+
+```text
+app.krn:3:12: error[KIRANA-RUNTIME-001]: ZeroDivisionError (511): division by zero; check the divisor before dividing
+     |
+   2 | def divide(a: int, b: int):
+>  3 |     return a / b
+     |            ^
+     = note: guard the divisor against 0 before dividing
+Traceback (most recent call last):
+  File "app.krn:6:12", in compute
+    return divide(x, 0)
+  File "app.krn:3:12", in divide
+    return a / b
+```
+
+<Aside type="tip">
+Run with `kirana run --verbose app.krn` (or `KIRANA_LOG=debug`) to also inspect phase logs and a **local-variable snapshot** (`ip`, `frame`, `$0=...`) at the exact crash point.
+</Aside>

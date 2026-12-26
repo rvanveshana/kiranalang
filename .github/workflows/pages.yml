@@ -1,4 +1,4 @@
-name: Deploy Playground to GitHub Pages
+name: Deploy Docs & WASM Playground to GitHub Pages
 
 on:
   push:
@@ -29,18 +29,27 @@ jobs:
           version: 0.17.1
       - name: Build KiranaLang WebAssembly Playground
         run: zig build wasm --summary all
-      - name: Assemble GitHub Pages site
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install Astro Docs dependencies
+        working-directory: website
+        run: npm ci
+      - name: Stage WASM binary and build Astro Starlight docs
         run: |
-          mkdir -p _site
-          touch _site/.nojekyll
-          cp playground/index.html _site/index.html
-          cp zig-out/bin/kirana-playground.wasm _site/kirana-playground.wasm
+          mkdir -p website/public
+          cp zig-out/bin/kirana-playground.wasm website/public/kirana-playground.wasm
+          npm --prefix website run build
+          touch website/dist/.nojekyll
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: _site
+          path: website/dist
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

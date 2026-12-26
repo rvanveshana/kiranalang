@@ -1,0 +1,84 @@
+---
+title: Strings & Collections
+description: UTF-8 strings, lists, tuples, sets, dictionaries, slicing, and built-in collection methods in KiranaLang.
+---
+
+## Strings
+
+Strings are immutable, UTF-8 encoded, and O(1) hash-interned by the VM.
+
+```python
+# kirana: language=en
+s = "  KiranaLang  "
+print(s.strip())            # "KiranaLang"
+print(s.strip().upper())    # "KIRANALANG"
+print(s.strip().lower())    # "kiranalang"
+print("hello world".find("world"))         # 6
+print("hello world".replace("world", "kn")) # "hello kn"
+print("a,b,c".split(","))                  # ["a", "b", "c"]
+print("-".join(["a", "b", "c"]))           # "a-b-c"
+```
+
+### String Method Trilingual Aliases
+
+| English | Kanglish | Behavior |
+| :--- | :--- | :--- |
+| `.upper()` | `.doddu()` | Uppercase ASCII characters |
+| `.lower()` | `.chikku()` | Lowercase ASCII characters |
+| `.strip()` | `.kadi()` | Trim leading/trailing whitespace |
+| `.find(sub)` | `.huduk(sub)` | First index of `sub`, or `-1` |
+| `.replace(a, b)` | `.badla(a, b)` | Replace occurrences of `a` with `b` |
+| `.split(sep)` | `.vibhagisu(sep)` | Split into a list of substrings |
+| `.join(list)` | `.serisu(list)` | Join list elements with separator |
+
+## Lists (`[...]`)
+
+Lists are dynamic, mutable, heterogeneous arrays supporting indexing, negative indexing, slicing, and in-place sorting (both numbers and strings!):
+
+```python
+# kirana: language=en
+nums = [4, 2, 5, 1, 3]
+nums.append(6)
+last = nums.pop()
+nums.sort()           # [1, 2, 3, 4, 5]
+nums.reverse()        # [5, 4, 3, 2, 1]
+print(len(nums))      # 5
+print(nums[1:4])      # [4, 3, 2]
+
+words = ["zebra", "apple", "mango"]
+words.sort()          # ["apple", "mango", "zebra"]
+```
+
+### List Method Aliases
+
+| English | Kanglish | Behavior |
+| :--- | :--- | :--- |
+| `.append(x)` | `.serisu(x)` | Append item to end |
+| `.pop()` | `.tegi()` | Remove and return last item |
+| `.sort()` | `.jodisu()` | Sort in-place (numeric or lexicographical string) |
+| `.reverse()` | `.tirugisu()` | Reverse list in-place |
+
+## Dictionaries (`{k: v}`)
+
+Dictionaries are open-addressed hash tables supporting string, integer, and boolean keys:
+
+```python
+# kirana: language=en
+user = {"name": "Kirana", "role": "maintainer", "stars": 100}
+user["stars"] = user["stars"] + 1
+print(user["name"])
+print(len(user))
+```
+
+Looking up a missing key raises `KeyError (522)`.
+
+## Tuples & Sets
+
+```python
+# kirana: language=en
+point = (10, 20)
+print(point[0], point[1])
+
+tags = {"zig", "wasm", "kannada"}
+print(len(tags))
+```

@@ -1,0 +1,83 @@
+---
+title: Colorless Async & Channels
+description: Call any function asynchronously with async/await without viral function coloring, plus typed channels and non-blocking timers.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+## Why "Colorless" Async?
+
+In JavaScript and Python, making a function asynchronous forces you to mark it `async def` / `async function`, which then forces every caller up the stack to also become `async` (the "function coloring" problem).
+
+In **KiranaLang**, **every function is just a normal function**. The *caller* decides whether to run it synchronously (`work(10)`) or concurrently (`t = async work(10)` + `await t`).
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ಕ್ರಿಯೆ ಲೆಕ್ಕ(x: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
+    ಕೊಡು x * x + 1
+
+t1 = ಅಸಮ ಲೆಕ್ಕ(5)
+t2 = ಅಸಮ ಲೆಕ್ಕ(9)
+
+ಮುದ್ರಿಸು(ಕಾಯು t1 + ಕಾಯು t2)  # 26 + 82 = 108
+```
+  </TabItem>
+  <TabItem label="Kanglish">
+```python
+kriya lekka(x: int) -> int:
+    kodu x * x + 1
+
+t1 = asama lekka(5)
+t2 = asama lekka(9)
+
+mudrisu(kaayu t1 + kaayu t2)  # 108
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+def compute(x: int) -> int:
+    return x * x + 1
+
+# Call synchronously:
+sync_val = compute(5)
+
+# Or launch concurrently from the caller side:
+t1 = async compute(5)
+t2 = async compute(9)
+print(await t1 + await t2)  # 108
+```
+  </TabItem>
+</Tabs>
+
+## Non-Blocking I/O & Cooperative Scheduling
+
+Under the hood, KiranaLang's scheduler yields tasks automatically during blocking operations such as `time.sleep_ms(...)` or HTTP requests so the CPU is never stalled unnecessarily.
+
+<Aside type="note">
+Because `async` and `await` are unary prefix operators, you can write clean expressions like `result = await t1 + await t2` without extra parentheses.
+</Aside>
+
+## Channels (`kirana.tasks`)
+
+Coordinate concurrent tasks safely via bounded message channels:
+
+```python
+# kirana: language=en
+from kirana.tasks import channel, send, recv, close
+
+ch = channel(4)
+
+def producer():
+    send(ch, 10)
+    send(ch, 20)
+    close(ch)
+    return 2
+
+t = async producer()
+a = recv(ch)
+b = recv(ch)
+count = await t
+print(a, b, count)  # 10 20 2
+```

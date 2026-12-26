@@ -1,0 +1,114 @@
+---
+title: Control Flow & Loops
+description: Conditionals, while and for loops, range iteration, break/continue, and match/case pattern matching in KiranaLang.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+KiranaLang uses clean 4-space indentation blocks (like Python) with zero curly-brace noise.
+
+## Conditionals (`if` / `elif` / `else`)
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ಅಂಕ = 85
+ಆದರೆ ಅಂಕ >= 90:
+    ಮುದ್ರಿಸು("ಅತ್ಯುತ್ತಮ")
+ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 60:
+    ಮುದ್ರಿಸು("ಉತ್ತೀರ್ಣ")
+ಇಲ್ಲ:
+    ಮುದ್ರಿಸು("ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ")
+```
+  </TabItem>
+  <TabItem label="Kanglish">
+```python
+anka = 85
+adre anka >= 90:
+    mudrisu("Atyuttama")
+illadre anka >= 60:
+    mudrisu("Utteerna")
+illa:
+    mudrisu("Matte prayatnisi")
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+score = 85
+if score >= 90:
+    print("Excellent")
+elif score >= 60:
+    print("Pass")
+else:
+    print("Try again")
+```
+  </TabItem>
+</Tabs>
+
+## `while` Loops
+
+```python
+# kirana: language=en
+i = 0
+total = 0
+while i < 10:
+    i = i + 1
+    if i == 3:
+        continue
+    if i == 8:
+        break
+    total = total + i
+print(total)
+```
+
+## `for` Loops & `range` (`shreni` / `ಶ್ರೇಣಿ`)
+
+Iterate over numeric ranges or directly over lists and strings:
+
+<Tabs>
+  <TabItem label="Kannada Unicode">
+```python
+ಒಟ್ಟು = 0
+ಪ್ರತಿ i ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 6):
+    ಒಟ್ಟು = ಒಟ್ಟು + i
+ಮುದ್ರಿಸು(ಒಟ್ಟು)  # 15
+```
+  </TabItem>
+  <TabItem label="English">
+```python
+# kirana: language=en
+total = 0
+for i in range(1, 6):
+    total = total + i
+print(total)  # 15
+
+fruits = ["mango", "banana", "coconut"]
+for fruit in fruits:
+    print(fruit)
+```
+  </TabItem>
+</Tabs>
+
+`range` accepts 1, 2, or 3 arguments:
+- `range(stop)` → `0, 1, ..., stop - 1`
+- `range(start, stop)` → `start, ..., stop - 1`
+- `range(start, stop, step)` → custom positive or negative step
+
+## `match` / `case` Pattern Dispatch
+
+```python
+# kirana: language=en
+status = 404
+match status:
+    case 200:
+        print("OK")
+    case 404:
+        print("Not Found")
+    case _:
+        print("Other status")
+```
+
+## Nested Loops with `break` and `continue`
+
+`break` (`nillu` / `ನಿಲ್ಲು`) exits only the innermost enclosing loop; `continue` (`munde` / `ಮುಂದೆ`) advances to the next iteration of the innermost loop.

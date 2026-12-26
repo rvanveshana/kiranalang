@@ -5,6 +5,10 @@ zig-cache/
 .zig-global*/
 .zig-local*/
 .idea/
+website/node_modules/
+website/dist/
+website/.astro/
+website/public/kirana-playground.wasm
 
 # Local experiments and temporary publication drafts belong outside source.
 /.scratch/

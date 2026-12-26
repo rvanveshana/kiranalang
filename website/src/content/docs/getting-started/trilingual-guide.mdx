@@ -1,0 +1,65 @@
+---
+title: Trilingual Keyword Reference
+description: Complete 1-to-1 mapping across Kannada Unicode, Kanglish, and English keywords, literals, types, and built-in functions.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+KiranaLang resolves keywords in **O(1) time** using compile-time `std.StaticStringMap` lookup tables. Kannada Unicode, Kanglish, and English all emit the **exact same bytecode**.
+
+<Aside type="tip">
+The default profile (`kn`) accepts **both Kannada Unicode and Kanglish** in the same file. Pass `--lang en` or put `# kirana: language=en` at the top of a file for English keywords.
+</Aside>
+
+## Control Flow & Declarations
+
+| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
+| :--- | :--- | :--- | :--- |
+| Function | `ಕ್ರಿಯೆ` | `kriya` | `def` / `function` |
+| Return | `ಕೊಡು` | `kodu` | `return` |
+| Class | `ರೂಪ` | `roopa` | `class` |
+| Public / Private | `ಸಾರ್ವ` / `ಖಾಸಗಿ` | `sarva` / `khasagi` | `public` / `private` |
+| If / Elif / Else | `ಆದರೆ` / `ಇಲ್ಲದಿದ್ದರೆ` / `ಇಲ್ಲ` | `adre` / `illadre` / `illa` | `if` / `elif` / `else` |
+| While loop | `ವರೆಗೆ` | `varege` | `while` |
+| For / In | `ಪ್ರತಿ` / `ಅಲ್ಲಿ` | `prati` / `alli` | `for` / `in` |
+| Break / Continue | `ನಿಲ್ಲು` / `ಮುಂದೆ` | `nillu` / `munde` | `break` / `continue` |
+| Match / Case | `ಹೊಂದಿಸು` / `ಸಂದರ್ಭ` | `hondisu` / `sandarbha` | `match` / `case` |
+| Try / Except / Finally | `ನೋಡು` / `ತಪ್ಪು` / `ಕೊನೆಗೆ` | `nodu` / `tappu` / `konege` | `try` / `except` / `finally` |
+| Raise | `ಎತ್ತು` | `ettu` | `raise` |
+| With / As | `ಜೊತೆ` / `ಆಗಿ` | `jote` / `agi` | `with` / `as` |
+| Pass | `ಬಿಡು` | `bidu` | `pass` |
+
+## Imports & Concurrency
+
+| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
+| :--- | :--- | :--- | :--- |
+| Import | `ತಗೋ` | `tago` | `import` |
+| From | `ಇಂದ` | `inda` | `from` |
+| Async call | `ಅಸಮ` | `asama` | `async` |
+| Await task | `ಕಾಯು` | `kaayu` | `await` |
+
+## Literals, Logic & Types
+
+| Concept | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
+| :--- | :--- | :--- | :--- |
+| Boolean true / false | `ನಿಜ` / `ಸುಳ್ಳು` | `nija` / `sullu` | `true` / `false` |
+| Null / None | `ಶೂನ್ಯ` | `none` | `none` |
+| Logical operators | `ಮತ್ತು` / `ಅಥವಾ` / `ಅಲ್ಲ` | `mattu` / `athava` / `alla` | `and` / `or` / `not` |
+| Self reference | `tanna` | `tanna` | `tanna` / `self` |
+| Superclass | `super` | `super` | `super` |
+| Integer type | `ಸಂಖ್ಯೆ` | `int` | `int` |
+| Float type | `ದಶಮಾಂಶ` | `float` | `float` |
+| String type | `ಪಠ್ಯ` | `text` | `string` |
+| Boolean type | `ತರ್ಕ` | `bool` | `bool` |
+
+## Core Built-in Functions
+
+| Purpose | Kannada Unicode | Kanglish (`kn`) | English (`en`) |
+| :--- | :--- | :--- | :--- |
+| Print to stdout | `ಮುದ್ರಿಸು(x)` | `mudrisu(x)` | `print(x)` |
+| Length | `ಉದ್ದ(x)` | `udda(x)` | `len(x)` |
+| Numeric range | `ಶ್ರೇಣಿ(a, b)` | `shreni(a, b)` | `range(a, b)` |
+| Type tag | `ವಿಧ(x)` | `vidha(x)` | `type(x)` |
+| Convert to string | `ಪಠ್ಯ(x)` | `pathya(x)` | `str(x)` |
+| Convert to int | `ಸಂಖ್ಯೆ(x)` | `sankhye(x)` | `int(x)` |
+| Assert | `ಖಚಿತಪಡಿಸು(c)` | `khachitapadisu(c)` | `assert(c)` |
