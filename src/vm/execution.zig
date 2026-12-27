@@ -77,6 +77,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
     var ip: usize = ip_start;
     const code = chunk.code.items;
     const code_len = code.len;
+    const floats = chunk.floats.items;
     const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
     var safepoint_ticks: u16 = 4095;
     var quantum: usize = 0;
@@ -124,7 +125,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         const slot: usize = @intCast(instruction.operand);
                         if (slot < locals.len) {
                             const val = locals[slot];
-                            if (!val.isHandle() and self.stack_top < self.stack.len) {
+                            if (val.handleKind() != .cell and self.stack_top < self.stack.len) {
                                 self.stack[self.stack_top] = val;
                                 self.stack_top += 1;
                                 continue;
@@ -137,7 +138,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (instruction.operand >= 0 and self.stack_top > 0) {
                         const slot: usize = @intCast(instruction.operand);
                         const locals = self.frames[self.frame_top].localsSlice();
-                        if (slot < locals.len and !locals[slot].isHandle()) {
+                        if (slot < locals.len and locals[slot].handleKind() != .cell) {
                             locals[slot] = self.stack[self.stack_top - 1];
                             continue;
                         }
@@ -162,6 +163,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                 self.stack_top -= 1;
                                 continue;
                             }
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() + rhs.asFloat());
+                            self.stack_top -= 1;
+                            continue;
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .add, &ip);
@@ -177,6 +182,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                 self.stack_top -= 1;
                                 continue;
                             }
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() - rhs.asFloat());
+                            self.stack_top -= 1;
+                            continue;
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .subtract, &ip);
@@ -192,6 +201,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                 self.stack_top -= 1;
                                 continue;
                             }
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() * rhs.asFloat());
+                            self.stack_top -= 1;
+                            continue;
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .multiply, &ip);
@@ -220,6 +233,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() < rhs.asInt());
                             self.stack_top -= 1;
                             continue;
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() < rhs.asFloat());
+                            self.stack_top -= 1;
+                            continue;
                         }
                     }
                     try arithmetic_operations.compare(RuntimeError, self, .less, &ip);
@@ -230,6 +247,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         const rhs = self.stack[self.stack_top - 1];
                         if (lhs.isInt() and rhs.isInt()) {
                             self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() <= rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() <= rhs.asFloat());
                             self.stack_top -= 1;
                             continue;
                         }
@@ -244,6 +265,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() > rhs.asInt());
                             self.stack_top -= 1;
                             continue;
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() > rhs.asFloat());
+                            self.stack_top -= 1;
+                            continue;
                         }
                     }
                     try arithmetic_operations.compare(RuntimeError, self, .greater, &ip);
@@ -254,6 +279,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         const rhs = self.stack[self.stack_top - 1];
                         if (lhs.isInt() and rhs.isInt()) {
                             self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() >= rhs.asInt());
+                            self.stack_top -= 1;
+                            continue;
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() >= rhs.asFloat());
                             self.stack_top -= 1;
                             continue;
                         }
@@ -294,8 +323,13 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     }
                 },
                 .make_float => {
-                    if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.floats.items.len))) return error.InvalidInstruction;
-                    try state_helpers.push(self, Value.fromFloat(chunk.floats.items[@intCast(instruction.operand)]));
+                    if (instruction.operand >= 0 and instruction.operand < @as(i64, @intCast(floats.len)) and self.stack_top < self.stack.len) {
+                        self.stack[self.stack_top] = Value.fromFloat(floats[@intCast(instruction.operand)]);
+                        self.stack_top += 1;
+                        continue;
+                    }
+                    if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(floats.len))) return error.InvalidInstruction;
+                    try state_helpers.push(self, Value.fromFloat(floats[@intCast(instruction.operand)]));
                 },
                 .true_value => try state_helpers.push(self, Value.fromBool(true)),
                 .false_value => try state_helpers.push(self, Value.fromBool(false)),
@@ -405,8 +439,40 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .set_union, .set_intersection, .set_difference => {
                     try collection_mutation.setOperation(RuntimeError, self, instruction.op == .set_union, instruction.op == .set_intersection);
                 },
-                .range_condition => try range_operations.condition(RuntimeError, self),
-                .range_step => try range_operations.step(RuntimeError, self, instruction.operand),
+                .range_condition => {
+                    if (self.stack_top >= 3) {
+                        const step_v = self.stack[self.stack_top - 1];
+                        const lim_v = self.stack[self.stack_top - 2];
+                        const cur_v = self.stack[self.stack_top - 3];
+                        if (step_v.isInt() and lim_v.isInt() and cur_v.isInt()) {
+                            const sv = step_v.asInt();
+                            self.stack[self.stack_top - 3] = Value.fromBool(if (sv < 0) cur_v.asInt() > lim_v.asInt() else cur_v.asInt() < lim_v.asInt());
+                            self.stack_top -= 2;
+                            continue;
+                        }
+                    }
+                    try range_operations.condition(RuntimeError, self);
+                },
+                .range_step => {
+                    if (instruction.operand >= 0) {
+                        const enc: u64 = @intCast(instruction.operand);
+                        const cur_slot: usize = @intCast(enc >> 32);
+                        const step_slot: usize = @intCast(enc & 0xffffffff);
+                        const locals = self.frames[self.frame_top].localsSlice();
+                        if (cur_slot < locals.len and step_slot < locals.len) {
+                            const cur_v = locals[cur_slot];
+                            const step_v = locals[step_slot];
+                            if (cur_v.isInt() and step_v.isInt()) {
+                                const next_v = cur_v.asInt() + step_v.asInt();
+                                if (next_v >= Value.min_int and next_v <= Value.max_int) {
+                                    locals[cur_slot] = Value.fromInt(next_v);
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    try range_operations.step(RuntimeError, self, instruction.operand);
+                },
                 .dup => try stack_operations.duplicate(RuntimeError, self),
                 .guard_float => try stack_operations.guardFloat(RuntimeError, self),
                 .guard_boolean => try stack_operations.guardBoolean(RuntimeError, self),
@@ -460,7 +526,31 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     }
                     self.pub_printed = true;
                 },
-                .divide => try arithmetic_operations.binary(RuntimeError, self, .divide, &ip),
+                .divide => {
+                    if (self.stack_top >= 2) {
+                        const lhs = self.stack[self.stack_top - 2];
+                        const rhs = self.stack[self.stack_top - 1];
+                        if (lhs.isInt() and rhs.isInt()) {
+                            const r = rhs.asInt();
+                            if (r != 0) {
+                                const q = @divTrunc(lhs.asInt(), r);
+                                if (q >= Value.min_int and q <= Value.max_int) {
+                                    self.stack[self.stack_top - 2] = Value.fromInt(q);
+                                    self.stack_top -= 1;
+                                    continue;
+                                }
+                            }
+                        } else if (lhs.isFloat() and rhs.isFloat()) {
+                            const r = rhs.asFloat();
+                            if (r != 0.0) {
+                                self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() / r);
+                                self.stack_top -= 1;
+                                continue;
+                            }
+                        }
+                    }
+                    try arithmetic_operations.binary(RuntimeError, self, .divide, &ip);
+                },
                 .negate => try stack_operations.negate(RuntimeError, self),
                 .not => try stack_operations.logicalNot(RuntimeError, self),
                 .equal => {

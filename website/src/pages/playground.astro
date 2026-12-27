@@ -6,6 +6,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA" />
   <title>KiranaLang Live Playground — Syntax Highlighting, Autocomplete &amp; WASM</title>
   <meta name="description" content="Run KiranaLang directly in your browser via WebAssembly on Windows, macOS, Linux, Android, or iOS. Trilingual syntax highlighting, autocomplete, and live diagnostics." />
   <style>
@@ -48,15 +49,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     </div>
     <div class="controls">
       <select id="preset">
-        <option value="kn_unicode">Kannada Unicode (ಕನ್ನಡ)</option>
-        <option value="kanglish">Kanglish (Default .krn)</option>
-        <option value="en_oop">English (OOP + Inheritance)</option>
+        <option value="en_oop">English (Default .krn)</option>
+        <option value="kn_unicode">Kannada Unicode (knu)</option>
+        <option value="kanglish">Kanglish (kn)</option>
         <option value="fib">Recursive Fibonacci (fib(20))</option>
         <option value="traceback">Error &amp; Traceback Demo</option>
       </select>
       <select id="profile">
-        <option value="kn">Profile: Kannada / Kanglish</option>
-        <option value="en">Profile: English</option>
+        <option value="en">Profile: English (en)</option>
+        <option value="kn">Profile: Kanglish (kn)</option>
+        <option value="knu">Profile: Kannada Unicode (knu)</option>
       </select>
       <button id="shareBtn" title="Copy shareable playground URL">🔗 Share</button>
       <button id="runBtn" class="primary">▶ Run in Browser (WASM)</button>
@@ -76,16 +78,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <script type="module" define:vars={{ wasmBase: base }}>
     const PRESETS = {
       kn_unicode: {
-        profile: "kn",
-        code: `# ಕನ್ನಡ ಯೂನಿಕೋಡ್ — ನೇರವಾಗಿ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ರನ್ ಆಗುತ್ತದೆ!\nರೂಪ ಖಾತೆ:\n    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):\n        tanna.ಹೆಸರು = ಹೆಸರು\n        tanna.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್\n    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ):\n        tanna.ಬ್ಯಾಲೆನ್ಸ್ = tanna.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ\n        ಕೊಡು tanna.ಬ್ಯಾಲೆನ್ಸ್\n\nಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)\nಅಂತಿಮ = ಗ್ರಾಹಕ.ಜಮಾ(500)\nಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಅಂತಿಮ}")\n`
+        profile: "knu",
+        code: `# kirana: language=knu\n# ಕನ್ನಡ ಯೂನಿಕೋಡ್ — ನೇರವಾಗಿ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ರನ್ ಆಗುತ್ತದೆ\nರೂಪ ಖಾತೆ:\n    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):\n        ತನ್ನ.ಹೆಸರು = ಹೆಸರು\n        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್\n    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ):\n        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ\n        ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್\n\nಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)\nಅಂತಿಮ = ಗ್ರಾಹಕ.ಜಮಾ(500)\nಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಅಂತಿಮ}")\n`
       },
       kanglish: {
         profile: "kn",
-        code: `# Kanglish default profile\nkriya square(n: int):\n    kodu n * n\n\npatti = [4, 2, 5, 1, 3]\npatti.jodisu()\n\nprati x alli patti:\n    mudrisu(f"{x}^2 = {square(x)}")\n`
+        code: `# kirana: language=kn\n# Kanglish profile\nkriya square(n: sankhye):\n    kodu n * n\n\npatti = [4, 2, 5, 1, 3]\npatti.jodisu()\n\nprati x alli patti:\n    mudrisu(f"{x}^2 = {square(x)}")\n`
       },
       en_oop: {
         profile: "en",
-        code: `# kirana: language=en\nclass Animal:\n    public def init(name: string):\n        tanna.name = name\n    public def speak():\n        return tanna.name + " says hello!"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " Woof!"\n\ndog = Dog("Kirana")\nprint(dog.speak())\n`
+        code: `class Animal:\n    public def init(name: string):\n        self.name = name\n    public def speak():\n        return self.name + " says hello"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " (Woof)"\n\ndog = Dog("Kirana")\nprint(dog.speak())\n`
       },
       fib: {
         profile: "en",
@@ -291,15 +293,15 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       }
     }
 
-    let initialCode = PRESETS.kn_unicode.code;
+    let initialCode = PRESETS.en_oop.code;
     if (location.hash.startsWith("#code=")) {
       try {
         const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
         initialCode = payload.code || initialCode;
-        profile.value = payload.profile || "kn";
+        profile.value = payload.profile || "en";
       } catch (_) {}
     } else {
-      profile.value = PRESETS.kn_unicode.profile;
+      profile.value = PRESETS.en_oop.profile;
     }
     await initCodeMirror(initialCode);
 
@@ -333,7 +335,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       const ptr = wasm.kirana_wasm_buffer();
       new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
       const t0 = performance.now();
-      const instructions = wasm.kirana_run(ptr, encoded.length, profile.value === "en" ? 1 : 0);
+      const profileId = profile.value === "knu" ? 2 : profile.value === "kn" ? 1 : 0;
+      const instructions = wasm.kirana_run(ptr, encoded.length, profileId);
       const dt = (performance.now() - t0).toFixed(2);
       const outPtr = wasm.kirana_output_ptr();
       const outLen = wasm.kirana_output_len();

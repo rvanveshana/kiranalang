@@ -13,9 +13,10 @@ KiranaLang source files use the `.krn` extension and must be valid UTF-8. Block 
 - Maximum source file size loaded by the CLI: **16 MiB**.
 - Optional line-1 profile directive:
   - `# kirana: language=en` — English profile (default when omitted)
-  - `# kirana: language=kn` — Kannada Unicode and Kanglish profile
+  - `# kirana: language=kn` — Kanglish (romanized Kannada) profile
+  - `# kirana: language=knu` — Kannada Unicode profile
 - Any other value after `# kirana: language=` fails with `InvalidLanguageHeader`.
-- A CLI `--lang en|kn` flag overrides the file header.
+- A CLI `--lang en|kn|knu` flag overrides the file header.
 
 ## Comments
 

@@ -1,4 +1,4 @@
-# kirana: language=kn
+# kirana: language=knu
 # Pure Kannada Unicode & Kanglish bilingual parity test suite.
 
 ಇಂದ kirana.testing ತಗೋ TestSuite, assert_eq, assert_true

@@ -7,10 +7,11 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Overview
 
-KiranaLang supports two lexer profiles configured in `config/constants.zig`:
+KiranaLang supports three lexer profiles configured in `config/constants.zig`:
 
 - `en` (**default**): English keywords and builtins.
-- `kn`: Kannada Unicode and Kanglish (romanized Kannada) keywords and builtins.
+- `kn`: Kanglish (romanized Kannada) keywords and builtins.
+- `knu`: Kannada Unicode (`ಕನ್ನಡ`) keywords and builtins.
 
 Keywords are normalized to canonical internal forms during lexing via comptime `StaticStringMap` lookups. Both profiles produce identical ASTs, bytecode, and runtime performance.
 
@@ -18,8 +19,8 @@ Keywords are normalized to canonical internal forms during lexing via comptime `
 
 Profile resolution follows this precedence order:
 
-1. **CLI flag**: `--lang en` or `--lang kn`
-2. **File header on line 1**: `# kirana: language=en` or `# kirana: language=kn`
+1. **CLI flag**: `--lang en`, `--lang kn`, or `--lang knu`
+2. **File header on line 1**: `# kirana: language=en`, `# kirana: language=kn`, or `# kirana: language=knu`
 3. **Default**: `en`
 
 An unrecognized value in `# kirana: language=<value>` exits with a `language header error: InvalidLanguageHeader`.
@@ -43,7 +44,7 @@ print(factorial(5))
   </TabItem>
   <TabItem label="Kannada Unicode">
 ```python
-# kirana: language=kn
+# kirana: language=knu
 ಕ್ರಿಯೆ factorial(n: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
     ಆದರೆ n <= 1:
         ಕೊಡು 1
@@ -67,7 +68,7 @@ mudrisu(factorial(5))
 
 ## Complete Keyword Mapping
 
-| Canonical | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`kn`) |
+| Canonical | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
 | `if` | `if` | `adre` | `ಆದರೆ` |
 | `elif` | `elif` | `inadre` | `ಇಲ್ಲದಿದ್ದರೆ` |
@@ -107,7 +108,7 @@ mudrisu(factorial(5))
 
 ## Core Builtins & Special Names
 
-| Role | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`kn`) |
+| Role | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
 | Print to stdout | `print` | `mudrisu` | `ಮುದ್ರಿಸು` |
 | Runtime type name | `type` | `vidha` | `ವಿಧ` |

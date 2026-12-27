@@ -7,10 +7,29 @@ KiranaLang (*ಕಿರಣ*) is an open-source, indentation-delimited programming
 ## Core Capabilities
 
 - **Language & Types**: Gradual typing with `int` (48-bit checked signed), `float` (`f64`), `bool`, UTF-8 codepoint-indexed `str`, generics (`list[T]`, `dict[K, V]`), optional (`T?`), union (`A | B`), classes, context managers (`with`), expression decorators, and runtime reflection (`kirana.inspect`).
-- **Trilingual Source Profiles**: English is the default profile; add `# kirana: language=kn` (or `--lang kn`) to write in Kannada Unicode or Kanglish. Keywords normalize at lex time with zero runtime overhead.
-- **Concurrency**: Colorless `async`/`await` tasks with isolated per-task VM heaps, bounded transfer packets, and `kirana.tasks` channels.
-- **Systems & Web**: Contiguous unboxed buffers (`kirana.buffers` for `u8`/`i32`/`i64`/`f32`/`f64`), dynamic C-ABI FFI (`include/kirana_abi.h`, `kirana.ffi`), HTTPS/TLS client, concurrent `kirana serve`, and CGI mode (`kirana.http`).
-- **Tooling**: Standalone LSP server (`kirana-lsp`), VS Code extension (`editors/vscode/`), source-level CLI debugger, formatter (`kirana fmt`), and browser WASM target (`zig build wasm`).
+- **Trilingual Source Profiles**: English (`en`) is the default profile; add `# kirana: language=kn` (Kanglish) or `# kirana: language=knu` (Kannada Unicode), or pass `--lang en|kn|knu`. Keywords normalize at lex time with zero runtime overhead.
+- **Dual Execution (VM + Native/WASM AOT)**: Run scripts immediately on the 64-bit NaN-boxed bytecode VM (`kirana run`), or compile ahead of time with `kirana build` (native binary or `--target wasm`) to match Go and beat Node.js V8 on sustained compute, typed buffers, and JSON workloads.
+- **Small Core, Extensible Runtime**: Contiguous unboxed buffers (`kirana.buffers` for `u8`/`i32`/`i64`/`f32`/`f64`) and dynamic C-ABI FFI (`include/kirana_abi.h`, `kirana.ffi`) allow external native packages without bloating the core language.
+- **Concurrency & Web**: Colorless `async`/`await` tasks with isolated per-task heaps and `kirana.tasks` channels, plus built-in HTTPS/TLS client, share-nothing concurrent `kirana serve`, and `kirana cgi` (`kirana.http`).
+- **Tooling**: Standalone LSP server (`kirana-lsp`), VS Code extension (`editors/vscode/`), source-level CLI debugger, formatter (`kirana fmt`), and browser WASM playground (`zig build wasm`).
+
+## Design Intent & Comparison
+
+KiranaLang targets developers who want **Python-like readability**, **PHP-style zero-boilerplate HTTP/CGI deployment**, **isolated race-free async concurrency**, and **native AOT speed** without the runtime complexity of a JIT or the borrow-checker overhead of Rust. See the full [language comparison](https://rvanveshana.github.io/kiranalang/#comparison-with-python-nodejs-go-and-rust) and [benchmark methodology](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/) in the documentation.
+
+### Sustained In-Process Benchmarks (`ReleaseFast`, median of 3 runs, Windows x86_64)
+
+Measured inside each process via `./tools/run_modern_benchmarks.ps1` (excluding OS startup):
+
+| Workload | Output | Kirana VM | **Kirana AOT** | Python 3.13 | Node V8 | Go 1.26 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `cpu_loop` (10M) | `29999994` | 1116 ms | **18 ms** | 1600 ms | 40 ms | 18 ms |
+| `cpu_fib(32)` | `2178309` | 609 ms | **8 ms** | 589 ms | 41 ms | 14 ms |
+| `cpu_float` (5M) | `11` | 490 ms | **13 ms** | 896 ms | 18 ms | 12 ms |
+| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 389 ms | 11 ms | 2 ms |
+| `oop_dispatch` (100k) | `10000000000` | 112 ms | **< 1 ms** | 50 ms | 12 ms | < 1 ms |
+| `dict_churn` (50k) | `3749925000` | 24 ms | **6 ms** | 23 ms | 14 ms | 4 ms |
+| `json_roundtrip` (2k) | `1999000` | 16 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
 
 ## Quick Example
 
@@ -41,7 +60,8 @@ zig build wasm
 zig build test
 ./tools/test_cli.ps1
 ./tools/test_examples.ps1
-./tools/run_benchmarks.ps1
+./tools/test_aot_differential.ps1
+./tools/run_modern_benchmarks.ps1
 ```
 
 ## Documentation

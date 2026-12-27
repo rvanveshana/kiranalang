@@ -1,0 +1,9 @@
+# kirana: language=en
+from kirana.time import monotonic_ms
+
+t0 = monotonic_ms()
+total = 0
+for i in range(10000000):
+    total = total + (i % 7)
+elapsed = monotonic_ms() - t0
+print(f"{total} {elapsed}")

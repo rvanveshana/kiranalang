@@ -311,7 +311,10 @@ fn describeSymbol(allocator: std.mem.Allocator, source: []const u8, word: []cons
         return try std.fmt.allocPrint(allocator, "**Keyword `{s}`** (canonical: `{s}`)", .{ word, canonical });
     }
     if (config.keywordCanonicalFor(.kn, word)) |canonical| {
-        return try std.fmt.allocPrint(allocator, "**Kannada/Kanglish Keyword `{s}`** -> `{s}`", .{ word, canonical });
+        return try std.fmt.allocPrint(allocator, "**Kanglish Keyword `{s}`** -> `{s}`", .{ word, canonical });
+    }
+    if (config.keywordCanonicalFor(.knu, word)) |canonical| {
+        return try std.fmt.allocPrint(allocator, "**Kannada Unicode Keyword `{s}`** -> `{s}`", .{ word, canonical });
     }
     if (config.findCoreBuiltin(word)) |b| {
         return try std.fmt.allocPrint(allocator, "**`{s}()`** (`{s}` / `{s}`) — {s}", .{ b.english, b.kanglish, b.kannada, b.doc });

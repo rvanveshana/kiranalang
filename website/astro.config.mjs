@@ -11,6 +11,15 @@ export default defineConfig({
       title: 'KiranaLang',
       description:
         'Official documentation for KiranaLang: bytecode VM, native AOT, trilingual syntax profiles, typed buffers, C-ABI FFI, HTTP/TLS runtime, and standard library reference.',
+      head: [
+        {
+          tag: 'meta',
+          attrs: {
+            name: 'google-site-verification',
+            content: '59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA',
+          },
+        },
+      ],
       customCss: ['./src/styles/custom.css'],
       components: {
         SocialIcons: './src/components/VersionSelect.astro',

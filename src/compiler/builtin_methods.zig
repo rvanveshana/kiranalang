@@ -31,10 +31,10 @@ pub const methods = [_]Method{
 pub fn resolve(name: []const u8, language: anytype, arguments: usize) ?usize {
     for (methods, 0..) |method, index| {
         if (method.arguments != arguments) continue;
-        if (language == .kn) {
-            if (std.mem.eql(u8, method.kannada, name) or std.mem.eql(u8, method.kannada_unicode, name)) return index;
-        } else {
-            if (std.mem.eql(u8, method.english, name)) return index;
+        switch (language) {
+            .en => if (std.mem.eql(u8, method.english, name)) return index,
+            .kn => if (std.mem.eql(u8, method.kannada, name)) return index,
+            .knu => if (std.mem.eql(u8, method.kannada_unicode, name)) return index,
         }
     }
     return null;

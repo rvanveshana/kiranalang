@@ -1,4 +1,4 @@
-# kirana: language=kn
+# kirana: language=knu
 # Full complex scenario parity test — Pure Kannada Unicode profile.
 
 ಇಂದ kirana.tasks ತಗೋ channel, send, receive, close
@@ -84,12 +84,12 @@
     30,
     20
 ]
-ಸಂಖ್ಯೆಗಳು.jodisu()
-ಸಂಖ್ಯೆಗಳು.ultha()
+ಸಂಖ್ಯೆಗಳು.ಜೋಡಿಸು()
+ಸಂಖ್ಯೆಗಳು.ಉಲ್ಟಾ()
 ಭಾಗ = ಸಂಖ್ಯೆಗಳು[1:3]
 ಕೋಶ = {"a": ಭಾಗ[0], "b": ಭಾಗ[1]}
-ಗುಂಪು = {1, 2}.koodu({2, 3})
-ಸಂಗ್ರಹ_ಅಂಕ = ಕೋಶ.tago("a") + ಕೋಶ.tago("b") + ಗುಂಪು.gatra()
+ಗುಂಪು = {1, 2}.ಕೂಡು({2, 3})
+ಸಂಗ್ರಹ_ಅಂಕ = ಕೋಶ.ತಗೋ("a") + ಕೋಶ.ತಗೋ("b") + ಗುಂಪು.ಗಾತ್ರ()
 
 # 6. Colorless caller-side async/await + bounded channel
 ಕ್ರಿಯೆ ಕೆಲಸ(v: ಸಂಖ್ಯೆ):
