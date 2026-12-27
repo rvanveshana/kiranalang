@@ -15,7 +15,21 @@ KiranaLang (*ಕಿರಣ*) is an open-source, indentation-delimited programming
 
 ## Design Intent & Comparison
 
-KiranaLang targets developers who want **Python-like readability**, **PHP-style zero-boilerplate HTTP/CGI deployment**, **isolated race-free async concurrency**, and **native AOT speed** without the runtime complexity of a JIT or the borrow-checker overhead of Rust. See the full [language comparison](https://rvanveshana.github.io/kiranalang/#comparison-with-python-nodejs-go-and-rust) and [sustained in-process benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/) in the documentation.
+KiranaLang targets developers who want **Python-like readability**, **PHP-style zero-boilerplate HTTP/CGI deployment**, **isolated race-free async concurrency**, and **native AOT speed** without the runtime complexity of a JIT or the borrow-checker overhead of Rust. See the full [language comparison](https://rvanveshana.github.io/kiranalang/#comparison-with-python-nodejs-go-and-rust) and [benchmark methodology](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/) in the documentation.
+
+### Sustained In-Process Benchmarks (`ReleaseFast`, median of 3 runs, Windows x86_64)
+
+Measured inside each process via `./tools/run_modern_benchmarks.ps1` (excluding OS startup):
+
+| Workload | Output | Kirana VM | **Kirana AOT** | Python 3.13 | Node V8 | Go 1.26 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `cpu_loop` (10M) | `29999994` | 1116 ms | **18 ms** | 1600 ms | 40 ms | 18 ms |
+| `cpu_fib(32)` | `2178309` | 609 ms | **8 ms** | 589 ms | 41 ms | 14 ms |
+| `cpu_float` (5M) | `11` | 490 ms | **13 ms** | 896 ms | 18 ms | 12 ms |
+| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 389 ms | 11 ms | 2 ms |
+| `oop_dispatch` (100k) | `10000000000` | 112 ms | **< 1 ms** | 50 ms | 12 ms | < 1 ms |
+| `dict_churn` (50k) | `3749925000` | 24 ms | **6 ms** | 23 ms | 14 ms | 4 ms |
+| `json_roundtrip` (2k) | `1999000` | 16 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
 
 ## Quick Example
 
