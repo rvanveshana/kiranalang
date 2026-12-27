@@ -46,7 +46,9 @@ const tasks = if (is_freestanding) struct {
     pub fn closeScope(_: anytype) void {}
 } else @import("tasks.zig");
 const TaskFuture = tasks.Future;
-const SharedChannel = if (is_freestanding) struct {} else @import("shared_channel.zig").Shared;
+const SharedChannel = if (is_freestanding) struct {
+    pub fn release(_: *@This()) void {}
+} else @import("shared_channel.zig").Shared;
 const TaskProgram = if (is_freestanding) struct { chunk: bytecode.Chunk } else @import("task_program.zig").Program;
 const HostBackend = if (is_freestanding) struct {} else std.Io.Threaded;
 
@@ -125,6 +127,8 @@ pub const Vm = struct {
     task_timeout_deadline: ?i96 = null,
     task_timeout_ip: ?usize = null,
     channels: std.ArrayListUnmanaged(*SharedChannel) = .empty,
+    shared_ints: std.ArrayListUnmanaged(*@import("shared_memory.zig").SharedInt) = .empty,
+    shared_dicts: std.ArrayListUnmanaged(*@import("shared_memory.zig").SharedDict) = .empty,
     host_io: ?std.Io = null,
     host_backend: ?*HostBackend = null,
     pending_io: ?*TaskFuture = null,
@@ -163,6 +167,8 @@ pub const Vm = struct {
             tasks.closeScope(self);
             for (self.channels.items) |channel| channel.release();
             self.channels.deinit(self.allocator);
+            for (self.shared_ints.items) |si| si.release(std.heap.smp_allocator);
+            for (self.shared_dicts.items) |sd| sd.release();
             for (self.ffi_libs.items) |*slot| {
                 if (slot.*) |*lib| lib.close();
                 slot.* = null;
@@ -172,6 +178,12 @@ pub const Vm = struct {
                 self.allocator.destroy(backend);
             }
         }
+        if (is_freestanding) {
+            for (self.shared_ints.items) |si| si.release(self.allocator);
+            for (self.shared_dicts.items) |sd| sd.release();
+        }
+        self.shared_ints.deinit(self.allocator);
+        self.shared_dicts.deinit(self.allocator);
         self.ffi_libs.deinit(self.allocator);
         self.futures.deinit(self.allocator);
         state_helpers.deinit(self);

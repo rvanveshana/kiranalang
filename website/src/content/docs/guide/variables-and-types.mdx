@@ -1,52 +1,131 @@
 ---
 title: Variables & Types
-description: Variable bindings, gradual typing, scalar types, generics, optional and union annotations, and runtime type inspection.
+description: Complete guide to variables, every built-in data type, gradual type annotations, generics, optional/union types, and runtime type inspection with runnable examples.
 ---
 
 ## Overview
 
-Variables are bound by assignment without a declaration keyword. Type annotations are optional. When present on assignments, function parameters, or return types, they are validated by the semantic analyzer, enforced at runtime for scalar types (`int`, `float`, `bool`, `str`/`string`), and preserved in function reflection metadata (`kirana.inspect.fn_meta`).
+Variables in KiranaLang are created on first assignment with no `let`/`var` keyword. Type annotations are optional: you can write dynamic Python-style code and add annotations where you want compile-time checks, runtime scalar guards, reflection metadata (`kirana.inspect.fn_meta`), or native AOT performance (`kirana build`).
 
 ## Exact Syntax
 
 ```python
 name = value
 name: Type = value
-def func(param: Type, opt: Type? = default) -> ReturnType:
+def func(param: Type, limit: int = 10) -> ReturnType:
     ...
 ```
 
 Supported type annotation forms:
-
-- **Scalar types**: `int`, `float`, `bool`, `str` / `string`, `none`, `any` / `dynamic`
+- **Scalars**: `int`, `float`, `bool`, `str` / `string`, `none`, `any` / `dynamic`
 - **Array shorthand**: `int[]`, `str[]`
-- **Generic collections**: `list[T]`, `dict[K, V]`
-- **Optional types**: `T?` (shorthand for nullable `T`)
-- **Union types**: `A | B` (for example `str | none`, `dict[str, any] | none`)
-- **Class types**: user-defined class names (for example `UserDto`)
+- **Generics**: `list[T]`, `dict[K, V]`
+- **Optional**: `T?`
+- **Union**: `A | B` (for example `str | none`, `dict[str, any] | none`)
+- **Classes**: any user-defined class name (for example `UserDto`)
 
-## Scalar Types & Ranges
+## Every Data Type with Examples
 
-| Type | Aliases (`en` / `kn` / Kannada) | Storage & Semantics |
-| :--- | :--- | :--- |
-| Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked arithmetic |
-| Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 double precision |
-| Boolean | `bool`, `boolean`, `tarka`, `ತರ್ಕ` | `true` / `false` (`houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು`) |
-| String | `str`, `string`, `padya`, `ಪಠ್ಯ` | Immutable UTF-8, codepoint-indexed, max 16 MiB |
-| None | `none`, `shunya`, `ಶೂನ್ಯ` | Singleton absence value |
-| Dynamic | `any`, `dynamic`, `dinamika` | Unconstrained value |
+### 1. Integers (`int` / `sankhye` / `ಸಂಖ್ಯೆ`)
+48-bit signed integers (`-140737488355328` .. `140737488355327`) with checked overflow (raises `OverflowError` instead of wrapping). Supports underscores in literals (`1_000_000`).
 
-### 48-bit Inline Integers vs 64-bit `i64` Buffers
+```python
+a: int = 42
+b: int = -10
+big: int = 1_000_000
 
-Because KiranaLang stores values in 64-bit NaN-boxed slots, inline `int` values have 48 bits of signed precision (`-2^47` to `2^47 - 1`). Overflow raises `OverflowError` (`IntegerOutOfRange`) rather than wrapping.
+print(a + b)       # 32
+print(a * b)       # -420
+print(a / 5)       # 8 (truncating integer division)
+print(a % 5)       # 2
+print(big)         # 1000000
+print(type(a))     # integer
+```
 
-When full signed 64-bit integers are required (for example, 64-bit database IDs, snowflake keys, or C ABI structs), store them in a contiguous `i64` buffer using `kirana.buffers` (`alloc("i64", n)`, `set_i64_str`, `get_i64_str`).
+### 2. Floating-Point Numbers (`float` / `dashamsha` / `ದಶಾಂಶ`)
+64-bit IEEE-754 double precision. Mixing `int` and `float` promotes to `float`.
 
-## Runtime Type Inspection
+```python
+pi: float = 3.14159
+radius: float = 2.5
+area: float = pi * radius * radius
 
-Call `type(value)` (`vidha(value)` / `ವಿಧ(value)`) to get the runtime type name as a string.
+print(area)
+print(10 / 4.0)    # 2.5
+print(type(pi))    # float
+```
 
-## Runnable Example
+### 3. Booleans (`bool` / `tarka` / `ತರ್ಕ`)
+`true` / `false` (`houdu`/`sullu` in `kn`, `ಸರಿ`/`ಸುಳ್ಳು` in `knu`).
+
+```python
+is_ready: bool = true
+is_empty: bool = false
+
+print(is_ready and not is_empty)  # true
+print(is_ready or is_empty)       # true
+print(10 > 3 and 3 < 5)           # true
+print(type(is_ready))             # boolean
+```
+
+### 4. Strings (`str` / `string` / `padya` / `ಪಠ್ಯ`)
+Immutable, codepoint-indexed UTF-8 strings up to 16 MiB.
+
+```python
+greeting: str = "Hello"
+lang: string = "KiranaLang"
+combined = f"{greeting}, {lang}!"
+
+print(combined)
+print(combined.length())
+print(type(greeting))
+```
+
+### 5. None (`none` / `shunya` / `ಶೂನ್ಯ`)
+Represents the absence of a value.
+
+```python
+missing = none
+print(missing == none)   # true
+print(missing is none)   # true
+print(type(missing))
+```
+
+### 6. Lists, Tuples, Sets & Dictionaries
+Dynamic container types (see [Strings & Collections](/kiranalang/guide/collections-and-strings/) for every method):
+
+```python
+nums: list[int] = [10, 20, 30]
+pair = (100, 200)
+tags = {"zig", "vm", "aot"}
+profile: dict[str, any] = {"name": "Asha", "level": 3, "active": true}
+
+print(nums[1])
+print(pair[0])
+print(tags.length())
+print(profile.get("name"))
+```
+
+### 7. Typed Unboxed Buffers & Full 64-Bit Integers (`kirana.buffers`)
+When you need raw bytes, vector math, or full signed 64-bit integers beyond 48-bit inline `int`, use `kirana.buffers`:
+
+```python
+from kirana.buffers import alloc, set_i64_str, get_i64_str, set, sum
+
+ids = alloc("i64", 2)
+set_i64_str(ids, 0, "9223372036854775807")
+set_i64_str(ids, 1, "-9223372036854775808")
+print(get_i64_str(ids, 0))
+print(get_i64_str(ids, 1))
+
+weights = alloc("f64", 3)
+set(weights, 0, 1.5)
+set(weights, 1, 2.5)
+set(weights, 2, 4.0)
+print(sum(weights))
+```
+
+### 8. Class Types, Optional (`T?`) & Union (`A | B`) Annotations
 
 ```python
 class UserDto:
@@ -58,20 +137,25 @@ def summarize(user: UserDto, tags: list[str], extra: dict[str, any] | none, limi
         return none
     return f"{user.name}: {tags[0]}"
 
-count: int = 42
-ratio: float = 0.75
-active: bool = true
 u = UserDto("Asha")
-
-print(type(count))
-print(type(ratio))
-print(type(active))
 print(summarize(u, ["core", "vm"], none))
+print(summarize(u, [], none))
 ```
+
+## Scalar Type Reference Table
+
+| Type | Aliases (`en` / `kn` / `knu`) | Representation |
+| :--- | :--- | :--- |
+| Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked overflow |
+| Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 double precision |
+| Boolean | `bool`, `boolean`, `tarka`, `ತರ್ಕ` | `true`/`false`, `houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು` |
+| String | `str`, `string`, `padya`, `ಪಠ್ಯ` | Immutable UTF-8 (codepoint-indexed, max 16 MiB) |
+| None | `none`, `shunya`, `ಶೂನ್ಯ` | Singleton absence value |
+| Dynamic | `any`, `dynamic`, `dinamika` | Unconstrained value |
 
 ## Errors & Limitations
 
 - Passing a value whose runtime type does not match a scalar parameter annotation raises `TypeError` (`TypeGuardFailed`).
-- Composite annotations (`list[T]`, `dict[K, V]`, `T?`, `A | B`, class names) are parsed, checked where applicable, and stored in `fn_meta`, but do not perform deep element-by-element runtime container validation on every call.
+- Composite annotations (`list[T]`, `dict[K, V]`, `T?`, `A | B`, class names) are preserved in `kirana.inspect.fn_meta`, but do not perform deep element-by-element runtime container validation on every call.
 - Default parameter values currently require integer literals (for example `limit: int = 1` or `tag: str? = 0`).
 - Compound assignment operators (`+=`, `-=`, `*=`, `/=`) are not supported; write `x = x + 1`.

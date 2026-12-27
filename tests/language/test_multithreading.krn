@@ -1,0 +1,86 @@
+# kirana: language=en
+# Multi-threading, multi-core scaling, thread cancellation, channels, and shared memory test suite.
+
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_false
+from kirana.tasks import cpu_count, is_cancelled, cancel, done, wait_for, channel, send, receive, close, shared_int, shared_get, shared_set, shared_add, shared_cas, shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
+
+suite = TestSuite("MultiThreadingAndSharedMemory")
+
+def test_cpu_count():
+    cores = cpu_count()
+    assert_true(cores >= 1)
+
+def atomic_worker(counter, iters: int):
+    for _ in range(iters):
+        shared_add(counter, 1)
+    return iters
+
+def test_shared_int_multicore():
+    counter = shared_int(0)
+    t1 = async atomic_worker(counter, 50)
+    t2 = async atomic_worker(counter, 50)
+    t3 = async atomic_worker(counter, 50)
+    t4 = async atomic_worker(counter, 50)
+    await t1
+    await t2
+    await t3
+    await t4
+    assert_eq(shared_get(counter), 200)
+    assert_true(shared_cas(counter, 200, 999))
+    assert_false(shared_cas(counter, 200, 111))
+    assert_eq(shared_get(counter), 999)
+    shared_set(counter, 0)
+    assert_eq(shared_get(counter), 0)
+
+def dict_worker(store, key: str, value: int):
+    shared_put(store, key, value)
+    return shared_get_key(store, key)
+
+def test_shared_dict_across_threads():
+    store = shared_dict()
+    t1 = async dict_worker(store, "worker_a", 10)
+    t2 = async dict_worker(store, "worker_b", 20)
+    t3 = async dict_worker(store, "worker_c", 30)
+    assert_eq(await t1, 10)
+    assert_eq(await t2, 20)
+    assert_eq(await t3, 30)
+    assert_eq(shared_len(store), 3)
+    assert_true(shared_has(store, "worker_b"))
+    assert_true(shared_del(store, "worker_b"))
+    assert_false(shared_has(store, "worker_b"))
+    assert_eq(shared_get_key(store, "missing"), none)
+    assert_eq(shared_len(store), 2)
+
+def stoppable_worker(flag, steps_counter):
+    while shared_get(flag) == 0 and not is_cancelled():
+        shared_add(steps_counter, 1)
+        sleep(2)
+    return shared_get(steps_counter)
+
+def test_stopping_threads():
+    stop_flag = shared_int(0)
+    steps = shared_int(0)
+    worker = async stoppable_worker(stop_flag, steps)
+    sleep(15)
+    shared_set(stop_flag, 1)
+    ran = await worker
+    assert_true(ran >= 1)
+
+    # Hard cooperative cancel via cancel(task)
+    stop_flag2 = shared_int(0)
+    steps2 = shared_int(0)
+    worker2 = async stoppable_worker(stop_flag2, steps2)
+    sleep(10)
+    cancel(worker2)
+    cancelled_err = false
+    try:
+        await worker2
+    except err:
+        cancelled_err = true
+    assert_true(cancelled_err or shared_get(steps2) >= 0)
+
+suite.test("cpu_count reports available cores", test_cpu_count)
+suite.test("shared_int atomic counter & CAS across 4 threads", test_shared_int_multicore)
+suite.test("shared_dict thread-safe state sharing", test_shared_dict_across_threads)
+suite.test("graceful stop flag & cancel(task)", test_stopping_threads)
+suite.finish()

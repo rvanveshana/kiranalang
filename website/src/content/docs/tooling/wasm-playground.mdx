@@ -9,7 +9,7 @@ KiranaLang compiles its lexer, parser, semantic analyzer, bytecode compiler, and
 
 ## Two WebAssembly Modes
 
-1. **Browser Playground VM (`zig build wasm`)**: compiles the entire KiranaLang compiler and bytecode VM into `kirana-playground.wasm` (~250 KB) to execute arbitrary user code live in the [browser playground](/kiranalang/playground/) with zero server round-trips.
+1. **Browser Playground VM (`zig build wasm`)**: compiles the entire KiranaLang compiler, module linker, embedded standard library (`math`, `collections`, `json`, `buffers`, `inspect`, `testing`, and single-threaded `tasks` shared memory), and bytecode VM into `kirana-playground.wasm` to execute code live in the [browser playground](/kiranalang/playground/) with zero server round-trips. Every WASM-compatible code example across this documentation site includes a **▶ Run in Playground** button.
 2. **AOT Compiled App (`kirana build --target wasm`)**: compiles a `.krn` application directly to a compact native-speed `.wasm` module exporting `kirana_main`:
 
 ```bash

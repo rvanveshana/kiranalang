@@ -19,6 +19,13 @@ export default defineConfig({
             content: '59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA',
           },
         },
+        {
+          tag: 'script',
+          attrs: {
+            src: `${docsBase}/run-in-playground.js`,
+            defer: true,
+          },
+        },
       ],
       customCss: ['./src/styles/custom.css'],
       components: {
@@ -68,6 +75,7 @@ export default defineConfig({
           label: 'Standard Library API',
           items: [
             { label: 'Core Modules', slug: 'stdlib/standard-library' },
+            { label: 'kirana.files', slug: 'stdlib/files' },
             { label: 'kirana.http', slug: 'stdlib/http' },
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },

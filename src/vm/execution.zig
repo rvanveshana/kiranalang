@@ -306,8 +306,11 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     try control_flow.jumpIfFalse(RuntimeError, self, instruction.operand, &ip, code_len);
                 },
                 .host_call => {
-                    if (is_freestanding) return error.InvalidInstruction;
-                    if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
+                    if (is_freestanding) {
+                        @import("wasm_host_calls.zig").invoke(self, instruction.operand) catch |err| break :blk err;
+                    } else if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) {
+                        return .{ .suspended = Value.nil() };
+                    }
                 },
                 .halt => {
                     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];

@@ -1,30 +1,87 @@
 ---
 title: Errors & Exceptions
-description: Exception handling with try/except/finally/raise, runtime exception names, tracebacks, and CLI diagnostic error codes.
+description: Complete guide to exception handling with try/except/finally/raise, nested handlers, built-in runtime exception names, and CLI error codes.
 ---
 
 ## Overview
 
 Runtime errors and user-raised exceptions unwind the VM call stack to the nearest enclosing `try`/`except` handler while executing any `finally` blocks along the way. Uncaught exceptions print a source diagnostic and Python-style traceback to stderr and exit with status `1`.
 
-## Exact Syntax
+## 1. Basic `try` / `except` / `finally`
 
 ```python
-try:
-    risky_call()
-except err:
-    handle(err)
-finally:
-    cleanup()
+def safe_divide(a: int, b: int) -> int:
+    result = 0
+    try:
+        result = a / b
+    except err:
+        result = -1
+    finally:
+        pass
+    return result
 
-raise "invalid configuration"
+print(safe_divide(20, 4))  # 5
+print(safe_divide(20, 0))  # -1
 ```
 
-## Semantics & Edge Cases
+## 2. Raising Custom Exceptions (`raise`)
 
-- `finally` executes whether the `try` block succeeds, raises an exception, or returns early.
-- Passing `-v` / `--verbose` or `--log-level debug` to `kirana run` includes local variable snapshots in the crash traceback.
-- `--diagnostic-format` supports `human` (default), `compact`, and `json` for editor and CI integration.
+Any string or exception value can be raised with `raise`:
+
+```python
+def validate_age(age: int) -> int:
+    if age < 0 or age > 150:
+        raise "age out of valid range"
+    return age
+
+try:
+    print(validate_age(25))
+    print(validate_age(-3))
+except err:
+    print("caught invalid age")
+```
+
+## 3. Nested `try` / `except` / `finally` & Typed Catch
+
+You can nest `try` blocks and match specific built-in exception names such as `ZeroDivisionError`:
+
+```python
+score = 0
+try:
+    try:
+        x = 10 / 0
+    except ZeroDivisionError as e:
+        score = score + 10
+    finally:
+        score = score + 1
+    raise "outer failure"
+except err:
+    score = score + 100
+
+print(score)  # 111
+```
+
+## 4. Catching Index & Key Errors
+
+```python
+def safe_lookup(data, key: str):
+    if not data.contains(key):
+        raise "missing key"
+    return data.get(key)
+
+items = [10, 20]
+try:
+    if 5 >= items.length():
+        raise "index out of range"
+except err:
+    print("handled out-of-bounds index")
+
+data = {"a": 1}
+try:
+    val = safe_lookup(data, "b")
+except err:
+    print("handled missing key")
+```
 
 ## Built-In Runtime Exception Names
 
@@ -34,7 +91,7 @@ Mapped in `src/vm/errors.zig`:
 | :--- | :--- | :--- |
 | `DivisionByZero` | `ZeroDivisionError` | Integer or float division/modulo by `0` |
 | `TypeGuardFailed` | `TypeError` | Argument or operand type mismatch |
-| `UnsupportedTransfer` | `TypeError` | Non-transferable value sent across task/channel boundary |
+| `UnsupportedTransfer` | `TypeError` | Non-transferable value sent across task/channel/shared_dict boundary |
 | `InvalidIndex` | `IndexError` | Out-of-bounds list, string, or buffer index |
 | `MissingKey` | `KeyError` | Dictionary lookup for a key that does not exist |
 | `IntegerOutOfRange` | `OverflowError` | Integer outside 48-bit signed range `[-2^47, 2^47 - 1]` |
@@ -55,7 +112,7 @@ Mapped in `src/vm/errors.zig`:
 
 | Code | Phase | Meaning |
 | :--- | :--- | :--- |
-| `KIRANA-LEX-001` | Lexer | Unterminated string, invalid number, invalid indentation, invalid escape, or invalid UTF-8 |
+| `KIRANA-LEX-001` | Lexer | Unterminated string, invalid number, invalid indentation, invalid escape, mixed language keyword, or invalid UTF-8 |
 | `KIRANA-PARSE-001` | Parser | Fatal syntax error (`UnexpectedToken`, `ExpectedColon`, `ExpectedIndent`, `ExpectedExpression`, `ExpectedIdentifier`) |
 | `KIRANA-PARSE-002` | Parser | Recovered syntax diagnostic collected during `parseRecovering()` |
 | `KIRANA-MODULE-001` | Loader | `FileNotFound`, `CircularImport`, or `InvalidImportPath` |
@@ -63,26 +120,8 @@ Mapped in `src/vm/errors.zig`:
 | `KIRANA-COMPILE-001` | Semantic / Compiler | `InvalidName`, `TypeMismatch`, `ArgumentCountMismatch`, `UnknownMethod`, `PrivateAccess`, `BreakOutsideLoop`, `DuplicateDefinition`, `TooManyLocals` |
 | `KIRANA-RUNTIME-001` | VM Runtime | Uncaught raised exception or VM runtime error |
 
-## Runnable Example
-
-```python
-def safe_divide(a: int, b: int) -> int:
-    result = 0
-    try:
-        if b == 0:
-            raise "divisor cannot be zero"
-        result = a / b
-    except err:
-        result = -1
-    finally:
-        pass
-    return result
-
-print(safe_divide(20, 4))
-print(safe_divide(20, 0))
-```
-
 ## Errors & Limitations
 
-- Typed `except SomeError as e:` filtering is not yet separate from catch-all `except e:`; inspect the caught value inside the handler.
+- Passing `-v` / `--verbose` or `--log-level debug` to `kirana run` includes local variable snapshots in crash tracebacks.
+- Use `--diagnostic-format json` or `compact` for CI and editor integration.
 - Exceptions are not supported in native AOT mode (`kirana build`).

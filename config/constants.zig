@@ -86,6 +86,19 @@ pub const HostBuiltin = enum(u8) {
     ffi_call_buf_f64,
     ffi_call_buf2_i64,
     fn_meta,
+    cpu_count,
+    task_is_cancelled,
+    shared_int_create,
+    shared_int_get,
+    shared_int_set,
+    shared_int_add,
+    shared_int_cas,
+    shared_dict_create,
+    shared_dict_put,
+    shared_dict_get,
+    shared_dict_has,
+    shared_dict_del,
+    shared_dict_len,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -150,6 +163,19 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_ffi_call_buf_f64", .arguments = 3 },
     .{ .name = "__kirana_ffi_call_buf2_i64", .arguments = 4 },
     .{ .name = "__kirana_fn_meta", .arguments = 1 },
+    .{ .name = "__kirana_cpu_count", .arguments = 0 },
+    .{ .name = "__kirana_task_is_cancelled", .arguments = 0 },
+    .{ .name = "__kirana_shared_int", .arguments = 1 },
+    .{ .name = "__kirana_shared_get", .arguments = 1 },
+    .{ .name = "__kirana_shared_set", .arguments = 2 },
+    .{ .name = "__kirana_shared_add", .arguments = 2 },
+    .{ .name = "__kirana_shared_cas", .arguments = 3 },
+    .{ .name = "__kirana_shared_dict", .arguments = 0 },
+    .{ .name = "__kirana_shared_put", .arguments = 3 },
+    .{ .name = "__kirana_shared_get_key", .arguments = 2 },
+    .{ .name = "__kirana_shared_has", .arguments = 2 },
+    .{ .name = "__kirana_shared_del", .arguments = 2 },
+    .{ .name = "__kirana_shared_len", .arguments = 1 },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
@@ -212,6 +238,19 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_ffi_call_buf_f64", .ffi_call_buf_f64 },
     .{ "__kirana_ffi_call_buf2_i64", .ffi_call_buf2_i64 },
     .{ "__kirana_fn_meta", .fn_meta },
+    .{ "__kirana_cpu_count", .cpu_count },
+    .{ "__kirana_task_is_cancelled", .task_is_cancelled },
+    .{ "__kirana_shared_int", .shared_int_create },
+    .{ "__kirana_shared_get", .shared_int_get },
+    .{ "__kirana_shared_set", .shared_int_set },
+    .{ "__kirana_shared_add", .shared_int_add },
+    .{ "__kirana_shared_cas", .shared_int_cas },
+    .{ "__kirana_shared_dict", .shared_dict_create },
+    .{ "__kirana_shared_put", .shared_dict_put },
+    .{ "__kirana_shared_get_key", .shared_dict_get },
+    .{ "__kirana_shared_has", .shared_dict_has },
+    .{ "__kirana_shared_del", .shared_dict_del },
+    .{ "__kirana_shared_len", .shared_dict_len },
 });
 
 pub fn hostBuiltin(name: []const u8) ?HostBuiltin {

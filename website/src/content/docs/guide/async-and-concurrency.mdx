@@ -1,54 +1,104 @@
 ---
-title: Async, Tasks & Channels
-description: Colorless async/await task spawning, cooperative sleep, bounded channels, timeouts, cancellation, and task isolation.
+title: Multi-Threading, Channels & Shared Memory
+description: Multi-core async tasks, stopping threads gracefully, bounded channels, and thread-safe shared memory (shared_int and shared_dict) in KiranaLang.
 ---
 
 ## Overview
 
-KiranaLang uses **colorless concurrency**: functions are declared with ordinary `def` (`kriya` / `ಕ್ರಿಯೆ`) without a special async function marker. Concurrency is chosen at the call site with `async` (`spawn`) and `await` (`wait`). Tasks run cooperatively on a work-stealing scheduler with isolated per-task VM heaps.
+KiranaLang provides **true OS multi-threading** across CPU cores on the native VM (`kirana run` and `kirana serve`) without manual mutex boilerplate or data races:
 
-## Exact Syntax
+- **Colorless `async` / `await` tasks**: Spawn any normal `def` function onto the multi-worker `Scheduler` thread pool. Each task runs in its own **isolated VM heap**, eliminating accidental shared-memory corruption.
+- **Bounded Channels (`channel`)**: Structured producer-consumer message passing with backpressure, timeouts (`send_for`/`receive_for`), and clean shutdown (`close`).
+- **Thread-Safe Shared Memory (`shared_int`, `shared_dict`)**: Lock-free atomic 64-bit counters (`shared_int` with `get`/`set`/`add`/`cas`) and mutex-guarded concurrent key-value stores (`shared_dict` with `put`/`get`/`has`/`del`/`len`) that can be shared across threads with zero data races.
+- **Graceful Thread Stopping**: Stop running worker threads cleanly via a shared stop flag (`shared_int`), cooperative cancellation (`cancel(task)` + `is_cancelled()`), or bounded deadlines (`wait_for(task, timeout_ms)`).
+
+## Choosing the Right Communication Pattern
+
+| Pattern | Primitives | Best For |
+| :--- | :--- | :--- |
+| **Fan-out / Fan-in** | `async fn(...)` + `await task` + `cpu_count()` | Parallel CPU work across cores with return values |
+| **Message Passing** | `channel`, `send`, `receive`, `close` | Work queues, streaming pipelines, producer-consumer |
+| **Shared Atomic Counter / Flag** | `shared_int`, `shared_add`, `shared_cas`, `shared_get`, `shared_set` | Progress counters, stop flags, lock-free coordination |
+| **Shared State / Cache** | `shared_dict`, `shared_put`, `shared_get_key`, `shared_has`, `shared_del` | Shared config, job status maps, cross-thread caches |
+
+## 1. Using Multiple CPU Cores (`cpu_count`)
+
+Query the host machine's logical CPU core count with `cpu_count()` and spawn parallel tasks with `async`:
 
 ```python
-# Spawn a task from any normal function
-task = async work(arg1, arg2)
+from kirana.tasks import cpu_count
 
-# Wait for its result
-value = await task
+def compute_chunk(start: int, end: int) -> int:
+    total = 0
+    for i in range(start, end):
+        total = total + (i * i)
+    return total
 
-# Cooperative suspension (milliseconds)
-sleep(20)
+cores = cpu_count()
+print(f"Available CPU cores: {cores}")
+
+t1 = async compute_chunk(0, 5000)
+t2 = async compute_chunk(5000, 10000)
+result = (await t1) + (await t2)
+print(result)
 ```
 
-Channel and task lifecycle operations are exposed through `kirana.tasks`:
+## 2. Thread-Safe Shared Memory (`shared_int` & `shared_dict`)
+
+Unlike ordinary `list`/`dict` values (which are deep-copied across tasks), `shared_int` and `shared_dict` handles point to the **same reference-counted, thread-safe object** across all threads that receive them.
+
+### Atomic Counter & Compare-And-Swap (`shared_int`)
 
 ```python
-from kirana.tasks import channel, send, receive, close, cancel, done, wait_for, send_for, receive_for, release
+from kirana.tasks import shared_int, shared_get, shared_set, shared_add, shared_cas
+
+def increment_worker(counter, count: int):
+    for _ in range(count):
+        shared_add(counter, 1)
+    return count
+
+counter = shared_int(0)
+t1 = async increment_worker(counter, 100)
+t2 = async increment_worker(counter, 100)
+t3 = async increment_worker(counter, 100)
+t4 = async increment_worker(counter, 100)
+
+await t1
+await t2
+await t3
+await t4
+
+print(shared_get(counter))            # 400
+print(shared_cas(counter, 400, 1000)) # true
+print(shared_get(counter))            # 1000
 ```
 
-## Semantics & Edge Cases
+### Concurrent Shared Dictionary (`shared_dict`)
 
-### Heap Isolation (No Shared Mutable State)
+`shared_dict` stores thread-safe values (`int`, `float`, `bool`, `str`, `none`) behind an internal lock:
 
-Each spawned task executes in its own isolated VM heap. Values passed as task arguments, returned from `await`, or sent over a `channel` are serialized into an immutable copy graph (`transfer.Packet`) and materialized into the receiving VM's heap:
+```python
+from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
 
-- Scalars, strings, lists, tuples, sets, dicts, closures, cells, instances, exceptions, and `ManagedBuffer`s are deep-copied while preserving internal aliasing and cycles.
-- Channel handles can be transferred into spawned tasks (via `async`), retaining a reference-counted shared channel.
-- Channels **cannot** be sent as messages through another channel (`UnsupportedTransfer` / `TypeError`).
-- Transfer packets are bounded to **8 MiB**, **65,536 nodes**, and **depth 256** (`ResourceLimitError` if exceeded).
+def worker(store, name: str, score: int):
+    shared_put(store, name, score)
+    return shared_get_key(store, name)
 
-### Blocking Host I/O Offloading
+store = shared_dict()
+t1 = async worker(store, "alpha", 42)
+t2 = async worker(store, "beta", 99)
 
-Inside a cooperative task, host builtins marked blocking (`read_text`, `write_text`, `env_get`, `http_request`, `http_request_headers`) automatically offload to the worker pool and suspend the task until completion without blocking other tasks.
+await t1
+await t2
 
-### Timeouts & Cancellation
+print(shared_len(store))              # 2
+print(shared_get_key(store, "alpha")) # 42
+print(shared_has(store, "beta"))      # true
+shared_del(store, "beta")
+print(shared_get_key(store, "beta"))  # none
+```
 
-- `wait_for(task, timeout_ms)` waits up to `timeout_ms` milliseconds and raises `TimeoutError` (`TimedOut`) on expiry.
-- `cancel(task)` requests cancellation; awaiting a cancelled task raises `CancelledError`.
-- `send_for(ch, value, timeout_ms)` and `receive_for(ch, timeout_ms)` bound channel operations by a deadline.
-- `close(ch)` closes the channel; further sends or drained receives raise `ChannelClosedError`.
-
-## Runnable Example
+## 3. Message Passing with Bounded Channels
 
 ```python
 from kirana.tasks import channel, send, receive, close
@@ -66,13 +116,63 @@ total = 0
 for _ in range(3):
     total = total + receive(ch)
 
-produced = await t
-print(produced)
+await t
 print(total)
+```
+
+Use `send_for(ch, value, timeout_ms)` and `receive_for(ch, timeout_ms)` when channel operations must fail with `TimeoutError` instead of waiting indefinitely.
+
+## 4. How to Stop Threads Safely
+
+KiranaLang supports two clean ways to stop running worker threads (never abruptly killing OS threads and leaking resources):
+
+### Pattern A — Graceful Stop Flag (Recommended for Background Loops)
+
+```python
+from kirana.tasks import shared_int, shared_get, shared_set, shared_add
+
+def background_worker(stop_flag, ticks):
+    while shared_get(stop_flag) == 0:
+        shared_add(ticks, 1)
+        sleep(5)
+    return shared_get(ticks)
+
+stop_flag = shared_int(0)
+ticks = shared_int(0)
+worker = async background_worker(stop_flag, ticks)
+
+sleep(20)
+shared_set(stop_flag, 1)   # signal thread to stop cleanly
+ran = await worker         # join thread and collect final count
+print(ran >= 1)
+```
+
+### Pattern B — Task Cancellation (`cancel` + `is_cancelled` + `wait_for`)
+
+```python
+from kirana.tasks import cancel, is_cancelled, wait_for
+
+def cancellable_job():
+    steps = 0
+    while not is_cancelled():
+        steps = steps + 1
+        sleep(5)
+    return steps
+
+task = async cancellable_job()
+sleep(15)
+cancel(task)
+
+try:
+    wait_for(task, 500)
+except err:
+    print("task cancelled cleanly")
 ```
 
 ## Errors & Limitations
 
-- `channel(capacity)` requires `capacity > 0`; passing `<= 0` raises `TypeError` (`TypeGuardFailed`).
-- On `wasm32-freestanding` (browser playground), multi-threaded task scheduling is disabled.
-- `async`/`await` and channels are VM features and are not supported in native AOT mode (`kirana build`).
+- `shared_dict` values must be thread-safe scalars or strings (`int`, `float`, `bool`, `str`, `none`); passing a mutable `list` or `dict` raises `TypeError` (`UnsupportedTransfer`).
+- `channel(capacity)` requires `capacity > 0` (`TypeError` otherwise). Channels cannot be sent inside another channel (`UnsupportedTransfer`), whereas `shared_int` and `shared_dict` handles can be transferred across both `async` and `channel`.
+- Transfer packets for ordinary values are bounded to **8 MiB**, **65,536 nodes**, and **depth 256** (`ResourceLimitError`).
+- Blocking host I/O (`kirana.files`, `kirana.http`) automatically offloads to worker threads inside `async` tasks.
+- On `wasm32-freestanding` (browser playground), multi-threaded `async` scheduling is disabled (`cpu_count()` returns `1`); `shared_int` and `shared_dict` still work single-threaded.

@@ -1,5 +1,11 @@
 # kirana: language=en
-# kirana.tasks — structured tasks, timeouts, and bounded channels.
+# kirana.tasks — multi-core tasks, cancellation, bounded channels, and thread-safe shared memory.
+
+def cpu_count():
+    return __kirana_cpu_count()
+
+def is_cancelled():
+    return __kirana_task_is_cancelled()
 
 def cancel(task):
     return __kirana_task_cancel(task)
@@ -9,6 +15,9 @@ def done(task):
 
 def wait_for(task, timeout_ms: int):
     return __kirana_wait_for(task, timeout_ms)
+
+def release(task):
+    return __kirana_task_release(task)
 
 def channel(capacity: int):
     return __kirana_channel(capacity)
@@ -22,11 +31,42 @@ def receive(ch):
 def close(ch):
     return __kirana_close_channel(ch)
 
-def release(task):
-    return __kirana_task_release(task)
-
 def send_for(ch, value, timeout_ms: int):
     return __kirana_send_for(ch, value, timeout_ms)
 
 def receive_for(ch, timeout_ms: int):
     return __kirana_receive_for(ch, timeout_ms)
+
+# Thread-safe shared memory primitives (zero data races across threads)
+def shared_int(initial: int = 0):
+    return __kirana_shared_int(initial)
+
+def shared_get(handle):
+    return __kirana_shared_get(handle)
+
+def shared_set(handle, value: int):
+    return __kirana_shared_set(handle, value)
+
+def shared_add(handle, delta: int):
+    return __kirana_shared_add(handle, delta)
+
+def shared_cas(handle, expected: int, new_value: int):
+    return __kirana_shared_cas(handle, expected, new_value)
+
+def shared_dict():
+    return __kirana_shared_dict()
+
+def shared_put(handle, key: string, value):
+    return __kirana_shared_put(handle, key, value)
+
+def shared_get_key(handle, key: string):
+    return __kirana_shared_get_key(handle, key)
+
+def shared_has(handle, key: string):
+    return __kirana_shared_has(handle, key)
+
+def shared_del(handle, key: string):
+    return __kirana_shared_del(handle, key)
+
+def shared_len(handle):
+    return __kirana_shared_len(handle)
