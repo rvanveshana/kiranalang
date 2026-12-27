@@ -1,39 +1,32 @@
 ---
 title: WASM Playground
-description: Build and embed the freestanding WebAssembly module (kirana-playground.wasm) for client-side browser execution.
+description: Run KiranaLang directly in the browser with the interactive WebAssembly playground and compile standalone .wasm modules.
 ---
 
 ## Overview
 
-KiranaLang compiles its lexer, parser, semantic analyzer, bytecode compiler, and VM to `wasm32-freestanding` (`src/wasm.zig`) with `-OReleaseSmall`. This powers the [browser playground](../../playground/) with zero server round-trips.
+KiranaLang runs directly in modern web browsers via WebAssembly with zero server round-trips. Open the [interactive browser playground](../../playground/) to write, edit, and run `.krn` programs immediately, or click **▶ Run in Playground** on any compatible code block in this documentation.
 
-## Two WebAssembly Modes
+## Two WebAssembly Workflows
 
-1. **Browser Playground VM (`zig build wasm`)**: compiles the entire KiranaLang compiler, module linker, embedded standard library (`math`, `collections`, `json`, `buffers`, `inspect`, `testing`, and single-threaded `tasks` shared memory), and bytecode VM into `kirana-playground.wasm` to execute code live in the [browser playground](../../playground/) with zero server round-trips. Every WASM-compatible code example across this documentation site includes a **▶ Run in Playground** button.
-2. **AOT Compiled App (`kirana build --target wasm`)**: compiles a `.krn` application directly to a compact native-speed `.wasm` module exporting `kirana_main`:
-
-```bash
-kirana build --target wasm benchmarks/fib_recursive.krn -o fib_aot.wasm
-```
-
-## Building the Playground WASM Module
+1. **Browser Playground**: Runs the full KiranaLang compiler and runtime client-side in your browser, including English, Kannada Unicode, and Kanglish profiles and the embedded standard library (`math`, `collections`, `json`, `buffers`, `inspect`, `testing`, `time`, and single-threaded `tasks` shared memory).
+2. **AOT Compiled WebAssembly (`kirana build --target wasm`)**: Compiles your `.krn` module directly into a compact standalone `.wasm` binary exporting `kirana_main`:
 
 ```bash
-zig build wasm
-# Output: zig-out/bin/kirana-playground.wasm
+kirana build --target wasm app.krn -o app.wasm
 ```
 
-Prebuilt `kirana-playground.wasm` artifacts are also attached to GitHub Releases.
+## Browser / Freestanding WASM Capabilities
 
-## Freestanding Target Limitations
+Because browser WebAssembly runs in a sandbox without OS threads, sockets, local filesystem access, or dynamic shared library loading, some OS-dependent modules are disabled in the playground:
 
-Because `wasm32-freestanding` has no OS threads, sockets, filesystem, or dynamic linker, the following runtime subsystems are disabled in WASM builds:
-
-| Subsystem | Native VM | WASM (`freestanding`) |
+| Feature / Module | Native CLI (`kirana run`) | Browser WASM Playground |
 | :--- | :---: | :---: |
 | Core language, types, closures, classes, decorators, exceptions | Yes | Yes |
-| `kirana.math`, `kirana.collections`, `kirana.json`, `kirana.buffers`, `kirana.inspect`, `kirana.testing` | Yes | Yes |
+| `kirana.math`, `kirana.collections`, `kirana.json`, `kirana.buffers`, `kirana.inspect`, `kirana.testing`, `kirana.time` | Yes | Yes |
+| `kirana.tasks` (`shared_int`, `shared_dict`, `cpu_count`) | Yes (multi-core) | Single-threaded (`cpu_count() == 1`) |
 | `kirana.files` (disk I/O, `env_get`) | Yes | Disabled (`IoError`) |
 | `kirana.http` (client, `serve`, `cgi`) | Yes | Disabled (`IoError`) |
+| `kirana.process` (OS subprocesses) | Yes | Disabled (`IoError`) |
 | `kirana.ffi` (shared library loading) | Yes | Disabled (`IoError`) |
 | Multi-threaded `async` task scheduler | Yes | Disabled |

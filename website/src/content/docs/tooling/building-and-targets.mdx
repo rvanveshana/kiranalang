@@ -5,14 +5,13 @@ description: Compile KiranaLang (.krn) files into standalone native executables,
 
 ## Overview
 
-`kirana build` lowers KiranaLang source modules to Zig (linking the embedded `aot_rt.zig` runtime) and compiles them with Zig/LLVM `-OReleaseFast`. Requires `zig` (`0.17.x`) on `PATH`.
+`kirana build` compiles KiranaLang source modules ahead of time into optimized native machine code or WebAssembly. From the same `.krn` codebase you can produce three artifact types:
 
-You can emit three artifact kinds from the same `.krn` codebase:
 1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS)
 2. **C-ABI shared libraries** (`.dll`, `.so`, `.dylib`) callable from Python (`ctypes`), C/C++, Rust, Go, or `kirana.ffi`
 3. **WebAssembly modules** (`.wasm`) for browsers and edge runtimes
 
-## 1. Building Standalone Executables (Per OS)
+## 1. Building Standalone Executables
 
 ### Current Host OS
 
@@ -27,22 +26,22 @@ kirana build app.krn
 kirana build app.krn -o dist/my_tool
 ```
 
-### Cross-Compiling for Any OS (`--target`)
+### Cross-Compiling for Other Platforms (`--target`)
 
-Because `kirana build` uses Zig's built-in cross-compilation toolchain, you can build binaries for Linux, macOS, and Windows from any host OS without installing separate cross-compilers:
+Specify `--target` to cross-compile binaries for Linux, macOS, Windows, or WebAssembly from any host OS:
 
 | Target OS & Architecture | Command | Output Artifact |
 | :--- | :--- | :--- |
 | **Windows x86_64** | `kirana build app.krn --target x86_64-windows-gnu -o app.exe` | Windows PE executable (`app.exe`) |
-| **Linux x86_64 (static musl)** | `kirana build app.krn --target x86_64-linux-musl -o app-linux-x64` | Static ELF binary (no glibc dependency) |
-| **Linux ARM64 (static musl)** | `kirana build app.krn --target aarch64-linux-musl -o app-linux-arm64` | Static ARM64 ELF binary |
+| **Linux x86_64 (static)** | `kirana build app.krn --target x86_64-linux-musl -o app-linux-x64` | Static ELF binary (no glibc dependency) |
+| **Linux ARM64 (static)** | `kirana build app.krn --target aarch64-linux-musl -o app-linux-arm64` | Static ARM64 ELF binary |
 | **macOS Apple Silicon** | `kirana build app.krn --target aarch64-macos -o app-macos-arm64` | ARM64 Mach-O binary |
 | **macOS Intel** | `kirana build app.krn --target x86_64-macos -o app-macos-x64` | x86_64 Mach-O binary |
-| **WebAssembly** | `kirana build app.krn --target wasm -o app.wasm` | Freestanding `.wasm` (`export fn kirana_main`) |
+| **WebAssembly** | `kirana build app.krn --target wasm -o app.wasm` | Freestanding `.wasm` (exports `kirana_main`) |
 
 ## 2. Building C-ABI Shared Libraries (`--shared`)
 
-Pass `--shared` to compile top-level KiranaLang functions (`int`, `float`, `bool` parameters and return values) into a native dynamic library exporting C-ABI symbols (`callconv(.c)`):
+Pass `--shared` to compile top-level KiranaLang functions (`int`, `float`, `bool` parameters and return values) into a native dynamic library exporting standard C-ABI symbols.
 
 ### Write `fastmath.krn`
 
@@ -67,7 +66,7 @@ def fib(n: int) -> int:
 | **Cross-compile Linux** | `kirana build --shared fastmath.krn --target x86_64-linux-gnu -o libfastmath.so` | `libfastmath.so` |
 | **Cross-compile macOS** | `kirana build --shared fastmath.krn --target aarch64-macos -o libfastmath.dylib` | `libfastmath.dylib` |
 
-### Call the Shared Library from Python (`ctypes`)
+### Call from Python (`ctypes`)
 
 ```python
 import ctypes
@@ -83,7 +82,7 @@ print(lib.add_i64(19, 23))  # 42
 print(lib.fib(32))          # 2178309
 ```
 
-### Call the Shared Library from KiranaLang (`kirana.ffi`)
+### Call from KiranaLang (`kirana.ffi`)
 
 ```python
 from kirana.ffi import open, close, call_i64_1, call_i64_2
@@ -94,7 +93,7 @@ print(call_i64_1(lib, "fib", 32))
 close(lib)
 ```
 
-### Call the Shared Library from C
+### Call from C
 
 ```c
 #include <stdint.h>
@@ -112,15 +111,14 @@ int main(void) {
 ## 3. Building AOT WebAssembly Modules (`--target wasm`)
 
 ```bash
-kirana build --target wasm benchmarks/fib_recursive.krn -o fib_aot.wasm
+kirana build --target wasm app.krn -o app.wasm
 ```
 
-- Uses `-OReleaseSmall` and `wasm32-freestanding`.
-- Exports `kirana_main()` as the entry point (no `main` OS runtime required).
-- Freestanding limitations apply (no OS threads, sockets, processes, or disk I/O).
+- Produces a compact freestanding `.wasm` binary exporting `kirana_main()`.
+- Freestanding WebAssembly does not include OS threads, sockets, processes, or disk I/O.
 
 ## 4. Supported AOT Constructs & Limitations
 
 - **Supported**: `int`, `float`, `bool`, `str`, arithmetic, comparisons, `if`/`elif`/`else`, `while`, `for ... in range(...)`, functions, recursion, classes (`init`, `self`/`tanna`/`ತನ್ನ`, `super`, typed fields), `print` / `print(f"...")`, dynamic `list`/`dict`, `kirana.buffers`, `kirana.json`, and `kirana.time`.
-- **Shared library exports (`--shared`)**: Top-level functions with C-ABI scalar parameters/returns (`int` → `int64_t`, `float` → `double`, `bool` → `bool`) are exported automatically under their KiranaLang name. Functions taking or returning Kirana strings are kept internal rather than exported over raw C ABI.
-- **VM-only (use `kirana run` / `kirana serve`)**: `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `kirana.process`, `async`/`await`, and `kirana.ffi`.
+- **Shared library exports (`--shared`)**: Top-level functions with C-ABI scalar parameters and return values (`int` → `int64_t`, `float` → `double`, `bool` → `bool`) are exported automatically under their KiranaLang name. Functions taking or returning Kirana strings remain internal.
+- **Runtime-only (use `kirana run` / `kirana serve`)**: `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `kirana.process`, `async`/`await`, and `kirana.ffi`.

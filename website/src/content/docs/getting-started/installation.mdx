@@ -1,86 +1,87 @@
 ---
 title: Installation
-description: Install KiranaLang from prebuilt release archives or build from source using Zig 0.17.x.
+description: Download and install KiranaLang on Linux, macOS, and Windows, verify checksums, and configure PATH and KIRANA_PATH.
 ---
 
-## Prebuilt Releases
+## Download Prebuilt Releases
 
-Prebuilt binaries are published on [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) for five targets:
+Prebuilt release archives are available on [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) for five platforms:
 
-| Platform | Target Triple | Archive |
+| Platform | Architecture | Archive |
 | :--- | :--- | :--- |
-| Linux x86_64 | `x86_64-linux-musl` | `kirana-linux-x86_64.tar.gz` |
-| Linux ARM64 | `aarch64-linux-musl` | `kirana-linux-aarch64.tar.gz` |
-| macOS Apple Silicon | `aarch64-macos` | `kirana-macos-aarch64.tar.gz` |
-| macOS Intel | `x86_64-macos` | `kirana-macos-x86_64.tar.gz` |
-| Windows x86_64 | `x86_64-windows-gnu` | `kirana-windows-x86_64.zip` |
+| Linux | x86_64 | `kirana-linux-x86_64.tar.gz` |
+| Linux | ARM64 | `kirana-linux-aarch64.tar.gz` |
+| macOS | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
+| macOS | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
+| Windows | x86_64 | `kirana-windows-x86_64.zip` |
 
-Each release archive contains:
+### What's Included
 
-- `kirana` (`kirana.exe` on Windows) — compiler, bytecode VM, AOT driver, formatter, debugger, and HTTP/CGI server
-- `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary
-- `lib/kirana/` — standard library `.krn` modules
-- `include/kirana_abi.h` — C99 header for native FFI extensions
+Each release archive contains everything needed to write, run, test, debug, and serve KiranaLang applications:
 
-### Verifying Checksums
+- `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, interactive debugger, and HTTP/CGI server
+- `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary for editor integration
+- `lib/kirana/` — the 12 standard library modules
+- `include/kirana_abi.h` — C99 header for writing native FFI extensions
 
-Releases include `SHA256SUMS.txt`. Verify the archive before extracting:
+## Verify Checksums & Extract
+
+Every release includes `SHA256SUMS.txt` so you can verify your download before extracting.
+
+### Linux & macOS
 
 ```bash
-# Linux / macOS
 sha256sum -c SHA256SUMS.txt --ignore-missing
+mkdir -p ~/.local/kirana
 tar -xzf kirana-linux-x86_64.tar.gz -C ~/.local/kirana
 ```
 
+*(On macOS, replace the archive name with `kirana-macos-aarch64.tar.gz` or `kirana-macos-x86_64.tar.gz`, and use `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.)*
+
+### Windows (PowerShell)
+
 ```powershell
-# Windows (PowerShell)
 Get-FileHash kirana-windows-x86_64.zip -Algorithm SHA256
 Expand-Archive kirana-windows-x86_64.zip -DestinationPath "$HOME\kirana"
 ```
 
-Add the extracted directory to `PATH`, and set `KIRANA_PATH` to its `lib` directory if you run `kirana` outside the extracted folder:
+Compare the output hash against the corresponding line in `SHA256SUMS.txt`.
+
+## Configure Environment Variables
+
+Add the extracted directory to `PATH` so `kirana` and `kirana-lsp` can be invoked from anywhere, and set `KIRANA_PATH` to the extracted `lib` directory so standard library imports (`from kirana.math import ...`) resolve from any working directory.
+
+### Linux & macOS (`~/.bashrc` or `~/.zshrc`)
 
 ```bash
 export PATH="$HOME/.local/kirana:$PATH"
 export KIRANA_PATH="$HOME/.local/kirana/lib"
 ```
 
+### Windows (PowerShell)
+
+For the current session:
+
 ```powershell
 $env:PATH = "$HOME\kirana;$env:PATH"
 $env:KIRANA_PATH = "$HOME\kirana\lib"
 ```
 
-## Building from Source
+To persist across terminals:
 
-### Prerequisites
-
-- **Zig `0.17.x`** (CI tests against `0.17.1`) — available from [ziglang.org/download](https://ziglang.org/download/)
-- **Git**
-
-### Build Targets
-
-```bash
-git clone https://github.com/rvanveshana/kiranalang.git
-cd kiranalang
-
-# Build CLI binary -> zig-out/bin/kirana
-zig build -Doptimize=ReleaseFast
-
-# Build Language Server -> zig-out/bin/kirana-lsp
-zig build lsp -Doptimize=ReleaseFast
-
-# Build WebAssembly playground module -> zig-out/bin/kirana-playground.wasm
-zig build wasm
+```powershell
+setx KIRANA_PATH "$HOME\kirana\lib"
 ```
 
-### Verify Installation
+*(Add `%USERPROFILE%\kirana` to your user `Path` in Windows Environment Variables.)*
+
+## Verify Your Installation
+
+Open a new terminal and run:
 
 ```bash
-./zig-out/bin/kirana --version
-zig build test
+kirana --version
+kirana --help
 ```
 
-## Limitations
-
-- Native AOT compilation (`kirana build`) invokes `zig build-exe` as a subprocess and requires `zig` on `PATH`.
-- Running `kirana` from a directory that does not contain `lib/kirana/` requires `KIRANA_PATH` to include the directory containing `kirana/`.
+If both commands succeed, you are ready to move on to the [Quickstart](../quickstart/).

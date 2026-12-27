@@ -1,59 +1,76 @@
 ---
 title: Lexical Structure & Indentation
-description: Source encoding, profile headers, indentation tokens, comments, identifiers, and literal limits in KiranaLang.
+description: Source encoding, language profile headers, indentation rules, comments, identifiers, string escapes, and literal limits in KiranaLang.
 ---
 
 ## Overview
 
-KiranaLang source files use the `.krn` extension and must be valid UTF-8. Block structure is determined by leading indentation (similar to Python) rather than braces.
+KiranaLang source files use the `.krn` extension and must be encoded in valid UTF-8. Block structure is determined by leading indentation (4 spaces per level) rather than curly braces.
 
 ## Source Encoding & Profile Header
 
-- All source files are validated as UTF-8 (`InvalidUtf8` if malformed).
+- All source files are validated as UTF-8 (malformed UTF-8 fails with an `InvalidUtf8` lex error).
 - Maximum source file size loaded by the CLI: **16 MiB**.
-- Optional line-1 profile directive:
+- Optional line-1 language profile directive:
   - `# kirana: language=en` — English profile (default when omitted)
   - `# kirana: language=kn` — Kanglish (romanized Kannada) profile
   - `# kirana: language=knu` — Kannada Unicode profile
 - Any other value after `# kirana: language=` fails with `InvalidLanguageHeader`.
-- A CLI `--lang en|kn|knu` flag overrides the file header.
+- Passing `--lang en|kn|knu` on the CLI overrides the file header.
 
 ## Comments
 
-Single-line comments begin with `#` and extend to the end of the line. There is no separate block comment delimiter; triple-quoted strings are string literals.
+Single-line comments start with `#` and extend to the end of the line. There is no separate block comment delimiter; triple-quoted strings (`"""..."""` or `'''...'''`) are string literals.
 
 ## Indentation & Blocks
 
-Constants defined in `config/constants.zig`:
-
-| Parameter | Value |
+| Rule | Value |
 | :--- | :--- |
-| `spaces_per_indent` | `4` |
-| `tab_width` | `4` |
+| Standard indent width | `4` spaces |
+| Tab width | `4` columns |
 
-- Blocks are opened by `:` followed by a newline and an increased indentation level (`INDENT`).
-- Decreasing indentation emits one or more `DEDENT` tokens matching an earlier active indent level.
-- Returning to an indentation column that does not match any active indent level raises `InvalidIndentation` (`KIRANA-LEX-001`).
-- Indentation inside parenthesized expressions (`(...)`, `[...]`, `{...}`) is ignored for line continuation.
+- Compound statements (`if`, `elif`, `else`, `while`, `for`, `def`, `class`, `try`, `except`, `finally`, `with`) open a block with `:` followed by a newline and an increased indentation level.
+- Returning to a previous indentation column closes one or more open blocks.
+- Returning to a column that does not match any active enclosing indentation level raises `InvalidIndentation` (`KIRANA-LEX-001`).
+- Indentation inside parenthesized expressions (`(...)`, `[...]`, `{...}`) is ignored for multi-line expressions.
 
 ## Identifiers
 
-- Identifiers may contain ASCII letters, digits (not as first character), underscores, and Unicode identifier characters (including Kannada script codepoints).
-- Maximum identifier length: **256 bytes** (`max_identifier_bytes`).
-- Keywords belonging to the active profile are tokenized as keyword tokens; identifiers matching keywords of the *inactive* profile are rejected to prevent accidental profile mixing.
+- Identifiers may contain ASCII letters, digits (not as the first character), underscores (`_`), and Unicode letters (including Kannada script characters).
+- Maximum identifier length: **256 bytes**.
+- Keywords belonging to the active profile are reserved. Identifiers matching a keyword of an *inactive* profile are rejected to prevent accidental mixing of profiles in the same file.
 
 ## Literals
 
 | Literal Kind | Syntax | Limits & Notes |
 | :--- | :--- | :--- |
-| Integer | `0`, `42`, `1_000_000` | Must fit 48-bit signed range `[-140737488355328, 140737488355327]` |
-| Float | `3.14`, `0.5` | IEEE-754 64-bit `f64` |
-| Boolean | `true`, `false` (`houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು`) | Dedicated NaN-box tags |
-| None | `none` (`shunya`, `ಶೂನ್ಯ`) | Dedicated NaN-box tag |
-| String | `'...'`, `"..."`, `'''...'''`, `"""..."""` | Valid UTF-8; max **16 MiB** (`max_string_bytes`) |
-| Raw String | `r"..."`, `R'...'` | Backslashes preserved verbatim |
-| F-String | `f"text {expr}"` | Interpolated expressions compiled inline |
+| Integer | `0`, `42`, `-7`, `1_000_000` | Checked 48-bit signed range: `[-140737488355328, 140737488355327]` |
+| Float | `3.14`, `0.5`, `-0.01` | 64-bit IEEE-754 double precision |
+| Boolean | `true`, `false` (`houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು`) | Boolean truth values |
+| None | `none` (`shunya`, `ಶೂನ್ಯ`) | Singleton absence value |
+| String | `'...'`, `"..."` | Valid UTF-8; max **16 MiB** |
+| Multiline String | `'''...'''`, `"""..."""` | Preserves newlines; max **16 MiB** |
+| Raw String | `r"..."`, `R'...'` | Backslashes preserved verbatim without escape processing |
+| F-String | `f"text {expr}"` | Evaluates `{expr}` inline and formats into a UTF-8 string |
+
+### String Escape Sequences
+
+Inside standard (non-raw) string literals:
+
+| Escape | Meaning |
+| :--- | :--- |
+| `\n` | Newline (LF) |
+| `\r` | Carriage return (CR) |
+| `\t` | Horizontal tab |
+| `\\` | Literal backslash |
+| `\"` | Double quote |
+| `\'` | Single quote |
 
 ## Formatting
 
-Run `kirana fmt <file.krn>` to format source files in place, or `kirana fmt-check <file.krn>` in CI (exits non-zero if formatting differs).
+Format `.krn` files automatically using the built-in formatter:
+
+```bash
+kirana fmt app.krn         # Format in place
+kirana fmt-check app.krn   # Exit non-zero if formatting differs
+```

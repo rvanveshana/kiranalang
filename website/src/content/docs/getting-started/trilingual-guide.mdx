@@ -1,19 +1,19 @@
 ---
 title: Language Profiles
-description: How English, Kannada Unicode, and Kanglish source profiles work and their complete keyword, type, and builtin mappings.
+description: Complete guide to KiranaLang's English, Kannada Unicode, and Kanglish syntax profiles with full keyword, builtin, method, and type mappings.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Overview
 
-KiranaLang supports three lexer profiles configured in `config/constants.zig`:
+KiranaLang supports three built-in source language profiles:
 
-- `en` (**default**): English keywords and builtins.
-- `kn`: Kanglish (romanized Kannada) keywords and builtins.
-- `knu`: Kannada Unicode (`ಕನ್ನಡ`) keywords and builtins.
+- `en` (**default**): English keywords, types, and built-ins.
+- `kn`: **Kanglish** (romanized Kannada) keywords, types, and built-ins.
+- `knu`: **Kannada Unicode** (`ಕನ್ನಡ`) keywords, types, and built-ins.
 
-Keywords are normalized to canonical internal forms during lexing via comptime `StaticStringMap` lookups. Both profiles produce identical ASTs, bytecode, and runtime performance.
+All three profiles map to the exact same language semantics and runtime performance—there is zero runtime overhead for using Kannada Unicode or Kanglish.
 
 ## Selecting a Profile
 
@@ -23,11 +23,11 @@ Profile resolution follows this precedence order:
 2. **File header on line 1**: `# kirana: language=en`, `# kirana: language=kn`, or `# kirana: language=knu`
 3. **Default**: `en`
 
-An unrecognized value in `# kirana: language=<value>` exits with a `language header error: InvalidLanguageHeader`.
+An unrecognized value in `# kirana: language=<value>` reports an `InvalidLanguageHeader` error.
 
 ### Mixing Profiles
 
-Within a single file, keywords must match the active profile. Using a keyword from the opposite profile produces a syntax/lexer error. However, modules written in different profiles can import each other freely because each module is lexed according to its own header.
+Within a single `.krn` file, keywords must belong to the active profile—using a keyword from another profile produces a syntax error to prevent accidental mixing. However, **modules written in different profiles can import each other freely** because each file is parsed according to its own line-1 header.
 
 ## Equivalent Examples
 
@@ -68,45 +68,45 @@ mudrisu(factorial(5))
 
 ## Complete Keyword Mapping
 
-| Canonical | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| Concept | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
-| `if` | `if` | `adre` | `ಆದರೆ` |
-| `elif` | `elif` | `inadre` | `ಇಲ್ಲದಿದ್ದರೆ` |
-| `else` | `else` | `illa` | `ಇಲ್ಲ` |
-| `while` | `while` | `vargu` | `ವರೆಗೆ` |
-| `for` | `for` | `prati` | `ಪ್ರತಿ` |
-| `break` | `break` | `nillu` | `ನಿಲ್ಲು` |
-| `continue` | `continue` | `munde` | `ಮುಂದೆ` |
-| `pass` | `pass` | `bidu` | `ಬಿಡು` |
-| `function` | `def`, `fn`, `function` | `kriya` | `ಕ್ರಿಯೆ` |
-| `spawn` | `async`, `spawn` | `asama`, `horabidu` | `ಅಸಮ`, `ಹೊರಬಿಡು` |
-| `wait` | `await`, `wait` | `kaayu` | `ಕಾಯು` |
-| `return` | `return` | `kodu` | `ಕೊಡು` |
-| `yield` | `yield` | `taru` | `ತರು` |
-| `try` | `try` | `nodu` | `ನೋಡು` |
-| `except` | `except` | `tappu` | `ತಪ್ಪು` |
-| `finally` | `finally` | `kone` | `ಕೊನೆ` |
-| `raise` | `raise` | `yese` | `ಎಸೆ` |
-| `import` | `import` | `tago` | `ತಗೋ` |
-| `from` | `from` | `inda` | `ಇಂದ` |
-| `with` | `with` | `jote` | `ಜೊತೆ` |
-| `as` | `as` | `aagi` | `ಆಗಿ` |
-| `true` | `true` | `houdu`, `true` | `ಸರಿ` |
-| `false` | `false` | `sullu`, `false` | `ಸುಳ್ಳು` |
-| `none` | `none` | `shunya`, `none` | `ಶೂನ್ಯ` |
-| `and` | `and` | `mattu` | `ಮತ್ತು` |
-| `or` | `or` | `athva` | `ಅಥವಾ` |
-| `not` | `not` | `alla` | `ಅಲ್ಲ` |
-| `in` | `in` | `alli` | `ಅಲ್ಲಿ` |
-| `is` | `is` | `ide` | `ಇದೆ` |
-| `class` | `class` | `roopa` | `ರೂಪ` |
-| `global` | `global` | `ella` | `ಎಲ್ಲ` |
-| `public` | `public` | `saarva` | `ಸಾರ್ವ` |
-| `private` | `private` | `swanta` | `ಸ್ವಂತ` |
-| `protected` | `protected` | `vansha` | `ವಂಶ` |
-| `internal` | `internal` | `olage` | `ಒಳಗೆ` |
+| Conditional | `if` | `adre` | `ಆದರೆ` |
+| Else-if | `elif` | `inadre` | `ಇಲ್ಲದಿದ್ದರೆ` |
+| Else | `else` | `illa` | `ಇಲ್ಲ` |
+| While loop | `while` | `vargu` | `ವರೆಗೆ` |
+| For loop | `for` | `prati` | `ಪ್ರತಿ` |
+| Exit loop | `break` | `nillu` | `ನಿಲ್ಲು` |
+| Next iteration | `continue` | `munde` | `ಮುಂದೆ` |
+| No-op statement | `pass` | `bidu` | `ಬಿಡು` |
+| Function | `def`, `fn`, `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| Spawn async task | `async`, `spawn` | `asama`, `horabidu` | `ಅಸಮ`, `ಹೊರಬಿಡು` |
+| Await task | `await`, `wait` | `kaayu` | `ಕಾಯು` |
+| Return | `return` | `kodu` | `ಕೊಡು` |
+| Yield | `yield` | `taru` | `ತರು` |
+| Try block | `try` | `nodu` | `ನೋಡು` |
+| Except handler | `except` | `tappu` | `ತಪ್ಪು` |
+| Finally block | `finally` | `kone` | `ಕೊನೆ` |
+| Raise exception | `raise` | `yese` | `ಎಸೆ` |
+| Import | `import` | `tago` | `ತಗೋ` |
+| From import | `from` | `inda` | `ಇಂದ` |
+| Context manager | `with` | `jote` | `ಜೊತೆ` |
+| Alias / bind | `as` | `aagi` | `ಆಗಿ` |
+| Boolean true | `true` | `houdu`, `true` | `ಸರಿ` |
+| Boolean false | `false` | `sullu`, `false` | `ಸುಳ್ಳು` |
+| None / null | `none` | `shunya`, `none` | `ಶೂನ್ಯ` |
+| Logical AND | `and` | `mattu` | `ಮತ್ತು` |
+| Logical OR | `or` | `athva` | `ಅಥವಾ` |
+| Logical NOT | `not` | `alla` | `ಅಲ್ಲ` |
+| Membership | `in` | `alli` | `ಅಲ್ಲಿ` |
+| Identity | `is` | `ide` | `ಇದೆ` |
+| Class | `class` | `roopa` | `ರೂಪ` |
+| Global variable | `global` | `ella` | `ಎಲ್ಲ` |
+| Public visibility | `public` | `saarva` | `ಸಾರ್ವ` |
+| Private visibility | `private` | `swanta` | `ಸ್ವಂತ` |
+| Protected visibility | `protected` | `vansha` | `ವಂಶ` |
+| Internal visibility | `internal` | `olage` | `ಒಳಗೆ` |
 
-## Core Builtins & Special Names
+## Core Built-Ins & Special Names
 
 | Role | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
@@ -120,7 +120,7 @@ mudrisu(factorial(5))
 
 ## Scalar Type Aliases
 
-| Type | English | Kanglish | Kannada Unicode |
+| Type | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
 | Integer | `int`, `integer` | `sankhye` | `ಸಂಖ್ಯೆ` |
 | Float | `float` | `dashamsha` | `ದಶಾಂಶ` |
@@ -128,3 +128,5 @@ mudrisu(factorial(5))
 | String | `str`, `string` | `padya` | `ಪಠ್ಯ` |
 | None | `none` | `shunya` | `ಶೂನ್ಯ` |
 | Dynamic | `any`, `dynamic` | `dinamika` | — |
+
+See [Built-In Functions & Methods](../../reference/builtins/) for the full trilingual mapping of string and collection methods.

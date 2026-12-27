@@ -1,0 +1,78 @@
+---
+title: kirana.time
+description: Complete API reference for kirana.time — monotonic_ms, wall_ms, and sleep_ms for elapsed timing, timestamps, and cooperative delays.
+---
+
+## Overview
+
+`kirana.time` provides millisecond-resolution monotonic and wall-clock timestamps alongside cooperative task sleeping.
+
+```python
+from kirana.time import monotonic_ms, wall_ms, sleep_ms
+```
+
+## API Reference
+
+| Function | Parameters | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `monotonic_ms()` | none | `int` | `OverflowError` | Monotonic clock reading in milliseconds; never moves backward |
+| `wall_ms()` | none | `int` | `OverflowError` | Wall-clock Unix epoch timestamp in milliseconds since 1970-01-01T00:00:00Z |
+| `sleep_ms(ms: int)` | `ms: int` | `none` | `TypeError` | Cooperatively suspends the current task for `ms` milliseconds |
+
+---
+
+## Function Details
+
+### `monotonic_ms()`
+Returns a monotonically increasing timestamp in milliseconds.
+- **Always use `monotonic_ms()` for measuring elapsed durations, benchmarks, and deadlines** because it is unaffected by system clock adjustments or NTP syncs.
+- The absolute value has no calendar meaning; only differences (`end - start`) are meaningful.
+
+### `wall_ms()`
+Returns the current UTC wall-clock time as milliseconds since the Unix epoch (`1970-01-01 00:00:00 UTC`).
+- Use for logging timestamps, event creation times, and external API payloads.
+- Do not use `wall_ms()` for measuring elapsed durations because wall clocks can jump forward or backward.
+
+### `sleep_ms(ms: int)`
+Suspends the current execution context for `ms` milliseconds.
+- Inside an `async` task, `sleep_ms` yields cooperatively so other tasks continue running on the worker pool.
+- Equivalent to the core built-in `sleep(ms)`.
+- Raises `TypeError` if `ms` is not a non-negative integer.
+
+---
+
+## Runnable Examples
+
+### Measuring Elapsed Time
+
+```python
+from kirana.time import monotonic_ms, sleep_ms
+
+start = monotonic_ms()
+total = 0
+for i in range(10000):
+    total = total + i
+elapsed = monotonic_ms() - start
+
+print(total)
+print(elapsed >= 0)
+```
+
+### Wall-Clock Timestamps & Delays
+
+```python
+from kirana.time import wall_ms, monotonic_ms, sleep_ms
+
+ts = wall_ms()
+print(ts > 0)
+
+t0 = monotonic_ms()
+sleep_ms(10)
+dt = monotonic_ms() - t0
+print(dt >= 0)
+```
+
+## Platform Support
+
+- Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.
+- In native AOT mode (`kirana build`), `monotonic_ms` and `wall_ms` are supported directly.

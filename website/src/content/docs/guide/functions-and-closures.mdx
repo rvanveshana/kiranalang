@@ -1,15 +1,15 @@
 ---
 title: Functions & Closures
-description: Complete guide to function definitions, defaults, variadic arguments, lambdas, lexical closures, higher-order functions, and recursion.
+description: Complete guide to function definitions, default parameters, variadic *args and **kwargs, lambdas, lexical closures, higher-order functions, recursion, and global scope.
 ---
 
 ## Overview
 
-Functions are first-class values in KiranaLang. They can be stored in variables, passed as arguments, returned from other functions, decorated with `@decorator`, and inspected at runtime via `kirana.inspect.fn_meta`.
+Functions are first-class values in KiranaLang. They can be stored in variables, passed as arguments, returned from other functions, decorated with `@decorator`, and inspected at runtime via [`kirana.inspect.fn_meta`](../../stdlib/inspect/).
 
 ## 1. Defining Functions (`def`, `fn`, `function`)
 
-In the English profile (`en`), `def`, `fn`, and `function` are equivalent. Functions without a `return` statement return `none`.
+In the English profile (`en`), `def`, `fn`, and `function` are interchangeable synonyms (in Kanglish use `kriya`; in Kannada Unicode use `ಕ್ರಿಯೆ`). Functions without a `return` statement return `none`.
 
 ```python
 def add(a: int, b: int) -> int:
@@ -28,7 +28,7 @@ print(is_even(10))
 
 ## 2. Default Parameters
 
-Default parameter values currently require integer literals and must appear after required positional parameters.
+Default parameter values must appear after required positional parameters and currently accept integer literals:
 
 ```python
 def power_plus(x: int, factor: int = 2, offset: int = 1) -> int:
@@ -41,7 +41,7 @@ print(power_plus(5, 3, 10))   # 25
 
 ## 3. Variadic Parameters (`*args` and `**kwargs`)
 
-Functions can accept arbitrary extra positional arguments via `*args` (a list) and keyword arguments via `**kwargs` (a dict):
+Functions can accept arbitrary extra positional arguments via `*args` (received as a `list`) and arbitrary keyword arguments via `**kwargs` (received as a `dict`):
 
 ```python
 def sum_all(base: int, *nums) -> int:
@@ -75,7 +75,7 @@ print(apply_twice(inc, 10))    # 12
 
 ## 5. Lexical Closures & Captured Mutable State
 
-Nested functions capture variables from enclosing scopes via heap-allocated cells (`ManagedCell`). Multiple closures created in the same scope share mutations to captured variables:
+Nested functions capture variables from enclosing scopes by reference. Multiple closures created in the same scope share mutations to captured variables:
 
 ```python
 def make_counter(start: int = 0):
@@ -102,7 +102,25 @@ times5 = make_multiplier(5)
 print(times5(7))  # 35
 ```
 
-## 6. Recursion
+## 6. Accessing Module Globals (`global`)
+
+Functions can read module-level variables directly. To reassign a module-level variable inside a function, declare it with `global`:
+
+```python
+total_calls = 0
+
+def log_call(label: str):
+    global total_calls
+    total_calls = total_calls + 1
+    print(f"#{total_calls}: {label}")
+
+log_call("init")
+log_call("run")
+```
+
+## 7. Recursion
+
+Functions may call themselves directly or mutually:
 
 ```python
 def factorial(n: int) -> int:
@@ -119,9 +137,9 @@ print(factorial(6))  # 720
 print(fib(10))       # 55
 ```
 
-## Errors & Limitations
+## Rules & Limitations
 
-- Wrong argument count raises `ArgumentCountMismatch`.
+- Calling a function with the wrong number of arguments raises `ArgumentCountMismatch`.
 - Passing keyword arguments to a function without `**kwargs` raises `UnexpectedKeywordArgument`.
 - Unbounded recursion raises `CallStackOverflowError`.
-- `kirana.inspect.fn_meta` tracks up to 64 parameters per function.
+- `kirana.inspect.fn_meta` records up to 64 parameters per function.

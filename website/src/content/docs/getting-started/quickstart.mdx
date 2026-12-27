@@ -5,7 +5,7 @@ description: Write, check, run, test, and serve your first KiranaLang program.
 
 ## Overview
 
-This guide walks through creating a `.krn` source file, type-checking and executing it on the bytecode VM, importing a standard library module, and starting the built-in HTTP server.
+This guide walks through creating a `.krn` source file, checking and executing it, importing standard library modules, and starting the built-in HTTP server.
 
 ## 1. Create and Run a Module
 
@@ -25,7 +25,7 @@ Check syntax and types without executing:
 kirana check hello.krn
 ```
 
-Execute on the bytecode VM:
+Execute the module:
 
 ```bash
 kirana run hello.krn
@@ -43,7 +43,7 @@ Passing a file path without a subcommand defaults to `run` (`kirana hello.krn`).
 
 ## 2. Import from the Standard Library
 
-Standard library modules live under `lib/kirana/` and are imported with `from kirana.<module> import ...`:
+KiranaLang includes 12 standard library modules under the `kirana.*` namespace:
 
 ```python
 from kirana.math import gcd, pow_int
@@ -80,7 +80,7 @@ Start the concurrent HTTP/1.1 server:
 kirana serve server.krn --host 127.0.0.1 --port 8080
 ```
 
-Query the server:
+Query the server from another terminal:
 
 ```bash
 curl "http://127.0.0.1:8080/health?env=dev"
@@ -89,6 +89,6 @@ curl "http://127.0.0.1:8080/health?env=dev"
 ## 4. Next Steps
 
 - [Language Profiles](../trilingual-guide/) — English, Kannada Unicode, and Kanglish keyword mappings.
-- [Variables & Types](../../guide/variables-and-types/) — gradual typing, generics, optional/union types, and 48-bit integer rules.
-- [Standard Library API](../../stdlib/standard-library/) — reference for all 12 `kirana.*` modules.
-- [CLI & Debugger Reference](../../tooling/cli-and-debugger/) — `build`, `debug`, `fmt`, `trace`, `bytecode`, and profiling flags.
+- [Variables & Types](../../guide/variables-and-types/) — gradual typing, generics, optional/union types, and numeric rules.
+- [Standard Library Overview](../../stdlib/overview/) — dedicated API reference for all 12 `kirana.*` modules.
+- [CLI & Debugger Reference](../../tooling/cli-and-debugger/) — `build`, `debug`, `test`, `fmt`, `trace`, and profiling flags.

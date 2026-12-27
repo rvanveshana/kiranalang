@@ -1,11 +1,11 @@
 ---
 title: Errors & Exceptions
-description: Complete guide to exception handling with try/except/finally/raise, nested handlers, built-in runtime exception names, and CLI error codes.
+description: Complete guide to exception handling with try/except/finally/raise, nested handlers, built-in runtime exception names, and CLI diagnostic codes.
 ---
 
 ## Overview
 
-Runtime errors and user-raised exceptions unwind the VM call stack to the nearest enclosing `try`/`except` handler while executing any `finally` blocks along the way. Uncaught exceptions print a source diagnostic and Python-style traceback to stderr and exit with status `1`.
+Runtime errors and user-raised exceptions unwind the call stack to the nearest enclosing `try`/`except` handler while executing any `finally` blocks along the way. Uncaught exceptions print a source diagnostic and stack traceback to stderr and exit with status `1`.
 
 ## 1. Basic `try` / `except` / `finally`
 
@@ -85,43 +85,40 @@ except err:
 
 ## Built-In Runtime Exception Names
 
-Mapped in `src/vm/errors.zig`:
+| Exception Name | Typical Cause |
+| :--- | :--- |
+| `ZeroDivisionError` | Integer or float division or modulo by `0` |
+| `TypeError` | Argument/operand type mismatch, or non-transferable value sent across a task/channel/`shared_dict` boundary |
+| `IndexError` | Out-of-bounds list, tuple, string, or buffer index |
+| `KeyError` | Dictionary lookup for a key that does not exist |
+| `OverflowError` | Integer result outside the 48-bit signed range (`-2^47` .. `2^47 - 1`) |
+| `IoError` | File, HTTP, process, or FFI I/O failure |
+| `JsonError` | Malformed JSON input or unsupported value during JSON encoding |
+| `UnicodeError` | Invalid UTF-8 bytes in a file, environment variable, or buffer |
+| `AssertionError` | Failed assertion in `kirana.testing` |
+| `TimeoutError` | `wait_for`, `send_for`, `receive_for`, `read_line`, `read_available`, or `run_cmd` deadline expired |
+| `CancelledError` | Awaited task was cancelled via `kirana.tasks.cancel` |
+| `ChannelClosedError` | Send or receive on a closed channel |
+| `ResourceLimitError` | Exceeded task transfer packet bounds (8 MiB / 65,536 nodes / depth 256) or task limit |
+| `CallStackOverflowError` | Excessively deep recursion |
+| `StackOverflowError` / `StackUnderflowError` | Execution stack bounds exceeded |
+| `StringTooLongError` | String exceeded the 16 MiB maximum length |
+| `OutOfMemoryError` | Memory allocation failed |
 
-| Runtime Error | Public Exception Name | Typical Cause |
-| :--- | :--- | :--- |
-| `DivisionByZero` | `ZeroDivisionError` | Integer or float division/modulo by `0` |
-| `TypeGuardFailed` | `TypeError` | Argument or operand type mismatch |
-| `UnsupportedTransfer` | `TypeError` | Non-transferable value sent across task/channel/shared_dict boundary |
-| `InvalidIndex` | `IndexError` | Out-of-bounds list, string, or buffer index |
-| `MissingKey` | `KeyError` | Dictionary lookup for a key that does not exist |
-| `IntegerOutOfRange` | `OverflowError` | Integer outside 48-bit signed range `[-2^47, 2^47 - 1]` |
-| `IoError` | `IoError` | File, HTTP, or FFI I/O failure |
-| `JsonError` | `JsonError` | Malformed JSON input or unsupported value during encode |
-| `InvalidUtf8` | `UnicodeError` | Invalid UTF-8 bytes in file, env, or buffer |
-| `AssertionFailed` | `AssertionError` | Failed assertion in `kirana.testing` |
-| `TimedOut` | `TimeoutError` | `wait_for`, `send_for`, or `receive_for` deadline expired |
-| `Cancelled` | `CancelledError` | Awaited task was cancelled |
-| `ChannelClosed` | `ChannelClosedError` | Send or receive on a closed channel |
-| `TransferLimit`, `TaskLimit` | `ResourceLimitError` | Exceeded transfer packet (8 MiB / 65,536 nodes) or task limit |
-| `CallStackOverflow` | `CallStackOverflowError` | Excessively deep recursion |
-| `StackOverflow`, `StackUnderflow` | `StackOverflowError`, `StackUnderflowError` | VM operand stack bounds exceeded |
-| `StringTooLong` | `StringTooLongError` | String exceeded 16 MiB limit |
-| `OutOfMemory` | `OutOfMemoryError` | Host allocator returned `OutOfMemory` |
-
-## CLI Error Code Reference
+## CLI Diagnostic Code Reference
 
 | Code | Phase | Meaning |
 | :--- | :--- | :--- |
-| `KIRANA-LEX-001` | Lexer | Unterminated string, invalid number, invalid indentation, invalid escape, mixed language keyword, or invalid UTF-8 |
-| `KIRANA-PARSE-001` | Parser | Fatal syntax error (`UnexpectedToken`, `ExpectedColon`, `ExpectedIndent`, `ExpectedExpression`, `ExpectedIdentifier`) |
-| `KIRANA-PARSE-002` | Parser | Recovered syntax diagnostic collected during `parseRecovering()` |
-| `KIRANA-MODULE-001` | Loader | `FileNotFound`, `CircularImport`, or `InvalidImportPath` |
-| `KIRANA-MODULE-002` | Linker | `MissingExport` or module linking failure |
-| `KIRANA-COMPILE-001` | Semantic / Compiler | `InvalidName`, `TypeMismatch`, `ArgumentCountMismatch`, `UnknownMethod`, `PrivateAccess`, `BreakOutsideLoop`, `DuplicateDefinition`, `TooManyLocals` |
-| `KIRANA-RUNTIME-001` | VM Runtime | Uncaught raised exception or VM runtime error |
+| `KIRANA-LEX-001` | Lexing | Unterminated string, invalid number, invalid indentation, invalid escape, mixed language keyword, or invalid UTF-8 |
+| `KIRANA-PARSE-001` | Parsing | Fatal syntax error (unexpected token, missing colon, missing indent, expected expression/identifier) |
+| `KIRANA-PARSE-002` | Parsing | Additional recovered syntax diagnostic |
+| `KIRANA-MODULE-001` | Module Loader | Missing module file, circular import, or invalid import path |
+| `KIRANA-MODULE-002` | Linker | Missing exported symbol or module linking failure |
+| `KIRANA-COMPILE-001` | Type Check / Compile | Undefined name, type mismatch, argument count mismatch, unknown method, private access violation, `break`/`continue` outside loop, duplicate definition |
+| `KIRANA-RUNTIME-001` | Runtime | Uncaught exception or runtime error |
 
-## Errors & Limitations
+## Debugging Tips & Limitations
 
-- Passing `-v` / `--verbose` or `--log-level debug` to `kirana run` includes local variable snapshots in crash tracebacks.
-- Use `--diagnostic-format json` or `compact` for CI and editor integration.
-- Exceptions are not supported in native AOT mode (`kirana build`).
+- Pass `-v` / `--verbose` or `--log-level debug` to `kirana run` to include local variable snapshots in crash tracebacks.
+- Use `--diagnostic-format json` or `--diagnostic-format compact` for automated tooling and editor integration.
+- Exceptions (`try`/`except`/`finally`/`raise`) are supported in `kirana run` and `kirana serve`, not in ahead-of-time native builds (`kirana build`).

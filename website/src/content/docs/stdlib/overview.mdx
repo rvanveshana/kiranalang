@@ -1,0 +1,51 @@
+---
+title: Standard Library Overview
+description: Complete directory of all 12 KiranaLang standard library modules, import patterns, and platform support matrix.
+---
+
+## Overview
+
+KiranaLang ships **12 standard library modules** under the `kirana.*` namespace. Every module is documented on its own dedicated reference page with complete function signatures, parameter types, return values, error conditions, edge cases, and runnable examples.
+
+## Module Directory
+
+| Module | Category | Summary | Native | WASM Playground |
+| :--- | :--- | :--- | :---: | :---: |
+| [`kirana.math`](../math/) | Math | `abs`, `minimum`, `maximum`, `clamp`, `gcd`, `pow_int` | Yes | Yes |
+| [`kirana.collections`](../collections/) | Collections | Functional helpers: `sum`, `sum_from`, `all`, `any` | Yes | Yes |
+| [`kirana.json`](../json/) | Data | Strict RFC 8259 JSON `encode` and `decode` | Yes | Yes |
+| [`kirana.files`](../files/) | I/O & OS | UTF-8 `read_text`, `write_text`, `path_join`, `basename`, `dirname`, `env_get` | Yes | No |
+| [`kirana.time`](../time/) | Time | `monotonic_ms`, `wall_ms`, `sleep_ms` | Yes | Yes |
+| [`kirana.tasks`](../tasks/) | Concurrency | Multi-core `cpu_count`, cancellation, `channel`, `shared_int`, `shared_dict` | Yes | Partial* |
+| [`kirana.testing`](../testing/) | Testing | Assertions (`assert_eq`, `assert_raises`, ...) and `TestSuite` runner | Yes | Yes |
+| [`kirana.http`](../http/) | Web & Network | HTTP/1.1 & HTTPS/TLS client, concurrent `kirana serve`, and `kirana cgi` helpers | Yes | No |
+| [`kirana.process`](../process/) | OS Processes | `run_cmd`, `exec`, interactive `start`/`write_line`/`read_line` with timeouts | Yes | No |
+| [`kirana.buffers`](../buffers/) | Binary & Math | Contiguous unboxed buffers (`u8`, `i32`, `i64`, `f32`, `f64`), `sum`, `dot`, 64-bit ints | Yes | Yes |
+| [`kirana.ffi`](../ffi/) | Native Interop | Dynamic C-ABI shared library loader (`.so`, `.dylib`, `.dll`) | Yes | No |
+| [`kirana.inspect`](../inspect/) | Reflection | Runtime function signature inspection (`fn_meta`) | Yes | Yes |
+
+*\*In the browser WASM playground, `shared_int` and `shared_dict` work single-threaded and `cpu_count()` returns `1`; multi-threaded `async` scheduling is available on native runtimes.*
+
+## Importing Standard Library Modules
+
+Import specific functions or classes using `from kirana.<module> import ...`:
+
+```python
+from kirana.math import gcd, clamp
+from kirana.json import encode, decode
+from kirana.time import monotonic_ms
+```
+
+Because every standard library module declares `# kirana: language=en`, you can import them from English (`en`), Kanglish (`kn`), or Kannada Unicode (`knu`) files without any extra configuration:
+
+```python
+# kirana: language=kn
+kirana.math inda gcd, pow_int tago
+
+mudrisu(gcd(48, 18))
+mudrisu(pow_int(2, 10))
+```
+
+## Built-In Functions & Methods
+
+For core built-in functions (`print`, `type`, `sleep`, `range`) and built-in methods on `str`, `list`, `tuple`, `set`, and `dict` that require no imports, see [Built-In Functions & Methods](../../reference/builtins/).

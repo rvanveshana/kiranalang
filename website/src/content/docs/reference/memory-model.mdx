@@ -1,59 +1,47 @@
 ---
-title: Value & Memory Model
-description: 64-bit NaN-boxing layout, heap object storage, mark-sweep GC with slot reuse, allocation transactions, and task isolation rules.
+title: Values, Memory & Concurrency Semantics
+description: Value vs reference semantics, numeric precision, automatic garbage collection, contiguous buffers, and task isolation rules in KiranaLang.
 ---
 
 ## Overview
 
-Every runtime value in the KiranaLang VM fits in a single 64-bit word (`Value = enum(u64)` in `src/vm/value.zig`). Heap-allocated objects are stored in typed VM object tables managed by a mark-sweep garbage collector with free-slot reuse and atomic rollback transactions.
+KiranaLang manages memory automatically through garbage collection while giving you predictable numeric bounds, contiguous binary/numeric buffers for high-throughput workloads, and strict heap isolation across concurrent tasks.
 
-## 64-Bit NaN-Boxing Layout
+## Value vs. Reference Semantics
 
-IEEE-754 quiet NaN space (`QNAN = 0x7FF8_0000_0000_0000`) encodes all non-float values in the 3-bit tag (bits 50..48) and 48-bit payload (bits 47..0):
+| Category | Types | Assignment & Passing Semantics |
+| :--- | :--- | :--- |
+| **Immutable Values** | `int`, `float`, `bool`, `none`, `str`, `tuple` | Assigning or passing creates an independent value (strings and tuples cannot be mutated in place) |
+| **Mutable References** | `list`, `set`, `dict`, class instances, `buffer` | Assigning or passing shares a reference within the same task; mutations are visible through all aliases in that task |
+| **Thread-Safe Shared Handles** | `shared_int`, `shared_dict` | Shared across `async` tasks by reference with built-in atomic / synchronized access |
 
-```text
-63    62       52  51     50..48   47............................0
-+----+-----------+------+--------+-------------------------------+
-| S  | Exponent  | QNaN |  Tag   |           48-bit Payload      |
-+----+-----------+------+--------+-------------------------------+
-```
+## Numeric Precision & Bounds
 
-| Tag (bits 50..48) | Meaning | Payload Layout |
-| :---: | :--- | :--- |
-| non-QNaN or `0` | IEEE-754 `f64` | Standard 64-bit double (canonical NaN normalized to `QNAN`) |
-| `1` (`TAG_NIL`) | `none` | Unused (`0`) |
-| `2` (`TAG_FALSE`) | `false` | Unused (`0`) |
-| `3` (`TAG_TRUE`) | `true` | Unused (`0`) |
-| `4` (`TAG_INT`) | 48-bit signed `int` | Sign-extended two's complement (`-2^47` .. `2^47 - 1`) |
-| `5` (`TAG_OBJ`) | Raw object pointer | Canonical 48-bit pointer |
-| `6` (`TAG_HANDLE`) | Managed VM handle | Bits 47..40: `ObjectKind` (`u8`), Bits 39..0: 40-bit table slot index |
+- **`int`**: Signed 48-bit integer in the range `[-140737488355328, 140737488355327]` (`-2^47` to `2^47 - 1`). All integer arithmetic checks for overflow and raises `OverflowError` instead of wrapping.
+- **`float`**: 64-bit IEEE-754 double precision.
+- **Full 64-Bit Integers**: When you need signed 64-bit integers outside the 48-bit `int` range (such as 64-bit database IDs, hashes, or nanosecond timestamps), store them in an `"i64"` buffer via [`kirana.buffers`](../../stdlib/buffers/) using `set_i64_str` and `get_i64_str`.
 
-### Managed `ObjectKind` Values
+## Automatic Memory Management
 
-`string` (0), `array` (1), `tuple` (2), `set` (3), `dictionary` (4), `function` (5), `closure` (6), `cell` (7), `instance` (8), `exception` (9), `future` (10), `channel` (11), `buffer` (12).
+- Strings, collections, closures, class instances, exceptions, and buffers are managed automatically by the runtime garbage collector—you never need to manually `free` memory.
+- Resource handles tied to external OS resources (such as shared libraries from `kirana.ffi.open` or interactive child processes from `kirana.process.start`) should be closed explicitly (`close`, `join`, or `kill`) when done, and are also cleaned up automatically when the program exits.
 
-## Heap Storage, GC & Slot Reuse
+## Contiguous Unboxed Buffers
 
-- Each managed object kind (arrays, dicts, closures, cells, instances, exceptions, buffers) is tracked in a VM table alongside a per-kind free-slot list (`free_arrays`, `free_dicts`, `free_closures`, `free_cells`, `free_instances`, `free_exceptions`, `free_buffers`).
-- When the mark-sweep garbage collector (`src/gc/`) reclaims unreachable objects, their table slots are pushed back onto the corresponding free list and reused by subsequent allocations without unbounded table growth.
-- Multi-step runtime allocations (such as building a JSON decode tree, HTTP headers dictionary, `fn_meta` dictionary, or restoring a task transfer packet) run inside an `allocation_transaction.Snapshot`. If an error or `OutOfMemory` occurs partway through, `snapshot.rollback(vm)` restores slot counts and free lists cleanly.
+[`kirana.buffers`](../../stdlib/buffers/) allocates contiguous, little-endian memory arrays for `"u8"`, `"i32"`, `"i64"`, `"f32"`, and `"f64"` elements. Unlike general-purpose lists, typed buffers store elements densely without per-element overhead and can be passed zero-copy to native C libraries via [`kirana.ffi`](../../stdlib/ffi/).
 
-## Contiguous Buffers (`ManagedBuffer`)
+## Task Isolation & Data Transfer Rules
 
-`kirana.buffers` allocates raw, unboxed contiguous byte arrays (`[]u8`) with an element `dtype` tag (`u8`, `i32`, `i64`, `f32`, `f64`) stored in little-endian byte order. Elements are read/written directly without per-element NaN-boxing overhead and can be passed zero-copy to native C/Zig functions via `kirana.ffi`.
+Spawned `async` tasks run in **isolated heaps** so ordinary mutable objects cannot cause data races across threads:
 
-## Task Isolation & Transfer Rules
-
-Spawned tasks (`async fn(...)`) run on independent VM instances with isolated heaps (`src/vm/transfer.zig`):
-
-- **No shared mutable heap objects** cross VM boundaries.
-- Values passed into `async`, returned from `await`, or sent over `kirana.tasks.channel` are serialized into a bounded `transfer.Packet` copy graph that preserves internal aliasing and cycles.
-- **Supported transfer types**: scalars (`int`, `float`, `bool`, `none`), `string`, `array`, `tuple`, `set`, `dictionary`, `function`, `closure`, `cell`, `instance`, `exception`, `buffer`, and `channel` (task arguments only).
+- **No shared mutable heap objects** cross task boundaries.
+- Values passed as arguments to `async fn(...)`, returned from `await`, or sent over [`kirana.tasks.channel`](../../stdlib/tasks/) are deep-copied while preserving internal aliasing and cycles.
+- **Supported transferable types**: `int`, `float`, `bool`, `none`, `str`, `list`, `tuple`, `set`, `dict`, functions, closures, class instances, exceptions, `buffer`, `shared_int`, `shared_dict`, and `channel` (as task arguments).
 - **Disallowed transfers**:
-  - Raw object pointers (`TAG_OBJ`) -> `TypeError` (`UnsupportedTransfer`)
-  - Sending a `channel` inside a `channel` message -> `TypeError` (`UnsupportedTransfer`)
-- **Hard transfer bounds**:
-  - Maximum serialized packet size: **8 MiB**
-  - Maximum graph nodes: **65,536**
-  - Maximum recursion depth: **256**
-  - Exceeding any bound raises `ResourceLimitError` (`TransferLimit`).
+  - Sending a `channel` inside another `channel` message raises `TypeError`.
+  - Storing mutable collections (`list`, `dict`, `set`) inside a `shared_dict` raises `TypeError` (`shared_dict` accepts `int`, `float`, `bool`, `str`, and `none`).
+- **Transfer packet bounds**:
+  - Maximum serialized size: **8 MiB**
+  - Maximum object graph nodes: **65,536**
+  - Maximum nesting depth: **256**
+  - Exceeding any bound raises `ResourceLimitError`.

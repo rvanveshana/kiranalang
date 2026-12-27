@@ -1,0 +1,107 @@
+---
+title: Built-In Functions & Methods
+description: Complete reference for every built-in function (print, type, sleep, range) and every built-in method on strings, lists, tuples, sets, and dictionaries.
+---
+
+## Overview
+
+KiranaLang keeps its global namespace minimal: 4 core built-in functions are always available without imports, and strings and collections expose built-in methods directly on values. Every built-in has equivalent names in English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`).
+
+---
+
+## Core Built-In Functions
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Signature | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `print` | `mudrisu` | `ಮುದ್ರಿಸು` | `print(value)` | `none` | Writes a formatted representation of `value` followed by a newline to stdout |
+| `type` | `vidha` | `ವಿಧ` | `type(value)` | `string` | Returns the runtime type name (e.g. `"integer"`, `"float"`, `"boolean"`, `"string"`, `"none"`, `"array"`, `"tuple"`, `"set"`, `"dictionary"`, `"function"`, `"instance"`, `"buffer"`) |
+| `sleep` | `malagu` | `ಮಲಗು` | `sleep(ms: int)` | `none` | Suspends the current task for `ms` milliseconds (`TypeError` if non-integer or negative) |
+| `range` | `shreni` | `ಶ್ರೇಣಿ` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | integer loop | Zero-allocation integer sequence used in `for x in range(...)` loops (`step == 0` raises a runtime error) |
+
+```python
+print(type(42))      # integer
+print(type(3.14))    # float
+print(type("hi"))    # string
+print(type([1, 2]))  # array
+
+for i in range(0, 6, 2):
+    print(i)         # 0, 2, 4
+```
+
+---
+
+## Universal Method
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Applies To | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `length()` | `gatra()` | `ಗಾತ್ರ()` | `str`, `list`, `tuple`, `set`, `dict` | `int` | Returns codepoint count for strings, or element/entry count for collections |
+
+---
+
+## String Methods (`str`)
+
+Strings are immutable; all string methods return a new value without modifying the original string. Indices and lengths are measured in **Unicode codepoints**.
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `lower()` | `chikku()` | `ಚಿಕ್ಕದು()` | `string` | Returns a lowercased copy |
+| `upper()` | `doddu()` | `ದೊಡ್ಡದು()` | `string` | Returns an uppercased copy |
+| `strip()` | `kadi()` | `ಕಡಿ()` | `string` | Trims leading and trailing whitespace |
+| `find(sub)` | `huduk(sub)` | `ಹುಡುಕು(sub)` | `int` | Returns the first codepoint index of `sub`, or `-1` if not found |
+| `replace(old, new)` | `badla(old, new)` | `ಬದಲಿಸು(old, new)` | `string` | Replaces all occurrences of `old` with `new` |
+| `split(sep)` | `ode(sep)` | `ಒಡೆ(sep)` | `list[str]` | Splits the string on delimiter `sep` into a list of strings |
+| `join(items)` | `jote(items)` | `ಜೊತೆ(items)` | `string` | Joins a list of strings using the receiver as the separator |
+
+```python
+s = "  Kirana Lang  "
+print(s.strip().upper())            # KIRANA LANG
+print("a,b,c".split(",").length())  # 3
+print("-".join(["x", "y", "z"]))    # x-y-z
+print("hello".find("ll"))           # 2
+print("hello".find("zz"))           # -1
+```
+
+---
+
+## List Methods (`list`)
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Mutates | Returns | Description |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `append(x)` | `serisu(x)` | `ಸೇರಿಸು(x)` | Yes | `none` | Appends `x` to the end of the list |
+| `insert(i, x)` | `haku(i, x)` | `ಹಾಕು(i, x)` | Yes | `none` | Inserts `x` at index `i` (`IndexError` if out of bounds) |
+| `remove(x)` | `tegi(x)` | `ತೆಗೆ(x)` | Yes | `none` | Removes the first occurrence of `x` |
+| `pop()` | `kithu()` | `ಕಿತ್ತು()` | Yes | `any` | Removes and returns the last element (`IndexError` if empty) |
+| `clear()` | `khaali()` | `ಖಾಲಿ()` | Yes | `none` | Removes all elements |
+| `contains(x)` | `olagide(x)` | `ಒಳಗಿದೆ(x)` | No | `bool` | Returns `true` if `x` is in the list |
+| `count()` | `enisu()` | `ಎಣಿಸು()` | No | `int` | Returns the number of elements in the list |
+| `reverse()` | `ultha()` | `ಉಲ್ಟಾ()` | Yes | `none` | Reverses the list in place |
+| `sort()` | `jodisu()` | `ಜೋಡಿಸು()` | Yes | `none` | Sorts comparable elements in ascending order in place |
+
+---
+
+## Dictionary Methods (`dict`)
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Mutates | Returns | Description |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `get(k)` | `tago(k)` | `ತಗೋ(k)` | No | `any` | Returns the value for key `k`, or raises `KeyError` if absent |
+| `update(k, v)` | `badala(k, v)` | `ನವೀಕರಿಸು(k, v)` | Yes | `none` | Inserts or updates key `k` with value `v` |
+| `pop(k)` | `kithu(k)` | `ಕಿತ್ತು(k)` | Yes | `any` | Removes key `k` and returns its value (`KeyError` if absent) |
+| `contains(k)` | `olagide(k)` | `ಒಳಗಿದೆ(k)` | No | `bool` | Returns `true` if key `k` exists |
+| `clear()` | `khaali()` | `ಖಾಲಿ()` | Yes | `none` | Removes all entries |
+| `keys()` | `kili()` | `ಕೀಲಿ()` | No | `list` | Returns a list of all keys |
+| `values()` | `bele()` | `ಬೆಲೆ()` | No | `list` | Returns a list of all values |
+| `items()` | `jodi()` | `ಜೋಡಿ()` | No | `list` | Returns a list of `(key, value)` pairs |
+
+---
+
+## Set Methods (`set`)
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Mutates | Returns | Description |
+| :--- | :--- | :--- | :---: | :--- | :--- |
+| `append(x)` | `serisu(x)` | `ಸೇರಿಸು(x)` | Yes | `none` | Adds `x` to the set if not already present |
+| `remove(x)` | `tegi(x)` | `ತೆಗೆ(x)` | Yes | `none` | Removes `x` from the set |
+| `contains(x)` | `olagide(x)` | `ಒಳಗಿದೆ(x)` | No | `bool` | Returns `true` if `x` is in the set |
+| `clear()` | `khaali()` | `ಖಾಲಿ()` | Yes | `none` | Removes all elements |
+| `union(other)` | `koodu(other)` | `ಕೂಡು(other)` | No | `set` | Returns a new set with elements from either set |
+| `intersection(other)` | `ondu(other)` | `ಒಂದು(other)` | No | `set` | Returns a new set with elements common to both sets |
+| `difference(other)` | `bere(other)` | `ಬೇರೆ(other)` | No | `set` | Returns a new set with elements in this set but not in `other` |

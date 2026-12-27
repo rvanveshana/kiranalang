@@ -1,11 +1,11 @@
 ---
 title: Control Flow
-description: Complete guide to conditionals, chained comparisons, nested blocks, while loops, for-in iteration, range loops, break, continue, and pass.
+description: Complete guide to conditionals, chained comparisons, logical short-circuiting, while loops, for-in iteration, range loops, break, continue, and pass.
 ---
 
 ## Overview
 
-Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentation. Conditions are evaluated by truthiness: `false`, `none`, `0`, and `0.0` are falsy; all other values are truthy.
+Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentation. Conditions are evaluated by truthiness: `false`, `none`, `0`, and `0.0` are falsy; all other values (including non-zero numbers, strings, collections, and objects) are truthy.
 
 ## 1. Conditional Branches & Chained Comparisons
 
@@ -31,9 +31,21 @@ print(classify(30))
 print(classify(-5))
 ```
 
+### Logical Short-Circuiting
+
+`and` and `or` evaluate from left to right and stop as soon as the outcome is determined:
+- `a and b` skips evaluating `b` if `a` is falsy.
+- `a or b` skips evaluating `b` if `a` is truthy.
+
+```python
+data = {"count": 5}
+if data.contains("count") and data.get("count") > 0:
+    print("positive count")
+```
+
 ## 2. `while` Loops
 
-Repeats a block as long as the condition stays truthy:
+Repeats a block while its condition remains truthy:
 
 ```python
 n = 1
@@ -47,11 +59,11 @@ print(power)  # 32
 
 ## 3. `for ... in range(...)` (Zero-Allocation Integer Loops)
 
-When `range(...)` (`shreni` in `kn`, `ಶ್ರೇಣಿ` in `knu`) is used in a `for` loop, the compiler emits dedicated integer loop instructions without allocating a list:
+When `range(...)` (`shreni` in `kn`, `ಶ್ರೇಣಿ` in `knu`) is used in a `for` loop, it iterates directly over integers without allocating a list:
 
 - `range(stop)` — `0, 1, ..., stop - 1`
 - `range(start, stop)` — `start, start + 1, ..., stop - 1`
-- `range(start, stop, step)` — supports positive and negative steps
+- `range(start, stop, step)` — supports both positive and negative steps
 
 ```python
 # 1-argument: 0..4
@@ -84,7 +96,7 @@ print(countdown)  # 54321
 Iterate directly over lists, tuples, or sets:
 
 ```python
-words = ["kirana", "zig", "wasm"]
+words = ["kirana", "fast", "clean"]
 for w in words:
     print(w.upper())
 
@@ -95,9 +107,11 @@ for c in coords:
 print(total)  # 60
 ```
 
-## 5. Nested Blocks, Nested Loops, `break`, `continue`, and `pass`
+## 5. Nested Loops, `break`, `continue`, and `pass`
 
-`break` exits only the **innermost** enclosing loop; `continue` skips to the next iteration of the innermost loop; `pass` is a no-op placeholder.
+- `break` exits only the **innermost** enclosing loop.
+- `continue` skips the remainder of the current iteration and advances to the next iteration of the innermost loop.
+- `pass` is a no-op placeholder where an indented block is syntactically required.
 
 ```python
 matrix_sum = 0
@@ -124,8 +138,8 @@ else:
     print("unreachable")
 ```
 
-## Errors & Limitations
+## Rules & Limitations
 
 - Using `break` or `continue` outside a `while` or `for` loop is a compile-time error (`BreakOutsideLoop`, `ContinueOutsideLoop`).
-- `range` with `step == 0` raises a runtime error.
+- Passing `step == 0` to `range` raises a runtime error.
 - `for ... else`, `while ... else`, and `match`/`case` are not part of the grammar.

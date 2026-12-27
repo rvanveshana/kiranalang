@@ -1,42 +1,26 @@
 ---
 title: Editors & Language Server (LSP)
-description: Configure kirana-lsp (JSON-RPC 2.0 over stdio) and the VS Code extension.
+description: Configure kirana-lsp and editor integrations for VS Code, Neovim, Helix, and other LSP-compatible editors.
 ---
 
 ## Standalone Language Server (`kirana-lsp`)
 
-`kirana-lsp` (`src/lsp_main.zig`) implements JSON-RPC 2.0 over `stdio`. It is included in prebuilt release archives or can be built from source:
+`kirana-lsp` is included in every KiranaLang release archive alongside `kirana` and communicates via standard JSON-RPC 2.0 over `stdio`.
 
-```bash
-zig build lsp -Doptimize=ReleaseFast
-# Output: zig-out/bin/kirana-lsp (or kirana-lsp.exe on Windows)
-```
+### Supported LSP Features
 
-### Supported Capabilities
+- **Live Diagnostics**: Real-time lex, parse, semantic, and compile errors as you type, with accurate UTF-16 column positions for Kannada Unicode identifiers and strings.
+- **Profile-Aware Completions**: Context-aware completions for English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) keywords, all 12 `kirana.*` standard library modules, local functions and classes, and dot-triggered (`.`) built-in methods.
+- **Hover Documentation**: Instant hover help for keywords, core built-ins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, and local `def`/`class` symbols.
+- **Document Formatting**: Format `.krn` files directly from your editor using KiranaLang's canonical formatter.
 
-- **Live Diagnostics** (`textDocument/didOpen`, `didChange`, `didClose`): reports lexer, parser, semantic, and compiler diagnostics with UTF-16 column positions (accurate for Kannada Unicode identifiers and strings); clears diagnostics when a file closes.
-- **Profile-Aware Completions** (`textDocument/completion`): English, Kanglish, and Kannada Unicode keywords, all 11 `kirana.*` standard library modules, local function/class declarations, and dot-triggered (`.`) built-in method completions.
-- **Hover Documentation** (`textDocument/hover`): displays documentation for keywords, core builtins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, and local `def`/`class` symbols.
-- **Document Formatting** (`textDocument/formatting`): formats `.krn` buffers using `kirana_formatter`.
+## VS Code Extension
 
-## VS Code Extension (`editors/vscode/`)
+The KiranaLang VS Code extension provides:
 
-The extension bundles:
-
-- TextMate syntax grammar (`syntaxes/kirana.tmLanguage.json`) covering English, Kanglish, and Kannada Unicode keywords, raw strings, triple-quoted strings, and f-string `{...}` interpolation.
-- Automatic `kirana-lsp` client startup.
-- Commands: **Run Current File** (`kirana.runFile`), **Debug Current File** (`kirana.debugFile`), and **Restart Language Server** (`kirana.restartLsp`).
-
-### Building and Packaging the Extension
-
-```bash
-zig build -Doptimize=ReleaseFast
-zig build lsp -Doptimize=ReleaseFast
-
-cd editors/vscode
-npm install
-npx @vscode/vsce package
-```
+- Full syntax highlighting for English, Kanglish, and Kannada Unicode keywords, raw strings, triple-quoted strings, and f-string `{...}` interpolation.
+- Automatic `kirana-lsp` language server startup.
+- Built-in commands: **Run Current File** (`kirana.runFile`), **Debug Current File** (`kirana.debugFile`), and **Restart Language Server** (`kirana.restartLsp`).
 
 ### Extension Settings
 
@@ -45,6 +29,8 @@ npx @vscode/vsce package
 | `kirana.lspPath` | `kirana-lsp` | Path or executable name for `kirana-lsp` |
 | `kirana.cliPath` | `kirana` | Path or executable name for `kirana` |
 
+Make sure `kirana` and `kirana-lsp` are on your `PATH`, or set their full paths in VS Code settings.
+
 ## Neovim, Helix, and Other Editors
 
-Configure any LSP client to launch `kirana-lsp` over `stdio` for `*.krn` files (filetype `kirana`). No extra CLI flags are required.
+Configure any LSP client to launch `kirana-lsp` over `stdio` for `*.krn` files (filetype `kirana`). No additional command-line flags are required.
