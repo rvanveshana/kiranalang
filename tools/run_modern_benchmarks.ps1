@@ -48,9 +48,21 @@ if ($hasGo) {
     if ($LASTEXITCODE -ne 0) { $hasGo = $false }
 }
 
+$aotWorkloads = @("cpu_loop", "cpu_fib", "cpu_float", "oop_dispatch")
 $rows = @()
 foreach ($w in $workloads) {
-    $k = Run-InProcess $kirana "run `"$(Join-Path $benchDir "$w.krn")`""
+    $krnPath = Join-Path $benchDir "$w.krn"
+    $k = Run-InProcess $kirana "run `"$krnPath`""
+    $aotMs = "-"
+    if ($aotWorkloads -contains $w) {
+        $aotExe = Join-Path $binDir "$w`_aot.exe"
+        & $kirana build $krnPath -o $aotExe | Out-Null
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $aotExe)) {
+            $a = Run-InProcess $aotExe ""
+            if ($a.Result -ne $k.Result) { throw "Mismatch ($w) Kirana VM=$($k.Result) vs AOT=$($a.Result)" }
+            $aotMs = "$($a.MedianMs) ms"
+        }
+    }
     $pyMs = if ($hasPy) {
         $r = Run-InProcess "python" "`"$(Join-Path $benchDir "bench.py")`" $w"
         if ($r.Result -ne $k.Result) { throw "Mismatch ($w) Kirana=$($k.Result) vs Py=$($r.Result)" }
@@ -70,6 +82,7 @@ foreach ($w in $workloads) {
         Workload = $w
         Result = $k.Result
         "Kirana VM" = "$($k.MedianMs) ms"
+        "Kirana AOT" = $aotMs
         "Python 3.13" = $pyMs
         "Node V8" = $jsMs
         "Go 1.26" = $goMs
