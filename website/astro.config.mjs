@@ -102,6 +102,7 @@ export default defineConfig({
           label: 'Tooling & Deployment',
           items: [
             { label: 'CLI & Debugger Reference', slug: 'tooling/cli-and-debugger' },
+            { label: 'Building Binaries & Libraries', slug: 'tooling/building-and-targets' },
             { label: 'Editors & Language Server (LSP)', slug: 'tooling/editors-and-lsp' },
             { label: 'Testing Framework', slug: 'tooling/testing-framework' },
             { label: 'Native AOT & Benchmarks', slug: 'tooling/aot-and-benchmarks' },

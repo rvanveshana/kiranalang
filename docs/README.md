@@ -37,6 +37,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 
 ## Tooling & Deployment
 - [CLI & Debugger Reference](../website/src/content/docs/tooling/cli-and-debugger.mdx)
+- [Building Binaries & Shared Libraries](../website/src/content/docs/tooling/building-and-targets.mdx)
 - [Editors & Language Server (LSP)](../website/src/content/docs/tooling/editors-and-lsp.mdx)
 - [Testing Framework](../website/src/content/docs/tooling/testing-framework.mdx)
 - [Native AOT & Benchmarks](../website/src/content/docs/tooling/aot-and-benchmarks.mdx)
