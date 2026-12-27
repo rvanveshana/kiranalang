@@ -99,6 +99,14 @@ pub const HostBuiltin = enum(u8) {
     shared_dict_has,
     shared_dict_del,
     shared_dict_len,
+    proc_exec,
+    proc_spawn,
+    proc_write,
+    proc_write_line,
+    proc_read_line,
+    proc_read_available,
+    proc_kill,
+    proc_wait,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -176,6 +184,14 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_shared_has", .arguments = 2 },
     .{ .name = "__kirana_shared_del", .arguments = 2 },
     .{ .name = "__kirana_shared_len", .arguments = 1 },
+    .{ .name = "__kirana_proc_exec", .arguments = 3, .blocking = true },
+    .{ .name = "__kirana_proc_spawn", .arguments = 1 },
+    .{ .name = "__kirana_proc_write", .arguments = 2 },
+    .{ .name = "__kirana_proc_write_line", .arguments = 2 },
+    .{ .name = "__kirana_proc_read_line", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_proc_read_available", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_proc_kill", .arguments = 1 },
+    .{ .name = "__kirana_proc_wait", .arguments = 1, .blocking = true },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
@@ -251,6 +267,14 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_shared_has", .shared_dict_has },
     .{ "__kirana_shared_del", .shared_dict_del },
     .{ "__kirana_shared_len", .shared_dict_len },
+    .{ "__kirana_proc_exec", .proc_exec },
+    .{ "__kirana_proc_spawn", .proc_spawn },
+    .{ "__kirana_proc_write", .proc_write },
+    .{ "__kirana_proc_write_line", .proc_write_line },
+    .{ "__kirana_proc_read_line", .proc_read_line },
+    .{ "__kirana_proc_read_available", .proc_read_available },
+    .{ "__kirana_proc_kill", .proc_kill },
+    .{ "__kirana_proc_wait", .proc_wait },
 });
 
 pub fn hostBuiltin(name: []const u8) ?HostBuiltin {

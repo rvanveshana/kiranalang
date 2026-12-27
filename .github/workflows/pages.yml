@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Official docs version (e.g. v0.2). Leave empty to deploy dev only."
+        description: "Official docs version (e.g. v0.2). Leave empty to deploy dev + latest."
         required: false
         default: ""
         type: string
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -22,9 +22,6 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -44,54 +41,55 @@ jobs:
       - name: Install Astro Docs dependencies
         working-directory: website
         run: npm ci
+      - name: Preserve existing archived versions from gh-pages
+        run: |
+          mkdir -p _site
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git fetch origin gh-pages
+            git archive origin/gh-pages | tar -x -C _site
+            # Keep archived v* directories; refresh root and dev/
+            find _site -maxdepth 1 -mindepth 1 ! -name 'v*' -exec rm -rf {} +
+          fi
       - name: Build versioned Astro Starlight docs + WASM playground
         env:
           RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
-          mkdir -p website/public _site
+          mkdir -p website/public _site/dev
           cp zig-out/bin/kirana-playground.wasm website/public/kirana-playground.wasm
 
-          # Always publish latest main branch under /kiranalang/dev/
+          # 1. Build dev (noindex,follow) under /kiranalang/dev/
           DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
-          mkdir -p _site/dev
+          rm -rf _site/dev/*
           cp -r website/dist/* _site/dev/
 
-          # Publish root (/kiranalang/) and optional versioned release (/kiranalang/vX.Y/)
+          # 2. If a release version is specified, freeze an archived copy (noindex,follow) under /kiranalang/vX.Y/
           if [ -n "$RELEASE_VERSION" ]; then
             DOCS_BASE="/kiranalang/${RELEASE_VERSION}" DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
+            rm -rf "_site/${RELEASE_VERSION}"
             mkdir -p "_site/${RELEASE_VERSION}"
             cp -r website/dist/* "_site/${RELEASE_VERSION}/"
-
-            DOCS_BASE=/kiranalang DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
-            cp -r website/dist/* _site/
-          else
-            DOCS_BASE=/kiranalang DOCS_VERSION=dev npm --prefix website run build
-            cp -r website/dist/* _site/
           fi
 
+          # 3. Build canonical latest docs (indexable) at /kiranalang/
+          DOCS_BASE=/kiranalang DOCS_VERSION="${RELEASE_VERSION:-latest}" npm --prefix website run build
+          cp -r website/dist/* _site/
+
+          # 4. Generate versions.json listing all preserved release folders
+          node -e '
+            const fs = require("fs");
+            const entries = fs.readdirSync("_site", { withFileTypes: true })
+              .filter(d => d.isDirectory() && /^v\d/.test(d.name))
+              .map(d => d.name)
+              .sort()
+              .reverse()
+              .map(v => ({ label: v, base: `/kiranalang/${v}` }));
+            fs.writeFileSync("_site/versions.json", JSON.stringify(entries, null, 2));
+          '
           touch _site/.nojekyll
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Publish to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: _site
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-      - name: Publish deployment URLs to job summary
-        env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
-        run: |
-          {
-            echo "### KiranaLang Docs & WASM Playground Deployed"
-            echo ""
-            echo "- **Live Docs**: ${PAGE_URL}"
-            echo "- **Live Browser WASM Playground**: ${PAGE_URL}playground/"
-            echo "- **Dev Docs (\`main\`)**: ${PAGE_URL}dev/"
-            echo "- **Dev Playground (\`main\`)**: ${PAGE_URL}dev/playground/"
-            if [ -n "$RELEASE_VERSION" ]; then
-              echo "- **Versioned Release (\`${RELEASE_VERSION}\`)**: ${PAGE_URL}${RELEASE_VERSION}/"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_site
+          publish_branch: gh-pages
+          force_orphan: false

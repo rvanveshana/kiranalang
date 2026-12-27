@@ -49,7 +49,7 @@ $env:KIRANA_PATH = "C:\path\to\kirana\lib"
 
 **Cause:** The AOT backend (`src/compiler/aot_zig.zig`) supports a typed numeric, `for ... in range(...)`, and basic class subset. Dynamic collections, closures, exceptions, imports, `async`/`await`, and stdlib calls are executed on the bytecode VM (`kirana run`).
 
-**Fix:** Run the program with `kirana run` or restrict AOT modules to the supported subset documented in [Native AOT & Benchmarks](/kiranalang/tooling/aot-and-benchmarks/).
+**Fix:** Run the program with `kirana run` or restrict AOT modules to the supported subset documented in [Native AOT & Benchmarks](../../tooling/aot-and-benchmarks/).
 
 ## `kirana.ffi.open` Fails (`IoError`)
 

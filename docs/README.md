@@ -18,6 +18,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 - [Classes & Context Managers](../website/src/content/docs/guide/classes-and-oop.mdx)
 - [Errors & Exceptions](../website/src/content/docs/guide/errors-and-exceptions.mdx)
 - [Async, Tasks & Channels](../website/src/content/docs/guide/async-and-concurrency.mdx)
+- [Projects, Modules & Libraries](../website/src/content/docs/guide/projects-and-libraries.mdx)
 
 ## Language Reference
 - [Lexical Structure & Indentation](../website/src/content/docs/reference/lexical-structure.mdx)
@@ -29,6 +30,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 ## Standard Library API
 - [Core Modules (`math`, `collections`, `json`, `files`, `time`, `tasks`, `testing`)](../website/src/content/docs/stdlib/standard-library.mdx)
 - [`kirana.files` (File Handling, Paths & Async I/O)](../website/src/content/docs/stdlib/files.mdx)
+- [`kirana.process` (Cross-Platform Process Control & Read Timeouts)](../website/src/content/docs/stdlib/process.mdx)
 - [`kirana.http`](../website/src/content/docs/stdlib/http.mdx)
 - [`kirana.buffers`](../website/src/content/docs/stdlib/buffers.mdx)
 - [`kirana.ffi`](../website/src/content/docs/stdlib/ffi.mdx)
@@ -36,6 +38,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 
 ## Tooling & Deployment
 - [CLI & Debugger Reference](../website/src/content/docs/tooling/cli-and-debugger.mdx)
+- [Building Binaries & Shared Libraries](../website/src/content/docs/tooling/building-and-targets.mdx)
 - [Editors & Language Server (LSP)](../website/src/content/docs/tooling/editors-and-lsp.mdx)
 - [Testing Framework](../website/src/content/docs/tooling/testing-framework.mdx)
 - [Native AOT & Benchmarks](../website/src/content/docs/tooling/aot-and-benchmarks.mdx)

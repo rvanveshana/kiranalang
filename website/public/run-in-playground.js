@@ -1,6 +1,9 @@
 (function () {
   function initPlaygroundButtons() {
-    const base = window.location.pathname.startsWith('/kiranalang') ? '/kiranalang' : '';
+    const sel = document.getElementById('kirana-version-select');
+    const base = sel && sel.dataset.currentBase
+      ? sel.dataset.currentBase.replace(/\/$/, '')
+      : (window.location.pathname.startsWith('/kiranalang/dev') ? '/kiranalang/dev' : (window.location.pathname.startsWith('/kiranalang') ? '/kiranalang' : ''));
     const blocks = document.querySelectorAll('figure.frame pre[data-language="python"]');
     blocks.forEach((pre) => {
       const code = (pre.innerText || pre.textContent || '').trim();
@@ -8,7 +11,7 @@
         return;
       }
       const needsNative =
-        /\bkirana\.(http|files|ffi)\b/.test(code) ||
+        /\bkirana\.(http|files|ffi|process)\b/.test(code) ||
         /\b(async|await|asama|kaayu|ಅಸಮ|ಕಾಯು|channel|send|receive)\b/.test(code) ||
         code.includes('libext.so');
 

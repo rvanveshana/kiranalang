@@ -1,0 +1,229 @@
+---
+title: Projects, Modules & Libraries
+description: Official folder structure standards, local module organization, external .krn library management (.kirana/deps and KIRANA_PATH), and native FFI library conventions.
+---
+
+## Overview
+
+KiranaLang keeps package management decoupled from the core compiler and VM binary. Instead of embedding a package manager inside `kirana`, the runtime defines a strict, deterministic module resolution contract that works identically whether dependencies are managed manually, via Git submodules, or by an external package manager.
+
+This guide defines the standard project layout, how to organize local modules, where to place external `.krn` and native libraries, and how to structure reusable libraries for distribution.
+
+## 1. Recommended Project Folder Structure
+
+Use the following layout for KiranaLang applications:
+
+```text
+my-app/
+├── src/
+│   ├── main.krn                 # Application entry point
+│   ├── config.krn               # Local module (import via: from config import ...)
+│   └── utils/
+│       └── formatting.krn       # Nested module (import via: from utils.formatting import ...)
+├── tests/
+│   └── test_formatting.krn      # Unit tests (run with: kirana test tests/test_formatting.krn)
+├── .kirana/
+│   └── deps/                    # Project-local third-party .krn libraries
+│       └── acme/
+│           └── csv.krn          # Imported as: from acme.csv import parse_row
+├── native/                      # Optional: external C/Zig/Rust/Kirana shared libraries
+│   ├── windows-x64/
+│   │   └── fastmath.dll
+│   ├── linux-x64/
+│   │   └── libfastmath.so
+│   └── macos-arm64/
+│       └── libfastmath.dylib
+└── dist/                        # Compiled executables, shared libs, and .wasm outputs
+```
+
+### Directory Responsibilities
+
+| Directory | Purpose | Version Control |
+| :--- | :--- | :--- |
+| `src/` | Application source code and internal modules | Commit |
+| `tests/` | Test files (`test_*.krn`) using `kirana.testing` | Commit |
+| `.kirana/deps/` | Project-local external `.krn` packages | Commit if vendoring; ignore if managed by an external package manager |
+| `native/` | External `.dll` / `.so` / `.dylib` binaries for `kirana.ffi` | Commit small artifacts or download in build scripts |
+| `lib/` | Reserved for the official KiranaLang standard library (`kirana.*`) | Do not place third-party packages here |
+| `dist/` | Output of `kirana build` | Add to `.gitignore` |
+
+## 2. How Imports Map to Files
+
+Every dotted import path maps directly to a relative `.krn` file path:
+
+| Import Statement | Resolved Relative Path |
+| :--- | :--- |
+| `from config import load_env` | `config.krn` |
+| `from utils.formatting import slugify` | `utils/formatting.krn` |
+| `from acme.csv import parse_row` | `acme/csv.krn` |
+| `from kirana.http import respond_json` | `kirana/http.krn` |
+
+### Search Path Precedence
+
+When `kirana` loads an import, it searches these locations in exact order and uses the first match:
+
+1. **Importing file's directory** — resolves local project modules next to the current file.
+2. **`lib/`** (relative to the current working directory) — resolves standard library modules (`kirana.*`).
+3. **`.kirana/deps/`** (relative to the current working directory) — resolves project-local external libraries.
+4. **`KIRANA_PATH`** environment variable — resolves shared/machine-wide library directories (`;` separated on Windows, `:` separated on Linux/macOS).
+
+Always run `kirana run`, `kirana check`, `kirana test`, and `kirana build` from the **project root** so `lib/` and `.kirana/deps/` resolve consistently.
+
+## 3. Writing and Importing Local Modules
+
+Place internal modules under `src/` alongside your entry point:
+
+```python
+# src/utils/math_extra.krn
+# kirana: language=en
+
+def clamp(value: int, low: int, high: int) -> int:
+    if value < low:
+        return low
+    if value > high:
+        return high
+    return value
+```
+
+Import it from `src/main.krn`:
+
+```python
+# src/main.krn
+# kirana: language=en
+from utils.math_extra import clamp
+
+print(clamp(150, 0, 100))  # 100
+```
+
+Run from the project root:
+
+```bash
+kirana run src/main.krn
+```
+
+### Cross-Profile Imports
+
+Each `.krn` file is lexed according to its own `# kirana: language=en|kn|knu` header. A Kannada (`knu`) or Kanglish (`kn`) application can import an English (`en`) library directly without modification:
+
+```python
+# src/app_kn.krn
+# kirana: language=kn
+utils.math_extra inda clamp tago
+
+mudrisu(clamp(25, 0, 10))
+```
+
+## 4. Adding External `.krn` Libraries
+
+### Method A: Project-Local Dependencies (`.kirana/deps/`) — Recommended
+
+Installing dependencies into `.kirana/deps/` isolates each project's libraries from other projects on the same machine.
+
+1. Place the library under `.kirana/deps/<package_name>/`:
+   ```text
+   .kirana/deps/
+   └── acme_csv/
+       ├── parser.krn
+       └── writer.krn
+   ```
+   You can populate `.kirana/deps/` manually, with `git clone`, with `git submodule add`, or with an external package manager:
+   ```bash
+   git submodule add https://github.com/example/acme_csv.git .kirana/deps/acme_csv
+   ```
+2. Import it directly from any file in your project:
+   ```python
+   from acme_csv.parser import parse_line
+   ```
+
+### Method B: Shared / Global Libraries (`KIRANA_PATH`)
+
+When sharing internal company libraries across multiple repositories without copying them into every project, point `KIRANA_PATH` to one or more directories containing your packages.
+
+**Windows (PowerShell — current session):**
+```powershell
+$env:KIRANA_PATH = "C:\kirana-libs;D:\team-libs"
+kirana run src/main.krn
+```
+
+**Windows (persistent user environment variable):**
+```powershell
+setx KIRANA_PATH "C:\kirana-libs;D:\team-libs"
+```
+
+**Linux / macOS (Bash / Zsh):**
+```bash
+export KIRANA_PATH="$HOME/.kirana/libs:/opt/team-libs"
+kirana run src/main.krn
+```
+
+If `C:\kirana-libs\company\auth.krn` exists, any project with `KIRANA_PATH` set can run:
+
+```python
+from company.auth import verify_token
+```
+
+## 5. Authoring a Reusable KiranaLang Library (Standards)
+
+When publishing a `.krn` library for other projects or external package managers to consume, follow these conventions:
+
+```text
+acme_csv/                        # Repository root (matches package name)
+├── parser.krn                   # Imported as: from acme_csv.parser import ...
+├── writer.krn                   # Imported as: from acme_csv.writer import ...
+├── tests/
+│   └── test_parser.krn
+├── README.md
+└── LICENSE
+```
+
+### Library Authoring Guidelines
+
+1. **Always declare the language header on line 1**: Put `# kirana: language=en` (or `kn` / `knu`) at the top of every `.krn` file so callers using any language profile can import it reliably.
+2. **Never use the `kirana` top-level namespace**: `kirana.*` is reserved exclusively for the official standard library. Use a distinct package name (for example `acme_csv`, `json_schema`, `sql_builder`).
+3. **Use `snake_case` for directories and `.krn` filenames**: Avoid spaces, hyphens, or uppercase letters in module paths so imports work identically on case-sensitive (Linux) and case-insensitive (Windows/macOS) filesystems.
+4. **Prefix internal helpers with `_`**: Use leading underscores (for example `_parse_field`) to signal private implementation details not intended for public import.
+5. **Avoid circular dependencies**: KiranaLang links modules in topological order and rejects import cycles at load time (`KIRANA-MODULE-001`). Extract shared types or constants into a leaf module (e.g. `types.krn`).
+
+## 6. Adding Native External Libraries (C, Zig, Rust, Go, or `--shared`)
+
+To use a compiled native library (`.dll`, `.so`, `.dylib`) from KiranaLang — including libraries compiled with `kirana build --shared` — wrap the `kirana.ffi` calls inside a thin `.krn` module in `.kirana/deps/<pkg>/`:
+
+```text
+.kirana/deps/fastmath/
+├── lib.krn                      # Public KiranaLang wrapper
+└── bin/
+    ├── fastmath.dll             # Windows
+    ├── libfastmath.so           # Linux
+    └── libfastmath.dylib        # macOS
+```
+
+```python
+# .kirana/deps/fastmath/lib.krn
+# kirana: language=en
+from kirana.ffi import open, close, call_i64_2
+
+def add_native(lib_path: str, a: int, b: int) -> int:
+    handle = open(lib_path)
+    result = call_i64_2(handle, "add_i64", a, b)
+    close(handle)
+    return result
+```
+
+Application code imports the clean KiranaLang wrapper instead of calling `kirana.ffi` directly:
+
+```python
+from fastmath.lib import add_native
+
+print(add_native(".kirana/deps/fastmath/bin/fastmath.dll", 19, 23))
+```
+
+See [Native C-ABI & FFI Specification](../reference/native-abi-ffi/) and [Building Binaries & Shared Libraries](../tooling/building-and-targets/) for ABI details and cross-compiling shared libraries.
+
+## 7. Common Errors & Troubleshooting
+
+| Error Code | Cause | Fix |
+| :--- | :--- | :--- |
+| `KIRANA-MODULE-001` (`ModuleNotFound`) | Module file does not exist in any search root | Verify the filename matches the dotted import path (`a.b` → `a/b.krn`), run from the project root, or check `KIRANA_PATH`. |
+| `KIRANA-MODULE-001` (`CircularImport`) | Two modules import each other directly or transitively | Move shared functions/types into a separate third module. |
+| `KIRANA-MODULE-002` (`MissingExport`) | Requested symbol is not defined in the target module | Check the exact function/class name in the imported `.krn` file. |
+| `KIRANA-LEX-001` (`MixedLanguageKeyword`) | Imported library omitted its `# kirana: language=...` header | Add `# kirana: language=en` (or `kn`/`knu`) as line 1 of the library file. |

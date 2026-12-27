@@ -1,0 +1,29 @@
+# kirana: language=en
+# kirana.process — cross-platform OS process execution and interactive console I/O with read timeouts.
+
+def run_cmd(argv, timeout_ms: int = 5000):
+    return __kirana_proc_exec(argv, "", timeout_ms)
+
+def exec(argv, stdin_text: string, timeout_ms: int = 5000):
+    return __kirana_proc_exec(argv, stdin_text, timeout_ms)
+
+def start(argv):
+    return __kirana_proc_spawn(argv)
+
+def write(proc: int, text: string):
+    return __kirana_proc_write(proc, text)
+
+def write_line(proc: int, text: string):
+    return __kirana_proc_write_line(proc, text)
+
+def read_line(proc: int, timeout_ms: int = 5000):
+    return __kirana_proc_read_line(proc, timeout_ms)
+
+def read_available(proc: int, timeout_ms: int = 5000):
+    return __kirana_proc_read_available(proc, timeout_ms)
+
+def kill(proc: int):
+    return __kirana_proc_kill(proc)
+
+def join(proc: int):
+    return __kirana_proc_wait(proc)

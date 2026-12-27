@@ -101,6 +101,7 @@ pub const Vm = struct {
     buffer_count: usize = 0,
     free_buffers: std.ArrayListUnmanaged(usize) = .empty,
     ffi_libs: std.ArrayListUnmanaged(?ffi_runtime.NativeLib) = .empty,
+    processes: std.ArrayListUnmanaged(?if (is_freestanding) *anyopaque else *@import("process_runtime.zig").ProcessHandle) = .empty,
     last_exception: Value = Value.nil(),
     trace: []TraceFrame,
     trace_count: usize = 0,
@@ -173,6 +174,10 @@ pub const Vm = struct {
                 if (slot.*) |*lib| lib.close();
                 slot.* = null;
             }
+            for (self.processes.items) |*slot| {
+                if (slot.*) |proc| proc.closeAndDestroy();
+                slot.* = null;
+            }
             if (self.host_backend) |backend| {
                 backend.deinit();
                 self.allocator.destroy(backend);
@@ -185,6 +190,7 @@ pub const Vm = struct {
         self.shared_ints.deinit(self.allocator);
         self.shared_dicts.deinit(self.allocator);
         self.ffi_libs.deinit(self.allocator);
+        self.processes.deinit(self.allocator);
         self.futures.deinit(self.allocator);
         state_helpers.deinit(self);
         self.collector.deinit();
