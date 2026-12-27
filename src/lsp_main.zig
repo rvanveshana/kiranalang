@@ -57,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
             try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
             try appendJsonId(&out, allocator, id_val);
             try out.appendSlice(allocator,
-                \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.2.0"}}}
+                \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"documentSymbolProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]},"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.3.0"}}}
             );
             try writeMessage(&writer.interface, out.items);
         } else if (std.mem.eql(u8, method, "initialized") or std.mem.eql(u8, method, "$/cancelRequest")) {
@@ -115,6 +115,14 @@ pub fn main(init: std.process.Init) !void {
             try handleHover(allocator, &writer.interface, &docs, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/formatting")) {
             try handleFormatting(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/definition")) {
+            try handleDefinition(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/documentSymbol")) {
+            try handleDocumentSymbol(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/references")) {
+            try handleReferences(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/signatureHelp")) {
+            try handleSignatureHelp(allocator, &writer.interface, &docs, root, id_val);
         } else if (id_val != null) {
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(allocator);
@@ -186,13 +194,14 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
 
     if (is_dot) {
         for (builtin_methods.methods) |m| {
-            const label = if (lang == .kn) m.kannada else m.english;
+            const label = switch (lang) {
+                .kn => m.kannada,
+                .knu => m.kannada_unicode,
+                .en => m.english,
+            };
             const detail = try std.fmt.allocPrint(allocator, "{s} / {s} / {s} ({d} args)", .{ m.english, m.kannada, m.kannada_unicode, m.arguments });
             defer allocator.free(detail);
             try appendCompletionItem(&out, allocator, &count, label, 2, detail);
-            if (lang == .kn) {
-                try appendCompletionItem(&out, allocator, &count, m.kannada_unicode, 2, detail);
-            }
         }
     } else {
         // Dynamically generated from config/constants.zig (single source of truth)
@@ -216,14 +225,18 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
             try appendCompletionItem(&out, allocator, &count, s, 6, "parent class receiver");
         }
         const stdlib_items = [_]struct { label: []const u8, detail: []const u8 }{
-            .{ .label = "kirana.math", .detail = "Checked math stdlib" },
-            .{ .label = "kirana.collections", .detail = "Collections stdlib" },
-            .{ .label = "kirana.json", .detail = "Native JSON codec" },
-            .{ .label = "kirana.files", .detail = "UTF-8 files & env stdlib" },
-            .{ .label = "kirana.time", .detail = "Clocks & sleep stdlib" },
-            .{ .label = "kirana.tasks", .detail = "Tasks & channels stdlib" },
-            .{ .label = "kirana.testing", .detail = "Unit test framework" },
-            .{ .label = "kirana.http", .detail = "HTTP client & serverless handlers" },
+            .{ .label = "kirana.math", .detail = "Checked math helpers (abs, clamp, gcd, pow_int)" },
+            .{ .label = "kirana.collections", .detail = "Collection helpers (sum, sum_from, all, any)" },
+            .{ .label = "kirana.json", .detail = "Strict RFC 8259 JSON encode/decode" },
+            .{ .label = "kirana.files", .detail = "UTF-8 files, paths, and env_get" },
+            .{ .label = "kirana.time", .detail = "Monotonic/wall clocks and sleep_ms" },
+            .{ .label = "kirana.tasks", .detail = "Multi-core tasks, channels, shared_int, shared_dict" },
+            .{ .label = "kirana.testing", .detail = "Assertions and TestSuite runner" },
+            .{ .label = "kirana.http", .detail = "HTTP/HTTPS client, serve, and CGI helpers" },
+            .{ .label = "kirana.process", .detail = "Cross-platform OS process execution & interactive I/O" },
+            .{ .label = "kirana.buffers", .detail = "Contiguous typed buffers (u8, i32, i64, f32, f64)" },
+            .{ .label = "kirana.ffi", .detail = "Dynamic C-ABI shared library FFI" },
+            .{ .label = "kirana.inspect", .detail = "Runtime function reflection (fn_meta)" },
         };
         for (stdlib_items) |item| try appendCompletionItem(&out, allocator, &count, item.label, 9, item.detail);
         try appendDocumentSymbols(&out, allocator, &count, doc_text, lang);
@@ -607,4 +620,236 @@ fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
         } else try out.append(allocator, byte),
     };
     return out.toOwnedSlice(allocator);
+}
+
+fn findDeclInSource(source: []const u8, target: []const u8) ?struct { line: usize, start_col: usize, end_col: usize, full_line: []const u8 } {
+    const lang = (config.languageFromHeader(source) catch null) orelse config.default_language;
+    var it = std.mem.splitScalar(u8, source, '\n');
+    var line_idx: usize = 0;
+    while (it.next()) |raw| : (line_idx += 1) {
+        const trimmed = std.mem.trim(u8, raw, " \t\r");
+        if (extractDeclName(trimmed, lang)) |decl| {
+            if (std.mem.eql(u8, decl.name, target)) {
+                const pos = std.mem.indexOf(u8, raw, target) orelse 0;
+                return .{
+                    .line = line_idx,
+                    .start_col = byteColToUtf16(source, line_idx, pos),
+                    .end_col = byteColToUtf16(source, line_idx, pos + target.len),
+                    .full_line = trimmed,
+                };
+            }
+        }
+    }
+    return null;
+}
+
+fn handleDefinition(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+
+    var req_uri: []const u8 = "";
+    var cursor_line: usize = 0;
+    var cursor_char: usize = 0;
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| req_uri = getString(td, "uri") orelse "";
+        if (getObject(p, "position")) |pos| {
+            cursor_line = getUsize(pos, "line") orelse 0;
+            cursor_char = getUsize(pos, "character") orelse 0;
+        }
+    }
+
+    const doc_text = docs.get(req_uri) orelse "";
+    const word = wordAtPosition(doc_text, cursor_line, cursor_char);
+    if (word) |target| {
+        // 1. Search current document first
+        if (findDeclInSource(doc_text, target)) |hit| {
+            const esc_uri = try escapeJson(allocator, req_uri);
+            defer allocator.free(esc_uri);
+            const loc = try std.fmt.allocPrint(allocator, ",\"result\":{{\"uri\":\"{s}\",\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}}}}}}", .{ esc_uri, hit.line, hit.start_col, hit.line, hit.end_col });
+            defer allocator.free(loc);
+            try out.appendSlice(allocator, loc);
+            try writeMessage(writer, out.items);
+            return;
+        }
+        // 2. Search across all other open workspace documents
+        var it = docs.iterator();
+        while (it.next()) |entry| {
+            if (std.mem.eql(u8, entry.key_ptr.*, req_uri)) continue;
+            if (findDeclInSource(entry.value_ptr.*, target)) |hit| {
+                const esc_uri = try escapeJson(allocator, entry.key_ptr.*);
+                defer allocator.free(esc_uri);
+                const loc = try std.fmt.allocPrint(allocator, ",\"result\":{{\"uri\":\"{s}\",\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}}}}}}", .{ esc_uri, hit.line, hit.start_col, hit.line, hit.end_col });
+                defer allocator.free(loc);
+                try out.appendSlice(allocator, loc);
+                try writeMessage(writer, out.items);
+                return;
+            }
+        }
+    }
+    try out.appendSlice(allocator, ",\"result\":null}");
+    try writeMessage(writer, out.items);
+}
+
+fn handleDocumentSymbol(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+    try out.appendSlice(allocator, ",\"result\":[");
+
+    var req_uri: []const u8 = "";
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| req_uri = getString(td, "uri") orelse "";
+    }
+    const doc_text = docs.get(req_uri) orelse "";
+    const lang = (config.languageFromHeader(doc_text) catch null) orelse config.default_language;
+    var it = std.mem.splitScalar(u8, doc_text, '\n');
+    var line_idx: usize = 0;
+    var count: usize = 0;
+    while (it.next()) |raw| : (line_idx += 1) {
+        const trimmed = std.mem.trim(u8, raw, " \t\r");
+        if (extractDeclName(trimmed, lang)) |decl| {
+            if (count > 0) try out.append(allocator, ',');
+            const esc_name = try escapeJson(allocator, decl.name);
+            defer allocator.free(esc_name);
+            const pos = std.mem.indexOf(u8, raw, decl.name) orelse 0;
+            const start_c = byteColToUtf16(doc_text, line_idx, pos);
+            const end_c = byteColToUtf16(doc_text, line_idx, pos + decl.name.len);
+            const kind: u8 = if (decl.is_class) 5 else 12; // 5=Class, 12=Function
+            const entry = try std.fmt.allocPrint(allocator, "{{\"name\":\"{s}\",\"kind\":{d},\"range\":{{\"start\":{{\"line\":{d},\"character\":0}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"selectionRange\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}}}}", .{ esc_name, kind, line_idx, line_idx, utf16Len(raw), line_idx, start_c, line_idx, end_c });
+            defer allocator.free(entry);
+            try out.appendSlice(allocator, entry);
+            count += 1;
+        }
+    }
+    try out.appendSlice(allocator, "]}");
+    try writeMessage(writer, out.items);
+}
+
+fn handleReferences(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+    try out.appendSlice(allocator, ",\"result\":[");
+
+    var req_uri: []const u8 = "";
+    var cursor_line: usize = 0;
+    var cursor_char: usize = 0;
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| req_uri = getString(td, "uri") orelse "";
+        if (getObject(p, "position")) |pos| {
+            cursor_line = getUsize(pos, "line") orelse 0;
+            cursor_char = getUsize(pos, "character") orelse 0;
+        }
+    }
+    const doc_text = docs.get(req_uri) orelse "";
+    if (wordAtPosition(doc_text, cursor_line, cursor_char)) |target| {
+        var count: usize = 0;
+        var doc_it = docs.iterator();
+        while (doc_it.next()) |entry| {
+            const uri = entry.key_ptr.*;
+            const src = entry.value_ptr.*;
+            const esc_uri = try escapeJson(allocator, uri);
+            defer allocator.free(esc_uri);
+            var lines = std.mem.splitScalar(u8, src, '\n');
+            var line_idx: usize = 0;
+            while (lines.next()) |raw| : (line_idx += 1) {
+                var search_pos: usize = 0;
+                while (std.mem.indexOfPos(u8, raw, search_pos, target)) |hit| {
+                    const left_ok = hit == 0 or !isIdentByte(raw[hit - 1]);
+                    const right_pos = hit + target.len;
+                    const right_ok = right_pos >= raw.len or !isIdentByte(raw[right_pos]);
+                    if (left_ok and right_ok) {
+                        if (count > 0) try out.append(allocator, ',');
+                        const start_c = byteColToUtf16(src, line_idx, hit);
+                        const end_c = byteColToUtf16(src, line_idx, right_pos);
+                        const loc = try std.fmt.allocPrint(allocator, "{{\"uri\":\"{s}\",\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}}}}", .{ esc_uri, line_idx, start_c, line_idx, end_c });
+                        defer allocator.free(loc);
+                        try out.appendSlice(allocator, loc);
+                        count += 1;
+                    }
+                    search_pos = hit + 1;
+                }
+            }
+        }
+    }
+    try out.appendSlice(allocator, "]}");
+    try writeMessage(writer, out.items);
+}
+
+fn handleSignatureHelp(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    defer out.deinit(allocator);
+    try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
+    try appendJsonId(&out, allocator, id_val);
+
+    var req_uri: []const u8 = "";
+    var cursor_line: usize = 0;
+    var cursor_char: usize = 0;
+    if (getObject(root, "params")) |p| {
+        if (getObject(p, "textDocument")) |td| req_uri = getString(td, "uri") orelse "";
+        if (getObject(p, "position")) |pos| {
+            cursor_line = getUsize(pos, "line") orelse 0;
+            cursor_char = getUsize(pos, "character") orelse 0;
+        }
+    }
+    const doc_text = docs.get(req_uri) orelse "";
+    const line = lineSlice(doc_text, cursor_line);
+    const byte_pos = @min(utf16ColToByte(line, cursor_char), line.len);
+    const prefix = line[0..byte_pos];
+    // Find enclosing '(' and count commas for activeParameter
+    var depth: usize = 0;
+    var commas: usize = 0;
+    var open_paren: ?usize = null;
+    var i = prefix.len;
+    while (i > 0) {
+        i -= 1;
+        const ch = prefix[i];
+        if (ch == ')') {
+            depth += 1;
+        } else if (ch == '(') {
+            if (depth == 0) {
+                open_paren = i;
+                break;
+            }
+            depth -= 1;
+        } else if (ch == ',' and depth == 0) {
+            commas += 1;
+        }
+    }
+    if (open_paren) |paren_idx| {
+        var name_end = paren_idx;
+        while (name_end > 0 and (prefix[name_end - 1] == ' ' or prefix[name_end - 1] == '\t')) name_end -= 1;
+        var name_start = name_end;
+        while (name_start > 0 and isIdentByte(prefix[name_start - 1])) name_start -= 1;
+        if (name_end > name_start) {
+            const callee = prefix[name_start..name_end];
+            var found_line: ?[]const u8 = null;
+            if (findDeclInSource(doc_text, callee)) |hit| {
+                found_line = hit.full_line;
+            } else {
+                var doc_it = docs.iterator();
+                while (doc_it.next()) |entry| {
+                    if (findDeclInSource(entry.value_ptr.*, callee)) |hit| {
+                        found_line = hit.full_line;
+                        break;
+                    }
+                }
+            }
+            if (found_line) |sig| {
+                const esc_sig = try escapeJson(allocator, sig);
+                defer allocator.free(esc_sig);
+                const res = try std.fmt.allocPrint(allocator, ",\"result\":{{\"signatures\":[{{\"label\":\"{s}\"}}],\"activeSignature\":0,\"activeParameter\":{d}}}}}", .{ esc_sig, commas });
+                defer allocator.free(res);
+                try out.appendSlice(allocator, res);
+                try writeMessage(writer, out.items);
+                return;
+            }
+        }
+    }
+    try out.appendSlice(allocator, ",\"result\":null}");
+    try writeMessage(writer, out.items);
 }
