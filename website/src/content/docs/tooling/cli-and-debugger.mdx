@@ -33,7 +33,8 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--lang en\|kn\|knu` | `en` (or file header) | Override source language profile (`en`, `kn` Kanglish, `knu` Kannada Unicode) |
-| `-o`, `--out <path>` | `<stem>` / `<stem>.exe` | Output binary path for `build` |
+| `-o`, `--out <path>` | `<stem>` / `<stem>.exe` / `<stem>.wasm` | Output binary path for `build` |
+| `--target <target>` | host native | Cross-compile target for `build` (`wasm` for `wasm32-freestanding`, or any Zig target triple such as `x86_64-linux-musl`) |
 | `--host <ipv4>` | `127.0.0.1` | Bind IPv4 address for `serve` |
 | `--port <u16>` | `8080` | TCP port for `serve` |
 | `--break <line>` | none | Initial breakpoint line number for `debug` |

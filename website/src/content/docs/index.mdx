@@ -72,6 +72,27 @@ mudrisu(f"Khate {grahaka.hesaru}: balance={grahaka.jama(500)}")
   </TabItem>
 </Tabs>
 
+## Why KiranaLang
+
+KiranaLang is designed around a specific engineering trade-off: **keep the core language small, readable, and easy to write like Python, while providing native AOT speed, isolated concurrency, share-nothing HTTP/CGI deployment, and C-ABI extensibility without the complexity of a JIT or a borrow checker.**
+
+- **Two execution modes from one codebase**: Use `kirana run` (bytecode VM) for instant scripting, interactive debugging, and in-browser WASM execution, or `kirana build` (Zig/LLVM AOT) for standalone native binaries and compact `.wasm` modules that match Go and beat Node.js V8 on compute and JSON workloads.
+- **Small core, extensible ecosystem**: Rather than bundling database drivers or web frameworks into the compiler, KiranaLang exposes contiguous unboxed buffers (`kirana.buffers`) and a stable C99 FFI (`include/kirana_abi.h`, `kirana.ffi`) so external libraries extend the runtime at native speed.
+- **Safe concurrency without borrow-checker friction**: Colorless `async`/`await` tasks run in isolated per-task heaps communicating over bounded channels, avoiding shared-memory data races.
+- **Zero-boilerplate web & serverless**: `kirana serve` compiles a module once and runs each HTTP request in an isolated VM on a worker pool (similar to PHP's share-nothing model without external FPM/web-server glue), alongside `kirana cgi`.
+
+### Comparison with Python, Node.js, Go, and Rust
+
+| Dimension | KiranaLang | Python (CPython) | Node.js (V8) | Go | Rust |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Syntax & Ergonomics** | Indentation-based, gradual types (`en`/`kn`/`knu`) | Indentation-based, gradual types | C-style braces, dynamic (or TS) | C-style braces, static types | C-style braces, static + lifetimes |
+| **Execution Model** | Bytecode VM (`run`) + Zig/LLVM AOT (`build`) | Bytecode interpreter | 4-tier JIT compiler | Native AOT binary | Native AOT binary |
+| **Concurrency Safety** | Isolated per-task heaps + channels (no data races) | GIL / multiprocessing | Single-threaded event loop | Goroutines (shared memory) | Compile-time borrow checker |
+| **Sustained Compute Speed** | VM: ~1.5–2× Python; AOT: matches Go / beats V8 | Slow (interpreted, boxed ints) | Fast after JIT warmup | Fast (native AOT) | Fastest (zero-GC AOT) |
+| **Native Extensions** | Dynamic C99 FFI + zero-copy `kirana.buffers` | CPython C-API / ctypes | N-API / native addons | `cgo` (high call overhead) | Direct C FFI |
+| **Web / Serverless Model** | Built-in `kirana serve` (share-nothing) & `cgi` | WSGI/ASGI + external server | Built-in HTTP, shared process state | Built-in `net/http`, shared state | External crates (`axum`/`actix`) |
+| **Primary Trade-Off** | Young ecosystem; AOT covers core + lists/dicts/buffers/JSON (full stdlib AOT in progress) | Huge ecosystem; slow CPU loops | Huge ecosystem; high RAM & JIT complexity | Simple & fast; verbose error handling & GC | Maximum control; steep learning curve |
+
 ## Documentation Sections
 
 <CardGrid>
