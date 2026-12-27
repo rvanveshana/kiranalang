@@ -74,6 +74,7 @@ export default defineConfig({
             { label: 'Classes & Context Managers', slug: 'guide/classes-and-oop' },
             { label: 'Errors & Exceptions', slug: 'guide/errors-and-exceptions' },
             { label: 'Multi-Threading & Shared Memory', slug: 'guide/async-and-concurrency' },
+            { label: 'Projects, Modules & Libraries', slug: 'guide/projects-and-libraries' },
           ],
         },
         {

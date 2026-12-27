@@ -5,7 +5,9 @@ description: Import syntax, module search path order, KIRANA_PATH, dependency li
 
 ## Overview
 
-KiranaLang resolves modules statically before compilation (`src/main.zig`, `src/module/loader.zig`, `src/module/linker.zig`). All imported modules are loaded, parsed according to their own language profile header, checked for cycles, and linked into a single AST prior to bytecode compilation.
+KiranaLang resolves modules statically before compilation (`src/main.zig`, `src/modules/loader.zig`, `src/modules/linker.zig`). All imported modules are loaded, parsed according to their own language profile header, checked for cycles, and linked into a single AST prior to bytecode compilation.
+
+For recommended project folder structures, managing external libraries in `.kirana/deps/` or `KIRANA_PATH`, and library authoring conventions, see [Projects, Modules & Libraries](../guide/projects-and-libraries/).
 
 ## Import Syntax
 

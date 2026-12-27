@@ -18,6 +18,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 - [Classes & Context Managers](../website/src/content/docs/guide/classes-and-oop.mdx)
 - [Errors & Exceptions](../website/src/content/docs/guide/errors-and-exceptions.mdx)
 - [Async, Tasks & Channels](../website/src/content/docs/guide/async-and-concurrency.mdx)
+- [Projects, Modules & Libraries](../website/src/content/docs/guide/projects-and-libraries.mdx)
 
 ## Language Reference
 - [Lexical Structure & Indentation](../website/src/content/docs/reference/lexical-structure.mdx)
