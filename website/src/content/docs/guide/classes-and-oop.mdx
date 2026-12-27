@@ -1,15 +1,15 @@
 ---
 title: Classes, Objects & Context Managers
-description: Complete guide to classes, constructors, visibility modifiers, multi-level inheritance with super, object composition, and with-statement context managers.
+description: Complete guide to classes, constructors, visibility modifiers, single and multi-level inheritance with super, object composition, and with-statement context managers.
 ---
 
 ## Overview
 
-KiranaLang supports single-inheritance classes with explicit method visibility (`public`, `private`, `protected`, `internal`), an implicit instance receiver (`self` / `tanna` / `ತನ್ನ`), parent method dispatch via `super` (`guru`), and deterministic cleanup via `with` context managers.
+KiranaLang supports single-inheritance classes with explicit method visibility (`public`, `private`, `protected`, `internal`), an implicit instance receiver (`self` / `tanna` / `ತನ್ನ`), parent method dispatch via `super` (`guru`), and deterministic resource cleanup via `with` context managers.
 
-## 1. Classes, Fields & Visibility Modifiers
+## 1. Classes, Constructors, Fields & Visibility
 
-Methods do not list `self` in their parameter list. Inside any method body, `self`, `tanna`, and `ತನ್ನ` refer to the current instance.
+Methods do **not** declare `self` in their parameter list. Inside any method body, `self` (or `tanna` / `ತನ್ನ`) refers to the current instance.
 
 | Modifier (`en` / `kn` / `knu`) | Access Rule |
 | :--- | :--- |
@@ -45,6 +45,8 @@ print(acc.owner)          # Kirana
 ```
 
 ## 2. Multi-Level Inheritance, `protected`, and `super`
+
+Subclasses inherit fields and `public`/`protected` methods from their parent class and can override methods while delegating to the parent with `super`:
 
 ```python
 class Entity:
@@ -93,7 +95,7 @@ print(p.summary())
 
 ## 4. Context Managers (`with ... as ...`)
 
-Entering `with expr as name:` calls `__enter__()` and binds its return value to `name`. Leaving the block — normally, on `return`, or on an exception — always calls `__exit__()`.
+Entering `with expr as name:` calls `__enter__()` on the object and binds its return value to `name`. Leaving the block—normally, via `return`, or via an exception—always calls `__exit__()`.
 
 ```python
 class Transaction:
@@ -114,8 +116,8 @@ with Transaction("order-42") as tx:
     print(f"active={tx.active}")
 ```
 
-## Errors & Limitations
+## Rules & Limitations
 
 - Only single inheritance (`class Child(Base):`) is supported; multiple inheritance is not supported.
 - Calling a `private` or `protected` method from outside its permitted scope fails at compile time with `PrivateAccess`.
-- In native AOT mode (`kirana build`), classes support typed fields (`int`, `float`, `bool`, `str`) and `super`, but not `with` context managers or dynamic attributes added outside methods.
+- In ahead-of-time native builds (`kirana build`), classes support typed fields (`int`, `float`, `bool`, `str`) and `super`, while `with` context managers and dynamic attributes added outside methods require `kirana run`.

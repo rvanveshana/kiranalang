@@ -1,0 +1,91 @@
+---
+title: kirana.collections
+description: Complete API reference for kirana.collections — sum, sum_from, all, and any with truthiness semantics and runnable examples.
+---
+
+## Overview
+
+`kirana.collections` provides functional aggregation and predicate helpers that work over any iterable collection (`list`, `tuple`, or `set`).
+
+```python
+from kirana.collections import sum, sum_from, all, any
+```
+
+## API Reference
+
+| Function | Parameters | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `sum(values)` | `values: list \| tuple \| set` | `int \| float` | `TypeError`, `OverflowError` | Sums all elements starting from `0` |
+| `sum_from(values, start)` | `values: list \| tuple \| set`, `start: any` | `int \| float \| string` | `TypeError`, `OverflowError` | Folds all elements with `+` starting from `start` |
+| `all(values)` | `values: list \| tuple \| set` | `bool` | `TypeError` | Returns `true` if every element is truthy (or `values` is empty) |
+| `any(values)` | `values: list \| tuple \| set` | `bool` | `TypeError` | Returns `true` if at least one element is truthy (`false` if empty) |
+
+---
+
+## Function Details
+
+### `sum(values)`
+Iterates through `values` and accumulates `total = total + item` starting from `0`.
+- Returns `0` for an empty collection.
+- Promotes to `float` automatically if any element is a `float`.
+- Raises `OverflowError` if an integer sum exceeds the 48-bit signed integer range.
+
+### `sum_from(values, start)`
+Same accumulation as `sum`, but initializes the accumulator to `start` instead of `0`.
+- Useful for numeric offsets (e.g. `sum_from([1, 2, 3], 100) == 106`) or floating-point totals (`sum_from(xs, 0.0)`).
+- Also works with string concatenation when `start` and all elements are strings (for large string lists, prefer `"".join(items)`).
+
+### `all(values)`
+Checks each element for truthiness and short-circuits on the first falsy element (`false`, `none`, `0`, or `0.0`), returning `false`.
+- Returns `true` for an empty collection (`all([]) == true`, vacuous truth).
+
+### `any(values)`
+Checks each element for truthiness and short-circuits on the first truthy element, returning `true`.
+- Returns `false` for an empty collection (`any([]) == false`).
+
+---
+
+## Runnable Examples
+
+### Summing Lists, Tuples, and Sets
+
+```python
+from kirana.collections import sum, sum_from
+
+nums = [10, 20, 30, 40]
+print(sum(nums))               # 100
+print(sum_from(nums, 5))       # 105
+print(sum((1.5, 2.5, 3.0)))    # 7.0
+print(sum([]))                 # 0
+```
+
+### Checking Predicates with `all` and `any`
+
+```python
+from kirana.collections import all, any
+
+print(all([1, true, "ok"]))    # true
+print(all([1, 0, "ok"]))       # false
+print(all([]))                 # true
+
+print(any([0, false, none]))   # false
+print(any([0, false, 42]))     # true
+print(any([]))                 # false
+```
+
+### Validating Records
+
+```python
+from kirana.collections import all, any
+
+scores = [85, 92, 78, 90]
+flags = []
+for s in scores:
+    flags.append(s >= 70)
+
+print(all(flags))  # true (everyone passed)
+```
+
+## Platform Support
+
+Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.

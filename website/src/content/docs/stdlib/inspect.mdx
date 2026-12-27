@@ -1,23 +1,27 @@
 ---
 title: kirana.inspect
-description: Runtime function reflection via fn_meta for routing, request validation, and dependency injection.
+description: Complete API reference for kirana.inspect — runtime function reflection via fn_meta for routing, request validation, and dependency injection.
 ---
 
 ## Overview
 
-`kirana.inspect` (`lib/kirana/inspect.krn`, backed by `fnMetaDict` in `src/vm/host_calls.zig`) exposes compiled function signature metadata at runtime. Combined with expression decorators, it enables declarative HTTP routers, parameter validators, and dependency injectors without code generation.
+`kirana.inspect` exposes function and closure signature metadata at runtime. Combined with expression decorators, it enables declarative HTTP routers, parameter validators, and dependency injection frameworks without code generation.
+
+```python
+from kirana.inspect import fn_meta
+```
 
 ## API Reference
 
-| Signature | Returns | Errors | Description |
-| :--- | :--- | :--- | :--- |
-| `fn_meta(func)` | `dict` | `TypeError`, `InvalidFunctionError` | Returns metadata dictionary for a function or closure value |
+| Function | Parameters | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `fn_meta(func)` | `func: function \| closure` | `dict` | `TypeError` | Returns a metadata dictionary describing `func`'s name, arity, parameters, and type annotations |
 
 ### Returned Dictionary Schema
 
 | Key | Type | Description |
 | :--- | :--- | :--- |
-| `"name"` | `string` | Unprefixed function name (internal module `@m<id>:` prefix stripped) |
+| `"name"` | `string` | Original function name |
 | `"arity"` | `int` | Total number of parameters |
 | `"fixed_count"` | `int` | Number of required positional parameters |
 | `"params"` | `list[str]` | Parameter names in declaration order (up to 64) |
@@ -46,8 +50,9 @@ print(meta.get("param_types").get("retries"))
 print(meta.get("return_type"))
 ```
 
-## Errors & Limitations
+## Limits & Platform Support
 
-- Passing a non-function/non-closure value (such as an `int`, `string`, or class instance) raises `TypeError` (`TypeGuardFailed`).
+- Passing a non-function/non-closure value (such as an `int`, `string`, or class instance) raises `TypeError`.
 - At most 64 parameters are recorded per function.
 - Type annotations in `param_types` and `return_type` are returned as canonical strings (e.g. `"UserDto"`, `"dict[str, any] | none"`), not reified type objects.
+- Supported on all native platforms (`kirana run`, `kirana serve`) and the browser WASM playground.

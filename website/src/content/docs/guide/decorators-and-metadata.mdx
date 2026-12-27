@@ -5,9 +5,9 @@ description: Expression decorators, stacked decorators, class decorators, and ru
 
 ## Overview
 
-KiranaLang supports Python-style `@decorator` syntax on both functions and classes. Decorators accept arbitrary expressions (such as factory calls like `@route("/users/{id}")`), can be stacked, and pair with `kirana.inspect.fn_meta` for routing, validation, and dependency injection.
+KiranaLang supports `@decorator` syntax on both functions and classes. Decorators accept arbitrary expressions (such as factory calls like `@route("/users/{id}")`), can be stacked, and pair with [`kirana.inspect.fn_meta`](../../stdlib/inspect/) for routing, request validation, and dependency injection.
 
-## Exact Syntax
+## Syntax
 
 ```python
 @decorator_expr
@@ -29,7 +29,7 @@ class Widget:
 
 ### Evaluation Order
 
-Stacked decorators apply **bottom-up** (closest to `def` first):
+Stacked decorators apply **bottom-up** (the decorator closest to `def` runs first):
 
 ```python
 @add_ten
@@ -48,7 +48,7 @@ Calling `compute(4)` evaluates `((4 + 1) * 2) + 10 = 20`.
 
 ### Expression Decorators (Factories)
 
-Any callable expression can follow `@`. For example, `@route("/users/{id}")` evaluates `route("/users/{id}")` first to obtain a wrapper function, then invokes that wrapper with the decorated function `get_user`.
+Any callable expression can follow `@`. For example, `@route("/users/{id}")` evaluates `route("/users/{id}")` first to obtain a wrapper function, then invokes that wrapper with the decorated function.
 
 ### Class Decorators
 
@@ -63,7 +63,7 @@ When a decorator is applied to a `class` declaration, the decorator receives a m
 
 | Key | Type | Description |
 | :--- | :--- | :--- |
-| `"name"` | `string` | Unprefixed function name |
+| `"name"` | `string` | Function name |
 | `"arity"` | `int` | Total parameter count |
 | `"fixed_count"` | `int` | Required positional parameter count |
 | `"params"` | `list[str]` | Parameter names in declaration order |
@@ -121,7 +121,7 @@ print(meta.get("return_type"))
 print(components.get("app-card").get("name"))
 ```
 
-## Errors & Limitations
+## Rules & Limitations
 
-- Calling `fn_meta` on a non-function/non-closure value raises `TypeError` (`TypeGuardFailed`).
-- Decorators are supported on the bytecode VM (`kirana run`), not in the native AOT subset (`kirana build`).
+- Calling `fn_meta` on a non-function/non-closure value raises `TypeError`.
+- Decorators run in standard runtime mode (`kirana run` / `kirana serve`) and are not supported in native AOT mode (`kirana build`).

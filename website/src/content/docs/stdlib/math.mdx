@@ -1,0 +1,105 @@
+---
+title: kirana.math
+description: Complete API reference for kirana.math — abs, minimum, maximum, clamp, gcd, and pow_int with edge cases and runnable examples.
+---
+
+## Overview
+
+`kirana.math` provides numeric helper functions for integers and floating-point values, including absolute value, min/max selection, range clamping, greatest common divisor, and integer exponentiation.
+
+```python
+from kirana.math import abs, minimum, maximum, clamp, gcd, pow_int
+```
+
+## API Reference
+
+| Function | Parameters | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `abs(value)` | `value: int \| float` | `int \| float` | `OverflowError` | Returns the absolute (non-negative) value |
+| `minimum(left, right)` | `left, right: int \| float` | `int \| float` | `TypeError` | Returns the smaller of two comparable values |
+| `maximum(left, right)` | `left, right: int \| float` | `int \| float` | `TypeError` | Returns the larger of two comparable values |
+| `clamp(value, lower, upper)` | `value, lower, upper: int \| float` | `int \| float` | `RaisedException` | Restricts `value` to the inclusive range `[lower, upper]` |
+| `gcd(left: int, right: int)` | `left: int, right: int` | `int` | `TypeError`, `OverflowError` | Computes the non-negative greatest common divisor |
+| `pow_int(base: int, exp: int)` | `base: int, exp: int` | `int` | `TypeError`, `RaisedException`, `OverflowError` | Computes `base` raised to the non-negative integer power `exp` |
+
+---
+
+## Function Details
+
+### `abs(value)`
+Returns `0 - value` when `value < 0`, otherwise returns `value` unchanged. Preserves whether the input is `int` or `float`.
+- **Edge case**: Calling `abs(-140737488355328)` (the minimum 48-bit signed integer `-2^47`) raises `OverflowError` because `+2^47` exceeds the maximum 48-bit signed integer (`140737488355327`).
+
+### `minimum(left, right)` / `maximum(left, right)`
+Compares `left` and `right` using `<` or `>` and returns the smaller or larger value. Works on `int`, `float`, or mixed `int`/`float` operands.
+
+### `clamp(value, lower, upper)`
+Returns:
+- `lower` if `value < lower`
+- `upper` if `value > upper`
+- `value` if `lower <= value <= upper`
+- **Error**: Raises `"clamp: lower bound exceeds upper bound"` if `lower > upper`.
+
+### `gcd(left: int, right: int)`
+Computes the non-negative greatest common divisor using the Euclidean algorithm.
+- Negative inputs are normalized with `abs(...)`, so `gcd(-48, 18) == 6`.
+- `gcd(0, n) == abs(n)` and `gcd(0, 0) == 0`.
+
+### `pow_int(base: int, exp: int)`
+Computes integer exponentiation (`base^exp`) using checked 48-bit integer multiplication.
+- `pow_int(base, 0)` always returns `1` (including `pow_int(0, 0) == 1`).
+- **Errors**:
+  - Raises `"pow_int: negative exponent"` if `exp < 0`.
+  - Raises `OverflowError` if the result exceeds the 48-bit signed integer range.
+
+---
+
+## Runnable Examples
+
+### Basic Numeric Helpers
+
+```python
+from kirana.math import abs, minimum, maximum, clamp
+
+print(abs(-42))           # 42
+print(abs(-3.5))          # 3.5
+print(minimum(12, 7))     # 7
+print(maximum(12, 7))     # 12
+print(clamp(150, 0, 100)) # 100
+print(clamp(-5, 0, 100))  # 0
+print(clamp(42, 0, 100))  # 42
+```
+
+### Greatest Common Divisor & Integer Powers
+
+```python
+from kirana.math import gcd, pow_int
+
+print(gcd(48, 18))   # 6
+print(gcd(-24, 36))  # 12
+print(gcd(17, 13))   # 1
+
+print(pow_int(2, 10)) # 1024
+print(pow_int(3, 4))  # 81
+print(pow_int(5, 0))  # 1
+```
+
+### Handling Invalid Arguments
+
+```python
+from kirana.math import clamp, pow_int
+
+try:
+    clamp(5, 10, 1)
+except err:
+    print("caught invalid clamp bounds")
+
+try:
+    pow_int(2, -3)
+except err:
+    print("caught negative exponent")
+```
+
+## Platform Support
+
+Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.

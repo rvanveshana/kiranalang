@@ -1,6 +1,6 @@
 ---
 title: CLI & Debugger Reference
-description: Complete command-line reference for kirana subcommands, options, diagnostics, profiling, and the interactive debugger.
+description: Complete command-line reference for kirana subcommands, options, exit codes, environment variables, and interactive debugger commands.
 ---
 
 ## Usage
@@ -9,48 +9,49 @@ description: Complete command-line reference for kirana subcommands, options, di
 kirana <command> [options] <file.krn>
 ```
 
-If `<command>` is omitted and a file path is provided, `kirana` defaults to `run`. If neither is provided, it runs `check` on an embedded sample module.
+If `<command>` is omitted and a file path is provided, `kirana` defaults to `run`. If neither is provided, it checks a built-in sample program.
 
 ## Commands
 
 | Command | Description |
 | :--- | :--- |
-| `check <file.krn>` | Lex, parse, resolve/link imports, type-check, and compile to bytecode without executing |
-| `run <file.krn>` | Compile and execute on the bytecode VM |
-| `build <file.krn>` | Lower supported subset to Zig and compile a native `-OReleaseFast` executable via `zig build-exe` |
-| `test <file.krn>` | Execute a KiranaLang test suite module on the bytecode VM |
+| `check <file.krn>` | Parse, resolve imports, type-check, and verify a module without executing |
+| `run <file.krn>` | Compile and execute a module |
+| `build <file.krn>` | Compile a module ahead of time to a standalone native executable, shared library (`--shared`), or WebAssembly module (`--target wasm`) |
+| `test <file.krn>` | Execute a KiranaLang test suite module |
 | `debug <file.krn>` | Launch the interactive source-level CLI debugger |
 | `serve <file.krn>` | Compile once and serve requests over concurrent HTTP/1.1 |
 | `cgi <file.krn>` | Execute once as a CGI HTTP handler using environment variables and `stdin`/`stdout` |
 | `trace <file.krn>` | Print disassembled bytecode, then execute |
-| `bytecode <file.krn>` | Print verified bytecode instructions with source locations |
+| `bytecode <file.krn>` | Print compiled bytecode instructions with source locations |
 | `tokens <file.krn>` | Print the token stream (`line:col kind lexeme`) |
 | `fmt <file.krn>` | Format a `.krn` file in place |
-| `fmt-check <file.krn>` | Exit `1` if formatting differs from canonical output (for CI) |
+| `fmt-check <file.krn>` | Exit with status `1` if formatting differs from canonical output |
 
 ## Options
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
 | `--lang en\|kn\|knu` | `en` (or file header) | Override source language profile (`en`, `kn` Kanglish, `knu` Kannada Unicode) |
-| `-o`, `--out <path>` | `<stem>` / `<stem>.exe` / `<stem>.wasm` | Output binary path for `build` |
-| `--target <target>` | host native | Cross-compile target for `build` (`wasm` for `wasm32-freestanding`, or any Zig target triple such as `x86_64-linux-musl`) |
+| `-o`, `--out <path>` | `<stem>` / `<stem>.exe` / `<stem>.wasm` | Output path for `build` |
+| `--target <target>` | host native | Cross-compile target for `build` (e.g. `wasm`, `x86_64-linux-musl`, `aarch64-macos`, `x86_64-windows-gnu`) |
+| `--shared` | off | Build a C-ABI shared library (`.dll` / `.so` / `.dylib`) instead of an executable |
 | `--host <ipv4>` | `127.0.0.1` | Bind IPv4 address for `serve` |
 | `--port <u16>` | `8080` | TCP port for `serve` |
 | `--break <line>` | none | Initial breakpoint line number for `debug` |
 | `--diagnostic-format <fmt>` | `human` | Diagnostic output format: `human`, `compact`, or `json` |
-| `--log-level <level>` | `error` | Internal logger level: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG`) |
+| `--log-level <level>` | `error` | Log verbosity: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG`) |
 | `-v`, `--verbose` | off | Enable `debug` logging and local variable snapshots in crash tracebacks |
-| `--profile` | off | Print phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and VM/scheduler counters |
+| `--profile` | off | Print execution phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and runtime counters |
 | `-h`, `--help` | — | Print CLI help |
-| `-V`, `--version` | — | Print compiler version |
+| `-V`, `--version` | — | Print version |
 
 ## Exit Codes
 
 | Code | Meaning |
 | :---: | :--- |
 | `0` | Command succeeded |
-| `1` | Lex, parse, module, compile, runtime, AOT, or `fmt-check` failure |
+| `1` | Lex, parse, module, compile, runtime, build, or `fmt-check` failure |
 | `2` | Invalid CLI flag or missing flag argument |
 
 ## Interactive Source-Level Debugger
@@ -61,9 +62,23 @@ Launch with an optional initial breakpoint:
 kirana debug --break 12 app.krn
 ```
 
-Inside the debugger prompt, step through instructions/lines, inspect stack frames and local variables, manage breakpoints, and continue execution until completion or the next breakpoint.
+If `--break` is omitted, the debugger pauses before the first executable line.
+
+### Debugger Commands
+
+| Command | Alias | Description |
+| :--- | :--- | :--- |
+| `b <line>` | — | Set a source-line breakpoint at `<line>` |
+| `s` | `step` | Step into the next instruction / function call |
+| `n` | `next` | Step over function calls to the next line in the current frame |
+| `o` | `out` | Step out of the current function back to its caller |
+| `c` | `continue` | Resume execution until completion or the next breakpoint |
+| `p` | `stack` | Print current local variables and operand stack |
+| `bt` | — | Print the current call stack backtrace |
+| `l` | `list` | Display the current source line and surrounding context |
+| `q` | `quit` | Exit the debugger immediately |
 
 ## Environment Variables
 
-- `KIRANA_PATH`: Extra module search directories (`;` separated on Windows, `:` on Unix).
+- `KIRANA_PATH`: Extra module search directories (`;` separated on Windows, `:` separated on Linux/macOS).
 - `KIRANA_LOG`: Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`).

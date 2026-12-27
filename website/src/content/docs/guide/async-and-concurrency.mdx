@@ -5,12 +5,14 @@ description: Multi-core async tasks, stopping threads gracefully, bounded channe
 
 ## Overview
 
-KiranaLang provides **true OS multi-threading** across CPU cores on the native VM (`kirana run` and `kirana serve`) without manual mutex boilerplate or data races:
+KiranaLang provides **true OS multi-threading** across CPU cores (`kirana run` and `kirana serve`) without manual mutex boilerplate or data races:
 
-- **Colorless `async` / `await` tasks**: Spawn any normal `def` function onto the multi-worker `Scheduler` thread pool. Each task runs in its own **isolated VM heap**, eliminating accidental shared-memory corruption.
+- **Colorless `async` / `await` tasks**: Spawn any normal `def` function onto the multi-core worker pool. Each task runs in its own **isolated heap**, preventing accidental shared-memory corruption.
 - **Bounded Channels (`channel`)**: Structured producer-consumer message passing with backpressure, timeouts (`send_for`/`receive_for`), and clean shutdown (`close`).
-- **Thread-Safe Shared Memory (`shared_int`, `shared_dict`)**: Lock-free atomic 64-bit counters (`shared_int` with `get`/`set`/`add`/`cas`) and mutex-guarded concurrent key-value stores (`shared_dict` with `put`/`get`/`has`/`del`/`len`) that can be shared across threads with zero data races.
+- **Thread-Safe Shared Memory (`shared_int`, `shared_dict`)**: Lock-free atomic 64-bit counters (`shared_int` with `get`/`set`/`add`/`cas`) and thread-safe concurrent key-value stores (`shared_dict` with `put`/`get`/`has`/`del`/`len`) that can be shared across threads with zero data races.
 - **Graceful Thread Stopping**: Stop running worker threads cleanly via a shared stop flag (`shared_int`), cooperative cancellation (`cancel(task)` + `is_cancelled()`), or bounded deadlines (`wait_for(task, timeout_ms)`).
+
+For the complete function-by-function API specification, see [`kirana.tasks`](../../stdlib/tasks/).
 
 ## Choosing the Right Communication Pattern
 
@@ -45,7 +47,7 @@ print(result)
 
 ## 2. Thread-Safe Shared Memory (`shared_int` & `shared_dict`)
 
-Unlike ordinary `list`/`dict` values (which are deep-copied across tasks), `shared_int` and `shared_dict` handles point to the **same reference-counted, thread-safe object** across all threads that receive them.
+Unlike ordinary `list`/`dict` values (which are deep-copied across tasks), `shared_int` and `shared_dict` handles reference the **same thread-safe object** across all tasks that receive them.
 
 ### Atomic Counter & Compare-And-Swap (`shared_int`)
 
@@ -75,7 +77,7 @@ print(shared_get(counter))            # 1000
 
 ### Concurrent Shared Dictionary (`shared_dict`)
 
-`shared_dict` stores thread-safe values (`int`, `float`, `bool`, `str`, `none`) behind an internal lock:
+`shared_dict` stores thread-safe values (`int`, `float`, `bool`, `str`, `none`) with automatic synchronization:
 
 ```python
 from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
@@ -188,9 +190,9 @@ await svc
 close(reply_ch)
 ```
 
-## 4. How to Stop Threads Safely
+## 4. Stopping Threads Safely
 
-KiranaLang supports two clean ways to stop running worker threads (never abruptly killing OS threads and leaking resources):
+KiranaLang supports two clean ways to stop running worker threads without leaking resources:
 
 ### Pattern A — Graceful Stop Flag (Recommended for Background Loops)
 
@@ -235,10 +237,10 @@ except err:
     print("task cancelled cleanly")
 ```
 
-## Errors & Limitations
+## Rules & Limitations
 
-- `shared_dict` values must be thread-safe scalars or strings (`int`, `float`, `bool`, `str`, `none`); passing a mutable `list` or `dict` raises `TypeError` (`UnsupportedTransfer`).
-- `channel(capacity)` requires `capacity > 0` (`TypeError` otherwise). Channels cannot be sent inside another channel (`UnsupportedTransfer`), whereas `shared_int` and `shared_dict` handles can be transferred across both `async` and `channel`.
+- `shared_dict` values must be thread-safe scalars or strings (`int`, `float`, `bool`, `str`, `none`); passing a mutable `list` or `dict` raises `TypeError`.
+- `channel(capacity)` requires `capacity > 0` (`TypeError` otherwise). Channels cannot be sent inside another channel, whereas `shared_int` and `shared_dict` handles can be transferred across both `async` and `channel`.
 - Transfer packets for ordinary values are bounded to **8 MiB**, **65,536 nodes**, and **depth 256** (`ResourceLimitError`).
-- Blocking host I/O (`kirana.files`, `kirana.http`) automatically offloads to worker threads inside `async` tasks.
-- On `wasm32-freestanding` (browser playground), multi-threaded `async` scheduling is disabled (`cpu_count()` returns `1`); `shared_int` and `shared_dict` still work single-threaded.
+- Blocking I/O (`kirana.files`, `kirana.http`, `kirana.process`) automatically runs on background worker threads inside `async` tasks.
+- In the browser WASM playground, multi-threaded `async` scheduling is disabled (`cpu_count()` returns `1`); `shared_int` and `shared_dict` still work single-threaded.

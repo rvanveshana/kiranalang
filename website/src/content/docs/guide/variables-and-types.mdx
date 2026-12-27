@@ -1,33 +1,55 @@
 ---
 title: Variables & Types
-description: Complete guide to variables, every built-in data type, gradual type annotations, generics, optional/union types, and runtime type inspection with runnable examples.
+description: Complete guide to variables, scoping, global variables, built-in data types, gradual type annotations, generics, optional/union types, and runtime type inspection.
 ---
 
 ## Overview
 
-Variables in KiranaLang are created on first assignment with no `let`/`var` keyword. Type annotations are optional: you can write dynamic Python-style code and add annotations where you want compile-time checks, runtime scalar guards, reflection metadata (`kirana.inspect.fn_meta`), or native AOT performance (`kirana build`).
+Variables in KiranaLang are created on first assignment—there is no `let` or `var` keyword. Type annotations are optional: you can write concise dynamic code and add type annotations wherever you want static checks, runtime scalar guards, reflection metadata (`kirana.inspect.fn_meta`), or ahead-of-time native compilation (`kirana build`).
 
-## Exact Syntax
+## Assignment & Type Annotation Syntax
 
 ```python
 name = value
 name: Type = value
+
 def func(param: Type, limit: int = 10) -> ReturnType:
     ...
 ```
 
 Supported type annotation forms:
-- **Scalars**: `int`, `float`, `bool`, `str` / `string`, `none`, `any` / `dynamic`
+- **Scalars**: `int` / `integer`, `float`, `bool` / `boolean`, `str` / `string`, `none`, `any` / `dynamic`
 - **Array shorthand**: `int[]`, `str[]`
 - **Generics**: `list[T]`, `dict[K, V]`
 - **Optional**: `T?`
 - **Union**: `A | B` (for example `str | none`, `dict[str, any] | none`)
 - **Classes**: any user-defined class name (for example `UserDto`)
 
-## Every Data Type with Examples
+## Variable Scoping & `global`
+
+- Top-level assignments create **module-level (global)** variables.
+- Assignments inside a function create **local** variables by default.
+- Functions can read module-level variables directly. To **modify** a module-level variable from inside a function, declare it with `global` (`ella` in `kn`, `ಎಲ್ಲ` in `knu`):
+
+```python
+counter = 0
+
+def increment():
+    global counter
+    counter = counter + 1
+
+increment()
+increment()
+print(counter)  # 2
+```
+
+- Nested functions can capture and mutate variables from enclosing function scopes (lexical closures). See [Functions & Closures](../functions-and-closures/).
+
+## Built-In Data Types
 
 ### 1. Integers (`int` / `sankhye` / `ಸಂಖ್ಯೆ`)
-48-bit signed integers (`-140737488355328` .. `140737488355327`) with checked overflow (raises `OverflowError` instead of wrapping). Supports underscores in literals (`1_000_000`).
+
+Checked 48-bit signed integers ranging from `-140737488355328` (`-2^47`) to `140737488355327` (`2^47 - 1`). Arithmetic overflow raises `OverflowError` instead of silently wrapping. Underscores are allowed in numeric literals for readability (`1_000_000`).
 
 ```python
 a: int = 42
@@ -43,7 +65,8 @@ print(type(a))     # integer
 ```
 
 ### 2. Floating-Point Numbers (`float` / `dashamsha` / `ದಶಾಂಶ`)
-64-bit IEEE-754 double precision. Mixing `int` and `float` promotes to `float`.
+
+64-bit IEEE-754 double-precision numbers. Mixing `int` and `float` in an arithmetic expression automatically promotes the result to `float`.
 
 ```python
 pi: float = 3.14159
@@ -56,7 +79,8 @@ print(type(pi))    # float
 ```
 
 ### 3. Booleans (`bool` / `tarka` / `ತರ್ಕ`)
-`true` / `false` (`houdu`/`sullu` in `kn`, `ಸರಿ`/`ಸುಳ್ಳು` in `knu`).
+
+Boolean literals are `true` and `false` (`houdu`/`sullu` in `kn`, `ಸರಿ`/`ಸುಳ್ಳು` in `knu`).
 
 ```python
 is_ready: bool = true
@@ -69,7 +93,8 @@ print(type(is_ready))             # boolean
 ```
 
 ### 4. Strings (`str` / `string` / `padya` / `ಪಠ್ಯ`)
-Immutable, codepoint-indexed UTF-8 strings up to 16 MiB.
+
+Immutable, Unicode codepoint-indexed UTF-8 strings up to 16 MiB.
 
 ```python
 greeting: str = "Hello"
@@ -82,7 +107,8 @@ print(type(greeting))
 ```
 
 ### 5. None (`none` / `shunya` / `ಶೂನ್ಯ`)
-Represents the absence of a value.
+
+Represents the absence of a value. Functions without an explicit `return` statement return `none`.
 
 ```python
 missing = none
@@ -91,13 +117,14 @@ print(missing is none)   # true
 print(type(missing))
 ```
 
-### 6. Lists, Tuples, Sets & Dictionaries
-Dynamic container types (see [Strings & Collections](../collections-and-strings/) for every method):
+### 6. Collections (`list`, `tuple`, `set`, `dict`)
+
+KiranaLang provides four built-in collection types (see [Strings & Collections](../collections-and-strings/) for every method and slicing rule):
 
 ```python
 nums: list[int] = [10, 20, 30]
 pair = (100, 200)
-tags = {"zig", "vm", "aot"}
+tags = {"core", "fast", "clean"}
 profile: dict[str, any] = {"name": "Asha", "level": 3, "active": true}
 
 print(nums[1])
@@ -106,8 +133,9 @@ print(tags.length())
 print(profile.get("name"))
 ```
 
-### 7. Typed Unboxed Buffers & Full 64-Bit Integers (`kirana.buffers`)
-When you need raw bytes, vector math, or full signed 64-bit integers beyond 48-bit inline `int`, use `kirana.buffers`:
+### 7. Contiguous Numeric Buffers & Full 64-Bit Integers (`kirana.buffers`)
+
+When you need raw bytes, high-throughput numeric arrays, or full signed 64-bit integers beyond the 48-bit `int` range, use [`kirana.buffers`](../../stdlib/buffers/):
 
 ```python
 from kirana.buffers import alloc, set_i64_str, get_i64_str, set, sum
@@ -138,13 +166,13 @@ def summarize(user: UserDto, tags: list[str], extra: dict[str, any] | none, limi
     return f"{user.name}: {tags[0]}"
 
 u = UserDto("Asha")
-print(summarize(u, ["core", "vm"], none))
+print(summarize(u, ["core", "web"], none))
 print(summarize(u, [], none))
 ```
 
 ## Scalar Type Reference Table
 
-| Type | Aliases (`en` / `kn` / `knu`) | Representation |
+| Type | Aliases (`en` / `kn` / `knu`) | Semantics |
 | :--- | :--- | :--- |
 | Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked overflow |
 | Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 double precision |
@@ -153,9 +181,9 @@ print(summarize(u, [], none))
 | None | `none`, `shunya`, `ಶೂನ್ಯ` | Singleton absence value |
 | Dynamic | `any`, `dynamic`, `dinamika` | Unconstrained value |
 
-## Errors & Limitations
+## Runtime Type Guards & Limitations
 
-- Passing a value whose runtime type does not match a scalar parameter annotation raises `TypeError` (`TypeGuardFailed`).
-- Composite annotations (`list[T]`, `dict[K, V]`, `T?`, `A | B`, class names) are preserved in `kirana.inspect.fn_meta`, but do not perform deep element-by-element runtime container validation on every call.
+- Passing a value whose runtime type does not match a scalar parameter annotation raises `TypeError`.
+- Composite annotations (`list[T]`, `dict[K, V]`, `T?`, `A | B`, class names) are checked by the compiler and preserved in `kirana.inspect.fn_meta`, without deep element-by-element validation on every call.
 - Default parameter values currently require integer literals (for example `limit: int = 1` or `tag: str? = 0`).
-- Compound assignment operators (`+=`, `-=`, `*=`, `/=`) are not supported; write `x = x + 1`.
+- Compound assignment operators (`+=`, `-=`, `*=`, `/=`) are not part of the language; write `x = x + 1`.

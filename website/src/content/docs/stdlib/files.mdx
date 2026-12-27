@@ -1,24 +1,32 @@
 ---
 title: kirana.files
-description: UTF-8 file reading and writing, cross-platform path manipulation, environment variables, JSON config persistence, and non-blocking async file I/O.
+description: Complete API reference for kirana.files — UTF-8 file reading and writing, cross-platform path manipulation, environment variables, and non-blocking async file I/O.
 ---
 
 ## Overview
 
-`kirana.files` (`lib/kirana/files.krn`, backed by `src/vm/host_calls.zig`) provides UTF-8 file I/O, OS-aware path manipulation, and environment variable lookup. When called inside an `async` task, `read_text`, `write_text`, and `env_get` automatically offload to the worker pool so other tasks keep running without blocking.
+`kirana.files` provides UTF-8 file I/O, OS-aware path manipulation, and environment variable lookup. When called inside an `async` task, `read_text`, `write_text`, and `env_get` automatically run on background worker threads so other tasks continue executing concurrently.
+
+```python
+from kirana.files import read_text, write_text, path_join, basename, dirname, env_get
+```
 
 ## API Reference
 
-| Signature | Returns | Errors | Description |
-| :--- | :--- | :--- | :--- |
-| `read_text(path: string)` | `string` | `IoError`, `UnicodeError`, `OutOfMemoryError` | Reads a UTF-8 text file (max **8 MiB**) |
-| `write_text(path: string, content: string)` | `none` | `IoError`, `StringTooLongError`, `UnicodeError` | Writes UTF-8 text to `path` (creates or truncates, max **8 MiB**) |
-| `path_join(left: string, right: string)` | `string` | `IoError`, `OutOfMemoryError` | Joins two path segments using the host OS separator |
-| `basename(path: string)` | `string` | `IoError` | Returns the file name component of `path` |
-| `dirname(path: string)` | `string` | `IoError` | Returns the parent directory of `path` (or `"."` if none) |
-| `env_get(name: string)` | `string \| none` | `IoError`, `UnicodeError` | Reads an environment variable, or returns `none` if unset |
+| Function | Parameters | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `read_text(path: string)` | `path: string` | `string` | `IoError`, `UnicodeError`, `OutOfMemoryError` | Reads a UTF-8 text file (max **8 MiB**) |
+| `write_text(path: string, content: string)` | `path: string`, `content: string` | `none` | `IoError`, `StringTooLongError`, `UnicodeError` | Writes UTF-8 text to `path` (creates or truncates, max **8 MiB**) |
+| `path_join(left: string, right: string)` | `left: string`, `right: string` | `string` | `IoError`, `OutOfMemoryError` | Joins two path segments using the host OS separator |
+| `basename(path: string)` | `path: string` | `string` | `IoError` | Returns the final file or directory name component of `path` |
+| `dirname(path: string)` | `path: string` | `string` | `IoError` | Returns the parent directory of `path` (or `"."` if none) |
+| `env_get(name: string)` | `name: string` | `string \| none` | `IoError`, `UnicodeError` | Reads an environment variable, or returns `none` if unset |
 
-## 1. Path Utilities & Environment Variables
+---
+
+## Runnable Examples
+
+### 1. Path Utilities & Environment Variables
 
 ```python
 from kirana.files import path_join, basename, dirname, env_get
@@ -34,7 +42,7 @@ if mode == none:
 print(mode)
 ```
 
-## 2. Writing & Reading Files with Error Handling
+### 2. Writing & Reading JSON Config with Error Handling
 
 Always wrap disk I/O in `try`/`except` when handling user-supplied or optional paths:
 
@@ -42,7 +50,7 @@ Always wrap disk I/O in `try`/`except` when handling user-supplied or optional p
 from kirana.files import read_text, write_text
 from kirana.json import encode, decode
 
-cfg_path = ".zig-cache/doc_demo_config.json"
+cfg_path = "demo_config.json"
 write_text(cfg_path, encode({"app": "kirana", "port": 8080}))
 
 loaded = decode(read_text(cfg_path))
@@ -55,9 +63,9 @@ except err:
     print("missing file handled cleanly")
 ```
 
-## 3. Non-Blocking Async File I/O Across Tasks
+### 3. Non-Blocking Async File I/O
 
-Because `read_text` and `write_text` are marked blocking in the runtime, calling them inside `async` tasks automatically offloads to worker threads:
+Calling `read_text` and `write_text` inside `async` tasks automatically offloads disk I/O to worker threads:
 
 ```python
 from kirana.files import read_text, write_text
@@ -66,15 +74,15 @@ def write_and_read(path: str, payload: str) -> str:
     write_text(path, payload)
     return read_text(path)
 
-t1 = async write_and_read(".zig-cache/doc_async_a.txt", "alpha")
-t2 = async write_and_read(".zig-cache/doc_async_b.txt", "beta")
+t1 = async write_and_read("async_a.txt", "alpha")
+t2 = async write_and_read("async_b.txt", "beta")
 
 print(await t1)
 print(await t2)
 ```
 
-## Errors & Limitations
+## Limits & Platform Support
 
 - File paths must be at most 32,768 bytes and contain no NUL (`\0`) bytes (`IoError`).
-- `read_text` and `write_text` enforce an **8 MiB** per-call UTF-8 limit; for binary files or larger streaming workloads, use `kirana.buffers` + `kirana.ffi`.
-- Unavailable on `wasm32-freestanding` (browser playground raises `IoError`).
+- `read_text` and `write_text` enforce an **8 MiB** per-call UTF-8 limit; for binary files or larger streaming workloads, use [`kirana.buffers`](../buffers/) + [`kirana.ffi`](../ffi/).
+- Unavailable in the browser WASM playground (raises `IoError`).

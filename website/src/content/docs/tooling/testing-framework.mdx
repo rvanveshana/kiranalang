@@ -1,32 +1,15 @@
 ---
 title: Testing Framework
-description: Write and run KiranaLang unit and integration tests using kirana.testing and kirana test.
+description: Organize and run KiranaLang unit and integration tests using kirana test and kirana.testing.
 ---
 
 ## Overview
 
-`kirana.testing` (`lib/kirana/testing.krn`) provides assertion helpers and a `TestSuite` class with per-test setup/teardown hooks. Run test files with `kirana test <file.krn>`.
+KiranaLang includes a built-in testing workflow combining the [`kirana.testing`](../../stdlib/testing/) standard library module and the `kirana test` CLI command.
 
-## Assertions
+## Writing a Test File
 
-| Function | Behavior |
-| :--- | :--- |
-| `assert_eq(actual, expected)` | Raises `AssertionError` if `actual != expected` |
-| `assert_ne(actual, unexpected)` | Raises `AssertionError` if `actual == unexpected` |
-| `assert_true(value)` | Raises `AssertionError` if `value` is falsy |
-| `assert_false(value)` | Raises `AssertionError` if `value` is truthy |
-| `assert_contains(container, item)` | Raises `AssertionError` if `not container.contains(item)` |
-| `assert_raises(fn_body)` | Calls `fn_body()` and raises `AssertionError` if no exception is thrown |
-
-## `TestSuite` API
-
-- `TestSuite(name: string)` — creates a suite with `passed = 0`, `failed = 0`.
-- `before_each(hook)` — registers a zero-argument function executed before each test case.
-- `after_each(hook)` — registers a zero-argument function executed in `finally` after each test case.
-- `test(label: string, fn_case)` — runs `fn_case()`, printing `PASS` or `FAIL` and incrementing counters.
-- `finish()` — prints a summary line and raises `AssertionError` (exiting non-zero) if `failed > 0`; otherwise returns the pass count.
-
-## Runnable Example
+Place test files under `tests/` (for example `tests/test_math.krn`) and group test cases with `TestSuite`:
 
 ```python
 from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_raises
@@ -48,12 +31,42 @@ suite.test("pow_int rejects negative exponents", test_pow_negative_raises)
 suite.finish()
 ```
 
-Run with:
+Run the suite with:
 
 ```bash
-kirana test tests/language/test_foundations.krn
+kirana test tests/test_math.krn
 ```
+
+`suite.finish()` prints a pass/fail summary and exits with status `1` if any test failed (ideal for automated CI pipelines).
+
+## Using Setup & Teardown Hooks
+
+Use `before_each` and `after_each` to isolate shared state between tests. `after_each` runs in a `finally` block so cleanup executes even when a test fails:
+
+```python
+from kirana.testing import TestSuite, assert_eq
+
+suite = TestSuite("CartSuite")
+cart = []
+
+def reset_cart():
+    cart.clear()
+
+suite.before_each(reset_cart)
+suite.after_each(reset_cart)
+
+def test_add_item():
+    cart.append("book")
+    assert_eq(cart.length(), 1)
+
+suite.test("adds item to empty cart", test_add_item)
+suite.finish()
+```
+
+## Full Assertion Reference
+
+See [`kirana.testing`](../../stdlib/testing/) for the complete API reference of `assert_eq`, `assert_ne`, `assert_true`, `assert_false`, `assert_contains`, `assert_raises`, and `TestSuite`.
 
 ## Limitations
 
-- `kirana test` executes a single `.krn` file per invocation; directory-level test discovery is not built into the CLI yet (invoke multiple files from a shell script or CI step).
+- `kirana test` executes one `.krn` test file per invocation; to run multiple test files, invoke `kirana test` in a loop from your shell or CI script.

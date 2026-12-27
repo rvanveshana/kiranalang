@@ -1,19 +1,20 @@
 ---
 title: Strings & Collections
-description: Complete usage guide with runnable examples for UTF-8 strings, f-strings, lists, tuples, sets, dictionaries, slicing, and every built-in method.
+description: Complete guide with runnable examples for UTF-8 strings, f-strings, raw strings, lists, tuples, sets, dictionaries, indexing, slicing, and every built-in method.
 ---
 
 ## Overview
 
-KiranaLang provides immutable, codepoint-indexed UTF-8 strings and four built-in collection types: mutable `list`, immutable `tuple`, unique-element `set`, and hash-table `dict`.
+KiranaLang provides immutable, Unicode codepoint-indexed UTF-8 strings and four built-in collection types: mutable `list`, immutable `tuple`, unique-element `set`, and hash-table `dict`.
 
 ## 1. Strings: Quotes, Raw, Multiline, F-Strings & Unicode
 
-- Single/double quotes: `'hello'`, `"hello"`
-- Triple-quoted multiline: `'''...'''`, `"""..."""`
-- Raw strings (escape sequences ignored): `r"C:\Users\kirana\app.krn"`
-- F-strings: `f"sum={a + b}, len={s.length()}"`
-- Codepoint indexing: `"ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")` returns `8` (Unicode codepoint index, not byte offset)
+- **Single and double quotes**: `'hello'`, `"hello"`
+- **Triple-quoted multiline strings**: `'''...'''`, `"""..."""`
+- **Raw strings** (escape sequences preserved verbatim): `r"C:\Users\kirana\app.krn"`, `R'line\nraw'`
+- **F-strings** (inline expression interpolation): `f"sum={a + b}, len={s.length()}"`
+- **String concatenation**: `"Hello, " + "Kirana"`
+- **Unicode codepoint indexing & slicing**: `"ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")` returns `8` (character/codepoint index, not byte offset)
 
 ```python
 raw_path = r"C:\data\file.txt"
@@ -36,6 +37,8 @@ print("-".join(parts))               # red-green-blue
 ```
 
 ## 2. Lists (Mutable Ordered Sequences)
+
+Lists hold ordered elements of any type and support indexing (`xs[i]`), element assignment (`xs[i] = v`), slicing (`xs[start:end]`), and in-place mutation methods:
 
 ```python
 nums = [30, 10, 20]
@@ -63,6 +66,8 @@ print(nums.length())       # 0
 
 ## 3. Tuples (Immutable Sequences)
 
+Tuples are fixed-size ordered sequences created with parentheses:
+
 ```python
 point = (10, 20, 30)
 print(point.length())  # 3
@@ -71,6 +76,8 @@ print(point[2])        # 30
 ```
 
 ## 4. Sets (Unique Collections & Set Algebra)
+
+Sets store unique elements and support `union`, `intersection`, and `difference`:
 
 ```python
 a = {1, 2, 3, 3}
@@ -84,7 +91,7 @@ print(a.difference(b).length())   # 1 ({1})
 
 ## 5. Dictionaries (Hash Maps)
 
-Keys can be strings, integers, floats, or booleans (`1` and `1.0` hash identically and compare equal).
+Dictionaries map keys (`str`, `int`, `float`, or `bool`) to values. Integer and equal floating-point keys (such as `1` and `1.0`) hash identically and refer to the same entry.
 
 ```python
 user = {"name": "Asha", "role": "engineer"}
@@ -120,9 +127,11 @@ print(user.length())           # 3
 | Dict | `keys()`, `values()`, `items()` | `kili()`, `bele()`, `jodi()` | `ಕೀಲಿ()`, `ಬೆಲೆ()`, `ಜೋಡಿ()` | 0 |
 | Set | `union(s)`, `intersection(s)`, `difference(s)` | `koodu(s)`, `ondu(s)`, `bere(s)` | `ಕೂಡು(s)`, `ಒಂದು(s)`, `ಬೇರೆ(s)` | 1 |
 
-## Errors & Limitations
+See [Built-In Functions & Methods](../../reference/builtins/) for detailed behavior and error conditions of every method.
 
-- Out-of-bounds indexing raises `IndexError` (`InvalidIndex`).
-- Looking up a missing key with `d[k]` or `d.get(k)` raises `KeyError` (`MissingKey`); guard with `d.contains(k)` first.
+## Rules & Limitations
+
+- Out-of-bounds indexing raises `IndexError`.
+- Looking up a missing key with `d[k]` or `d.get(k)` raises `KeyError`; check `d.contains(k)` first when a key may be absent.
 - Strings are capped at 16 MiB (`StringTooLongError`).
-- For unboxed binary or numeric arrays, use `kirana.buffers`.
+- For contiguous unboxed binary or numeric arrays, use [`kirana.buffers`](../../stdlib/buffers/).

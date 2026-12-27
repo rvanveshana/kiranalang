@@ -1,16 +1,16 @@
 ---
 title: KiranaLang Documentation
-description: Official language guide, formal specification, standard library API reference, and tooling documentation for KiranaLang.
+description: Official language guide, language reference, standard library API documentation, and tooling guide for KiranaLang.
 template: splash
 hero:
-  tagline: A bytecode-compiled programming language written in Zig with gradual typing, cooperative concurrency, contiguous numeric buffers, C-ABI FFI, HTTP/TLS runtime, native AOT, and English/Kannada/Kanglish source profiles.
+  tagline: A clean, expressive programming language with gradual typing, multi-core concurrency, contiguous numeric buffers, C-ABI FFI, built-in HTTP/TLS runtime, native AOT compilation, and English/Kannada/Kanglish syntax profiles.
   actions:
     - text: Quickstart
       link: ./getting-started/quickstart/
       icon: right-arrow
       variant: primary
-    - text: Language Reference
-      link: ./reference/memory-model/
+    - text: Standard Library
+      link: ./stdlib/overview/
       icon: open-book
     - text: WASM Playground
       link: ./playground/
@@ -21,9 +21,9 @@ import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Language Overview
 
-KiranaLang compiles indentation-delimited `.krn` source files to register/stack bytecode executed on a 64-bit NaN-boxed virtual machine written in Zig. A supported numeric and class subset can also be lowered to Zig and compiled to native executables via `kirana build`.
+KiranaLang is an indentation-delimited programming language designed for clarity, safety, and speed. Write readable `.krn` programs and run them immediately with `kirana run`, serve them over HTTP with `kirana serve`, or compile supported workloads ahead of time into standalone native executables, C-ABI shared libraries, or WebAssembly modules with `kirana build`.
 
-Source files default to the **English** (`en`) keyword profile. Add `# kirana: language=kn` for **Kanglish** or `# kirana: language=knu` for **Kannada Unicode** (or pass `--lang kn|knu`). Keywords normalize at lex time via comptime `StaticStringMap` lookup, producing identical ASTs and bytecode.
+Source files default to the **English** (`en`) keyword profile. Add `# kirana: language=kn` for **Kanglish** (romanized Kannada) or `# kirana: language=knu` for **Kannada Unicode** (or pass `--lang kn|knu`). All three profiles compile to identical behavior and performance, and modules written in different profiles can import each other seamlessly.
 
 <Tabs>
   <TabItem label="English (Default)">
@@ -74,38 +74,37 @@ mudrisu(f"Khate {grahaka.hesaru}: balance={grahaka.jama(500)}")
 
 ## Why KiranaLang
 
-KiranaLang is designed around a specific engineering trade-off: **keep the core language small, readable, and easy to write like Python, while providing native AOT speed, isolated concurrency, share-nothing HTTP/CGI deployment, and C-ABI extensibility without the complexity of a JIT or a borrow checker.**
+KiranaLang is designed around a clear goal: **keep the language readable and concise like Python, while delivering native ahead-of-time speed, race-free multi-core concurrency, zero-boilerplate HTTP/CGI deployment, and C-ABI extensibility.**
 
-- **Two execution modes from one codebase**: Use `kirana run` (bytecode VM) for instant scripting, interactive debugging, and in-browser WASM execution, or `kirana build` (Zig/LLVM AOT) for standalone native binaries and compact `.wasm` modules that match Go and beat Node.js V8 on compute and JSON workloads.
-- **Small core, extensible ecosystem**: Rather than bundling database drivers or web frameworks into the compiler, KiranaLang exposes contiguous unboxed buffers (`kirana.buffers`) and a stable C99 FFI (`include/kirana_abi.h`, `kirana.ffi`) so external libraries extend the runtime at native speed.
-- **Safe concurrency without borrow-checker friction**: Colorless `async`/`await` tasks run in isolated per-task heaps communicating over bounded channels, avoiding shared-memory data races.
-- **Zero-boilerplate web & serverless**: `kirana serve` compiles a module once and runs each HTTP request in an isolated VM on a worker pool (similar to PHP's share-nothing model without external FPM/web-server glue), alongside `kirana cgi`.
+- **Instant Execution & Native AOT**: Use `kirana run` for immediate script execution, interactive debugging, and full dynamic features, or `kirana build` to produce standalone native binaries, C-ABI shared libraries (`.dll`/`.so`/`.dylib`), and compact `.wasm` modules.
+- **Small Core, Extensible Runtime**: Contiguous unboxed numeric buffers (`kirana.buffers`) and a stable C99 FFI (`kirana_abi.h`, `kirana.ffi`) let you connect native libraries at full speed without bloating the core language.
+- **Safe Multi-Core Concurrency**: Colorless `async`/`await` tasks run with isolated heaps and communicate over bounded channels (`kirana.tasks.channel`) or thread-safe shared primitives (`shared_int`, `shared_dict`), avoiding accidental data races.
+- **Built-In Web & Serverless**: `kirana serve` runs each incoming HTTP request in an isolated execution context on a concurrent worker pool, and `kirana cgi` runs the same handler code in CGI environments.
 
 ### Comparison with Python, Node.js, Go, and Rust
 
 | Dimension | KiranaLang | Python (CPython) | Node.js (V8) | Go | Rust |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Syntax & Ergonomics** | Indentation-based, gradual types (`en`/`kn`/`knu`) | Indentation-based, gradual types | C-style braces, dynamic (or TS) | C-style braces, static types | C-style braces, static + lifetimes |
-| **Execution Model** | Bytecode VM (`run`) + Zig/LLVM AOT (`build`) | Bytecode interpreter | 4-tier JIT compiler | Native AOT binary | Native AOT binary |
-| **Concurrency Safety** | Isolated per-task heaps + channels (no data races) | GIL / multiprocessing | Single-threaded event loop | Goroutines (shared memory) | Compile-time borrow checker |
-| **Sustained Compute Speed** | VM: ~1.5–2× Python; AOT: matches Go / beats V8 | Slow (interpreted, boxed ints) | Fast after JIT warmup | Fast (native AOT) | Fastest (zero-GC AOT) |
-| **Native Extensions** | Dynamic C99 FFI + zero-copy `kirana.buffers` | CPython C-API / ctypes | N-API / native addons | `cgo` (high call overhead) | Direct C FFI |
-| **Web / Serverless Model** | Built-in `kirana serve` (share-nothing) & `cgi` | WSGI/ASGI + external server | Built-in HTTP, shared process state | Built-in `net/http`, shared state | External crates (`axum`/`actix`) |
-| **Primary Trade-Off** | Young ecosystem; AOT covers core + lists/dicts/buffers/JSON (full stdlib AOT in progress) | Huge ecosystem; slow CPU loops | Huge ecosystem; high RAM & JIT complexity | Simple & fast; verbose error handling & GC | Maximum control; steep learning curve |
+| **Execution Model** | Fast VM (`run`) + Native AOT (`build`) | Bytecode interpreter | Multi-tier JIT compiler | Native AOT binary | Native AOT binary |
+| **Concurrency Safety** | Isolated per-task heaps, channels & thread-safe shared primitives | GIL / multiprocessing | Single-threaded event loop | Goroutines (shared memory) | Compile-time borrow checker |
+| **Sustained Compute Speed** | VM: ~1.5–2× Python; AOT: matches Go / beats V8 | Slow (interpreted) | Fast after JIT warmup | Fast (native AOT) | Fastest (zero-GC AOT) |
+| **Native Extensions** | Dynamic C99 FFI + zero-copy `kirana.buffers` | CPython C-API / ctypes | N-API / native addons | `cgo` | Direct C FFI |
+| **Web / Serverless Model** | Built-in `kirana serve` (isolated per request) & `cgi` | WSGI/ASGI + external server | Built-in HTTP, shared process state | Built-in `net/http`, shared state | External crates (`axum`/`actix`) |
 
 ## Documentation Sections
 
 <CardGrid>
   <Card title="Getting Started" icon="right-arrow">
-    Install prebuilt binaries or build from source with Zig 0.17.x, run your first module, and configure language profiles.
+    Install KiranaLang on Linux, macOS, or Windows, run your first program, and explore English, Kannada Unicode, and Kanglish profiles.
   </Card>
   <Card title="Language Guide" icon="open-book">
-    Learn gradual types, control flow, closures, expression decorators, classes, exceptions, and cooperative async channels.
+    In-depth guides for variables and types, control flow, functions and closures, strings and collections, classes, decorators, error handling, multi-threading, and project structure.
   </Card>
   <Card title="Language Reference" icon="document">
-    Formal rules for lexical structure, operator precedence, 64-bit NaN-boxing and GC, the C99 FFI ABI, and module resolution.
+    Formal specifications for lexical structure, operator precedence, built-in functions and methods, value and memory semantics, module resolution, and the C99 FFI ABI.
   </Card>
   <Card title="Standard Library & Tooling" icon="setting">
-    API specifications for all 11 `kirana.*` modules (`http`, `buffers`, `ffi`, `inspect`, `tasks`, `json`, `files`, `time`, `math`, `collections`, `testing`), CLI, LSP, AOT, and WASM.
+    Dedicated API reference for all 12 `kirana.*` modules (`math`, `collections`, `json`, `files`, `time`, `tasks`, `testing`, `http`, `process`, `buffers`, `ffi`, `inspect`), plus CLI, debugger, LSP, AOT builds, and WASM playground.
   </Card>
 </CardGrid>
