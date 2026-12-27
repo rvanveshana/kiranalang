@@ -1,0 +1,18 @@
+# kirana: language=en
+from kirana.time import monotonic_ms
+from kirana.buffers import alloc, fill, dot
+
+a = alloc("f64", 10000)
+b = alloc("f64", 10000)
+fill(a, 1.5)
+fill(b, 2.0)
+
+t0 = monotonic_ms()
+total: float = 0.0
+for _ in range(200):
+    total = total + dot(a, b)
+elapsed = monotonic_ms() - t0
+check = 0
+if total > 5999999.0 and total < 6000001.0:
+    check = 6000000
+print(f"{check} {elapsed}")

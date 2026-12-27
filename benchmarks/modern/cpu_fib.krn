@@ -1,0 +1,12 @@
+# kirana: language=en
+from kirana.time import monotonic_ms
+
+def fib(n: int) -> int:
+    if n <= 1:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+t0 = monotonic_ms()
+res = fib(32)
+elapsed = monotonic_ms() - t0
+print(f"{res} {elapsed}")

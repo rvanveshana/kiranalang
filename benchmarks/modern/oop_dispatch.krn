@@ -1,0 +1,20 @@
+# kirana: language=en
+from kirana.time import monotonic_ms
+
+class Base:
+    public def init(v: int):
+        self.v = v
+    public def compute() -> int:
+        return self.v * 2
+
+class Child(Base):
+    public def compute() -> int:
+        return super.compute() + 1
+
+t0 = monotonic_ms()
+total = 0
+for i in range(100000):
+    c = Child(i)
+    total = total + c.compute()
+elapsed = monotonic_ms() - t0
+print(f"{total} {elapsed}")

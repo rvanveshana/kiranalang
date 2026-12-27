@@ -1,0 +1,15 @@
+# kirana: language=en
+from kirana.time import monotonic_ms
+
+t0 = monotonic_ms()
+acc: float = 1.0
+i = 0
+while i < 5000000:
+    acc = acc + 0.0000015 * 2.0 - 0.000001
+    i = i + 1
+elapsed = monotonic_ms() - t0
+# Print integer-scaled checksum for exact cross-language verification
+check = 0
+if acc > 10.9 and acc < 11.1:
+    check = 11
+print(f"{check} {elapsed}")
