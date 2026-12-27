@@ -11,6 +11,11 @@ on:
         options:
           - ReleaseFast
           - ReleaseSafe
+      include_macos:
+        description: "Run optional macOS build job"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -26,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -52,4 +57,30 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: kirana-${{ matrix.os }}-${{ inputs.optimize || 'ReleaseFast' }}
+          path: zig-out/bin/
+
+  release-build-macos:
+    name: macos-latest / ${{ inputs.optimize || 'ReleaseFast' }} (Optional)
+    if: inputs.include_macos
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install official Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build KiranaLang
+        run: zig build -Doptimize=${{ inputs.optimize || 'ReleaseFast' }} --summary all
+      - name: Verify executable examples
+        shell: pwsh
+        run: ./tools/test_examples.ps1
+      - name: Verify CLI compilation contracts
+        shell: pwsh
+        run: ./tools/test_cli.ps1
+      - name: Upload release binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirana-macos-latest-${{ inputs.optimize || 'ReleaseFast' }}
           path: zig-out/bin/

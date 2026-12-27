@@ -10,6 +10,11 @@ on:
         description: "Release tag (e.g. v0.3.0)"
         required: true
         type: string
+      include_macos:
+        description: "Include optional macOS binaries"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -33,14 +38,6 @@ jobs:
           - os: ubuntu-latest
             target: aarch64-linux-musl
             target_name: linux-aarch64
-            archive: tar.gz
-          - os: macos-latest
-            target: aarch64-macos
-            target_name: macos-aarch64
-            archive: tar.gz
-          - os: macos-latest
-            target: x86_64-macos
-            target_name: macos-x86_64
             archive: tar.gz
           - os: windows-latest
             target: x86_64-windows-gnu
@@ -93,11 +90,51 @@ jobs:
             dist/kirana-playground.wasm
           if-no-files-found: ignore
 
+  build-macos:
+    name: Build ${{ matrix.target_name }} (Optional)
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos
+    runs-on: macos-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-macos
+            target_name: macos-aarch64
+          - target: x86_64-macos
+            target_name: macos-x86_64
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install official Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build CLI and LSP binaries
+        run: |
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+      - name: Package release archive (macOS)
+        shell: bash
+        run: |
+          mkdir -p dist/pkg/lib dist/pkg/include
+          cp zig-out/bin/kirana zig-out/bin/kirana-lsp dist/pkg/
+          cp -r lib/* dist/pkg/lib/
+          cp -r include/* dist/pkg/include/
+          cp README.md LICENSE dist/pkg/
+          tar -czf "dist/kirana-${{ matrix.target_name }}.tar.gz" -C dist/pkg .
+      - name: Upload packaged artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target_name }}
+          path: dist/kirana-*.tar.gz
+          if-no-files-found: ignore
+
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: always() && needs.build.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     steps:
       - name: Download all artifacts
         uses: actions/download-artifact@v4

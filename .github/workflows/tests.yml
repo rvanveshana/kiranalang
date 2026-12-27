@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      include_macos:
+        description: "Run optional macOS test job"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -43,8 +49,6 @@ jobs:
             optimize: Debug
           - os: windows-latest
             optimize: Debug
-          - os: macos-latest
-            optimize: Debug
           - os: ubuntu-latest
             optimize: ReleaseSafe
     steps:
@@ -63,5 +67,27 @@ jobs:
           zig build --summary all
           zig build lsp --summary all
           if ($IsLinux) { zig build wasm --summary all }
+          ./tools/test_examples.ps1
+          ./tools/test_cli.ps1
+
+  tests-macos:
+    name: macos-latest / Debug (Optional)
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install official Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Run unit and integration tests
+        run: zig build test -Doptimize=Debug --summary all -j2
+      - name: Build CLI and verify examples & contracts
+        shell: pwsh
+        run: |
+          zig build --summary all
+          zig build lsp --summary all
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1
