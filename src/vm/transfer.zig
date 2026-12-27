@@ -4,7 +4,7 @@ const Error = @import("errors.zig").RuntimeError;
 const storage = @import("object_storage.zig");
 const collections = @import("kirana_vm_collections");
 const state = @import("state_helpers.zig");
-const Kind = enum { scalar, string, array, dictionary, closure, cell, instance, exception, channel, buffer };
+const Kind = enum { scalar, string, array, dictionary, closure, cell, instance, exception, channel, buffer, shared_int, shared_dict };
 const Node = struct { kind: Kind = .scalar, value: Value = Value.nil(), meta: usize = 0, bytes: []const u8 = "", edges: []usize = &.{} };
 
 /// Bounded immutable copy graph. IDs preserve aliases and cycles within a
@@ -34,9 +34,20 @@ pub const Packet = struct {
     }
 
     pub fn destroy(self: *Packet) void {
-        for (self.nodes.items) |node| if (node.kind == .channel) {
-            const shared: *@import("shared_channel.zig").Shared = @ptrFromInt(node.meta);
-            shared.release();
+        for (self.nodes.items) |node| switch (node.kind) {
+            .channel => {
+                const shared: *@import("shared_channel.zig").Shared = @ptrFromInt(node.meta);
+                shared.release();
+            },
+            .shared_int => {
+                const si: *@import("shared_memory.zig").SharedInt = @ptrFromInt(node.meta);
+                si.release(std.heap.smp_allocator);
+            },
+            .shared_dict => {
+                const sd: *@import("shared_memory.zig").SharedDict = @ptrFromInt(node.meta);
+                sd.release();
+            },
+            else => {},
         };
         self.arena.deinit();
         std.heap.smp_allocator.destroy(self);
@@ -65,6 +76,18 @@ pub const Packet = struct {
             const shared = try @import("shared_channel.zig").resolve(vm, value);
             shared.retain();
             self.nodes.items[id] = .{ .kind = .channel, .meta = @intFromPtr(shared) };
+            return id;
+        }
+        if (kind == .shared_int) {
+            const si = try @import("shared_memory.zig").resolveInt(vm, value);
+            si.retain();
+            self.nodes.items[id] = .{ .kind = .shared_int, .meta = @intFromPtr(si) };
+            return id;
+        }
+        if (kind == .shared_dict) {
+            const sd = try @import("shared_memory.zig").resolveDict(vm, value);
+            sd.retain();
+            self.nodes.items[id] = .{ .kind = .shared_dict, .meta = @intFromPtr(sd) };
             return id;
         }
         if (storage.objectPointer(vm, value) == null) return error.UnsupportedTransfer;
@@ -140,6 +163,8 @@ pub const Packet = struct {
         var slot: usize = 0;
         const result = switch (node.kind) {
             .channel => try @import("shared_channel.zig").attach(vm, @ptrFromInt(node.meta)),
+            .shared_int => try @import("shared_memory.zig").attachInt(vm, @ptrFromInt(node.meta)),
+            .shared_dict => try @import("shared_memory.zig").attachDict(vm, @ptrFromInt(node.meta)),
             .scalar => node.value,
             .string => try state.internString(vm, node.bytes),
             .array => blk: {

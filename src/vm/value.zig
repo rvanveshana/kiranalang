@@ -17,7 +17,7 @@ pub const Value = enum(u64) {
     const TAG_OBJ: u64 = 5;
     const TAG_HANDLE: u64 = 6;
     const HANDLE_INDEX_MASK: u64 = (@as(u64, 1) << 40) - 1;
-    pub const ObjectKind = enum(u8) { string, array, tuple, set, dictionary, function, closure, cell, instance, exception, future, channel, buffer };
+    pub const ObjectKind = enum(u8) { string, array, tuple, set, dictionary, function, closure, cell, instance, exception, future, channel, buffer, shared_int, shared_dict };
     pub const min_int = integer_arithmetic.min;
     pub const max_int = integer_arithmetic.max;
 

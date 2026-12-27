@@ -19,6 +19,13 @@ export default defineConfig({
             content: '59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA',
           },
         },
+        {
+          tag: 'script',
+          attrs: {
+            src: `${docsBase}/run-in-playground.js`,
+            defer: true,
+          },
+        },
       ],
       customCss: ['./src/styles/custom.css'],
       components: {

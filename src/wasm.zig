@@ -4,8 +4,12 @@
 
 const std = @import("std");
 const config = @import("kirana_config");
+const ast = @import("kirana_ast");
 const Lexer = @import("kirana_lexer").Lexer;
 const Parser = @import("kirana_parser").Parser;
+const ModuleLoader = @import("kirana_loader").Loader;
+const Linker = @import("kirana_linker").Linker;
+const embedded_stdlib = @import("kirana_embedded_stdlib");
 const Analyzer = @import("kirana_semantic").Analyzer;
 const Compiler = @import("kirana_compiler").Compiler;
 const Vm = @import("kirana_vm").Vm;
@@ -161,16 +165,53 @@ export fn kirana_run(ptr: [*]const u8, len: usize, profile_id: u32) i32 {
         formatDiagnostic(allocator, source, "KIRANA-PARSE-002", d.message, tok.line, tok.column, "fix the syntax near the highlighted token");
         return -5;
     }
+    var has_imports = false;
+    for (module.statements.items) |st| {
+        if (st.kind == .import) {
+            has_imports = true;
+            break;
+        }
+    }
+    var linked: ?ast.Module = null;
+    defer if (linked) |*v| v.deinit();
+    if (has_imports) {
+        const WasmCtx = struct { root_src: []const u8 };
+        var ctx = WasmCtx{ .root_src = source };
+        const WasmProvider = struct {
+            fn read(raw: *anyopaque, a: std.mem.Allocator, target: []const u8) anyerror![]u8 {
+                const c: *WasmCtx = @ptrCast(@alignCast(raw));
+                if (std.mem.endsWith(u8, target, "main.krn")) return a.dupe(u8, c.root_src);
+                if (embedded_stdlib.lookup(target)) |src| return a.dupe(u8, src);
+                return error.FileNotFound;
+            }
+        };
+        var loader = ModuleLoader.init(allocator, WasmProvider.read, @ptrCast(&ctx));
+        defer loader.deinit();
+        loader.root_language = lang;
+        loader.addSearchPath("lib") catch {};
+        const order = loader.load("main.krn") catch |err| {
+            formatDiagnostic(allocator, source, "KIRANA-MODULE-001", @errorName(err), 1, 1, "check import name (kirana.math, kirana.json, kirana.buffers, kirana.inspect, kirana.collections, kirana.testing)");
+            return -5;
+        };
+        defer allocator.free(order);
+        var linker = Linker{ .allocator = allocator };
+        defer linker.deinit();
+        linked = linker.link(&loader, order) catch |err| {
+            formatDiagnostic(allocator, source, "KIRANA-MODULE-002", @errorName(err), 1, 1, "check exported symbol name in imported module");
+            return -5;
+        };
+    }
+    const target_mod = if (linked) |*v| v else &module;
     var analyzer = Analyzer.init(allocator);
     defer analyzer.deinit();
-    analyzer.analyzeModule(&module) catch |err| {
+    analyzer.analyzeModule(target_mod) catch |err| {
         const info = friendlyCompileError(err);
         const line_no = if (analyzer.last_span) |sp| sp.line else 1;
         formatDiagnostic(allocator, source, "KIRANA-SEMANTIC-001", info.msg, line_no, 1, info.note);
         return -6;
     };
     var compiler = Compiler.initWithLanguage(allocator, lang);
-    var chunk = compiler.lowerModule(&module) catch |err| {
+    var chunk = compiler.lowerModule(target_mod) catch |err| {
         const info = friendlyCompileError(err);
         var msg_buf: [256]u8 = undefined;
         const msg = if (compiler.last_error_detail) |sym|

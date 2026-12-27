@@ -128,20 +128,33 @@ print(elapsed >= 0)
 
 ## `kirana.tasks`
 
-Structured task control and bounded message-passing channels (`lib/kirana/tasks.krn`).
+Multi-core tasks, thread cancellation, bounded channels, and thread-safe shared memory (`lib/kirana/tasks.krn`). See [Multi-Threading, Channels & Shared Memory](/kiranalang/guide/async-and-concurrency/) for full usage patterns.
 
 | Signature | Returns | Errors | Description |
 | :--- | :--- | :--- | :--- |
+| `cpu_count()` | `int` | — | Number of logical CPU cores on the host (`1` in WASM) |
+| `is_cancelled()` | `bool` | — | Returns `true` if the current task has been cancelled via `cancel(task)` |
+| `cancel(task)` | `none` | `TypeError` | Marks `task` as cancelled and wakes it |
+| `done(task)` | `bool` | `TypeError` | Non-blocking check for task completion |
+| `wait_for(task, timeout_ms: int)` | `any` | `TimeoutError`, `CancelledError` | Awaits `task` with a millisecond deadline |
+| `release(task)` | `none` | `TypeError` | Explicitly releases a task handle |
 | `channel(capacity: int)` | `channel` | `TypeError` | Creates a bounded FIFO channel (`capacity > 0` required) |
 | `send(ch, value)` | `none` | `ChannelClosedError`, `TypeError`, `ResourceLimitError` | Sends a deep-copied transfer packet; suspends if full |
 | `receive(ch)` | `any` | `ChannelClosedError` | Receives next item; suspends if empty |
 | `send_for(ch, value, timeout_ms: int)` | `none` | `TimeoutError`, `ChannelClosedError` | Bounded-timeout channel send |
 | `receive_for(ch, timeout_ms: int)` | `any` | `TimeoutError`, `ChannelClosedError` | Bounded-timeout channel receive |
 | `close(ch)` | `none` | `TypeError` | Closes a channel and wakes blocked waiters |
-| `done(task)` | `bool` | `TypeError` | Non-blocking check for task completion |
-| `wait_for(task, timeout_ms: int)` | `any` | `TimeoutError`, `CancelledError` | Awaits `task` with a millisecond deadline |
-| `cancel(task)` | `none` | `TypeError` | Marks `task` as cancelled |
-| `release(task)` | `none` | `TypeError` | Explicitly releases a task handle |
+| `shared_int(initial: int = 0)` | `shared_int` | `TypeError`, `OutOfMemoryError` | Creates a lock-free atomic 64-bit integer shareable across threads |
+| `shared_get(h)` | `int` | `TypeError`, `OverflowError` | Atomic acquire load of a `shared_int` |
+| `shared_set(h, value: int)` | `none` | `TypeError` | Atomic release store into a `shared_int` |
+| `shared_add(h, delta: int)` | `int` | `TypeError`, `OverflowError` | Atomic `fetchAdd` returning the new value |
+| `shared_cas(h, expected: int, new_value: int)` | `bool` | `TypeError` | Atomic compare-and-swap; returns `true` on swap |
+| `shared_dict()` | `shared_dict` | `OutOfMemoryError` | Creates a lock-guarded concurrent string-keyed dictionary |
+| `shared_put(h, key: string, value)` | `none` | `TypeError`, `OutOfMemoryError` | Thread-safe insert/update (`int`, `float`, `bool`, `str`, `none`) |
+| `shared_get_key(h, key: string)` | `any` | `TypeError` | Thread-safe lookup (returns `none` if key is absent) |
+| `shared_has(h, key: string)` | `bool` | `TypeError` | Thread-safe key existence check |
+| `shared_del(h, key: string)` | `bool` | `TypeError` | Thread-safe delete (returns `true` if key existed) |
+| `shared_len(h)` | `int` | `TypeError` | Thread-safe entry count |
 
 ---
 

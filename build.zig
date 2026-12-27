@@ -37,12 +37,17 @@ pub fn build(b: *std.Build) void {
     const wasm_compiler = compiler.add(b, wasm_target, .ReleaseSmall, wasm_core, wasm_runtime);
     const wasm_lang = language.add(b, wasm_target, .ReleaseSmall, wasm_core);
     const wasm_module = b.createModule(.{ .root_source_file = b.path("src/wasm.zig"), .target = wasm_target, .optimize = .ReleaseSmall });
+    const wasm_stdlib = b.createModule(.{ .root_source_file = b.path("lib/embedded_stdlib.zig"), .target = wasm_target, .optimize = .ReleaseSmall });
     wasm_module.addImport("kirana_config", wasm_core.config);
+    wasm_module.addImport("kirana_ast", wasm_core.ast);
     wasm_module.addImport("kirana_lexer", wasm_core.lexer);
     wasm_module.addImport("kirana_parser", wasm_lang.parser);
+    wasm_module.addImport("kirana_loader", wasm_lang.loader);
+    wasm_module.addImport("kirana_linker", wasm_lang.linker);
     wasm_module.addImport("kirana_semantic", wasm_compiler.semantic);
     wasm_module.addImport("kirana_compiler", wasm_compiler.compiler);
     wasm_module.addImport("kirana_vm", wasm_runtime.vm);
+    wasm_module.addImport("kirana_embedded_stdlib", wasm_stdlib);
     const wasm_exe = b.addExecutable(.{ .name = "kirana-playground", .root_module = wasm_module });
     wasm_exe.entry = .disabled;
     wasm_exe.rdynamic = true;

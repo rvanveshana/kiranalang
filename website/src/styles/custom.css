@@ -66,3 +66,36 @@
   padding: 0.12rem 0.32rem;
   border-radius: 0.25rem;
 }
+
+.kirana-run-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 3.1rem;
+  z-index: 5;
+  background: var(--sl-color-accent);
+  color: #0f172a;
+  border: none;
+  border-radius: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kirana-run-btn:hover {
+  filter: brightness(1.08);
+}
+
+.kirana-native-badge {
+  position: absolute;
+  top: 0.45rem;
+  right: 3.1rem;
+  z-index: 5;
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-gray-3);
+  border: 1px solid var(--sl-color-hairline-light);
+  border-radius: 0.35rem;
+  padding: 0.18rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}

@@ -245,6 +245,23 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .ffi_call_buf_f64 => return @import("ffi_runtime.zig").callBufF64(vm, args[0], try text(vm, args[1]), args[2]),
         .ffi_call_buf2_i64 => return @import("ffi_runtime.zig").callBuf2I64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
         .fn_meta => return fnMetaDict(vm, args[0]),
+        .cpu_count => {
+            if (@import("builtin").os.tag == .freestanding) return Value.fromInt(1);
+            const count = std.Thread.getCpuCount() catch 1;
+            return Value.fromInt(@intCast(@max(count, 1)));
+        },
+        .task_is_cancelled => return Value.fromBool(if (vm.task_cancelled) |flag| flag.load(.acquire) else false),
+        .shared_int_create => return @import("shared_memory.zig").newInt(vm, args[0]),
+        .shared_int_get => return @import("shared_memory.zig").intGet(vm, args[0]),
+        .shared_int_set => return @import("shared_memory.zig").intSet(vm, args[0], args[1]),
+        .shared_int_add => return @import("shared_memory.zig").intAdd(vm, args[0], args[1]),
+        .shared_int_cas => return @import("shared_memory.zig").intCas(vm, args[0], args[1], args[2]),
+        .shared_dict_create => return @import("shared_memory.zig").newDict(vm),
+        .shared_dict_put => return @import("shared_memory.zig").dictPut(vm, args[0], try text(vm, args[1]), args[2]),
+        .shared_dict_get => return @import("shared_memory.zig").dictGet(vm, args[0], try text(vm, args[1])),
+        .shared_dict_has => return @import("shared_memory.zig").dictHas(vm, args[0], try text(vm, args[1])),
+        .shared_dict_del => return @import("shared_memory.zig").dictDel(vm, args[0], try text(vm, args[1])),
+        .shared_dict_len => return @import("shared_memory.zig").dictLen(vm, args[0]),
     }
 }
 
