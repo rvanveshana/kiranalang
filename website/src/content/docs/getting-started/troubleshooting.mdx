@@ -7,16 +7,16 @@ description: Solutions for common compiler, module resolution, runtime, AOT buil
 
 **Symptom:** `FileNotFound: imported module file was not found` when importing `kirana.*` or project modules.
 
-**Cause:** KiranaLang searches relative to the importing file, then `lib/`, then `.kirana/deps/`, then `KIRANA_PATH`. Running `kirana` from a directory that does not contain `lib/kirana/` fails unless `KIRANA_PATH` points to your installation's `lib` directory.
+**Cause:** KiranaLang searches relative to the importing file, then `paths.src` / `paths.deps` from `kirana.json`, then the auto-discovered standard library (`KIRANA_STDLIB_DIR` or `<exe_dir>/lib`), then `KIRANA_LIB_DIRS`.
 
-**Fix:** Run from your project/installation root, or set `KIRANA_PATH`:
+**Fix:** Ensure your `kirana.json` `paths` match your folder layout, or set `KIRANA_LIB_DIRS` / `KIRANA_STDLIB_DIR`:
 
 ```bash
-export KIRANA_PATH="/path/to/kirana/lib"
+export KIRANA_LIB_DIRS="$HOME/.kirana/libs"
 ```
 
 ```powershell
-$env:KIRANA_PATH = "C:\path\to\kirana\lib"
+$env:KIRANA_LIB_DIRS = "C:\kirana-libs"
 ```
 
 ## Keyword / Profile Mismatch (`KIRANA-PARSE-001` / `KIRANA-LEX-001`)

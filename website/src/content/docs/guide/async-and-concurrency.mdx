@@ -27,7 +27,7 @@ For the complete function-by-function API specification, see [`kirana.tasks`](..
 
 Query the host machine's logical CPU core count with `cpu_count()` and spawn parallel tasks with `async`:
 
-```python
+```kirana
 from kirana.tasks import cpu_count
 
 def compute_chunk(start: int, end: int) -> int:
@@ -51,7 +51,7 @@ Unlike ordinary `list`/`dict` values (which are deep-copied across tasks), `shar
 
 ### Atomic Counter & Compare-And-Swap (`shared_int`)
 
-```python
+```kirana
 from kirana.tasks import shared_int, shared_get, shared_set, shared_add, shared_cas
 
 def increment_worker(counter, count: int):
@@ -79,7 +79,7 @@ print(shared_get(counter))            # 1000
 
 `shared_dict` stores thread-safe values (`int`, `float`, `bool`, `str`, `none`) with automatic synchronization:
 
-```python
+```kirana
 from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
 
 def worker(store, name: str, score: int):
@@ -102,7 +102,7 @@ print(shared_get_key(store, "beta"))  # none
 
 ## 3. Message Passing with Bounded Channels
 
-```python
+```kirana
 from kirana.tasks import channel, send, receive, close
 
 def producer(ch, count: int):
@@ -128,7 +128,7 @@ Use `send_for(ch, value, timeout_ms)` and `receive_for(ch, timeout_ms)` when cha
 
 Wire two channels (`jobs_ch` → multiple parallel workers → `results_ch`) to distribute work across CPU cores and collect results:
 
-```python
+```kirana
 from kirana.tasks import channel, send, receive, close
 
 def pool_worker(jobs_ch, results_ch):
@@ -164,7 +164,7 @@ print(total)  # 1+4+9+16+25+36 = 91
 
 Use a pair of channels (`req_ch` and `reply_ch`) for two-way communication between a main thread and a dedicated service thread:
 
-```python
+```kirana
 from kirana.tasks import channel, send, receive, close
 
 def rpc_service(req_ch, reply_ch):
@@ -196,7 +196,7 @@ KiranaLang supports two clean ways to stop running worker threads without leakin
 
 ### Pattern A — Graceful Stop Flag (Recommended for Background Loops)
 
-```python
+```kirana
 from kirana.tasks import shared_int, shared_get, shared_set, shared_add
 
 def background_worker(stop_flag, ticks):
@@ -217,7 +217,7 @@ print(ran >= 1)
 
 ### Pattern B — Task Cancellation (`cancel` + `is_cancelled` + `wait_for`)
 
-```python
+```kirana
 from kirana.tasks import cancel, is_cancelled, wait_for
 
 def cancellable_job():

@@ -11,7 +11,7 @@ Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentat
 
 Use `if`, `elif`, and `else` for multi-branch logic. Comparisons can be chained (`0 < x < 10`) and nested arbitrarily.
 
-```python
+```kirana
 def classify(score: int) -> str:
     if score < 0 or score > 100:
         return "invalid"
@@ -37,7 +37,7 @@ print(classify(-5))
 - `a and b` skips evaluating `b` if `a` is falsy.
 - `a or b` skips evaluating `b` if `a` is truthy.
 
-```python
+```kirana
 data = {"count": 5}
 if data.contains("count") and data.get("count") > 0:
     print("positive count")
@@ -47,7 +47,7 @@ if data.contains("count") and data.get("count") > 0:
 
 Repeats a block while its condition remains truthy:
 
-```python
+```kirana
 n = 1
 power = 1
 while n <= 5:
@@ -65,7 +65,7 @@ When `range(...)` (`shreni` in `kn`, `ಶ್ರೇಣಿ` in `knu`) is used in a
 - `range(start, stop)` — `start, start + 1, ..., stop - 1`
 - `range(start, stop, step)` — supports both positive and negative steps
 
-```python
+```kirana
 # 1-argument: 0..4
 s1 = 0
 for i in range(5):
@@ -95,7 +95,7 @@ print(countdown)  # 54321
 
 Iterate directly over lists, tuples, or sets:
 
-```python
+```kirana
 words = ["kirana", "fast", "clean"]
 for w in words:
     print(w.upper())
@@ -113,7 +113,7 @@ print(total)  # 60
 - `continue` skips the remainder of the current iteration and advances to the next iteration of the innermost loop.
 - `pass` is a no-op placeholder where an indented block is syntactically required.
 
-```python
+```kirana
 matrix_sum = 0
 for row in range(1, 5):
     col = 0

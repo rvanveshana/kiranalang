@@ -18,7 +18,7 @@ Methods do **not** declare `self` in their parameter list. Inside any method bod
 | `protected` / `vansha` / `ವಂಶ` | Callable within the declaring class and subclasses |
 | `internal` / `olage` / `ಒಳಗೆ` | Module-internal visibility |
 
-```python
+```kirana
 class BankAccount:
     public def init(owner: str, balance: int):
         self.owner = owner
@@ -48,7 +48,7 @@ print(acc.owner)          # Kirana
 
 Subclasses inherit fields and `public`/`protected` methods from their parent class and can override methods while delegating to the parent with `super`:
 
-```python
+```kirana
 class Entity:
     public def init(id: int):
         self.id = id
@@ -76,7 +76,7 @@ print(svc.score())  # (5*10 + 7) * 2 = 114
 
 Classes can hold instances of other classes as fields:
 
-```python
+```kirana
 class Address:
     public def init(city: str):
         self.city = city
@@ -97,7 +97,7 @@ print(p.summary())
 
 Entering `with expr as name:` calls `__enter__()` on the object and binds its return value to `name`. Leaving the block—normally, via `return`, or via an exception—always calls `__exit__()`.
 
-```python
+```kirana
 class Transaction:
     public def init(label: str):
         self.label = label

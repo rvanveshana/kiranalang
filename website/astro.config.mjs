@@ -1,5 +1,16 @@
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+
+const kiranaGrammarPath = fileURLToPath(
+  new URL('../editors/vscode/syntaxes/kirana.tmLanguage.json', import.meta.url)
+);
+const kiranaGrammar = {
+  ...JSON.parse(fs.readFileSync(kiranaGrammarPath, 'utf8')),
+  name: 'kirana',
+  aliases: ['kiranalang', 'krn'],
+};
 
 const docsBase = (process.env.DOCS_BASE || '/kiranalang').replace(/\/$/, '');
 const isLatest = docsBase === '/kiranalang';
@@ -41,6 +52,11 @@ export default defineConfig({
       title: 'KiranaLang',
       description:
         'Official user documentation for KiranaLang: language guide, language reference, complete standard library API, native AOT builds, HTTP/TLS runtime, and tooling.',
+      expressiveCode: {
+        shiki: {
+          langs: [kiranaGrammar],
+        },
+      },
       head: headTags,
       customCss: ['./src/styles/custom.css'],
       components: {

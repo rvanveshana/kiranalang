@@ -7,7 +7,7 @@ description: Complete API reference for kirana.files — UTF-8 file reading and 
 
 `kirana.files` provides UTF-8 file I/O, OS-aware path manipulation, and environment variable lookup. When called inside an `async` task, `read_text`, `write_text`, and `env_get` automatically run on background worker threads so other tasks continue executing concurrently.
 
-```python
+```kirana
 from kirana.files import read_text, write_text, path_join, basename, dirname, env_get
 ```
 
@@ -28,7 +28,7 @@ from kirana.files import read_text, write_text, path_join, basename, dirname, en
 
 ### 1. Path Utilities & Environment Variables
 
-```python
+```kirana
 from kirana.files import path_join, basename, dirname, env_get
 
 full = path_join("config", "settings.json")
@@ -46,7 +46,7 @@ print(mode)
 
 Always wrap disk I/O in `try`/`except` when handling user-supplied or optional paths:
 
-```python
+```kirana
 from kirana.files import read_text, write_text
 from kirana.json import encode, decode
 
@@ -67,7 +67,7 @@ except err:
 
 Calling `read_text` and `write_text` inside `async` tasks automatically offloads disk I/O to worker threads:
 
-```python
+```kirana
 from kirana.files import read_text, write_text
 
 def write_and_read(path: str, payload: str) -> str:

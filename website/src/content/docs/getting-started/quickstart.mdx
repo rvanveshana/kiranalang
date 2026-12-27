@@ -11,7 +11,7 @@ This guide walks through creating a `.krn` source file, checking and executing i
 
 Save the following as `hello.krn`:
 
-```python
+```kirana
 def greet(name: str, count: int) -> str:
     return f"Hello {name} ({count})"
 
@@ -45,7 +45,7 @@ Passing a file path without a subcommand defaults to `run` (`kirana hello.krn`).
 
 KiranaLang includes 12 standard library modules under the `kirana.*` namespace:
 
-```python
+```kirana
 from kirana.math import gcd, pow_int
 from kirana.json import encode
 
@@ -60,7 +60,7 @@ print(encode(payload))
 
 Save the following as `server.krn`:
 
-```python
+```kirana
 from kirana.http import req_method, req_path, req_query, respond_json
 
 method = req_method()

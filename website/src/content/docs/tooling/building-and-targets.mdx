@@ -45,7 +45,7 @@ Pass `--shared` to compile top-level KiranaLang functions (`int`, `float`, `bool
 
 ### Write `fastmath.krn`
 
-```python
+```kirana
 def add_i64(a: int, b: int) -> int:
     return a + b
 
@@ -84,7 +84,7 @@ print(lib.fib(32))          # 2178309
 
 ### Call from KiranaLang (`kirana.ffi`)
 
-```python
+```kirana
 from kirana.ffi import open, close, call_i64_1, call_i64_2
 
 lib = open("./fastmath.dll")  # or "./libfastmath.so" / "./libfastmath.dylib"

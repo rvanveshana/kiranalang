@@ -1,19 +1,19 @@
 ---
 title: Module Resolution & Search Paths
-description: Import syntax across all three profiles, module search path precedence, KIRANA_PATH, static linking rules, and cross-profile imports.
+description: Import syntax across all three profiles, kirana.json search path precedence, KIRANA_STDLIB_DIR, KIRANA_LIB_DIRS, and static linking rules.
 ---
 
 ## Overview
 
 KiranaLang resolves all imports statically before execution. Every imported `.krn` file is loaded, parsed according to its own language profile header, checked for circular dependencies, and linked with the entry module.
 
-For recommended project folder structures and external library guidelines, see [Projects, Modules & Libraries](../../guide/projects-and-libraries/).
+For the full `kirana.json` project manifest specification and library authoring standards, see [Projects, Modules & Libraries](../../guide/projects-and-libraries/).
 
 ## Import Syntax
 
 ### English (`en`)
 
-```python
+```kirana
 import kirana.math
 from kirana.math import gcd, pow_int
 from kirana.http import req_method, respond_json
@@ -22,41 +22,40 @@ from utils.helpers import format_name
 
 ### Kanglish (`kn`)
 
-```python
+```kirana
 # kirana: language=kn
 kirana.math inda gcd, pow_int tago
 ```
 
 ### Kannada Unicode (`knu`)
 
-```python
+```kirana
 # kirana: language=knu
 kirana.math ಇಂದ gcd, pow_int ತಗೋ
 ```
 
 ## Search Path Precedence
 
-When resolving an import such as `kirana.http` (mapped to `kirana/http.krn`), KiranaLang searches these locations in exact order and uses the first match:
+When resolving an import such as `kirana.http` (mapped to `kirana/http.krn`), KiranaLang searches in this exact order and uses the first match:
 
-1. **Importing file's directory** (local project modules relative to the importing file)
-2. **`lib/`** (relative to the current working directory — official standard library root)
-3. **`.kirana/deps/`** (relative to the current working directory — project-local third-party libraries)
-4. **`KIRANA_PATH`** environment variable entries:
-   - Separated by `;` on Windows
-   - Separated by `:` on Linux and macOS
+1. **Importing file's directory** (local relative modules)
+2. **Project `paths.src`** (from nearest `kirana.json`)
+3. **Project `paths.deps`** (from nearest `kirana.json`, default `.kirana/deps/`)
+4. **Project `paths.devDeps`** (automatically included for `kirana test`, `kirana check`, and `kirana debug`; default `.kirana/dev_deps/`)
+5. **Official Standard Library**: `KIRANA_STDLIB_DIR` if set, otherwise auto-discovered `<exe_dir>/lib` (with `./lib` fallback)
+6. **Global Library Directories**: `KIRANA_LIB_DIRS` environment variable (`;` separated on Windows, `:` separated on Linux/macOS)
 
-Empty or whitespace-only entries in `KIRANA_PATH` are ignored.
+Empty or whitespace-only entries in `KIRANA_LIB_DIRS` are ignored.
 
 ## Linking & Semantics
 
 - **Topological order**: Modules are loaded and initialized in dependency order.
 - **Circular imports**: Cyclic import graphs are rejected at load time with `KIRANA-MODULE-001` (`CircularImport`).
 - **Missing exports**: Importing a symbol that does not exist in the target module fails with `KIRANA-MODULE-002` (`MissingExport`).
-- **Cross-profile imports**: Each module is parsed using its own line-1 `# kirana: language=en|kn|knu` header. For example, all `kirana.*` standard library modules declare `# kirana: language=en` and can be imported directly from `kn` or `knu` source files.
-- **Symbol isolation**: Symbols from different modules are isolated so identical helper names in separate modules do not collide. `kirana.inspect.fn_meta` reports the clean original function name.
+- **Cross-profile imports**: Each module is parsed using its own line-1 `# kirana: language=en|kn|knu` header. All official `kirana.*` modules declare `# kirana: language=en` and can be imported directly from `kn` or `knu` source files.
+- **Symbol isolation**: Symbols from different modules are isolated so identical helper names in separate modules never collide.
 
 ## Limitations
 
 - Dynamic runtime imports (computed module paths at runtime) are not supported.
-- Relative parent-directory dot-import syntax (`from ..pkg import x`) is not supported; use paths anchored to the project root, `lib/`, `.kirana/deps/`, or `KIRANA_PATH`.
-- Ahead-of-time native builds (`kirana build`) support core standard library modules (`kirana.buffers`, `kirana.json`, `kirana.time`, `kirana.math`, `kirana.collections`), while runtime-dependent modules (`kirana.http`, `kirana.process`, `kirana.ffi`, `kirana.tasks`) require `kirana run` or `kirana serve`.
+- Relative parent-directory dot-import syntax (`from ..pkg import x`) is not supported; use paths anchored to `paths.src`, `paths.deps`, `KIRANA_STDLIB_DIR`, or `KIRANA_LIB_DIRS`.

@@ -10,7 +10,7 @@ description: Complete API reference for kirana.http — HTTP/1.1 & HTTPS/TLS cli
 1. **HTTP/1.1 & HTTPS/TLS Client** — outbound requests with native TLS, custom headers, timeouts, automatic gzip/deflate decompression, and structured response dictionaries.
 2. **Server & CGI Request/Response Helpers** — request inspection and response builders for `kirana serve` (concurrent multi-worker HTTP server) and `kirana cgi` (serverless CGI execution).
 
-```python
+```kirana
 from kirana.http import get, post, request_with_headers, req_method, req_path, req_headers, req_query, set_header, respond, respond_json
 ```
 
@@ -85,7 +85,7 @@ Reads `REQUEST_METHOD`, `PATH_INFO`, `QUERY_STRING`, and `CONTENT_LENGTH` (with 
 
 This handler runs cleanly under `kirana run` (using default request context), `kirana serve`, and `kirana cgi`:
 
-```python
+```kirana
 from kirana.http import req_method, req_path, req_headers, req_query, set_header, respond_json
 
 method = req_method()

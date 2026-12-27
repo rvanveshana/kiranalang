@@ -7,7 +7,7 @@ description: Complete API reference for kirana.process — cross-platform OS pro
 
 `kirana.process` spawns and communicates with OS processes directly via an `argv` list (avoiding shell quoting vulnerabilities). Interactive child processes support non-blocking writes and reliable millisecond read timeouts (`read_line`, `read_available`) across Windows, Linux, and macOS.
 
-```python
+```kirana
 from kirana.process import run_cmd, exec, start, write, write_line, read_line, read_available, kill, join
 ```
 
@@ -40,7 +40,7 @@ from kirana.process import run_cmd, exec, start, write, write_line, read_line, r
 
 ### 1. One-Shot Command Execution (`run_cmd`)
 
-```python
+```kirana
 from kirana.process import run_cmd
 
 res = run_cmd(["kirana", "--version"], 5000)
@@ -53,7 +53,7 @@ print(res.get("stdout"))
 
 If a child process stalls or does not send a newline within `timeout_ms`, `read_line` raises `TimeoutError` instead of hanging indefinitely:
 
-```python
+```kirana
 from kirana.process import start, write_line, read_line, kill
 
 # Interactive worker communicating over stdin/stdout

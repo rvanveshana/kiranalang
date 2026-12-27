@@ -18,7 +18,7 @@ KiranaLang keeps its global namespace minimal: 4 core built-in functions are alw
 | `sleep` | `malagu` | `ಮಲಗು` | `sleep(ms: int)` | `none` | Suspends the current task for `ms` milliseconds (`TypeError` if non-integer or negative) |
 | `range` | `shreni` | `ಶ್ರೇಣಿ` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | integer loop | Zero-allocation integer sequence used in `for x in range(...)` loops (`step == 0` raises a runtime error) |
 
-```python
+```kirana
 print(type(42))      # integer
 print(type(3.14))    # float
 print(type("hi"))    # string
@@ -52,7 +52,7 @@ Strings are immutable; all string methods return a new value without modifying t
 | `split(sep)` | `ode(sep)` | `ಒಡೆ(sep)` | `list[str]` | Splits the string on delimiter `sep` into a list of strings |
 | `join(items)` | `jote(items)` | `ಜೊತೆ(items)` | `string` | Joins a list of strings using the receiver as the separator |
 
-```python
+```kirana
 s = "  Kirana Lang  "
 print(s.strip().upper())            # KIRANA LANG
 print("a,b,c".split(",").length())  # 3

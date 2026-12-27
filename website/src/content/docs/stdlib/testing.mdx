@@ -7,7 +7,7 @@ description: Complete API reference for kirana.testing — assertion functions a
 
 `kirana.testing` provides unit-testing assertions and a structured `TestSuite` runner with per-test setup and teardown hooks. Test files are executed with `kirana test <file.krn>`.
 
-```python
+```kirana
 from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
 ```
 
@@ -44,7 +44,7 @@ All assertion functions raise `AssertionError` on failure.
 
 ## Runnable Example
 
-```python
+```kirana
 from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
 from kirana.math import gcd, pow_int
 

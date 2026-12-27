@@ -16,7 +16,7 @@ KiranaLang provides immutable, Unicode codepoint-indexed UTF-8 strings and four 
 - **String concatenation**: `"Hello, " + "Kirana"`
 - **Unicode codepoint indexing & slicing**: `"ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")` returns `8` (character/codepoint index, not byte offset)
 
-```python
+```kirana
 raw_path = r"C:\data\file.txt"
 multi = """line 1
 line 2"""
@@ -40,7 +40,7 @@ print("-".join(parts))               # red-green-blue
 
 Lists hold ordered elements of any type and support indexing (`xs[i]`), element assignment (`xs[i] = v`), slicing (`xs[start:end]`), and in-place mutation methods:
 
-```python
+```kirana
 nums = [30, 10, 20]
 nums.append(40)
 nums.insert(1, 15)
@@ -68,7 +68,7 @@ print(nums.length())       # 0
 
 Tuples are fixed-size ordered sequences created with parentheses:
 
-```python
+```kirana
 point = (10, 20, 30)
 print(point.length())  # 3
 print(point[0])        # 10
@@ -79,7 +79,7 @@ print(point[2])        # 30
 
 Sets store unique elements and support `union`, `intersection`, and `difference`:
 
-```python
+```kirana
 a = {1, 2, 3, 3}
 b = {2, 3, 4}
 
@@ -93,7 +93,7 @@ print(a.difference(b).length())   # 1 ({1})
 
 Dictionaries map keys (`str`, `int`, `float`, or `bool`) to values. Integer and equal floating-point keys (such as `1` and `1.0`) hash identically and refer to the same entry.
 
-```python
+```kirana
 user = {"name": "Asha", "role": "engineer"}
 user.update("lang", "Kirana")
 user["level"] = 5
