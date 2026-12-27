@@ -71,7 +71,7 @@ test "loader validates cached interface artifacts" {
     };
     var loader = Loader.init(std.testing.allocator, Files.provide, @ptrFromInt(1));
     defer loader.deinit();
-    const bytes = try artifact.encode(std.testing.allocator, "math", "kirana-debug", 0, "exports");
+    const bytes = try artifact.encode(std.testing.allocator, "math", "kirana-debug", @backingInt(config.SourceLanguage.kn), "exports");
     defer std.testing.allocator.free(bytes);
     var decoded = try loader.decodeArtifact(bytes, .{});
     defer decoded.deinit();
@@ -80,6 +80,7 @@ test "loader validates cached interface artifacts" {
     try std.testing.expect(try loader.artifactReusable(bytes, "math", "kirana-debug", .kn, .{}));
     try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "kirana-release", .kn, .{})));
     try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "kirana-debug", .en, .{})));
+    try std.testing.expect(!(try loader.artifactReusable(bytes, "math", "kirana-debug", .knu, .{})));
     var corrupt = try std.testing.allocator.dupe(u8, bytes);
     defer std.testing.allocator.free(corrupt);
     corrupt[corrupt.len - 1] ^= 1;

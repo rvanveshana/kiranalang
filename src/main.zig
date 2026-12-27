@@ -71,7 +71,7 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("missing language after --lang\n", .{});
                 std.process.exit(2);
             };
-            if (std.mem.eql(u8, name, "kn")) language_override = .kn else if (std.mem.eql(u8, name, "en")) language_override = .en else {
+            if (std.mem.eql(u8, name, "kn")) language_override = .kn else if (std.mem.eql(u8, name, "knu")) language_override = .knu else if (std.mem.eql(u8, name, "en")) language_override = .en else {
                 std.debug.print("unknown language: {s}\n", .{name});
                 std.process.exit(2);
             }
@@ -352,7 +352,7 @@ fn printHelp(io: std.Io) void {
     writeStdout(io,
         \\KiranaLang — lightweight trilingual (English, Kannada Unicode & Kanglish) programming language
         \\
-        \\Usage: kirana <command> [--lang en|kn] [--port N] <file.krn>
+        \\Usage: kirana <command> [--lang en|kn|knu] [--port N] <file.krn>
         \\
         \\Commands:
         \\  check       Resolve, type-check, compile and verify a module
@@ -369,7 +369,7 @@ fn printHelp(io: std.Io) void {
         \\  fmt-check   Exit nonzero when formatting differs
         \\
         \\Options:
-        \\  --lang en|kn  Override the source language profile (default: en; kn = Kannada/Kanglish)
+        \\  --lang en|kn|knu  Override source profile (default: en; kn=Kanglish, knu=Kannada Unicode)
         \\  -o, --out     Output path for 'build'
         \\  --host ADDR   Bind IPv4 address for 'serve' (default: 127.0.0.1)
         \\  --port N      Port for 'serve' (default: 8080)

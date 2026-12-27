@@ -5,7 +5,7 @@ const std = @import("std");
 
 pub const language_name = "KiranaLang";
 pub const source_extension = ".krn";
-pub const SourceLanguage = enum { kn, en };
+pub const SourceLanguage = enum(u8) { en = 0, kn = 1, knu = 2 };
 pub const default_language: SourceLanguage = .en;
 pub const canonical_receiver_name = "tanna";
 pub const receiver_names = [_][]const u8{ "tanna", "self", "ತನ್ನ" };
@@ -241,10 +241,11 @@ pub const core_builtins = [_]CoreBuiltinDescriptor{
 
 pub fn isCoreBuiltin(language: SourceLanguage, name: []const u8, kind: CoreBuiltin) bool {
     const desc = core_builtins[@backingInt(kind)];
-    return if (language == .kn)
-        (std.mem.eql(u8, name, desc.kanglish) or std.mem.eql(u8, name, desc.kannada))
-    else
-        std.mem.eql(u8, name, desc.english);
+    return switch (language) {
+        .en => std.mem.eql(u8, name, desc.english),
+        .kn => std.mem.eql(u8, name, desc.kanglish),
+        .knu => std.mem.eql(u8, name, desc.kannada),
+    };
 }
 
 pub fn findCoreBuiltin(name: []const u8) ?CoreBuiltinDescriptor {
@@ -271,7 +272,10 @@ pub const kn_keywords = [_]KeywordEntry{
     .{ "alla", "not" },       .{ "alli", "in" },          .{ "ide", "is" },
     .{ "roopa", "class" },    .{ "ella", "global" },      .{ "saarva", "public" },
     .{ "swanta", "private" }, .{ "vansha", "protected" }, .{ "olage", "internal" },
-    // Kannada Unicode script profile
+};
+
+pub const knu_keywords = [_]KeywordEntry{
+    // Kannada Unicode script profile (`# kirana: language=knu`)
     .{ "ಆದರೆ", "if" },
     .{ "ಇಲ್ಲದಿದ್ದರೆ", "elif" },
     .{ "ಇಲ್ಲ", "else" },
@@ -327,18 +331,27 @@ pub const en_keywords = [_]KeywordEntry{
 };
 
 const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(kn_keywords);
+const knu_keyword_map = std.StaticStringMap([]const u8).initComptime(knu_keywords);
 const en_keyword_map = std.StaticStringMap([]const u8).initComptime(en_keywords);
 
 pub fn keywordsFor(language: SourceLanguage) []const KeywordEntry {
-    return if (language == .kn) &kn_keywords else &en_keywords;
+    return switch (language) {
+        .en => &en_keywords,
+        .kn => &kn_keywords,
+        .knu => &knu_keywords,
+    };
 }
 
 pub fn keywordCanonical(spelling: []const u8) ?[]const u8 {
-    return kn_keyword_map.get(spelling);
+    return kn_keyword_map.get(spelling) orelse knu_keyword_map.get(spelling);
 }
 
 pub fn keywordCanonicalFor(language: SourceLanguage, spelling: []const u8) ?[]const u8 {
-    return if (language == .kn) kn_keyword_map.get(spelling) else en_keyword_map.get(spelling);
+    return switch (language) {
+        .en => en_keyword_map.get(spelling),
+        .kn => kn_keyword_map.get(spelling),
+        .knu => knu_keyword_map.get(spelling),
+    };
 }
 
 pub fn keywordIsCanonical(language: SourceLanguage, spelling: []const u8, canonical: []const u8) bool {
@@ -346,7 +359,11 @@ pub fn keywordIsCanonical(language: SourceLanguage, spelling: []const u8, canoni
 }
 
 pub fn belongsToOtherLanguage(language: SourceLanguage, spelling: []const u8) bool {
-    return if (language == .kn) en_keyword_map.has(spelling) else kn_keyword_map.has(spelling);
+    return switch (language) {
+        .en => kn_keyword_map.has(spelling) or knu_keyword_map.has(spelling),
+        .kn => en_keyword_map.has(spelling) or knu_keyword_map.has(spelling),
+        .knu => en_keyword_map.has(spelling) or kn_keyword_map.has(spelling),
+    };
 }
 
 pub fn languageFromHeader(source: []const u8) LanguageHeaderError!?SourceLanguage {
@@ -355,7 +372,8 @@ pub fn languageFromHeader(source: []const u8) LanguageHeaderError!?SourceLanguag
     const prefix = "# kirana: language=";
     if (!std.mem.startsWith(u8, line, prefix)) return null;
     const value = line[prefix.len..];
-    if (std.mem.eql(u8, value, "kn")) return .kn;
     if (std.mem.eql(u8, value, "en")) return .en;
+    if (std.mem.eql(u8, value, "kn")) return .kn;
+    if (std.mem.eql(u8, value, "knu")) return .knu;
     return error.InvalidLanguageHeader;
 }

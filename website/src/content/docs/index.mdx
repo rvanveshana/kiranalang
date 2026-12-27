@@ -23,7 +23,7 @@ import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
 KiranaLang compiles indentation-delimited `.krn` source files to register/stack bytecode executed on a 64-bit NaN-boxed virtual machine written in Zig. A supported numeric and class subset can also be lowered to Zig and compiled to native executables via `kirana build`.
 
-Source files default to the **English** keyword profile. Adding `# kirana: language=kn` on line 1 (or passing `--lang kn`) selects the **Kannada Unicode** and **Kanglish** keyword profile. Keywords normalize at lex time via comptime `StaticStringMap` lookup, producing identical ASTs and bytecode.
+Source files default to the **English** (`en`) keyword profile. Add `# kirana: language=kn` for **Kanglish** or `# kirana: language=knu` for **Kannada Unicode** (or pass `--lang kn|knu`). Keywords normalize at lex time via comptime `StaticStringMap` lookup, producing identical ASTs and bytecode.
 
 <Tabs>
   <TabItem label="English (Default)">
@@ -42,7 +42,7 @@ print(f"Account {acc.name}: balance={acc.deposit(500)}")
   </TabItem>
   <TabItem label="Kannada Unicode">
 ```python
-# kirana: language=kn
+# kirana: language=knu
 ರೂಪ ಖಾತೆ:
     ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
         ತನ್ನ.ಹೆಸರು = ಹೆಸರು

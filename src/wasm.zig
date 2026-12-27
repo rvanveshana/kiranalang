@@ -80,7 +80,7 @@ fn friendlyLexError(err: anyerror) struct { msg: []const u8, note: []const u8 } 
         error.TabIndentation => .{ .msg = "TabIndentation: tabs are not allowed for indentation", .note = "replace leading tabs with spaces (4 spaces per level recommended)" },
         error.UnterminatedString => .{ .msg = "UnterminatedString: string literal was not closed before end of line/file", .note = "add the closing quote (\" or ') or triple-quote (\"\"\")" },
         error.InvalidNumber => .{ .msg = "InvalidNumber: malformed numeric literal", .note = "check digits, decimal point, or underscore placement in the number" },
-        error.MixedLanguageKeyword => .{ .msg = "MixedLanguageKeyword: keyword belongs to a different language profile", .note = "switch the Profile dropdown (Kannada/Kanglish vs English) or add `# kirana: language=en`" },
+        error.MixedLanguageKeyword => .{ .msg = "MixedLanguageKeyword: keyword belongs to a different language profile", .note = "switch the Profile dropdown (English `en`, Kanglish `kn`, or Kannada Unicode `knu`) or add `# kirana: language=en|kn|knu`" },
         else => .{ .msg = @errorName(err), .note = "check characters or syntax near the highlighted column" },
     };
 }
@@ -123,15 +123,20 @@ fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u
 /// Tokenizes, parses, compiles, verifies, and EXECUTES KiranaLang source in-browser!
 /// Returns emitted bytecode instruction count (>= 0) on success, or negative error code.
 /// Captured program output (or rich diagnostic + traceback) is available via kirana_output_ptr/len.
-export fn kirana_run(ptr: [*]const u8, len: usize, english: u32) i32 {
+export fn kirana_run(ptr: [*]const u8, len: usize, profile_id: u32) i32 {
     wasm_output_len = 0;
     var fba = std.heap.FixedBufferAllocator.init(wasm_arena_buffer[0..]);
     const allocator = fba.allocator();
     const source = ptr[0..len];
-    const lang: config.SourceLanguage = if (english != 0) .en else (config.languageFromHeader(source) catch {
-        formatDiagnostic(allocator, source, "KIRANA-HEADER-001", "Invalid language header", 1, 1, "use `# kirana: language=en` or `# kirana: language=kn`");
+    const selected: config.SourceLanguage = switch (profile_id) {
+        1 => .kn,
+        2 => .knu,
+        else => .en,
+    };
+    const lang: config.SourceLanguage = (config.languageFromHeader(source) catch {
+        formatDiagnostic(allocator, source, "KIRANA-HEADER-001", "Invalid language header", 1, 1, "use `# kirana: language=en`, `# kirana: language=kn`, or `# kirana: language=knu`");
         return -1;
-    }) orelse config.default_language;
+    }) orelse selected;
     var lexer = Lexer.initWithLanguage(allocator, source, lang) catch {
         writeOutput("error[KIRANA-LEX-000]: Lexer initialization failed\n");
         return -2;
