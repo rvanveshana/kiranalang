@@ -1,0 +1,290 @@
+<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Syntax Highlighting, Autocomplete &amp; WASM</title><meta name="description" content="Run KiranaLang directly in your browser via WebAssembly on Windows, macOS, Linux, Android, or iOS. Trilingual syntax highlighting, autocomplete, and live diagnostics."><style>:root{--bg: #0f172a;--panel: #1e293b;--border: #334155;--accent: #f59e0b;--text: #f8fafc;--muted: #94a3b8;--ok: #22c55e;--err: #ef4444}:where(.astro-5wq3ak55){box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}header:where(.astro-5wq3ak55){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem;padding:.85rem 1.5rem;background:var(--panel);border-bottom:1px solid var(--border)}.brand:where(.astro-5wq3ak55){display:flex;align-items:center;gap:.75rem;font-weight:700;font-size:1.15rem}.brand:where(.astro-5wq3ak55) a:where(.astro-5wq3ak55){color:var(--text);text-decoration:none}.brand:where(.astro-5wq3ak55) span:where(.astro-5wq3ak55){color:var(--accent)}.nav-link:where(.astro-5wq3ak55){font-size:.88rem;color:var(--muted);text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:.3rem .65rem}.nav-link:where(.astro-5wq3ak55):hover{color:var(--text);border-color:var(--accent)}.controls:where(.astro-5wq3ak55){display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}select:where(.astro-5wq3ak55),button:where(.astro-5wq3ak55){background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.48rem .85rem;font-size:.9rem;cursor:pointer}button:where(.astro-5wq3ak55).primary{background:var(--accent);color:#0f172a;font-weight:700;border:none}button:where(.astro-5wq3ak55).primary:hover{filter:brightness(1.08)}main:where(.astro-5wq3ak55){flex:1;display:grid;grid-template-columns:1.25fr .75fr;gap:1rem;padding:1.25rem;max-width:1600px;width:100%;margin:0 auto}@media(max-width:900px){main:where(.astro-5wq3ak55){grid-template-columns:1fr}}.card:where(.astro-5wq3ak55){background:var(--panel);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;overflow:hidden;min-height:520px;min-width:0}.card-head:where(.astro-5wq3ak55){padding:.65rem 1rem;border-bottom:1px solid var(--border);font-size:.85rem;color:var(--muted);display:flex;justify-content:space-between;gap:1rem}#editorHost:where(.astro-5wq3ak55){flex:1;display:flex;flex-direction:column;overflow:auto;min-width:0}#editorHost:where(.astro-5wq3ak55) .cm-editor:where(.astro-5wq3ak55){flex:1;height:100%;font-size:.95rem;background:transparent;color:var(--text)}#editorHost:where(.astro-5wq3ak55) .cm-gutters:where(.astro-5wq3ak55){background:#162033;color:#64748b;border-right:1px solid var(--border)}#editorHost:where(.astro-5wq3ak55) .cm-activeLine:where(.astro-5wq3ak55){background:#f59e0b14}#editorHost:where(.astro-5wq3ak55) .cm-activeLineGutter:where(.astro-5wq3ak55){background:#f59e0b24;color:var(--accent)}#editorHost:where(.astro-5wq3ak55) .cm-tooltip-autocomplete:where(.astro-5wq3ak55){background:#0f172a;border:1px solid var(--border);color:var(--text)}textarea:where(.astro-5wq3ak55).fallback{flex:1;min-height:460px;width:100%;background:transparent;color:var(--text);border:none;padding:1rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.95rem;line-height:1.55;outline:none}pre:where(.astro-5wq3ak55){margin:0;padding:1rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;flex:1;overflow:auto}.ok:where(.astro-5wq3ak55){color:var(--ok)}.err:where(.astro-5wq3ak55){color:var(--err)}footer:where(.astro-5wq3ak55){text-align:center;padding:.75rem;color:var(--muted);font-size:.82rem;border-top:1px solid var(--border)}footer:where(.astro-5wq3ak55) a:where(.astro-5wq3ak55){color:var(--accent);text-decoration:none}
+</style><script type="module" src="/kiranalang/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/getting-started/quickstart/">← Back to Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Default .krn)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="runBtn" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> </div> </header> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Editor (<code class="astro-5wq3ak55">main.krn</code> · Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete)</span><span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> </section> <section class="card astro-5wq3ak55"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Program Output</span><span id="timing" class="astro-5wq3ak55"></span></div> <pre id="output" class="astro-5wq3ak55">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · ~211 KB WebAssembly VM + CodeMirror 6</footer> <script type="module">const wasmBase = "/kiranalang";
+
+    const PRESETS = {
+      kn_unicode: {
+        profile: "knu",
+        code: `# kirana: language=knu\n# ಕನ್ನಡ ಯೂನಿಕೋಡ್ — ನೇರವಾಗಿ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ರನ್ ಆಗುತ್ತದೆ\nರೂಪ ಖಾತೆ:\n    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):\n        ತನ್ನ.ಹೆಸರು = ಹೆಸರು\n        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್\n    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ):\n        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ\n        ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್\n\nಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)\nಅಂತಿಮ = ಗ್ರಾಹಕ.ಜಮಾ(500)\nಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಅಂತಿಮ}")\n`
+      },
+      kanglish: {
+        profile: "kn",
+        code: `# kirana: language=kn\n# Kanglish profile\nkriya square(n: sankhye):\n    kodu n * n\n\npatti = [4, 2, 5, 1, 3]\npatti.jodisu()\n\nprati x alli patti:\n    mudrisu(f"{x}^2 = {square(x)}")\n`
+      },
+      en_oop: {
+        profile: "en",
+        code: `class Animal:\n    public def init(name: string):\n        self.name = name\n    public def speak():\n        return self.name + " says hello"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " (Woof)"\n\ndog = Dog("Kirana")\nprint(dog.speak())\n`
+      },
+      fib: {
+        profile: "en",
+        code: `# kirana: language=en\ndef fib(n: int):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n\nprint(f"fib(20) = {fib(20)}")\n`
+      },
+      traceback: {
+        profile: "en",
+        code: `# kirana: language=en\ndef divide(a: int, b: int):\n    return a / b\n\ndef compute(x: int):\n    return divide(x, 0)\n\nprint(compute(42))\n`
+      }
+    };
+
+    const COMPLETIONS = [
+      // English keywords & builtins
+      { label: "def", type: "keyword", detail: "define function" },
+      { label: "class", type: "keyword", detail: "define class" },
+      { label: "public", type: "keyword", detail: "public visibility" },
+      { label: "private", type: "keyword", detail: "private visibility" },
+      { label: "return", type: "keyword", detail: "return value" },
+      { label: "if", type: "keyword" }, { label: "elif", type: "keyword" }, { label: "else", type: "keyword" },
+      { label: "for", type: "keyword" }, { label: "in", type: "keyword" }, { label: "while", type: "keyword" },
+      { label: "try", type: "keyword" }, { label: "except", type: "keyword" }, { label: "finally", type: "keyword" },
+      { label: "raise", type: "keyword" }, { label: "with", type: "keyword" }, { label: "as", type: "keyword" },
+      { label: "async", type: "keyword", detail: "colorless async call" },
+      { label: "await", type: "keyword", detail: "await async task" },
+      { label: "import", type: "keyword" }, { label: "from", type: "keyword" },
+      { label: "print", type: "function", detail: "print(value)" },
+      { label: "type", type: "function", detail: "type(value)" },
+      { label: "sleep", type: "function", detail: "sleep(ms)" },
+      { label: "range", type: "function", detail: "range(start, stop)" },
+      { label: "self", type: "variable", detail: "current instance (tanna / ತನ್ನ)" },
+      { label: "tanna", type: "variable", detail: "current instance (self)" },
+      { label: "super", type: "variable", detail: "parent class (guru)" },
+      // Kanglish keywords & builtins
+      { label: "kriya", type: "keyword", detail: "def (Kanglish)" },
+      { label: "roopa", type: "keyword", detail: "class (Kanglish)" },
+      { label: "saarva", type: "keyword", detail: "public (Kanglish)" },
+      { label: "swanta", type: "keyword", detail: "private (Kanglish)" },
+      { label: "kodu", type: "keyword", detail: "return (Kanglish)" },
+      { label: "adre", type: "keyword", detail: "if (Kanglish)" },
+      { label: "inadre", type: "keyword", detail: "elif (Kanglish)" },
+      { label: "illa", type: "keyword", detail: "else (Kanglish)" },
+      { label: "prati", type: "keyword", detail: "for (Kanglish)" },
+      { label: "alli", type: "keyword", detail: "in (Kanglish)" },
+      { label: "vargu", type: "keyword", detail: "while (Kanglish)" },
+      { label: "nodu", type: "keyword", detail: "try (Kanglish)" },
+      { label: "tappu", type: "keyword", detail: "except (Kanglish)" },
+      { label: "kone", type: "keyword", detail: "finally (Kanglish)" },
+      { label: "yese", type: "keyword", detail: "raise (Kanglish)" },
+      { label: "jote", type: "keyword", detail: "with (Kanglish)" },
+      { label: "asama", type: "keyword", detail: "async (Kanglish)" },
+      { label: "kaayu", type: "keyword", detail: "await (Kanglish)" },
+      { label: "mudrisu", type: "function", detail: "print (Kanglish)" },
+      { label: "vidha", type: "function", detail: "type (Kanglish)" },
+      { label: "malagu", type: "function", detail: "sleep (Kanglish)" },
+      { label: "shreni", type: "function", detail: "range (Kanglish)" },
+      // Kannada Unicode
+      { label: "ಕ್ರಿಯೆ", type: "keyword", detail: "def (Kannada)" },
+      { label: "ರೂಪ", type: "keyword", detail: "class (Kannada)" },
+      { label: "ಸಾರ್ವ", type: "keyword", detail: "public (Kannada)" },
+      { label: "ಸ್ವಂತ", type: "keyword", detail: "private (Kannada)" },
+      { label: "ಕೊಡು", type: "keyword", detail: "return (Kannada)" },
+      { label: "ಆದರೆ", type: "keyword", detail: "if (Kannada)" },
+      { label: "ಇಲ್ಲದಿದ್ದರೆ", type: "keyword", detail: "elif (Kannada)" },
+      { label: "ಇಲ್ಲ", type: "keyword", detail: "else (Kannada)" },
+      { label: "ಪ್ರತಿ", type: "keyword", detail: "for (Kannada)" },
+      { label: "ಅಲ್ಲಿ", type: "keyword", detail: "in (Kannada)" },
+      { label: "ವರೆಗೆ", type: "keyword", detail: "while (Kannada)" },
+      { label: "ನೋಡು", type: "keyword", detail: "try (Kannada)" },
+      { label: "ತಪ್ಪು", type: "keyword", detail: "except (Kannada)" },
+      { label: "ಕೊನೆ", type: "keyword", detail: "finally (Kannada)" },
+      { label: "ಎಸೆ", type: "keyword", detail: "raise (Kannada)" },
+      { label: "ಜೊತೆ", type: "keyword", detail: "with (Kannada)" },
+      { label: "ಅಸಮ", type: "keyword", detail: "async (Kannada)" },
+      { label: "ಕಾಯು", type: "keyword", detail: "await (Kannada)" },
+      { label: "ತನ್ನ", type: "variable", detail: "self (Kannada)" },
+      { label: "ಮುದ್ರಿಸು", type: "function", detail: "print (Kannada)" },
+      { label: "ವಿಧ", type: "function", detail: "type (Kannada)" },
+      { label: "ಮಲಗು", type: "function", detail: "sleep (Kannada)" },
+      { label: "ಶ್ರೇಣಿ", type: "function", detail: "range (Kannada)" },
+      // Stdlib modules
+      { label: "kirana.math", type: "namespace" },
+      { label: "kirana.collections", type: "namespace" },
+      { label: "kirana.json", type: "namespace" },
+      { label: "kirana.http", type: "namespace" },
+      { label: "kirana.testing", type: "namespace" },
+      { label: "kirana.tasks", type: "namespace" },
+      { label: "kirana.time", type: "namespace" },
+      { label: "kirana.files", type: "namespace" },
+    ];
+
+    let wasm = null;
+    let cmView = null;
+    const host = document.getElementById("editorHost");
+    const fallback = document.getElementById("fallbackEditor");
+    const preset = document.getElementById("preset");
+    const profile = document.getElementById("profile");
+    const output = document.getElementById("output");
+    const timing = document.getElementById("timing");
+    const status = document.getElementById("wasmStatus");
+
+    function getCode() {
+      return cmView ? cmView.state.doc.toString() : fallback.value;
+    }
+    function setCode(text) {
+      if (cmView) {
+        cmView.dispatch({ changes: { from: 0, to: cmView.state.doc.length, insert: text } });
+      } else {
+        fallback.value = text;
+      }
+    }
+
+    function loadPreset(key) {
+      setCode(PRESETS[key].code);
+      profile.value = PRESETS[key].profile;
+    }
+
+    const MEMBER_COMPLETIONS = [
+      { label: "append", type: "method", detail: "list.append(item)" },
+      { label: "pop", type: "method", detail: "list.pop()" },
+      { label: "sort", type: "method", detail: "list.sort()" },
+      { label: "reverse", type: "method", detail: "list.reverse()" },
+      { label: "upper", type: "method", detail: "str.upper()" },
+      { label: "lower", type: "method", detail: "str.lower()" },
+      { label: "strip", type: "method", detail: "str.strip()" },
+      { label: "find", type: "method", detail: "str.find(sub)" },
+      { label: "replace", type: "method", detail: "str.replace(old, new)" },
+      { label: "split", type: "method", detail: "str.split(sep)" },
+      { label: "join", type: "method", detail: "str.join(list)" },
+      { label: "serisu", type: "method", detail: "append / join (Kanglish)" },
+      { label: "jodisu", type: "method", detail: "sort (Kanglish)" },
+      { label: "doddu", type: "method", detail: "upper (Kanglish)" },
+      { label: "chikku", type: "method", detail: "lower (Kanglish)" },
+      { label: "kadi", type: "method", detail: "strip (Kanglish)" },
+    ];
+
+    function extractBufferSymbols(docText) {
+      const seen = new Set();
+      const syms = [];
+      const methods = [];
+      for (const m of docText.matchAll(/(?:public|private|sarva|khasagi|ಸಾರ್ವ|ಖಾಸಗಿ)?\s*(?:def|function|kriya|ಕ್ರಿಯೆ)\s+([\w\u0C80-\u0CFF]+)\s*\(([^)]*)\)/g)) {
+        const name = m[1], params = m[2].trim();
+        if (!seen.has("fn:" + name)) {
+          seen.add("fn:" + name);
+          const item = { label: name, type: "method", detail: `${name}(${params})` };
+          syms.push(item);
+          methods.push(item);
+        }
+      }
+      for (const m of docText.matchAll(/(?:class|roopa|ರೂಪ)\s+([\w\u0C80-\u0CFF]+)/g)) {
+        if (!seen.has("cls:" + m[1])) {
+          seen.add("cls:" + m[1]);
+          syms.push({ label: m[1], type: "class", detail: "class" });
+        }
+      }
+      for (const m of docText.matchAll(/^\s*([\w\u0C80-\u0CFF]+)\s*=/gm)) {
+        if (!seen.has("var:" + m[1])) {
+          seen.add("var:" + m[1]);
+          syms.push({ label: m[1], type: "variable", detail: "local" });
+        }
+      }
+      return { syms, methods };
+    }
+
+    async function initCodeMirror(initialCode) {
+      try {
+        const [{ EditorView, basicSetup }, { keymap }, { indentWithTab }, { indentUnit }, { python }, { autocompletion }, { oneDark }] = await Promise.all([
+          import("https://esm.sh/codemirror@6.0.1"),
+          import("https://esm.sh/@codemirror/view@6"),
+          import("https://esm.sh/@codemirror/commands@6"),
+          import("https://esm.sh/@codemirror/language@6"),
+          import("https://esm.sh/@codemirror/lang-python@6"),
+          import("https://esm.sh/@codemirror/autocomplete@6"),
+          import("https://esm.sh/@codemirror/theme-one-dark@6"),
+        ]);
+        const kiranaComplete = (ctx) => {
+          const dotMatch = ctx.matchBefore(/\.[\w\u0C80-\u0CFF]*$/);
+          const { syms, methods } = extractBufferSymbols(ctx.state.doc.toString());
+          if (dotMatch) {
+            return { from: dotMatch.from + 1, options: [...methods, ...MEMBER_COMPLETIONS] };
+          }
+          const word = ctx.matchBefore(/[\w\u0C80-\u0CFF]+/);
+          if (!word || (word.from === word.to && !ctx.explicit)) return null;
+          return { from: word.from, options: [...syms, ...COMPLETIONS] };
+        };
+        host.innerHTML = "";
+        cmView = new EditorView({
+          doc: initialCode,
+          extensions: [
+            basicSetup,
+            indentUnit.of("    "),
+            python(),
+            oneDark,
+            autocompletion({ override: [kiranaComplete] }),
+            keymap.of([
+              indentWithTab,
+              { key: "Mod-Enter", run: () => { runCode(); return true; } },
+            ]),
+          ],
+          parent: host,
+        });
+      } catch (_) {
+        fallback.value = initialCode;
+      }
+    }
+
+    let initialCode = PRESETS.en_oop.code;
+    if (location.hash.startsWith("#code=")) {
+      try {
+        const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
+        initialCode = payload.code || initialCode;
+        profile.value = payload.profile || "en";
+      } catch (_) {}
+    } else {
+      profile.value = PRESETS.en_oop.profile;
+    }
+    await initCodeMirror(initialCode);
+
+    preset.addEventListener("change", () => loadPreset(preset.value));
+
+    async function initWasm() {
+      for (const url of [`${wasmBase}/kirana-playground.wasm`, "./kirana-playground.wasm", "../kirana-playground.wasm"]) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const bytes = await res.arrayBuffer();
+          const mod = await WebAssembly.instantiate(bytes, {});
+          wasm = mod.instance.exports;
+          status.textContent = "WASM VM Ready (" + Math.round(bytes.byteLength / 1024) + " KB)";
+          status.className = "ok";
+          runCode();
+          return;
+        } catch (_) {}
+      }
+      status.textContent = "WASM binary not found — run `zig build wasm`";
+      status.className = "err";
+    }
+
+    function runCode() {
+      if (!wasm) {
+        output.className = "err";
+        output.textContent = "WASM VM not loaded yet.";
+        return;
+      }
+      const encoded = new TextEncoder().encode(getCode());
+      const ptr = wasm.kirana_wasm_buffer();
+      new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
+      const t0 = performance.now();
+      const profileId = profile.value === "knu" ? 2 : profile.value === "kn" ? 1 : 0;
+      const instructions = wasm.kirana_run(ptr, encoded.length, profileId);
+      const dt = (performance.now() - t0).toFixed(2);
+      const outPtr = wasm.kirana_output_ptr();
+      const outLen = wasm.kirana_output_len();
+      const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
+      if (instructions >= 0) {
+        output.className = "ok";
+        timing.textContent = `${dt} ms · ${instructions} ops`;
+        output.textContent = text || "(program exited with no output)";
+      } else {
+        output.className = "err";
+        timing.textContent = `${dt} ms · error`;
+        output.textContent = text || `Error code ${instructions}`;
+      }
+    }
+
+    document.getElementById("runBtn").addEventListener("click", runCode);
+    document.getElementById("shareBtn").addEventListener("click", () => {
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify({ profile: profile.value, code: getCode() }))));
+      const url = location.origin + location.pathname + "#code=" + encoded;
+      history.replaceState(null, "", "#code=" + encoded);
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      timing.textContent = "Share link copied!";
+    });
+
+    initWasm();
+  </script> </body> </html>
