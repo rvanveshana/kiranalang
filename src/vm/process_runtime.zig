@@ -1,6 +1,6 @@
 //! Cross-platform OS process execution & interactive console streaming (`kirana.process`).
-//! Uses a dedicated reader thread + condition variable per child so read_line and
-//! read_available enforce reliable millisecond timeouts on Windows, Linux, and macOS.
+//! Uses dedicated stdout + stderr reader threads with head-cursor ring buffering and
+//! condition variables for low-latency, reliable millisecond timeouts on Windows, Linux, and macOS.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -13,21 +13,61 @@ const storage = @import("object_storage.zig");
 const io_runtime = @import("host_io.zig");
 
 const max_buffer_bytes: usize = 4 * 1024 * 1024;
+const compact_threshold: usize = 64 * 1024;
+
+const StreamBuf = struct {
+    data: std.ArrayListUnmanaged(u8) = .empty,
+    head: usize = 0,
+    eof: bool = false,
+
+    fn slice(self: *const StreamBuf) []const u8 {
+        return self.data.items[self.head..];
+    }
+
+    fn len(self: *const StreamBuf) usize {
+        return self.data.items.len - self.head;
+    }
+
+    fn consume(self: *StreamBuf, n: usize) void {
+        self.head += n;
+        if (self.head >= self.data.items.len) {
+            self.data.items.len = 0;
+            self.head = 0;
+        } else if (self.head >= compact_threshold) {
+            const rem = self.data.items.len - self.head;
+            std.mem.copyForwards(u8, self.data.items[0..rem], self.data.items[self.head..]);
+            self.data.items.len = rem;
+            self.head = 0;
+        }
+    }
+
+    fn append(self: *StreamBuf, bytes: []const u8) void {
+        const room = max_buffer_bytes -| self.len();
+        const take = @min(bytes.len, room);
+        if (take > 0) self.data.appendSlice(std.heap.smp_allocator, bytes[0..take]) catch {};
+    }
+
+    fn deinit(self: *StreamBuf) void {
+        self.data.deinit(std.heap.smp_allocator);
+        self.head = 0;
+    }
+};
 
 pub const ProcessHandle = struct {
     io: std.Io,
     child: std.process.Child,
     mutex: std.Io.Mutex = .init,
     changed: std.Io.Condition = .init,
-    out_buf: std.ArrayListUnmanaged(u8) = .empty,
-    out_eof: bool = false,
-    reader_thread: ?std.Thread = null,
+    out_buf: StreamBuf = .{},
+    err_buf: StreamBuf = .{},
+    out_thread: ?std.Thread = null,
+    err_thread: ?std.Thread = null,
     exited: bool = false,
     exit_code: i64 = 0,
 
-    fn readerMain(self: *ProcessHandle) void {
-        var file = self.child.stdout orelse {
-            self.markEof();
+    fn drainPipe(self: *ProcessHandle, maybe_file: ?std.Io.File, target: *StreamBuf) void {
+        var file = maybe_file orelse {
+            self.markEof(target);
             return;
         };
         var rbuf: [4096]u8 = undefined;
@@ -36,21 +76,25 @@ pub const ProcessHandle = struct {
             const chunk = reader.interface.peekGreedy(1) catch break;
             if (chunk.len == 0) break;
             self.mutex.lockUncancelable(self.io);
-            const room = max_buffer_bytes -| self.out_buf.items.len;
-            const take = @min(chunk.len, room);
-            if (take > 0) {
-                self.out_buf.appendSlice(std.heap.smp_allocator, chunk[0..take]) catch {};
-                self.changed.broadcast(self.io);
-            }
+            target.append(chunk);
+            self.changed.broadcast(self.io);
             self.mutex.unlock(self.io);
             reader.interface.toss(chunk.len);
         }
-        self.markEof();
+        self.markEof(target);
     }
 
-    fn markEof(self: *ProcessHandle) void {
+    fn outReaderMain(self: *ProcessHandle) void {
+        self.drainPipe(self.child.stdout, &self.out_buf);
+    }
+
+    fn errReaderMain(self: *ProcessHandle) void {
+        self.drainPipe(self.child.stderr, &self.err_buf);
+    }
+
+    fn markEof(self: *ProcessHandle, target: *StreamBuf) void {
         self.mutex.lockUncancelable(self.io);
-        self.out_eof = true;
+        target.eof = true;
         self.changed.broadcast(self.io);
         self.mutex.unlock(self.io);
     }
@@ -64,11 +108,16 @@ pub const ProcessHandle = struct {
             f.close(self.io);
             self.child.stdin = null;
         }
-        if (self.reader_thread) |t| {
+        if (self.out_thread) |t| {
             t.join();
-            self.reader_thread = null;
+            self.out_thread = null;
         }
-        self.out_buf.deinit(std.heap.smp_allocator);
+        if (self.err_thread) |t| {
+            t.join();
+            self.err_thread = null;
+        }
+        self.out_buf.deinit();
+        self.err_buf.deinit();
         std.heap.smp_allocator.destroy(self);
     }
 };
@@ -114,7 +163,8 @@ pub fn spawn(vm: anytype, argv_val: Value) Error!Value {
     proc.* = .{ .io = io, .child = child };
     errdefer proc.closeAndDestroy();
 
-    proc.reader_thread = std.Thread.spawn(.{}, ProcessHandle.readerMain, .{proc}) catch return error.IoError;
+    proc.out_thread = std.Thread.spawn(.{}, ProcessHandle.outReaderMain, .{proc}) catch return error.IoError;
+    proc.err_thread = std.Thread.spawn(.{}, ProcessHandle.errReaderMain, .{proc}) catch return error.IoError;
 
     for (vm.processes.items, 0..) |*slot, idx| {
         if (slot.* == null) {
@@ -139,10 +189,26 @@ pub fn writeBytes(vm: anytype, handle: Value, data: []const u8, add_newline: boo
     return Value.nil();
 }
 
-pub fn readLine(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
+pub fn closeStdin(vm: anytype, handle: Value) Error!Value {
     if (is_freestanding) return error.IoError;
-    if (!timeout_val.isInt() or timeout_val.asInt() < 0) return error.TypeGuardFailed;
     const proc = try resolveProc(vm, handle);
+    if (proc.child.stdin) |f| {
+        f.close(proc.io);
+        proc.child.stdin = null;
+    }
+    return Value.nil();
+}
+
+pub fn isAlive(vm: anytype, handle: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const proc = try resolveProc(vm, handle);
+    proc.mutex.lockUncancelable(proc.io);
+    defer proc.mutex.unlock(proc.io);
+    return Value.fromBool(!proc.exited and !(proc.out_buf.eof and proc.err_buf.eof));
+}
+
+fn readLineFrom(vm: anytype, proc: *ProcessHandle, target: *StreamBuf, timeout_val: Value) Error!Value {
+    if (!timeout_val.isInt() or timeout_val.asInt() < 0) return error.TypeGuardFailed;
     const timeout_ns: i96 = @as(i96, timeout_val.asInt()) * std.time.ns_per_ms;
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + timeout_ns;
 
@@ -150,18 +216,17 @@ pub fn readLine(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
     defer proc.mutex.unlock(proc.io);
 
     while (true) {
-        if (std.mem.indexOfScalar(u8, proc.out_buf.items, '\n')) |nl| {
-            const line_end = if (nl > 0 and proc.out_buf.items[nl - 1] == '\r') nl - 1 else nl;
-            const res = try state.internString(vm, proc.out_buf.items[0..line_end]);
-            const remaining = proc.out_buf.items.len - (nl + 1);
-            if (remaining > 0) std.mem.copyForwards(u8, proc.out_buf.items[0..remaining], proc.out_buf.items[nl + 1 ..]);
-            proc.out_buf.items.len = remaining;
+        const cur = target.slice();
+        if (std.mem.indexOfScalar(u8, cur, '\n')) |nl| {
+            const line_end = if (nl > 0 and cur[nl - 1] == '\r') nl - 1 else nl;
+            const res = try state.internString(vm, cur[0..line_end]);
+            target.consume(nl + 1);
             return res;
         }
-        if (proc.out_eof) {
-            if (proc.out_buf.items.len == 0) return Value.nil();
-            const res = try state.internString(vm, std.mem.trimEnd(u8, proc.out_buf.items, "\r"));
-            proc.out_buf.items.len = 0;
+        if (target.eof) {
+            if (cur.len == 0) return Value.nil();
+            const res = try state.internString(vm, std.mem.trimEnd(u8, cur, "\r"));
+            target.consume(cur.len);
             return res;
         }
         const now = std.Io.Clock.now(.awake, proc.io).nanoseconds;
@@ -173,8 +238,56 @@ pub fn readLine(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
     }
 }
 
+fn readAvailableFrom(vm: anytype, proc: *ProcessHandle, target: *StreamBuf, timeout_val: Value) Error!Value {
+    if (!timeout_val.isInt() or timeout_val.asInt() < 0) return error.TypeGuardFailed;
+    const timeout_ns: i96 = @as(i96, timeout_val.asInt()) * std.time.ns_per_ms;
+    const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + timeout_ns;
+
+    proc.mutex.lockUncancelable(proc.io);
+    defer proc.mutex.unlock(proc.io);
+
+    while (target.len() == 0 and !target.eof) {
+        const now = std.Io.Clock.now(.awake, proc.io).nanoseconds;
+        if (now >= deadline) return error.TimedOut;
+        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch |err| {
+            if (err == error.Timeout) return error.TimedOut;
+            return error.Cancelled;
+        };
+    }
+    const cur = target.slice();
+    if (cur.len == 0) return Value.nil();
+    const res = try state.internString(vm, cur);
+    target.consume(cur.len);
+    return res;
+}
+
+pub fn readLine(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const proc = try resolveProc(vm, handle);
+    return readLineFrom(vm, proc, &proc.out_buf, timeout_val);
+}
+
 pub fn readAvailable(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
     if (is_freestanding) return error.IoError;
+    const proc = try resolveProc(vm, handle);
+    return readAvailableFrom(vm, proc, &proc.out_buf, timeout_val);
+}
+
+pub fn readErrLine(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const proc = try resolveProc(vm, handle);
+    return readLineFrom(vm, proc, &proc.err_buf, timeout_val);
+}
+
+pub fn readErrAvailable(vm: anytype, handle: Value, timeout_val: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const proc = try resolveProc(vm, handle);
+    return readAvailableFrom(vm, proc, &proc.err_buf, timeout_val);
+}
+
+pub fn readUntil(vm: anytype, handle: Value, marker: []const u8, timeout_val: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (marker.len == 0) return error.TypeGuardFailed;
     if (!timeout_val.isInt() or timeout_val.asInt() < 0) return error.TypeGuardFailed;
     const proc = try resolveProc(vm, handle);
     const timeout_ns: i96 = @as(i96, timeout_val.asInt()) * std.time.ns_per_ms;
@@ -183,7 +296,20 @@ pub fn readAvailable(vm: anytype, handle: Value, timeout_val: Value) Error!Value
     proc.mutex.lockUncancelable(proc.io);
     defer proc.mutex.unlock(proc.io);
 
-    while (proc.out_buf.items.len == 0 and !proc.out_eof) {
+    while (true) {
+        const cur = proc.out_buf.slice();
+        if (std.mem.indexOf(u8, cur, marker)) |pos| {
+            const take = pos + marker.len;
+            const res = try state.internString(vm, cur[0..take]);
+            proc.out_buf.consume(take);
+            return res;
+        }
+        if (proc.out_buf.eof) {
+            if (cur.len == 0) return Value.nil();
+            const res = try state.internString(vm, cur);
+            proc.out_buf.consume(cur.len);
+            return res;
+        }
         const now = std.Io.Clock.now(.awake, proc.io).nanoseconds;
         if (now >= deadline) return error.TimedOut;
         proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch |err| {
@@ -191,10 +317,6 @@ pub fn readAvailable(vm: anytype, handle: Value, timeout_val: Value) Error!Value
             return error.Cancelled;
         };
     }
-    if (proc.out_buf.items.len == 0) return Value.nil();
-    const res = try state.internString(vm, proc.out_buf.items);
-    proc.out_buf.items.len = 0;
-    return res;
 }
 
 pub fn kill(vm: anytype, handle: Value) Error!Value {
@@ -221,9 +343,13 @@ pub fn wait(vm: anytype, handle: Value) Error!Value {
         f.close(proc.io);
         proc.child.stdin = null;
     }
-    if (proc.reader_thread) |t| {
+    if (proc.out_thread) |t| {
         t.join();
-        proc.reader_thread = null;
+        proc.out_thread = null;
+    }
+    if (proc.err_thread) |t| {
+        t.join();
+        proc.err_thread = null;
     }
     var exit_code: i64 = 0;
     if (!proc.exited and proc.child.id != null) {

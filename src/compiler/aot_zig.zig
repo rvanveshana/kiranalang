@@ -9,13 +9,10 @@ const config = @import("kirana_config");
 pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
 pub const BuildKind = enum { executable, wasm, shared };
 pub const runtime_source = @embedFile("aot_rt.zig");
+pub const proc_runtime_source = @embedFile("aot_proc_rt.zig");
 
 pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError![]u8 {
     return emitZigForKind(allocator, module, .executable);
-}
-
-pub fn emitZigForTarget(allocator: std.mem.Allocator, module: *const ast.Module, is_wasm: bool) AotError![]u8 {
-    return emitZigForKind(allocator, module, if (is_wasm) .wasm else .executable);
 }
 
 pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, kind: BuildKind) AotError![]u8 {
@@ -25,6 +22,7 @@ pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, k
     try out.appendSlice(allocator,
         \\const std = @import("std");
         \\const rt = @import("kirana_aot_rt.zig");
+        \\const proc_rt = @import("kirana_aot_proc_rt.zig");
         \\const kiranaWriteStr = rt.kiranaWriteStr;
         \\const kiranaWriteVal = rt.kiranaWriteVal;
         \\const kiranaPrint = rt.kiranaPrint;
@@ -57,6 +55,7 @@ pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, k
 
     // Emit entry point or C-ABI shared library exports
     if (kind == .shared) {
+        try out.appendSlice(allocator, "export fn kirana_free_str(ptr: ?[*:0]u8) callconv(.c) void { proc_rt.freeCString(ptr); }\n");
         idx = 0;
         while (idx < module.statements.items.len) {
             const stmt = module.statements.items[idx];
@@ -268,31 +267,32 @@ const Emitter = struct {
     }
 
     fn emitSharedExport(self: *Emitter, f: anytype) AotError!void {
-        const export_name = unprefix(f.name);
-        const ret_t = zigType(f.return_type);
-        if (std.mem.eql(u8, ret_t, "[]const u8")) return;
-        for (self.module.parameters.items[f.params_first .. f.params_first + f.params_count]) |p| {
-            if (std.mem.eql(u8, zigType(p.annotation), "[]const u8")) return;
-        }
+        const ret_is_str = std.mem.eql(u8, zigType(f.return_type), "[]const u8");
+        const params = self.module.parameters.items[f.params_first .. f.params_first + f.params_count];
         try self.write("export fn ");
-        try self.writeIdent(export_name);
+        try self.writeIdent(unprefix(f.name));
         try self.write("(");
-        for (self.module.parameters.items[f.params_first .. f.params_first + f.params_count], 0..) |p, pi| {
+        for (params, 0..) |p, pi| {
             if (pi > 0) try self.write(", ");
             try self.writeIdent(p.name);
-            try self.write(": ");
-            try self.write(zigType(p.annotation));
+            try self.write(if (std.mem.eql(u8, zigType(p.annotation), "[]const u8")) ": ?[*:0]const u8" else ": ");
+            if (!std.mem.eql(u8, zigType(p.annotation), "[]const u8")) try self.write(zigType(p.annotation));
         }
-        try self.write(") callconv(.c) ");
-        try self.write(ret_t);
-        try self.write(" {\n    return ");
+        try self.write(if (ret_is_str) ") callconv(.c) ?[*:0]u8 {\n    return proc_rt.toCString(" else ") callconv(.c) ");
+        if (!ret_is_str) {
+            try self.write(zigType(f.return_type));
+            try self.write(" {\n    return ");
+        }
         try self.writeIdent(f.name);
         try self.write("(");
-        for (self.module.parameters.items[f.params_first .. f.params_first + f.params_count], 0..) |p, pi| {
+        for (params, 0..) |p, pi| {
             if (pi > 0) try self.write(", ");
+            const is_s = std.mem.eql(u8, zigType(p.annotation), "[]const u8");
+            if (is_s) try self.write("proc_rt.fromCString(");
             try self.writeIdent(p.name);
+            if (is_s) try self.write(")");
         }
-        try self.write(");\n}\n");
+        try self.write(if (ret_is_str) "));\n}\n" else ");\n}\n");
     }
 
     fn emitFunction(self: *Emitter, f: anytype) AotError!void {
@@ -708,6 +708,11 @@ const Emitter = struct {
                 .{ .k = "sum", .z = "rt.RtBuf.sum(" },
                 .{ .k = "encode", .z = "rt.jsonEncode(" },
                 .{ .k = "decode", .z = "rt.jsonDecode(" },
+                .{ .k = "start", .z = "proc_rt.procStart(" },
+                .{ .k = "close_stdin", .z = "proc_rt.procCloseStdin(" },
+                .{ .k = "is_alive", .z = "proc_rt.procIsAlive(" },
+                .{ .k = "kill", .z = "proc_rt.procKill(" },
+                .{ .k = "join", .z = "proc_rt.procJoin(" },
             };
             for (map1) |m| if (std.mem.eql(u8, name, m.k)) {
                 try self.write(m.z);
@@ -716,10 +721,22 @@ const Emitter = struct {
                 return true;
             };
         } else if (args.len == 2) {
+            if (std.mem.eql(u8, name, "write") or std.mem.eql(u8, name, "write_line")) {
+                try self.write("proc_rt.procWrite(");
+                try self.emitExpr(args[0], super_base);
+                try self.write(", ");
+                try self.emitExpr(args[1], super_base);
+                try self.write(if (std.mem.eql(u8, name, "write_line")) ", true)" else ", false)");
+                return true;
+            }
             const map2 = [_]Unary{
                 .{ .k = "alloc", .z = "rt.RtBuf.alloc(" },
                 .{ .k = "fill", .z = "rt.RtBuf.fill(" },
                 .{ .k = "dot", .z = "rt.RtBuf.dot(" },
+                .{ .k = "read_line", .z = "proc_rt.procReadLine(" },
+                .{ .k = "read_available", .z = "proc_rt.procReadAvailable(" },
+                .{ .k = "read_err_line", .z = "proc_rt.procReadErrLine(" },
+                .{ .k = "read_err_available", .z = "proc_rt.procReadErrAvailable(" },
             };
             for (map2) |m| if (std.mem.eql(u8, name, m.k)) {
                 try self.write(m.z);
@@ -729,6 +746,15 @@ const Emitter = struct {
                 try self.write(")");
                 return true;
             };
+        } else if (args.len == 3 and std.mem.eql(u8, name, "read_until")) {
+            try self.write("proc_rt.procReadUntil(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(", ");
+            try self.emitExpr(args[1], super_base);
+            try self.write(", ");
+            try self.emitExpr(args[2], super_base);
+            try self.write(")");
+            return true;
         }
         return false;
     }
@@ -749,10 +775,13 @@ fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
     if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
     const n = unprefix(raw_name);
     const wrappers = [_][]const u8{
-        "monotonic_ms", "wall_ms",     "sleep_ms",    "alloc",  "bytes_alloc",
-        "from_string",  "to_string",   "length",      "dtype",  "get",
-        "set",          "fill",        "slice",       "concat", "sum",
-        "dot",          "set_i64_str", "get_i64_str", "encode", "decode",
+        "monotonic_ms", "wall_ms",        "sleep_ms",    "alloc",         "bytes_alloc",
+        "from_string",  "to_string",      "length",      "dtype",         "get",
+        "set",          "fill",           "slice",       "concat",        "sum",
+        "dot",          "set_i64_str",    "get_i64_str", "encode",        "decode",
+        "run_cmd",      "exec",           "start",       "write",         "write_line",
+        "read_line",    "read_available", "read_until",  "read_err_line", "read_err_available",
+        "close_stdin",  "is_alive",       "kill",        "join",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;

@@ -347,6 +347,8 @@ pub fn main(init: std.process.Init) !void {
         const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_rt.zig", .data = aot_zig.runtime_source });
         defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_rt.zig") catch {};
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_proc_rt.zig", .data = aot_zig.proc_runtime_source });
+        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_proc_rt.zig") catch {};
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
         defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
         const target_is_win = if (build_target) |t| std.mem.indexOf(u8, t, "windows") != null else (@import("builtin").os.tag == .windows);
