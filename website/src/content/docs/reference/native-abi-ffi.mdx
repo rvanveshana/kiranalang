@@ -1,0 +1,82 @@
+---
+title: Native C-ABI & FFI Specification
+description: Formal C99 ABI header (include/kirana_abi.h), supported symbol signatures, platform dynamic loaders, and safety rules.
+---
+
+## Overview
+
+KiranaLang loads native shared libraries (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows) dynamically at runtime through `kirana.ffi` without recompiling the VM. External C, C++, Rust, or Zig extensions compile against the C99 header `include/kirana_abi.h`.
+
+## Header Definition (`include/kirana_abi.h`)
+
+```c
+#ifndef KIRANA_ABI_H
+#define KIRANA_ABI_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum KiranaDType {
+    KIRANA_DTYPE_U8  = 0,
+    KIRANA_DTYPE_I32 = 1,
+    KIRANA_DTYPE_I64 = 2,
+    KIRANA_DTYPE_F32 = 3,
+    KIRANA_DTYPE_F64 = 4
+} KiranaDType;
+
+typedef struct KiranaBufferView {
+    uint8_t *data;
+    size_t len;
+    size_t byte_len;
+    uint8_t dtype;
+} KiranaBufferView;
+
+typedef int64_t (*KiranaFnI64_1)(int64_t a);
+typedef int64_t (*KiranaFnI64_2)(int64_t a, int64_t b);
+typedef double  (*KiranaFnF64_2)(double a, double b);
+typedef int64_t (*KiranaFnCStrI64)(const char *text);
+typedef int64_t (*KiranaFnBufI64)(uint8_t *data, size_t len, uint8_t dtype);
+typedef double  (*KiranaFnBufF64)(uint8_t *data, size_t len, uint8_t dtype);
+typedef int64_t (*KiranaFnBuf2I64)(uint8_t *a_data, size_t a_len, uint8_t *b_data, size_t b_len, uint8_t dtype);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* KIRANA_ABI_H */
+```
+
+## Calling Convention & Argument Mapping
+
+All exported native symbols must use the platform C calling convention (`callconv(.c)` in Zig, `extern "C"` in C++).
+
+| `kirana.ffi` Function | C Function Type | Buffer / Value Semantics |
+| :--- | :--- | :--- |
+| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t)` | Return value must fit 48-bit signed `int` (`OverflowError` otherwise) |
+| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t, int64_t)` | Return value must fit 48-bit signed `int` |
+| `call_f64_2(lib, sym, a, b)` | `double fn(double, double)` | Accepts `float` or `int` arguments (promoted to `f64`) |
+| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char *)` | VM allocates a temporary NUL-terminated copy; strings containing embedded NUL raise `IoError` |
+| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t *, size_t, uint8_t)` | Zero-copy pointer to `buf.data` (`NULL` if `len == 0`), element count `len`, `KiranaDType` code |
+| `call_buf_f64(lib, sym, buf)` | `double fn(uint8_t *, size_t, uint8_t)` | Zero-copy pointer to `buf.data`, returns `f64` |
+| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t *, size_t, uint8_t *, size_t, uint8_t)` | Requires `a.dtype == b.dtype` (`TypeError` otherwise); zero-copy pointers to both buffers |
+
+## Platform Loader Implementation
+
+Defined in `src/vm/ffi_runtime.zig`:
+
+- **Linux / macOS / BSD**: uses Zig `std.DynLib` (`dlopen` / `dlsym` / `dlclose`).
+- **Windows**: uses Win32 `kernel32` (`LoadLibraryW` with UTF-8 to UTF-16LE conversion, `GetProcAddress`, `FreeLibrary`).
+- **WASM (`freestanding`)**: disabled; `open` and `call_*` raise `IoError`, `has_symbol` returns `false`.
+
+## Safety & Lifetime Rules
+
+- **Pointer validity**: Buffer pointers passed to `call_buf_*` are valid only for the duration of the native call. Native code must not retain pointers after returning or reallocate/free the VM-owned memory.
+- **In-place mutation**: Native code may mutate bytes within `data[0 .. len * elem_size(dtype)]` in place; changes are immediately visible in KiranaLang without copying.
+- **Validation limits**:
+  - Library paths must be 1..4096 bytes with no NUL bytes.
+  - Symbol names must be 1..255 bytes with no NUL bytes.
+- **Cleanup**: Open library handles are automatically closed when the VM shuts down (`Vm.deinit`), or explicitly via `kirana.ffi.close(lib)`.

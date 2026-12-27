@@ -1,0 +1,53 @@
+---
+title: kirana.inspect
+description: Runtime function reflection via fn_meta for routing, request validation, and dependency injection.
+---
+
+## Overview
+
+`kirana.inspect` (`lib/kirana/inspect.krn`, backed by `fnMetaDict` in `src/vm/host_calls.zig`) exposes compiled function signature metadata at runtime. Combined with expression decorators, it enables declarative HTTP routers, parameter validators, and dependency injectors without code generation.
+
+## API Reference
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `fn_meta(func)` | `dict` | `TypeError`, `InvalidFunctionError` | Returns metadata dictionary for a function or closure value |
+
+### Returned Dictionary Schema
+
+| Key | Type | Description |
+| :--- | :--- | :--- |
+| `"name"` | `string` | Unprefixed function name (internal module `@m<id>:` prefix stripped) |
+| `"arity"` | `int` | Total number of parameters |
+| `"fixed_count"` | `int` | Number of required positional parameters |
+| `"params"` | `list[str]` | Parameter names in declaration order (up to 64) |
+| `"param_types"` | `dict[str, str]` | Mapping from parameter name to its declared type annotation string |
+| `"return_type"` | `string` | Declared return type annotation string (or `""` if omitted) |
+
+## Runnable Example
+
+```python
+from kirana.inspect import fn_meta
+
+class UserDto:
+    public def init(name: str):
+        self.name = name
+
+def create_user(payload: UserDto, retries: int = 3) -> dict[str, any] | none:
+    return {"name": payload.name, "retries": retries}
+
+meta = fn_meta(create_user)
+print(meta.get("name"))
+print(meta.get("arity"))
+print(meta.get("fixed_count"))
+print(meta.get("params")[0])
+print(meta.get("param_types").get("payload"))
+print(meta.get("param_types").get("retries"))
+print(meta.get("return_type"))
+```
+
+## Errors & Limitations
+
+- Passing a non-function/non-closure value (such as an `int`, `string`, or class instance) raises `TypeError` (`TypeGuardFailed`).
+- At most 64 parameters are recorded per function.
+- Type annotations in `param_types` and `return_type` are returned as canonical strings (e.g. `"UserDto"`, `"dict[str, any] | none"`), not reified type objects.

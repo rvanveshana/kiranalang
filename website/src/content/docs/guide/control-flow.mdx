@@ -1,102 +1,82 @@
 ---
-title: Control Flow & Loops
-description: Conditionals (if/elif/else), while loops, for-in loops, range(), break, continue, and pass.
+title: Control Flow
+description: Conditional branches, while loops, for-in iteration, zero-allocation range loops, and loop transfer statements.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Overview
 
-## Conditionals (`if` / `elif` / `else`)
+Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentation. Conditions are evaluated by truthiness (`false`, `none`, `0`, and `0.0` are falsy; all other values are truthy).
 
-Blocks are delimited by `:` and 4-space indentation. Multiple `elif` branches chain cleanly.
+## Exact Syntax
 
-<Tabs>
-  <TabItem label="English (Default)">
 ```python
-def grade(score: int):
-    if score >= 90:
-        return "A"
-    elif score >= 75:
-        return "B"
-    elif score >= 60:
-        return "C"
-    else:
-        return "D"
+if condition:
+    ...
+elif other_condition:
+    ...
+else:
+    ...
 
-print(grade(82))
+while condition:
+    ...
+
+for item in iterable:
+    ...
+
+for i in range(stop):
+    ...
+for i in range(start, stop):
+    ...
+for i in range(start, stop, step):
+    ...
 ```
-  </TabItem>
-  <TabItem label="Kannada Unicode">
-```python
-# kirana: language=kn
-ಕ್ರಿಯೆ ದರ್ಜೆ(ಅಂಕ: ಸಂಖ್ಯೆ):
-    ಆದರೆ ಅಂಕ >= 90:
-        ಕೊಡು "A"
-    ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 75:
-        ಕೊಡು "B"
-    ಇಲ್ಲದಿದ್ದರೆ ಅಂಕ >= 60:
-        ಕೊಡು "C"
-    ಇಲ್ಲ:
-        ಕೊಡು "D"
 
-ಮುದ್ರಿಸು(ದರ್ಜೆ(82))
-```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-# kirana: language=kn
-kriya darje(anka: sankhye):
-    adre anka >= 90:
-        kodu "A"
-    inadre anka >= 75:
-        kodu "B"
-    inadre anka >= 60:
-        kodu "C"
-    illa:
-        kodu "D"
+Loop transfer and no-op statements:
 
-mudrisu(darje(82))
-```
-  </TabItem>
-</Tabs>
+- `break` — exits the innermost enclosing `while` or `for` loop
+- `continue` — jumps to the next iteration of the innermost loop
+- `pass` — empty statement placeholder for syntactically required blocks
 
-## `while` Loops
+## Semantics & Edge Cases
+
+### Zero-Allocation `range`
+
+When `range(...)` (`shreni` / `ಶ್ರೇಣಿ`) is used directly in a `for` header, the compiler lowers it to dedicated integer loop bytecode without allocating a list:
+
+- `range(stop)` iterates from `0` while `i < stop` with step `1`.
+- `range(start, stop)` iterates from `start` while `i < stop` with step `1`.
+- `range(start, stop, step)` iterates while `i < stop` (for `step > 0`) or `i > stop` (for `step < 0`).
+- `step == 0` raises a runtime error.
+
+### Chained Comparisons
+
+Comparisons such as `0 < x < 10` evaluate left-to-right and check both bounds (`0 < x and x < 10`).
+
+## Runnable Example
 
 ```python
+total = 0
+for i in range(1, 11):
+    if i % 2 == 0:
+        continue
+    if i > 7:
+        break
+    total = total + i
+
+print(total)
+
+items = ["a", "b", "c"]
+for ch in items:
+    print(ch)
+
 n = 3
 while n > 0:
     print(n)
     n = n - 1
 ```
 
-Kanglish: `vargu n > 0:` · Kannada Unicode: `ವರೆಗೆ n > 0:`
+## Errors & Limitations
 
-## `for` Loops & `range()`
-
-Iterate over any list, tuple, set, or use the zero-allocation `range` (`shreni` / `ಶ್ರೇಣಿ`) special form inside `for`:
-
-```python
-# Zero-allocation integer range: range(stop), range(start, stop), range(start, stop, step)
-total = 0
-for i in range(1, 6, 1):
-    total = total + i
-print(total)
-
-# Iterating over a collection
-for item in ["a", "b", "c"]:
-    print(item)
-```
-
-## `break`, `continue`, and `pass`
-
-- `break` (`nillu` / `ನಿಲ್ಲು`) — exits the innermost loop.
-- `continue` (`munde` / `ಮುಂದೆ`) — jumps to the next iteration.
-- `pass` (`bidu` / `ಬಿಡು`) — intentional no-op placeholder inside an empty block.
-
-```python
-for i in range(0, 10):
-    if i == 2:
-        continue
-    if i == 5:
-        break
-    print(i)
-```
+- Using `break` or `continue` outside a `while` or `for` loop is a compile-time error (`BreakOutsideLoop`, `ContinueOutsideLoop`).
+- `for ... else` and `while ... else` clauses are not supported.
+- Pattern matching (`match`/`case`) is not part of the current language.

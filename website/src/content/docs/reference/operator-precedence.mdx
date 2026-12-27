@@ -1,0 +1,68 @@
+---
+title: Operator Precedence & Semantics
+description: Exact Pratt-parser binding powers, associativity, checked integer arithmetic, equality, and truthiness rules.
+---
+
+## Overview
+
+Expression parsing uses a Pratt parser defined in `src/parser/precedence.zig` and `src/parser/parser_expressions.zig`. Every binary operator is left-associative (`right_bp = left_bp + 1`).
+
+## Operator Precedence Table
+
+Listed from **highest** precedence (tightest binding) to **lowest**:
+
+| Level | Category | Operators | Associativity |
+| :---: | :--- | :--- | :--- |
+| 1 | Primary & Postfix | literals, identifiers, `(expr)`, `[...]`, `{...}`, `obj.attr`, `fn(args)`, `seq[i]`, `seq[a:b]` | Left-to-right |
+| 2 | Unary Prefix | `-x`, `not x` (`alla`/`ಅಲ್ಲ`), `async expr`, `await expr` | Right-to-left |
+| 3 | Multiplicative (`bp = 50`) | `*`, `/`, `%` | Left-to-right |
+| 4 | Additive (`bp = 40`) | `+`, `-` | Left-to-right |
+| 5 | Comparison, Membership & Identity (`bp = 30`) | `==`, `!=`, `<`, `<=`, `>`, `>=`, `in` (`alli`/`ಅಲ್ಲಿ`), `is` (`ide`/`ಇದೆ`) | Left-to-right (chained) |
+| 6 | Logical AND (`bp = 20`) | `and` (`mattu`/`ಮತ್ತು`) | Left-to-right (short-circuit) |
+| 7 | Logical OR (`bp = 10`) | `or` (`athva`/`ಅಥವಾ`) | Left-to-right (short-circuit) |
+
+:::note
+Logical `not` binds looser than comparison operators in condition expressions so `not a == b` parses as `not (a == b)`.
+:::
+
+## Arithmetic Semantics
+
+### Checked 48-Bit Integer Arithmetic
+
+Integer operations (`src/vm/integer_arithmetic.zig`) share identical rules for runtime execution and compile-time constant folding:
+
+- **Range**: `min = -140737488355328` (`-2^47`), `max = 140737488355327` (`2^47 - 1`).
+- **Overflow**: `+`, `-`, `*`, and unary `-` check both 64-bit overflow and 48-bit bounds, raising `OverflowError` (`IntegerOutOfRange`).
+- **Division (`/`) and Modulo (`%`)**:
+  - When both operands are `int`, `/` uses **truncating** division (`@divTrunc`, rounding toward zero) and `%` uses truncated remainder (`@rem`).
+  - Dividing or taking modulo by `0` raises `ZeroDivisionError` (`DivisionByZero`).
+  - When either operand is `float`, arithmetic promotes to IEEE-754 `f64`.
+- **String concatenation**: `str + str` concatenates two strings.
+
+## Equality & Hashing
+
+- `int` and `float` compare by numeric value (`1 == 1.0` is `true`).
+- `Value.hash` normalizes `-0.0` to `0.0` and finite integer-valued floats in the 48-bit integer range to their integer representation so dictionary/set lookups remain consistent with `==`.
+- Strings compare by UTF-8 byte content.
+
+## Truthiness
+
+Implemented in `Value.truthy` (`src/vm/value.zig`):
+
+| Value | Truthiness |
+| :--- | :---: |
+| `none` | `false` |
+| `false` | `false` |
+| `true` | `true` |
+| `0`, `0.0` | `false` |
+| Non-zero `int` or `float` | `true` |
+| Handles (strings, collections, objects, functions, buffers) | `true` |
+
+## Unsupported Operators
+
+The following operators are intentionally not part of the grammar:
+
+- Floor division (`//`)
+- Power operator (`**`) — use `kirana.math.pow_int(base, exp)`
+- Compound assignments (`+=`, `-=`, `*=`, `/=`)
+- Bitwise operators (`&`, `|`, `^`, `<<`, `>>`, `~`)

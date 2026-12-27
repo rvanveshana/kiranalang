@@ -1,66 +1,87 @@
 ---
 title: Strings & Collections
-description: UTF-8 strings, f-strings, raw/multiline strings, lists, tuples, sets, dictionaries, slicing, and built-in methods.
+description: Immutable UTF-8 codepoint-indexed strings, lists, tuples, sets, dictionaries, slicing, and built-in methods.
 ---
 
-## Strings
+## Overview
 
-KiranaLang strings are immutable UTF-8 values indexed by **Unicode codepoints** (so Kannada Unicode indexing, slicing, `.length()`, and `.find()` are all codepoint-accurate).
+KiranaLang provides immutable UTF-8 strings and four built-in collection types: mutable `list`, immutable `tuple`, unique-element `set`, and hash-table `dict`. All string operations are indexed by Unicode codepoint rather than raw UTF-8 byte offset.
 
-- **Quotes**: `'single'`, `"double"`, `'''triple single'''`, `"""triple double"""`
-- **Raw strings**: `r"C:\path\no\escape"` or `R'raw'`
-- **F-strings**: `f"Sum = {a + b}, len = {word.length()}"` (supports arbitrary expressions, calls, slices, and collections)
+## Exact Syntax
+
+### String Literals
+
+- Single or double quotes: `'text'`, `"text"`
+- Triple-quoted multiline strings: `'''...'''`, `"""..."""`
+- Raw strings (no escape processing): `r"C:\dir\file"`, `R'raw'`
+- Formatted strings (f-strings): `f"value = {expr}"`
+
+### Collection Literals & Indexing
+
+```python
+items = [10, 20, 30]         # list (mutable)
+pair = (10, 20)              # tuple (immutable)
+unique = {1, 2, 3}           # set (mutable, unique elements)
+mapping = {"k": 1, "m": 2}   # dict (mutable key-value map)
+
+first = items[0]
+sub = items[0:2]
+```
+
+## Semantics & Edge Cases
+
+### Codepoint-Accurate UTF-8 Strings
+
+`"ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")` returns `8` (the Unicode codepoint index) rather than the UTF-8 byte offset. `.length()`, indexing `s[i]`, and slicing `s[start:end]` all operate on codepoints. Strings are capped at 16 MiB (`max_string_bytes`).
+
+### Equality & Hashing in Dictionaries and Sets
+
+Numeric keys follow cross-type numeric equality: integer `1` and float `1.0` hash identically and compare equal (`Value.hash` normalizes finite integer-valued floats in the 48-bit range to the corresponding integer representation).
+
+## Built-In Method Reference
+
+| Category | English | Kanglish | Kannada Unicode | Arity |
+| :--- | :--- | :--- | :--- | :---: |
+| String | `lower()`, `upper()`, `strip()` | `chikku()`, `doddu()`, `kadi()` | `ಚಿಕ್ಕದು()`, `ದೊಡ್ಡದು()`, `ಕಡಿ()` | 0 |
+| String | `find(sub)`, `split(sep)`, `join(list)` | `huduk(sub)`, `ode(sep)`, `jote(list)` | `ಹುಡುಕು(sub)`, `ಒಡೆ(sep)`, `ಜೊತೆ(list)` | 1 |
+| String | `replace(old, new)` | `badla(old, new)` | `ಬದಲಿಸು(old, new)` | 2 |
+| All | `length()` | `gatra()` | `ಗಾತ್ರ()` | 0 |
+| List | `append(x)`, `remove(x)`, `contains(x)` | `serisu(x)`, `tegi(x)`, `olagide(x)` | `ಸೇರಿಸು(x)`, `ತೆಗೆ(x)`, `ಒಳಗಿದೆ(x)` | 1 |
+| List | `insert(i, x)` | `haku(i, x)` | `ಹಾಕು(i, x)` | 2 |
+| List | `pop()`, `clear()`, `count()`, `reverse()`, `sort()` | `kithu()`, `khaali()`, `enisu()`, `ultha()`, `jodisu()` | `ಕಿತ್ತು()`, `ಖಾಲಿ()`, `ಎಣಿಸು()`, `ಉಲ್ಟಾ()`, `ಜೋಡಿಸು()` | 0 |
+| Dict | `get(k)`, `pop(k)`, `remove(k)`, `contains(k)` | `tago(k)`, `kithu(k)`, `tegi(k)`, `olagide(k)` | `ತಗೋ(k)`, `ಕಿತ್ತು(k)`, `ತೆಗೆ(k)`, `ಒಳಗಿದೆ(k)` | 1 |
+| Dict | `update(k, v)` | `badala(k, v)` | `ನವೀಕರಿಸು(k, v)` | 2 |
+| Dict | `keys()`, `values()`, `items()`, `clear()`, `count()` | `kili()`, `bele()`, `jodi()`, `khaali()`, `enisu()` | `ಕೀಲಿ()`, `ಬೆಲೆ()`, `ಜೋಡಿ()`, `ಖಾಲಿ()`, `ಎಣಿಸು()` | 0 |
+| Set | `union(s)`, `intersection(s)`, `difference(s)` | `koodu(s)`, `ondu(s)`, `bere(s)` | `ಕೂಡು(s)`, `ಒಂದು(s)`, `ಬೇರೆ(s)` | 1 |
+
+## Runnable Example
 
 ```python
 s = "  KiranaLang  "
-print(s.strip().upper())         # KIRANALANG
-print("a,b,c".split(","))        # <array>
-print("-".join(["x", "y", "z"])) # x-y-z
-print("ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ")) # 8 (codepoint index)
-print("KiranaLang"[0:6])         # Kirana
-```
+print(s.strip().upper())
+print("-".join(["x", "y", "z"]))
+print("KiranaLang"[0:6])
 
-## Lists, Tuples, Sets & Dictionaries
-
-```python
-# List (mutable)
 nums = [3, 1, 2]
 nums.append(4)
 nums.sort()
-nums.reverse()
-print(nums.length())  # 4
-print(nums[0:2])      # slice
+print(nums.length())
+print(nums[0])
 
-# Tuple (immutable sequence)
-point = (10, 20)
-print(point[0])       # 10
-
-# Set (unique elements)
-a = {1, 2, 3}
-b = {2, 3, 4}
-print(a.union(b).length())        # 4
-print(a.intersection(b).length()) # 2
-print(a.difference(b).length())   # 1
-
-# Dictionary (key-value map)
 user = {"name": "Kirana", "role": "dev"}
 user.update("lang", "zig")
-print(user.get("name"))           # Kirana
-print(user.contains("role"))      # true
+print(user.get("name"))
+print(user.contains("lang"))
+
+a = {1, 2, 3}
+b = {2, 3, 4}
+print(a.union(b).length())
+print(a.intersection(b).length())
 ```
 
-## Complete Built-In Method Table
+## Errors & Limitations
 
-| Category | English | Kanglish | Kannada Unicode | Args |
-| :--- | :--- | :--- | :--- | :---: |
-| **String** | `lower`, `upper`, `strip` | `chikku`, `doddu`, `kadi` | `ಚಿಕ್ಕದು`, `ದೊಡ್ಡದು`, `ಕಡಿ` | 0 |
-| **String** | `find(sub)`, `split(sep)`, `join(list)` | `huduk`, `ode`, `jote` | `ಹುಡುಕು`, `ಒಡೆ`, `ಜೊತೆ` | 1 |
-| **String** | `replace(old, new)` | `badla` | `ಬದಲಿಸು` | 2 |
-| **All** | `length()` | `gatra()` | `ಗಾತ್ರ()` | 0 |
-| **List** | `append(x)`, `remove(x)`, `contains(x)` | `serisu`, `tegi`, `olagide` | `ಸೇರಿಸು`, `ತೆಗೆ`, `ಒಳಗಿದೆ` | 1 |
-| **List** | `insert(i, x)` | `haku` | `ಹಾಕು` | 2 |
-| **List** | `pop()`, `clear()`, `count()`, `reverse()`, `sort()` | `kithu`, `khaali`, `enisu`, `ultha`, `jodisu` | `ಕಿತ್ತು`, `ಖಾಲಿ`, `ಎಣಿಸು`, `ಉಲ್ಟಾ`, `ಜೋಡಿಸು` | 0 |
-| **Dict** | `get(k)`, `pop(k)`, `remove(k)`, `contains(k)` | `tago`, `kithu`, `tegi`, `olagide` | `ತಗೋ`, `ಕಿತ್ತು`, `ತೆಗೆ`, `ಒಳಗಿದೆ` | 1 |
-| **Dict** | `update(k, v)` | `badala` | `ನವೀಕರಿಸು` | 2 |
-| **Dict** | `keys()`, `values()`, `items()`, `clear()`, `count()` | `kili`, `bele`, `jodi`, `khaali`, `enisu` | `ಕೀಲಿ`, `ಬೆಲೆ`, `ಜೋಡಿ`, `ಖಾಲಿ`, `ಎಣಿಸು` | 0 |
-| **Set** | `union(s)`, `intersection(s)`, `difference(s)` | `koodu`, `ondu`, `bere` | `ಕೂಡು`, `ಒಂದು`, `ಬೇರೆ` | 1 |
+- Out-of-bounds indexing raises `IndexError` (`InvalidIndex`).
+- Looking up a missing key with `dict[key]` or `dict.get(key)` raises `KeyError` (`MissingKey`); guard with `dict.contains(key)` first.
+- Exceeding the 16 MiB string limit raises `StringTooLongError`.
+- For binary byte arrays or unboxed numeric arrays, use `kirana.buffers` instead of `list`.

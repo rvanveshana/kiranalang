@@ -1,52 +1,78 @@
 ---
-title: Colorless Async & Channels
-description: Caller-side async/await concurrency, cooperative sleep, and bounded channels via kirana.tasks.
+title: Async, Tasks & Channels
+description: Colorless async/await task spawning, cooperative sleep, bounded channels, timeouts, cancellation, and task isolation.
 ---
 
-## Colorless Caller-Side `async` / `await`
+## Overview
 
-KiranaLang has **no function coloring**: every function is a normal `def` (`kriya` / `ಕ್ರಿಯೆ`). Callers decide whether to run a call synchronously or concurrently at the call site using `async` (`spawn` / `asama` / `horabidu` / `ಅಸಮ` / `ಹೊರಬಿಡು`) and `await` (`wait` / `kaayu` / `ಕಾಯು`):
+KiranaLang uses **colorless concurrency**: functions are declared with ordinary `def` (`kriya` / `ಕ್ರಿಯೆ`) without a special async function marker. Concurrency is chosen at the call site with `async` (`spawn`) and `await` (`wait`). Tasks run cooperatively on a work-stealing scheduler with isolated per-task VM heaps.
+
+## Exact Syntax
 
 ```python
-def work(n: int):
-    sleep(5)
-    return n * n
+# Spawn a task from any normal function
+task = async work(arg1, arg2)
 
-# Synchronous call
-print(work(4))  # 16
+# Wait for its result
+value = await task
 
-# Concurrent call-site spawning
-t1 = async work(5)
-t2 = async work(6)
-print(await t1 + await t2)  # 61
+# Cooperative suspension (milliseconds)
+sleep(20)
 ```
 
-## Bounded Channels & Task Control (`kirana.tasks`)
+Channel and task lifecycle operations are exposed through `kirana.tasks`:
 
 ```python
-from kirana.tasks import channel, send, receive, close, wait_for, done, cancel
+from kirana.tasks import channel, send, receive, close, cancel, done, wait_for, send_for, receive_for, release
+```
+
+## Semantics & Edge Cases
+
+### Heap Isolation (No Shared Mutable State)
+
+Each spawned task executes in its own isolated VM heap. Values passed as task arguments, returned from `await`, or sent over a `channel` are serialized into an immutable copy graph (`transfer.Packet`) and materialized into the receiving VM's heap:
+
+- Scalars, strings, lists, tuples, sets, dicts, closures, cells, instances, exceptions, and `ManagedBuffer`s are deep-copied while preserving internal aliasing and cycles.
+- Channel handles can be transferred into spawned tasks (via `async`), retaining a reference-counted shared channel.
+- Channels **cannot** be sent as messages through another channel (`UnsupportedTransfer` / `TypeError`).
+- Transfer packets are bounded to **8 MiB**, **65,536 nodes**, and **depth 256** (`ResourceLimitError` if exceeded).
+
+### Blocking Host I/O Offloading
+
+Inside a cooperative task, host builtins marked blocking (`read_text`, `write_text`, `env_get`, `http_request`, `http_request_headers`) automatically offload to the worker pool and suspend the task until completion without blocking other tasks.
+
+### Timeouts & Cancellation
+
+- `wait_for(task, timeout_ms)` waits up to `timeout_ms` milliseconds and raises `TimeoutError` (`TimedOut`) on expiry.
+- `cancel(task)` requests cancellation; awaiting a cancelled task raises `CancelledError`.
+- `send_for(ch, value, timeout_ms)` and `receive_for(ch, timeout_ms)` bound channel operations by a deadline.
+- `close(ch)` closes the channel; further sends or drained receives raise `ChannelClosedError`.
+
+## Runnable Example
+
+```python
+from kirana.tasks import channel, send, receive, close
+
+def producer(ch, count: int):
+    for i in range(1, count + 1):
+        send(ch, i * 10)
+    close(ch)
+    return count
 
 ch = channel(4)
+t = async producer(ch, 3)
 
-def producer(c):
-    send(c, 10)
-    send(c, 20)
-    close(c)
-    return 2
+total = 0
+for _ in range(3):
+    total = total + receive(ch)
 
-task = async producer(ch)
-first = receive(ch)
-second = receive(ch)
-count = await task
-print(first + second + count)  # 32
+produced = await t
+print(produced)
+print(total)
 ```
 
-### All `kirana.tasks` Functions
-- `channel(capacity: int)` — create a bounded channel
-- `send(ch, value)` / `receive(ch)` — blocking cooperative send/receive
-- `send_for(ch, value, timeout_ms: int)` / `receive_for(ch, timeout_ms: int)` — timeout-bounded channel operations
-- `close(ch)` — close a channel
-- `wait_for(task, timeout_ms: int)` — await a task with timeout
-- `done(task)` — returns `true` if the task completed
-- `cancel(task)` — request task cancellation
-- `release(task)` — explicitly release a finished task slot
+## Errors & Limitations
+
+- `channel(capacity)` requires `capacity > 0`; passing `<= 0` raises `TypeError` (`TypeGuardFailed`).
+- On `wasm32-freestanding` (browser playground), multi-threaded task scheduling is disabled.
+- `async`/`await` and channels are VM features and are not supported in native AOT mode (`kirana build`).

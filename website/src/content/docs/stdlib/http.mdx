@@ -1,0 +1,100 @@
+---
+title: kirana.http
+description: HTTP/1.1 and HTTPS/TLS client with custom headers, concurrent multi-worker HTTP server, request/query/header helpers, and CGI mode.
+---
+
+## Overview
+
+`kirana.http` (`lib/kirana/http.krn`, backed by `src/vm/http_runtime.zig`) provides two surfaces:
+
+1. **HTTP/1.1 & HTTPS/TLS Client** — outbound requests with TLS, custom request headers, automatic gzip/deflate decompression, and structured response dictionaries.
+2. **Server & CGI Request/Response Context** — handler helpers for `kirana serve` (concurrent multi-worker TCP server) and `kirana cgi` (serverless CGI execution).
+
+## Client API
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `request(method: string, url: string, body: string, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | Sends an HTTP/HTTPS request |
+| `request_with_headers(method: string, url: string, body: string, headers, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | Sends a request with custom `headers` (`dict[str, str]` or `none`) |
+| `get(url: string, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | `GET` request with empty body |
+| `post(url: string, body: string, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | `POST` request with `body` |
+| `put(url: string, body: string, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | `PUT` request with `body` |
+| `delete(url: string, timeout_ms: int = 5000)` | `dict` | `TypeError`, `IoError` | `DELETE` request with empty body |
+
+### Client Semantics & Limits
+
+- **Supported methods**: `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`. Any other string raises `TypeError`.
+- **Schemes**: `http://` (default port `80`) and `https://` (default port `443`, native TLS via `std.http.Client`).
+- **Timeout range**: `timeout_ms` must satisfy `1 <= timeout_ms <= 300000` (`TypeError` otherwise).
+- **Compression**: `identity`, `gzip`, and `deflate` response bodies are decompressed automatically.
+- **Response size limit**: Maximum response body is **8 MiB** (`IoError` if exceeded).
+- **Async offloading**: Both `request` and `request_with_headers` are marked blocking and offload to the scheduler worker pool when called inside `async` tasks.
+- **Response dictionary keys**:
+
+| Key | Type | Description |
+| :--- | :--- | :--- |
+| `"status"` | `int` | HTTP status code (e.g. `200`, `404`) |
+| `"ok"` | `bool` | `true` when `200 <= status < 300` |
+| `"body"` | `string` | Response body bytes |
+| `"url"` | `string` | Request URL |
+| `"headers"` | `dict[str, str]` | Response headers with lowercased header names |
+
+## Server & CGI API
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `req_method()` | `string` | — | HTTP method (defaults to `"GET"` outside server/CGI) |
+| `req_path()` | `string` | — | Raw request target including query string (defaults to `"/"`) |
+| `req_body()` | `string` | — | Request body string (max 4 MiB in server/CGI) |
+| `req_headers()` | `dict[str, str]` | `IoError` | Parsed request headers with lowercased names |
+| `req_query()` | `dict[str, str]` | `IoError` | URL-decoded query string parameters (`+` and `%XX` decoded) |
+| `set_header(name: string, value: string)` | `none` | `IoError` | Adds a response header (setting `Content-Type` overrides the default content type); rejects CR/LF or `:` in `name` |
+| `respond(status: int, body: string)` | `none` | `TypeError` | Sets response status (`100..599`) and text body (default `text/plain; charset=utf-8`) |
+| `respond_json(status: int, data)` | `none` | `TypeError`, `JsonError` | JSON-encodes `data`, sets `Content-Type: application/json; charset=utf-8`, and sets status (`100..599`) |
+
+## Running the Concurrent HTTP Server
+
+```bash
+kirana serve api.krn --host 127.0.0.1 --port 8080
+```
+
+- The `.krn` module is compiled to bytecode **once** at startup.
+- Each incoming TCP connection is dispatched to the multi-worker `Scheduler` pool (queue capacity 1024) and executed in a fresh isolated `Vm` instance (`serveOnce`), so concurrent requests cannot corrupt each other's state.
+- If a handler does not call `respond` or `respond_json`, the module's final expression value is returned as `200 OK` (`text/plain; charset=utf-8`).
+
+## Serverless CGI Mode
+
+```bash
+REQUEST_METHOD=GET PATH_INFO=/items QUERY_STRING="page=2" kirana cgi api.krn
+```
+
+Reads `REQUEST_METHOD`, `PATH_INFO`, `QUERY_STRING`, and `CONTENT_LENGTH` (with body from `stdin`, up to 4 MiB), executes the module once, and writes CGI `Status:`, `Content-Type:`, custom headers, and body to `stdout`.
+
+## Runnable Example
+
+This handler runs cleanly under `kirana run` (using default request context), `kirana serve`, and `kirana cgi`:
+
+```python
+from kirana.http import req_method, req_path, req_headers, req_query, set_header, respond_json
+
+method = req_method()
+path = req_path()
+headers = req_headers()
+query = req_query()
+
+set_header("X-Service", "kirana-api")
+respond_json(200, {
+    "method": method,
+    "path": path,
+    "header_count": headers.length(),
+    "query_count": query.length()
+})
+print(method)
+print(path)
+```
+
+## Errors & Limitations
+
+- `kirana.http` is unavailable on `wasm32-freestanding` (`IoError`).
+- The built-in server speaks HTTP/1.1 with `Connection: close` (no HTTP/2, WebSockets, or built-in server-side TLS termination; place behind a reverse proxy such as Nginx or Caddy for production HTTPS).
+- URLs and custom headers containing CR/LF characters are rejected with `IoError` to prevent header injection.

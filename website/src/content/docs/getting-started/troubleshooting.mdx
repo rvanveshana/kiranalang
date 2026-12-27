@@ -1,36 +1,73 @@
 ---
 title: Troubleshooting & FAQ
-description: Solutions for common KiranaLang compiler, runtime, module, LSP, and AOT errors.
+description: Common compiler, module resolution, runtime, AOT, and FFI errors and how to resolve them.
 ---
 
-## Common Errors & Fixes
+## Module Not Found (`KIRANA-MODULE-001`)
 
-### `MixedLanguageKeyword`
-**Cause:** You used a Kannada/Kanglish keyword in an English file (default), or an English keyword in a `# kirana: language=kn` file.
-**Fix:**
-- For Kannada Unicode or Kanglish files, add `# kirana: language=kn` on **line 1** (or pass `--lang kn`).
-- For English files, use English keywords (no header needed).
+**Symptom:** `FileNotFound: imported module file was not found` when importing `kirana.*` modules.
 
-### `TabIndentation`
-**Cause:** A line starts with a tab character (`\t`).
-**Fix:** Use spaces (4 spaces per indentation level), or run `kirana fmt <file.krn>` to convert leading tabs to 4 spaces automatically.
+**Cause:** The loader searches relative to the importing file, then `lib/`, then `.kirana/deps/`, then `KIRANA_PATH`. Running `kirana` from a directory that does not contain `lib/kirana/` fails unless `KIRANA_PATH` is set.
 
-### `FileNotFound` when importing `kirana.*`
-**Cause:** `kirana` searches `./lib/` relative to the current working directory for `kirana.*` stdlib modules.
-**Fix:** Run `kirana` from the repository root (where `lib/kirana/` exists), or copy `lib/` alongside your project.
+**Fix:** Run from the repository/release root, or set `KIRANA_PATH` to the directory containing `kirana/`:
 
-### `OverflowError (512): integer exceeded 48-bit signed range`
-**Cause:** KiranaLang integers are NaN-boxed 48-bit signed integers (`-140737488355328` to `140737488355327`).
-**Fix:** Use `float` (64-bit IEEE-754) for values outside the 48-bit integer range.
+```bash
+export KIRANA_PATH="/path/to/kirana/lib"
+```
 
-### `kirana.http.get("https://...")` fails with `IoError`
-**Cause:** The built-in HTTP/1.1 client currently supports plaintext `http://` URLs only (TLS/HTTPS is not yet bundled).
-**Fix:** Use `http://` endpoints (e.g. local services or reverse-proxied endpoints).
+```powershell
+$env:KIRANA_PATH = "C:\path\to\kirana\lib"
+```
 
-### `kirana build` fails with `UnsupportedAotConstruct`
-**Cause:** The Zig/LLVM AOT backend (`kirana build`) targets numeric, control-flow (`if`/`while`), function, and basic OOP workloads. Dynamic collections, `for` loops, `try`/`except`, `import`, f-strings, closures, and `async`/`await` run on the bytecode VM (`kirana run`).
-**Fix:** Use `kirana run` for full-feature programs, and ensure `zig` is on your `PATH` when using `kirana build`.
+## Keyword / Profile Mismatch (`KIRANA-PARSE-001`)
 
-### VS Code shows `Could not start 'kirana-lsp'`
-**Cause:** `kirana-lsp` is not built or not on `PATH`.
-**Fix:** Run `zig build lsp -Doptimize=ReleaseFast` from the repo root and set `kirana.lspPath` in VS Code Settings to the full path of `zig-out/bin/kirana-lsp` (or `kirana-lsp.exe` on Windows).
+**Symptom:** `UnexpectedToken` on `kriya`, `adre`, `ಕ್ರಿಯೆ`, or `ಆದರೆ`.
+
+**Cause:** `.krn` files default to the English profile (`en`).
+
+**Fix:** Add `# kirana: language=kn` on line 1 of the file, or run with `--lang kn`.
+
+## Integer Overflow (`OverflowError` / `IntegerOutOfRange`)
+
+**Symptom:** Runtime error when computing integers outside `[-140737488355328, 140737488355327]`.
+
+**Cause:** Inline KiranaLang `int` values are 48-bit signed integers stored inside 64-bit NaN-boxed slots. Overflow is checked rather than silently wrapping.
+
+**Fix:** For full 64-bit signed integers (such as database IDs or nanosecond timestamps), use an `i64` buffer from `kirana.buffers` with `set_i64_str` and `get_i64_str`.
+
+## Private Method Access (`PrivateAccess`)
+
+**Symptom:** `PrivateAccess: cannot access a private method from outside its class` or `UnknownMethod`.
+
+**Cause:** Class methods without an explicit `public` (`saarva` / `ಸಾರ್ವ`) modifier are not callable from outside the class.
+
+**Fix:** Declare external methods as `public def name(...):` (including `public def init(...):`).
+
+## `kirana build` Fails with `UnsupportedAotConstruct`
+
+**Symptom:** `AOT build error: UnsupportedAotConstruct`.
+
+**Cause:** The AOT backend (`src/compiler/aot_zig.zig`) supports a typed numeric, `for ... in range(...)`, and basic class subset. Dynamic collections, closures, exceptions, imports, `async`/`await`, and stdlib calls are executed on the bytecode VM (`kirana run`).
+
+**Fix:** Run the program with `kirana run` or restrict AOT modules to the supported subset documented in [Native AOT & Benchmarks](/kiranalang/tooling/aot-and-benchmarks/).
+
+## `kirana.ffi.open` Fails (`IoError`)
+
+**Symptom:** `IoError` when loading a shared library.
+
+**Checklist:**
+1. Verify the file extension matches the host OS (`.so` on Linux, `.dylib` on macOS, `.dll` on Windows).
+2. Ensure the path contains no NUL bytes and is at most 4096 bytes.
+3. On Windows, ensure dependent DLLs are on `PATH` or beside the `.dll`.
+4. Confirm the exported C symbol uses `extern "C"` (no C++ name mangling) and matches one of the signatures in `include/kirana_abi.h`.
+
+## Frequently Asked Questions
+
+### Does KiranaLang support `+=`, `-=`, or `//`?
+No. Write `x = x + 1`. Integer division `/` uses truncating integer division (`@divTrunc`) when both operands are integers, and floating-point division when either operand is a float.
+
+### Why does `kirana run` print a number at the end if my script has no `print()`?
+When a script executes no `print()` statements, the CLI prints the module's final return value (default `0`). If the script calls `print(...)` at least once, that trailing value is suppressed.
+
+### Can I call blocking I/O inside an `async` task?
+Yes. Host builtins marked `.blocking = true` (`read_text`, `write_text`, `env_get`, `http_request`, `http_request_headers`) automatically offload to the worker pool when invoked inside a cooperative task.

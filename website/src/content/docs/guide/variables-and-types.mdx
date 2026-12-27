@@ -1,69 +1,77 @@
 ---
-title: Variables, Types & Operators
-description: Gradual typing, 48-bit integers, floats, booleans, strings, none, and operators in KiranaLang.
+title: Variables & Types
+description: Variable bindings, gradual typing, scalar types, generics, optional and union annotations, and runtime type inspection.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Overview
 
-## Variables & Gradual Typing
+Variables are bound by assignment without a declaration keyword. Type annotations are optional. When present on assignments, function parameters, or return types, they are validated by the semantic analyzer, enforced at runtime for scalar types (`int`, `float`, `bool`, `str`/`string`), and preserved in function reflection metadata (`kirana.inspect.fn_meta`).
 
-Variables are created by assignment. Type annotations are optional — when provided on parameters or assignments, KiranaLang enforces them statically and emits runtime type guards for `int`, `float`, `bool`, and `string` across all three language profiles.
+## Exact Syntax
 
-<Tabs>
-  <TabItem label="English (Default)">
 ```python
-count: int = 42
-pi: float = 3.14159
-active: bool = true
-name: string = "KiranaLang"
-nothing = none
-scores: int[] = [10, 20, 30]
+name = value
+name: Type = value
+def func(param: Type, opt: Type? = default) -> ReturnType:
+    ...
 ```
-  </TabItem>
-  <TabItem label="Kannada Unicode">
-```python
-# kirana: language=kn
-ಸಂಖ್ಯೆ_ಮೌಲ್ಯ: ಸಂಖ್ಯೆ = 42
-ಪೈ: ದಶಾಂಶ = 3.14159
-ಸಕ್ರಿಯ: ತರ್ಕ = ಸರಿ
-ಹೆಸರು: ಪಠ್ಯ = "ಕಿರಣ"
-ಖಾಲಿ = ಶೂನ್ಯ
-```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-# kirana: language=kn
-lekka: sankhye = 42
-pi: dashamsha = 3.14159
-sariya: tarka = houdu
-hesaru: padya = "Kirana"
-khali = shunya
-```
-  </TabItem>
-</Tabs>
+
+Supported type annotation forms:
+
+- **Scalar types**: `int`, `float`, `bool`, `str` / `string`, `none`, `any` / `dynamic`
+- **Array shorthand**: `int[]`, `str[]`
+- **Generic collections**: `list[T]`, `dict[K, V]`
+- **Optional types**: `T?` (shorthand for nullable `T`)
+- **Union types**: `A | B` (for example `str | none`, `dict[str, any] | none`)
+- **Class types**: user-defined class names (for example `UserDto`)
 
 ## Scalar Types & Ranges
 
-| Type | Aliases (`en` / `kn` / Kannada) | Representation |
+| Type | Aliases (`en` / `kn` / Kannada) | Storage & Semantics |
 | :--- | :--- | :--- |
-| Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked overflow |
-| Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 floating point |
-| Boolean | `bool`, `boolean`, `tarka`, `ತರ್ಕ` | `true`/`false`, `houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು` |
-| String | `str`, `string`, `padya`, `ಪಠ್ಯ` | Immutable UTF-8 (codepoint-indexed) |
-| None | `none`, `shunya`, `ಶೂನ್ಯ` | Absence of a value |
-| Dynamic | `dynamic`, `dinamika` | Any runtime value |
+| Integer | `int`, `integer`, `sankhye`, `ಸಂಖ್ಯೆ` | 48-bit signed (`-140737488355328` .. `140737488355327`), checked arithmetic |
+| Float | `float`, `dashamsha`, `ದಶಾಂಶ` | 64-bit IEEE-754 double precision |
+| Boolean | `bool`, `boolean`, `tarka`, `ತರ್ಕ` | `true` / `false` (`houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು`) |
+| String | `str`, `string`, `padya`, `ಪಠ್ಯ` | Immutable UTF-8, codepoint-indexed, max 16 MiB |
+| None | `none`, `shunya`, `ಶೂನ್ಯ` | Singleton absence value |
+| Dynamic | `any`, `dynamic`, `dinamika` | Unconstrained value |
 
-Use `type(x)` (`vidha(x)` / `ವಿಧ(x)`) to inspect the runtime type name of any value.
+### 48-bit Inline Integers vs 64-bit `i64` Buffers
 
-## Operators & Precedence
+Because KiranaLang stores values in 64-bit NaN-boxed slots, inline `int` values have 48 bits of signed precision (`-2^47` to `2^47 - 1`). Overflow raises `OverflowError` (`IntegerOutOfRange`) rather than wrapping.
 
-| Category | Operators | Notes |
-| :--- | :--- | :--- |
-| Arithmetic | `+`, `-`, `*`, `/`, `%`, unary `-` | Checked integer overflow; `/` divides numbers; `+` also concatenates strings |
-| Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` | Supports chained comparisons (`0 < x < 10`) |
-| Membership & Identity | `in` (`alli`/`ಅಲ್ಲಿ`), `is` (`ide`/`ಇದೆ`) | `x in list` checks membership |
-| Logical | `not` (`alla`/`ಅಲ್ಲ`), `and` (`mattu`/`ಮತ್ತು`), `or` (`athva`/`ಅಥವಾ`) | `not` binds looser than comparisons (`not a == b` is `not (a == b)`) |
+When full signed 64-bit integers are required (for example, 64-bit database IDs, snowflake keys, or C ABI structs), store them in a contiguous `i64` buffer using `kirana.buffers` (`alloc("i64", n)`, `set_i64_str`, `get_i64_str`).
 
-:::note[Supported Arithmetic Operators]
-Use `kirana.math.pow_int(base, exp)` for integer exponentiation. Floor division (`//`) and compound assignments (`+=`, `-=`) are not part of the grammar — write `x = x + 1`.
-:::
+## Runtime Type Inspection
+
+Call `type(value)` (`vidha(value)` / `ವಿಧ(value)`) to get the runtime type name as a string.
+
+## Runnable Example
+
+```python
+class UserDto:
+    public def init(name: str):
+        self.name = name
+
+def summarize(user: UserDto, tags: list[str], extra: dict[str, any] | none, limit: int = 1) -> str | none:
+    if tags.length() == 0 or limit <= 0:
+        return none
+    return f"{user.name}: {tags[0]}"
+
+count: int = 42
+ratio: float = 0.75
+active: bool = true
+u = UserDto("Asha")
+
+print(type(count))
+print(type(ratio))
+print(type(active))
+print(summarize(u, ["core", "vm"], none))
+```
+
+## Errors & Limitations
+
+- Passing a value whose runtime type does not match a scalar parameter annotation raises `TypeError` (`TypeGuardFailed`).
+- Composite annotations (`list[T]`, `dict[K, V]`, `T?`, `A | B`, class names) are parsed, checked where applicable, and stored in `fn_meta`, but do not perform deep element-by-element runtime container validation on every call.
+- Default parameter values currently require integer literals (for example `limit: int = 1` or `tag: str? = 0`).
+- Compound assignment operators (`+=`, `-=`, `*=`, `/=`) are not supported; write `x = x + 1`.

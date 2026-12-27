@@ -1,82 +1,160 @@
 ---
-title: Standard Library Reference
-description: Complete verified API reference for all 8 built-in KiranaLang standard library modules in lib/kirana/.
+title: Core Standard Library Modules
+description: API reference for kirana.math, kirana.collections, kirana.json, kirana.files, kirana.time, kirana.tasks, and kirana.testing.
 ---
 
-All 8 standard library modules live in `lib/kirana/*.krn`.
+## Overview
+
+KiranaLang ships 11 standard library modules in `lib/kirana/`. This page documents the 7 core modules. Dedicated API pages cover:
+
+- [`kirana.http`](/kiranalang/stdlib/http/) — HTTP/HTTPS client, concurrent server, and CGI helpers
+- [`kirana.buffers`](/kiranalang/stdlib/buffers/) — contiguous raw bytes and typed numeric buffers
+- [`kirana.ffi`](/kiranalang/stdlib/ffi/) — dynamic C-ABI shared library loader
+- [`kirana.inspect`](/kiranalang/stdlib/inspect/) — function reflection metadata
+
+---
 
 ## `kirana.math`
-| Function | Description |
-| :--- | :--- |
-| `abs(value)` | Checked absolute value (raises `OverflowError` on min 48-bit int) |
-| `minimum(left, right)` | Smaller of two comparable values |
-| `maximum(left, right)` | Larger of two comparable values |
-| `clamp(value, lower, upper)` | Clamps `value` to `[lower, upper]` (raises if `lower > upper`) |
-| `gcd(left: int, right: int)` | Greatest common divisor (checked integer arithmetic) |
-| `pow_int(base: int, exp: int)` | Checked integer exponentiation (`exp >= 0`) |
+
+Pure KiranaLang numeric helpers (`lib/kirana/math.krn`).
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `abs(value)` | `int \| float` | `OverflowError` | Absolute value (`0 - value` if `< 0`) |
+| `minimum(left, right)` | `int \| float` | — | Smaller of two comparable values |
+| `maximum(left, right)` | `int \| float` | — | Larger of two comparable values |
+| `clamp(value, lower, upper)` | `int \| float` | `RaisedException` | Clamps `value` into `[lower, upper]`; raises if `lower > upper` |
+| `gcd(left: int, right: int)` | `int` | `TypeError` | Non-negative greatest common divisor (Euclidean algorithm) |
+| `pow_int(base: int, exp: int)` | `int` | `RaisedException`, `OverflowError` | Integer exponentiation; raises if `exp < 0` |
+
+```python
+from kirana.math import abs, clamp, gcd, pow_int
+
+print(abs(-7))
+print(clamp(15, 0, 10))
+print(gcd(48, 18))
+print(pow_int(2, 10))
+```
+
+---
 
 ## `kirana.collections`
-| Function | Description |
-| :--- | :--- |
-| `sum(values)` | Checked sum of numeric list/tuple elements |
-| `sum_from(values, start)` | Checked sum starting from `start` |
-| `all(values)` | Returns `true` if every element is truthy |
-| `any(values)` | Returns `true` if at least one element is truthy |
+
+Functional iteration helpers (`lib/kirana/collections.krn`).
+
+| Signature | Returns | Description |
+| :--- | :--- | :--- |
+| `sum(values)` | `int \| float` | Sum of all elements starting from `0` |
+| `sum_from(values, start)` | `int \| float` | Sum of all elements starting from `start` |
+| `all(values)` | `bool` | `true` if every element is truthy (or `values` is empty) |
+| `any(values)` | `bool` | `true` if at least one element is truthy |
+
+```python
+from kirana.collections import sum, sum_from, all, any
+
+print(sum([1, 2, 3, 4]))
+print(sum_from([1, 2, 3], 10))
+print(all([1, true, "ok"]))
+print(any([0, false, 5]))
+```
+
+---
 
 ## `kirana.json`
-| Function | Description |
-| :--- | :--- |
-| `encode(value)` | Encodes ints, floats, bools, strings, `none`, lists, and dicts to JSON |
-| `decode(text: string)` | Parses JSON text into native KiranaLang values (raises `JsonError` on invalid JSON) |
+
+Strict JSON serializer and parser (`lib/kirana/json.krn`, backed by `src/vm/json_runtime.zig`).
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `encode(value)` | `string` | `JsonError`, `OutOfMemoryError` | Encodes `none`, `bool`, `int`, `float`, `string`, `list`, and `dict` (with string keys) to JSON |
+| `decode(text: string)` | `any` | `JsonError`, `TypeError` | Parses strict RFC 8259 JSON text into KiranaLang values |
+
+```python
+from kirana.json import encode, decode
+
+text = encode({"lang": "Kirana", "version": 2, "active": true})
+print(text)
+parsed = decode(text)
+print(parsed.get("lang"))
+```
+
+---
 
 ## `kirana.files`
-| Function | Description |
-| :--- | :--- |
-| `read_text(path: string)` | Reads a UTF-8 file to string |
-| `write_text(path: string, content: string)` | Writes a UTF-8 string to file |
-| `path_join(left: string, right: string)` | Joins two path segments |
-| `basename(path: string)` | Extracts file name component |
-| `dirname(path: string)` | Extracts parent directory component |
-| `env_get(name: string)` | Reads an OS environment variable (or `none`) |
+
+UTF-8 file I/O, path manipulation, and environment access (`lib/kirana/files.krn`).
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `read_text(path: string)` | `string` | `IoError`, `UnicodeError` | Reads a UTF-8 file (max **8 MiB**); offloads to worker pool inside async tasks |
+| `write_text(path: string, content: string)` | `none` | `IoError`, `StringTooLongError`, `UnicodeError` | Writes UTF-8 text (max **8 MiB**); offloads inside async tasks |
+| `path_join(left: string, right: string)` | `string` | `IoError` | Joins two path segments using host OS separator |
+| `basename(path: string)` | `string` | `IoError` | Returns final path component |
+| `dirname(path: string)` | `string` | `IoError` | Returns parent directory (or `"."` if none) |
+| `env_get(name: string)` | `string \| none` | `IoError`, `UnicodeError` | Reads environment variable, or returns `none` if unset |
+
+Paths must be at most 32,768 bytes and contain no NUL bytes.
+
+```python
+from kirana.files import path_join, basename, dirname
+
+full = path_join("lib", "kirana/math.krn")
+print(basename(full))
+print(dirname(full))
+```
+
+---
 
 ## `kirana.time`
-| Function | Description |
-| :--- | :--- |
-| `monotonic_ms()` | Monotonic clock timestamp in milliseconds |
-| `wall_ms()` | Wall-clock Unix timestamp in milliseconds |
-| `sleep_ms(ms: int)` | Cooperative sleep for `ms` milliseconds |
+
+Monotonic and wall-clock timestamps (`lib/kirana/time.krn`).
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `monotonic_ms()` | `int` | `OverflowError` | Monotonic clock (`std.Io.Clock.awake`) in milliseconds; suitable for measuring elapsed durations |
+| `wall_ms()` | `int` | `OverflowError` | Wall-clock Unix epoch time (`std.Io.Clock.real`) in milliseconds |
+| `sleep_ms(ms: int)` | `none` | `TypeError` | Cooperatively suspends the current task for `ms` milliseconds |
+
+```python
+from kirana.time import monotonic_ms, sleep_ms
+
+t0 = monotonic_ms()
+sleep_ms(5)
+elapsed = monotonic_ms() - t0
+print(elapsed >= 0)
+```
+
+---
 
 ## `kirana.tasks`
-| Function | Description |
-| :--- | :--- |
-| `channel(capacity: int)` | Creates a bounded channel |
-| `send(ch, value)` / `receive(ch)` | Cooperative send/receive |
-| `send_for(ch, value, timeout_ms: int)` | Send with millisecond timeout |
-| `receive_for(ch, timeout_ms: int)` | Receive with millisecond timeout |
-| `close(ch)` | Closes a channel |
-| `wait_for(task, timeout_ms: int)` | Awaits a task with timeout |
-| `done(task)` | Returns `true` if task finished |
-| `cancel(task)` | Cancels a running task |
-| `release(task)` | Releases a finished task slot |
+
+Structured task control and bounded message-passing channels (`lib/kirana/tasks.krn`).
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `channel(capacity: int)` | `channel` | `TypeError` | Creates a bounded FIFO channel (`capacity > 0` required) |
+| `send(ch, value)` | `none` | `ChannelClosedError`, `TypeError`, `ResourceLimitError` | Sends a deep-copied transfer packet; suspends if full |
+| `receive(ch)` | `any` | `ChannelClosedError` | Receives next item; suspends if empty |
+| `send_for(ch, value, timeout_ms: int)` | `none` | `TimeoutError`, `ChannelClosedError` | Bounded-timeout channel send |
+| `receive_for(ch, timeout_ms: int)` | `any` | `TimeoutError`, `ChannelClosedError` | Bounded-timeout channel receive |
+| `close(ch)` | `none` | `TypeError` | Closes a channel and wakes blocked waiters |
+| `done(task)` | `bool` | `TypeError` | Non-blocking check for task completion |
+| `wait_for(task, timeout_ms: int)` | `any` | `TimeoutError`, `CancelledError` | Awaits `task` with a millisecond deadline |
+| `cancel(task)` | `none` | `TypeError` | Marks `task` as cancelled |
+| `release(task)` | `none` | `TypeError` | Explicitly releases a task handle |
+
+---
 
 ## `kirana.testing`
-| Symbol | Description |
-| :--- | :--- |
-| `assert_eq(actual, expected)` | Asserts equality |
-| `assert_ne(actual, unexpected)` | Asserts inequality |
-| `assert_true(value)` / `assert_false(value)` | Asserts boolean truthiness |
-| `assert_contains(container, item)` | Asserts `container.contains(item)` |
-| `assert_raises(fn_body)` | Asserts calling `fn_body()` raises an exception |
-| `TestSuite(name: string)` | Suite class with `before_each(hook)`, `after_each(hook)`, `test(label, fn_case)`, `finish()` |
 
-## `kirana.http`
-| Function | Description |
-| :--- | :--- |
-| `request(method, url, body, timeout_ms = 5000)` | Sends an HTTP/1.1 request (`http://` only); returns `{"status", "ok", "body", "url"}` |
-| `get(url, timeout_ms = 5000)` | HTTP `GET` request |
-| `post(url, body, timeout_ms = 5000)` | HTTP `POST` request |
-| `put(url, body, timeout_ms = 5000)` | HTTP `PUT` request |
-| `delete(url, timeout_ms = 5000)` | HTTP `DELETE` request |
-| `req_method()` / `req_path()` / `req_body()` | Reads current request details in `kirana serve` / `kirana cgi` |
-| `respond(status: int, body: string)` | Sets HTTP response status and body |
-| `respond_json(status: int, data)` | Encodes `data` as JSON and sets HTTP response |
+Unit testing assertions and `TestSuite` runner (`lib/kirana/testing.krn`). See [Testing Framework](/kiranalang/tooling/testing-framework/) for full usage.
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `assert_eq(actual, expected)` | `none` | `AssertionError` | Asserts value equality (byte equality for strings, `Value.eql` otherwise) |
+| `assert_ne(actual, unexpected)` | `bool` | `AssertionError` | Asserts `actual != unexpected` |
+| `assert_true(value)` | `bool` | `AssertionError` | Asserts `value` is truthy |
+| `assert_false(value)` | `bool` | `AssertionError` | Asserts `value` is falsy |
+| `assert_contains(container, item)` | `bool` | `AssertionError` | Asserts `container.contains(item)` is truthy |
+| `assert_raises(fn_body)` | `bool` | `AssertionError` | Calls zero-arg `fn_body()` and asserts it raises an exception |
+| `TestSuite(name: string)` | `TestSuite` | — | Suite class with `before_each(hook)`, `after_each(hook)`, `test(label, fn_case)`, and `finish()` |
