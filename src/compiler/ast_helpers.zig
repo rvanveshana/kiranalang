@@ -182,7 +182,7 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
         var write_index: usize = 0;
         for (info.captures[0..info.capture_count]) |capture| {
             var exclude = std.mem.eql(u8, capture, "mudrisu") or std.mem.eql(u8, capture, "print") or std.mem.eql(u8, capture, "vidha") or std.mem.eql(u8, capture, "type") or std.mem.eql(u8, capture, "tanna") or std.mem.eql(u8, capture, "add") or std.mem.eql(u8, capture, "sub") or std.mem.eql(u8, capture, "mul") or std.mem.eql(u8, capture, "div") or std.mem.eql(u8, capture, "mod");
-            for (module.statements.items) |candidate| if (candidate.kind == .function and std.mem.eql(u8, candidate.kind.function.name, capture)) {
+            for (module.statements.items) |candidate| if (candidate.kind == .function and candidate.kind.function.decorators_count == 0 and std.mem.eql(u8, candidate.kind.function.name, capture)) {
                 exclude = true;
                 break;
             };
@@ -201,6 +201,40 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
         own_visible.addParameters(parameters);
         collectDeclaredNames(module, function.body_first, function.body_count, &own_visible);
         try scope_stack.append(allocator, .{ .end = function.body_first + function.body_count, .visible = own_visible });
+    }
+
+    // Propagate nested closure captures upward to enclosing functions so multi-level
+    // closures and decorator factories capture outer variables cleanly.
+    var child_idx: usize = captures.items.len;
+    while (child_idx > 0) {
+        child_idx -= 1;
+        const child_stmt = captures.items[child_idx].statement;
+        var parent_idx: usize = child_idx;
+        while (parent_idx > 0) {
+            parent_idx -= 1;
+            const parent_stmt = captures.items[parent_idx].statement;
+            const parent_fn = module.statements.items[parent_stmt].kind.function;
+            if (child_stmt >= parent_fn.body_first and child_stmt < parent_fn.body_first + parent_fn.body_count) {
+                var parent_locals = NameSet{};
+                parent_locals.addParameters(module.parameters.items[parent_fn.params_first .. parent_fn.params_first + parent_fn.params_count]);
+                collectDeclaredNames(module, parent_fn.body_first, parent_fn.body_count, &parent_locals);
+                for (captures.items[child_idx].captures[0..captures.items[child_idx].capture_count]) |cap| {
+                    if (parent_locals.contains(cap)) continue;
+                    var exists = false;
+                    for (captures.items[parent_idx].captures[0..captures.items[parent_idx].capture_count]) |existing| {
+                        if (std.mem.eql(u8, existing, cap)) {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists and captures.items[parent_idx].capture_count < captures.items[parent_idx].captures.len) {
+                        captures.items[parent_idx].captures[captures.items[parent_idx].capture_count] = cap;
+                        captures.items[parent_idx].capture_count += 1;
+                    }
+                }
+                break;
+            }
+        }
     }
 }
 

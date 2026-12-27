@@ -1,0 +1,150 @@
+//! Cross-platform C-ABI Foreign Function Interface (`kirana.ffi`).
+//! Allows external native libraries (DB drivers, tensor/GPU kernels, UI bindings)
+//! to be loaded at runtime with zero-copy access to Kirana ManagedBuffers.
+
+const std = @import("std");
+const builtin = @import("builtin");
+const is_freestanding = builtin.os.tag == .freestanding;
+const Value = @import("kirana_vm_value").Value;
+const Error = @import("errors.zig").RuntimeError;
+const buffers = @import("buffer_runtime.zig");
+
+const FnI64_1 = *const fn (i64) callconv(.c) i64;
+const FnI64_2 = *const fn (i64, i64) callconv(.c) i64;
+const FnF64_2 = *const fn (f64, f64) callconv(.c) f64;
+const FnCStrI64 = *const fn ([*:0]const u8) callconv(.c) i64;
+const FnBufI64 = *const fn (?[*]u8, usize, u8) callconv(.c) i64;
+const FnBufF64 = *const fn (?[*]u8, usize, u8) callconv(.c) f64;
+const FnBuf2I64 = *const fn (?[*]u8, usize, ?[*]u8, usize, u8) callconv(.c) i64;
+
+fn validateName(name: []const u8) Error!void {
+    if (name.len == 0 or name.len > 255 or std.mem.indexOfScalar(u8, name, 0) != null) return error.IoError;
+}
+
+fn toNumF64(val: Value) Error!f64 {
+    if (val.isFloat()) return val.asFloat();
+    if (val.isInt()) return @floatFromInt(val.asInt());
+    return error.TypeGuardFailed;
+}
+
+pub fn open(vm: anytype, path: []const u8) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (path.len == 0 or path.len > 4096 or std.mem.indexOfScalar(u8, path, 0) != null) return error.IoError;
+    var lib = std.DynLib.open(path) catch return error.IoError;
+    errdefer lib.close();
+    for (vm.ffi_libs.items, 0..) |*slot, idx| {
+        if (slot.* == null) {
+            slot.* = lib;
+            return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
+        }
+    }
+    const idx = vm.ffi_libs.items.len;
+    vm.ffi_libs.append(vm.allocator, lib) catch return error.OutOfMemory;
+    return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
+}
+
+pub fn close(vm: anytype, handle: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!handle.isInt()) return error.TypeGuardFailed;
+    const raw = handle.asInt();
+    if (raw < 0 or raw >= @as(i64, @intCast(vm.ffi_libs.items.len))) return error.InvalidIndex;
+    const idx: usize = @intCast(raw);
+    if (vm.ffi_libs.items[idx]) |*lib| {
+        lib.close();
+        vm.ffi_libs.items[idx] = null;
+    }
+    return Value.nil();
+}
+
+fn resolveLib(vm: anytype, handle: Value) Error!*std.DynLib {
+    if (is_freestanding) return error.IoError;
+    if (!handle.isInt()) return error.TypeGuardFailed;
+    const raw = handle.asInt();
+    if (raw < 0 or raw >= @as(i64, @intCast(vm.ffi_libs.items.len))) return error.InvalidIndex;
+    const idx: usize = @intCast(raw);
+    return if (vm.ffi_libs.items[idx] != null) &vm.ffi_libs.items[idx].? else error.IoError;
+}
+
+fn lookupSymbol(comptime FnType: type, lib: *std.DynLib, symbol: []const u8) Error!FnType {
+    try validateName(symbol);
+    var zbuf: [256:0]u8 = undefined;
+    @memcpy(zbuf[0..symbol.len], symbol);
+    zbuf[symbol.len] = 0;
+    return lib.lookup(FnType, zbuf[0..symbol.len :0]) orelse error.IoError;
+}
+
+pub fn hasSymbol(vm: anytype, handle: Value, symbol: []const u8) Error!Value {
+    if (is_freestanding) return Value.fromBool(false);
+    const lib = try resolveLib(vm, handle);
+    try validateName(symbol);
+    var zbuf: [256:0]u8 = undefined;
+    @memcpy(zbuf[0..symbol.len], symbol);
+    zbuf[symbol.len] = 0;
+    const found = lib.lookup(*const anyopaque, zbuf[0..symbol.len :0]) != null;
+    return Value.fromBool(found);
+}
+
+pub fn callI64_1(vm: anytype, handle: Value, symbol: []const u8, a: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const lib = try resolveLib(vm, handle);
+    const func = try lookupSymbol(FnI64_1, lib, symbol);
+    return Value.tryFromInt(func(a.asInt())) catch return error.IntegerOutOfRange;
+}
+
+pub fn callI64_2(vm: anytype, handle: Value, symbol: []const u8, a: Value, b: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt() or !b.isInt()) return error.TypeGuardFailed;
+    const lib = try resolveLib(vm, handle);
+    const func = try lookupSymbol(FnI64_2, lib, symbol);
+    return Value.tryFromInt(func(a.asInt(), b.asInt())) catch return error.IntegerOutOfRange;
+}
+
+pub fn callF64_2(vm: anytype, handle: Value, symbol: []const u8, a: Value, b: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try resolveLib(vm, handle);
+    const func = try lookupSymbol(FnF64_2, lib, symbol);
+    return Value.fromFloat(func(try toNumF64(a), try toNumF64(b)));
+}
+
+pub fn callCStrI64(vm: anytype, handle: Value, symbol: []const u8, text: []const u8) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (std.mem.indexOfScalar(u8, text, 0) != null) return error.IoError;
+    const lib = try resolveLib(vm, handle);
+    const func = try lookupSymbol(FnCStrI64, lib, symbol);
+    const zstr = vm.allocator.alloc(u8, text.len + 1) catch return error.OutOfMemory;
+    defer vm.allocator.free(zstr);
+    @memcpy(zstr[0..text.len], text);
+    zstr[text.len] = 0;
+    return Value.tryFromInt(func(@ptrCast(zstr.ptr))) catch return error.IntegerOutOfRange;
+}
+
+pub fn callBufI64(vm: anytype, handle: Value, symbol: []const u8, buf_handle: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try resolveLib(vm, handle);
+    const buf = try buffers.resolve(vm, buf_handle);
+    const func = try lookupSymbol(FnBufI64, lib, symbol);
+    const ptr: ?[*]u8 = if (buf.data.len == 0) null else buf.data.ptr;
+    return Value.tryFromInt(func(ptr, buf.len, @backingInt(buf.dtype))) catch return error.IntegerOutOfRange;
+}
+
+pub fn callBufF64(vm: anytype, handle: Value, symbol: []const u8, buf_handle: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try resolveLib(vm, handle);
+    const buf = try buffers.resolve(vm, buf_handle);
+    const func = try lookupSymbol(FnBufF64, lib, symbol);
+    const ptr: ?[*]u8 = if (buf.data.len == 0) null else buf.data.ptr;
+    return Value.fromFloat(func(ptr, buf.len, @backingInt(buf.dtype)));
+}
+
+pub fn callBuf2I64(vm: anytype, handle: Value, symbol: []const u8, a_handle: Value, b_handle: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try resolveLib(vm, handle);
+    const a = try buffers.resolve(vm, a_handle);
+    const b = try buffers.resolve(vm, b_handle);
+    if (a.dtype != b.dtype) return error.TypeGuardFailed;
+    const func = try lookupSymbol(FnBuf2I64, lib, symbol);
+    const a_ptr: ?[*]u8 = if (a.data.len == 0) null else a.data.ptr;
+    const b_ptr: ?[*]u8 = if (b.data.len == 0) null else b.data.ptr;
+    return Value.tryFromInt(func(a_ptr, a.len, b_ptr, b.len, @backingInt(a.dtype))) catch return error.IntegerOutOfRange;
+}

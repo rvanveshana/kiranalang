@@ -48,6 +48,7 @@ pub fn main(init: std.process.Init) !void {
     var mode: ?[]const u8 = null;
     var path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var host: []const u8 = "127.0.0.1";
     var port: u16 = 8080;
     var break_line: ?usize = null;
     var language_override: ?config.SourceLanguage = null;
@@ -81,6 +82,11 @@ pub fn main(init: std.process.Init) !void {
             };
             diagnostic_format = std.meta.stringToEnum(cli_diagnostics.DiagnosticFormat, name) orelse {
                 std.debug.print("unknown diagnostic format: {s}\n", .{name});
+                std.process.exit(2);
+            };
+        } else if (std.mem.eql(u8, argument, "--host")) {
+            host = args.next() orelse {
+                std.debug.print("missing host after --host\n", .{});
                 std.process.exit(2);
             };
         } else if (std.mem.eql(u8, argument, "--port")) {
@@ -202,6 +208,15 @@ pub fn main(init: std.process.Init) !void {
     if (path) |file_path| {
         profile.begin();
         try loader.addSearchPath("lib");
+        try loader.addSearchPath(".kirana/deps");
+        if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_PATH")) |extra_paths| {
+            defer collector.allocator().free(extra_paths);
+            var it = std.mem.splitScalar(u8, extra_paths, if (@import("builtin").os.tag == .windows) ';' else ':');
+            while (it.next()) |entry| {
+                const trimmed = std.mem.trim(u8, entry, " \t");
+                if (trimmed.len != 0) try loader.addSearchPath(trimmed);
+            }
+        } else |_| {}
         const order = loader.load(file_path) catch |err| {
             const span = loader.error_span;
             cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, loader.error_path orelse file_path, loader.error_context, "KIRANA-MODULE-001", cli_diagnostics.moduleErrorMessage(err), cli_diagnostics.moduleErrorHint(err), .{ .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = loader.error_column });
@@ -235,7 +250,7 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
     if (std.mem.eql(u8, active_mode, "serve")) {
-        try @import("kirana_vm").http.serveTcp(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, port);
+        try @import("kirana_vm").http.serveTcpHost(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, host, port);
         return;
     }
     if (std.mem.eql(u8, active_mode, "cgi")) {
@@ -256,8 +271,12 @@ pub fn main(init: std.process.Init) !void {
             }
         } else |_| {}
         const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path, .body = body });
-        defer std.heap.smp_allocator.free(res.body);
-        writeStdout(init.io, "Status: {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{s}", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.body });
+        defer res.deinit(std.heap.smp_allocator);
+        writeStdout(init.io, "Status: {d} {s}\r\nContent-Type: {s}\r\n", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.content_type });
+        for (res.headers) |h| {
+            writeStdout(init.io, "{s}: {s}\r\n", .{ h.name, h.value });
+        }
+        writeStdout(init.io, "\r\n{s}", .{res.body});
         return;
     }
     if (std.mem.eql(u8, active_mode, "build")) {
@@ -352,6 +371,7 @@ fn printHelp(io: std.Io) void {
         \\Options:
         \\  --lang en|kn  Override the source language profile (default: en; kn = Kannada/Kanglish)
         \\  -o, --out     Output path for 'build'
+        \\  --host ADDR   Bind IPv4 address for 'serve' (default: 127.0.0.1)
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'
         \\  --diagnostic-format human|compact|json

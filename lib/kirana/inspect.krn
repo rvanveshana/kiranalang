@@ -1,0 +1,5 @@
+# kirana: language=en
+# kirana.inspect — runtime reflection helpers for web routing, validation, and DI.
+
+def fn_meta(func):
+    return __kirana_fn_meta(func)

@@ -47,7 +47,8 @@ pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import
         }
         _ = self.string_map.remove(text);
     }
-    try self.strings.ensureUnusedCapacity(self.allocator, 1);
+    const reuse = self.free_strings.items.len != 0;
+    if (!reuse) try self.strings.ensureUnusedCapacity(self.allocator, 1);
     try self.gc_roots.ensureUnusedCapacity(self.allocator, 1);
     try self.string_map.ensureUnusedCapacity(self.allocator, 1);
     const owned = try self.allocator.dupe(u8, text);
@@ -59,8 +60,15 @@ pub fn internString(self: anytype, text: []const u8) errors.RuntimeError!@import
     errdefer self.collector.discardUnpublished(@ptrCast(managed));
     self.collector.addRoot(@ptrCast(managed)) catch return error.OutOfMemory;
     self.gc_roots.appendAssumeCapacity(@ptrCast(managed));
-    const slot = self.strings.items.len;
-    self.strings.appendAssumeCapacity(managed);
+    const slot = if (reuse) blk: {
+        const reused = self.free_strings.pop().?;
+        self.strings.items[reused] = managed;
+        break :blk reused;
+    } else blk: {
+        const next = self.strings.items.len;
+        self.strings.appendAssumeCapacity(managed);
+        break :blk next;
+    };
     self.string_map.putAssumeCapacity(managed.bytes, slot);
     return Value.fromHandle(.string, slot) catch unreachable;
 }
@@ -70,10 +78,17 @@ pub fn clearContainers(self: anytype) void {
     for (self.dicts[0..self.dict_count]) |dict| self.collector.removeRoot(@ptrCast(dict));
     for (self.instances[0..self.instance_count]) |instance| self.collector.removeRoot(@ptrCast(instance));
     for (self.exceptions[0..self.exception_count]) |exception| self.collector.removeRoot(@ptrCast(exception));
+    for (self.buffers[0..self.buffer_count]) |buffer| self.collector.removeRoot(@ptrCast(buffer));
     self.array_count = 0;
     self.dict_count = 0;
     self.instance_count = 0;
     self.exception_count = 0;
+    self.buffer_count = 0;
+    self.free_arrays.clearRetainingCapacity();
+    self.free_dicts.clearRetainingCapacity();
+    self.free_instances.clearRetainingCapacity();
+    self.free_exceptions.clearRetainingCapacity();
+    self.free_buffers.clearRetainingCapacity();
 }
 
 pub fn clearFrames(self: anytype) void {
@@ -93,13 +108,33 @@ pub fn clearClosures(self: anytype) void {
     for (self.closures[0..self.closure_count]) |closure| self.collector.removeRoot(@ptrCast(closure));
     for (self.cells[0..self.cell_count]) |cell| self.collector.removeRoot(@ptrCast(cell));
     self.closure_count = 0;
+    self.free_closures.clearRetainingCapacity();
+    self.free_cells.clearRetainingCapacity();
 }
 
 pub fn clearStrings(self: anytype) void {
     for (self.gc_roots.items) |root| self.collector.removeRoot(root);
     self.gc_roots.clearRetainingCapacity();
     self.strings.clearRetainingCapacity();
+    self.free_strings.clearRetainingCapacity();
     self.string_map.clearRetainingCapacity();
+}
+
+pub fn clearHttpResponse(self: anytype) void {
+    if (self.http_response) |response| {
+        self.allocator.free(response);
+        self.http_response = null;
+    }
+    if (self.http_response_content_type) |ct| {
+        self.allocator.free(ct);
+        self.http_response_content_type = null;
+    }
+    for (self.http_response_headers.items) |h| {
+        self.allocator.free(h.name);
+        self.allocator.free(h.value);
+    }
+    self.http_response_headers.clearRetainingCapacity();
+    self.http_status = 200;
 }
 
 pub fn deinit(self: anytype) void {
@@ -115,13 +150,20 @@ pub fn deinit(self: anytype) void {
     if (self.cells.len != 0) self.allocator.free(self.cells);
     if (self.instances.len != 0) self.allocator.free(self.instances);
     if (self.exceptions.len != 0) self.allocator.free(self.exceptions);
+    if (self.buffers.len != 0) self.allocator.free(self.buffers);
+    self.free_arrays.deinit(self.allocator);
+    self.free_dicts.deinit(self.allocator);
+    self.free_closures.deinit(self.allocator);
+    self.free_cells.deinit(self.allocator);
+    self.free_instances.deinit(self.allocator);
+    self.free_exceptions.deinit(self.allocator);
+    self.free_buffers.deinit(self.allocator);
     clearStrings(self);
     self.strings.deinit(self.allocator);
+    self.free_strings.deinit(self.allocator);
     self.string_map.deinit(self.allocator);
     self.gc_roots.deinit(self.allocator);
     self.handlers.deinit(self.allocator);
-    if (self.http_response) |response| {
-        self.allocator.free(response);
-        self.http_response = null;
-    }
+    clearHttpResponse(self);
+    self.http_response_headers.deinit(self.allocator);
 }

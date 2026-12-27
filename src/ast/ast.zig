@@ -42,7 +42,7 @@ pub const Expr = struct {
 
 pub const ParameterKind = enum { positional, variadic, keyword_variadic };
 pub const Parameter = struct { name: []const u8, annotation: ?[]const u8, span: Span, default_value: ?i64 = null, kind: ParameterKind = .positional };
-pub const Decorator = struct { name: []const u8, span: Span };
+pub const Decorator = struct { name: []const u8, expr: ?ExprId = null, span: Span };
 pub const ParseDiagnostic = struct { message: []const u8, span: Span };
 
 pub const Stmt = struct {
@@ -57,7 +57,7 @@ pub const Stmt = struct {
         raise_stmt: ?ExprId,
         import: struct { module: []const u8, names_first: usize, names_count: usize },
         function: struct { name: []const u8, method_name: ?[]const u8 = null, params_first: usize, params_count: usize, return_type: ?[]const u8, body_first: usize, body_count: usize, decorators_first: usize, decorators_count: usize, visibility: Visibility },
-        class_decl: struct { name: []const u8, base: ?[]const u8 = null, body_first: usize, body_count: usize, visibility: Visibility },
+        class_decl: struct { name: []const u8, base: ?[]const u8 = null, body_first: usize, body_count: usize, decorators_first: usize = 0, decorators_count: usize = 0, visibility: Visibility },
         control: struct { keyword: []const u8, condition: ?ExprId, body_first: usize, body_count: usize, else_first: usize = 0, else_count: usize = 0, target: ?[]const u8 = null, iterable: ?ExprId = null },
         try_stmt: struct { body_first: usize, body_count: usize, except_first: usize = 0, except_count: usize = 0, except_binding: ?[]const u8 = null, except_match: ?ExprId = null, except_type: ?[]const u8 = null, finally_first: usize = 0, finally_count: usize = 0 },
         context: struct { value: ExprId, binding: ?[]const u8 = null, body_first: usize, body_count: usize },
@@ -77,6 +77,7 @@ pub const Module = struct {
     call_keywords: std.ArrayListUnmanaged([]const u8) = .empty,
     import_names: std.ArrayListUnmanaged([]const u8) = .empty,
     import_modules: std.ArrayListUnmanaged([]u8) = .empty,
+    type_names: std.ArrayListUnmanaged([]u8) = .empty,
     decorators: std.ArrayListUnmanaged(Decorator) = .empty,
     docstring: ?[]const u8 = null,
     diagnostics: std.ArrayListUnmanaged(ParseDiagnostic) = .empty,
@@ -92,6 +93,8 @@ pub const Module = struct {
         self.import_names.deinit(self.allocator);
         for (self.import_modules.items) |name| self.allocator.free(name);
         self.import_modules.deinit(self.allocator);
+        for (self.type_names.items) |name| self.allocator.free(name);
+        self.type_names.deinit(self.allocator);
         self.decorators.deinit(self.allocator);
         self.diagnostics.deinit(self.allocator);
     }

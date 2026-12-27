@@ -37,83 +37,165 @@ pub fn appendGcRoot(self: anytype, ptr: *anyopaque) errors.RuntimeError!void {
 }
 
 pub fn newArray(self: anytype) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedArray, &self.arrays, self.array_count + 1);
-    const slot = self.array_count;
+    const reuse = self.free_arrays.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedArray, &self.arrays, self.array_count + 1);
     const array = self.collector.createManaged(heap.ManagedArray, heap.destroyArray) catch return error.OutOfMemory;
     array.* = collections.Array.init(self.allocator);
     errdefer self.collector.discardUnpublished(@ptrCast(array));
     self.collector.addRoot(@ptrCast(array)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(array));
+    const slot = if (reuse) self.free_arrays.pop().? else blk: {
+        const next = self.array_count;
+        self.array_count += 1;
+        break :blk next;
+    };
     self.arrays[slot] = array;
-    self.array_count += 1;
     return slot;
 }
 
 pub fn newDict(self: anytype) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedDict, &self.dicts, self.dict_count + 1);
-    const slot = self.dict_count;
+    const reuse = self.free_dicts.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedDict, &self.dicts, self.dict_count + 1);
     const dict = self.collector.createManaged(heap.ManagedDict, heap.destroyDict) catch return error.OutOfMemory;
     dict.* = collections.Dict.init(self.allocator);
     errdefer self.collector.discardUnpublished(@ptrCast(dict));
     self.collector.addRoot(@ptrCast(dict)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(dict));
+    const slot = if (reuse) self.free_dicts.pop().? else blk: {
+        const next = self.dict_count;
+        self.dict_count += 1;
+        break :blk next;
+    };
     self.dicts[slot] = dict;
-    self.dict_count += 1;
     return slot;
 }
 
 pub fn newClosure(self: anytype, function_index: usize, capture_count: usize) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedClosure, &self.closures, self.closure_count + 1);
-    const slot = self.closure_count;
+    const reuse = self.free_closures.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedClosure, &self.closures, self.closure_count + 1);
     const closure = self.collector.createManaged(heap.ManagedClosure, heap.destroyClosure) catch return error.OutOfMemory;
     closure.* = .{};
     errdefer self.collector.discardUnpublished(@ptrCast(closure));
     closure.* = frames.Closure.init(self.allocator, function_index, capture_count) catch return error.OutOfMemory;
     self.collector.addRoot(@ptrCast(closure)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(closure));
+    const slot = if (reuse) self.free_closures.pop().? else blk: {
+        const next = self.closure_count;
+        self.closure_count += 1;
+        break :blk next;
+    };
     self.closures[slot] = closure;
-    self.closure_count += 1;
     return slot;
 }
 
 pub fn newCell(self: anytype, value: @import("kirana_vm_value").Value) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedCell, &self.cells, self.cell_count + 1);
-    const slot = self.cell_count;
+    const reuse = self.free_cells.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedCell, &self.cells, self.cell_count + 1);
     const cell = self.collector.createManaged(heap.ManagedCell, heap.destroyCell) catch return error.OutOfMemory;
     cell.* = .{ .value = value };
     errdefer self.collector.discardUnpublished(@ptrCast(cell));
     self.collector.addRoot(@ptrCast(cell)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(cell));
+    const slot = if (reuse) self.free_cells.pop().? else blk: {
+        const next = self.cell_count;
+        self.cell_count += 1;
+        break :blk next;
+    };
     self.cells[slot] = cell;
-    self.cell_count += 1;
     return slot;
 }
 
 pub fn newInstance(self: anytype, class_index: usize) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedInstance, &self.instances, self.instance_count + 1);
-    const slot = self.instance_count;
+    const reuse = self.free_instances.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedInstance, &self.instances, self.instance_count + 1);
     const instance = self.collector.createManaged(heap.ManagedInstance, heap.destroyInstance) catch return error.OutOfMemory;
     instance.* = .{ .class_index = class_index, .fields = collections.Dict.init(self.allocator) };
     errdefer self.collector.discardUnpublished(@ptrCast(instance));
     self.collector.addRoot(@ptrCast(instance)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(instance));
+    const slot = if (reuse) self.free_instances.pop().? else blk: {
+        const next = self.instance_count;
+        self.instance_count += 1;
+        break :blk next;
+    };
     self.instances[slot] = instance;
-    self.instance_count += 1;
     return slot;
 }
 
 pub fn newException(self: anytype, name: []const u8) errors.RuntimeError!usize {
-    try ensure(self.allocator, *heap.ManagedException, &self.exceptions, self.exception_count + 1);
-    const slot = self.exception_count;
+    const reuse = self.free_exceptions.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedException, &self.exceptions, self.exception_count + 1);
     const exception = self.collector.createManaged(heap.ManagedException, heap.destroyException) catch return error.OutOfMemory;
     exception.* = .{ .name = &.{} };
     errdefer self.collector.discardUnpublished(@ptrCast(exception));
     exception.name = self.allocator.dupe(u8, name) catch return error.OutOfMemory;
     self.collector.addRoot(@ptrCast(exception)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(exception));
+    const slot = if (reuse) self.free_exceptions.pop().? else blk: {
+        const next = self.exception_count;
+        self.exception_count += 1;
+        break :blk next;
+    };
     self.exceptions[slot] = exception;
-    self.exception_count += 1;
     return slot;
+}
+
+pub fn newBuffer(self: anytype, dtype: heap.BufferDType, len: usize) errors.RuntimeError!usize {
+    const byte_len = std.math.mul(usize, len, dtype.elemSize()) catch return error.OutOfMemory;
+    if (byte_len > 64 * 1024 * 1024) return error.OutOfMemory;
+    const reuse = self.free_buffers.items.len != 0;
+    if (!reuse) try ensure(self.allocator, *heap.ManagedBuffer, &self.buffers, self.buffer_count + 1);
+    const buffer = self.collector.createManaged(heap.ManagedBuffer, heap.destroyBuffer) catch return error.OutOfMemory;
+    buffer.* = .{ .dtype = dtype, .len = len, .data = &.{} };
+    errdefer self.collector.discardUnpublished(@ptrCast(buffer));
+    if (byte_len != 0) {
+        const raw = self.allocator.alloc(u8, byte_len) catch return error.OutOfMemory;
+        @memset(raw, 0);
+        buffer.data = raw;
+    }
+    self.collector.addRoot(@ptrCast(buffer)) catch return error.OutOfMemory;
+    try appendGcRoot(self, @ptrCast(buffer));
+    const slot = if (reuse) self.free_buffers.pop().? else blk: {
+        const next = self.buffer_count;
+        self.buffer_count += 1;
+        break :blk next;
+    };
+    self.buffers[slot] = buffer;
+    return slot;
+}
+
+fn sweepTable(allocator: std.mem.Allocator, collector: anytype, items: anytype, count: *usize, free_list: *std.ArrayListUnmanaged(usize)) errors.RuntimeError!void {
+    free_list.clearRetainingCapacity();
+    while (count.* > 0 and !collector.isManaged(@ptrCast(items[count.* - 1]))) {
+        count.* -= 1;
+    }
+    var i: usize = 0;
+    while (i < count.*) : (i += 1) {
+        if (!collector.isManaged(@ptrCast(items[i]))) {
+            free_list.append(allocator, i) catch return error.OutOfMemory;
+        }
+    }
+}
+
+/// Reclaim handle-table slots whose managed objects were swept by the GC so
+/// long-running programs (e.g. HTTP servers) run in bounded slot-table memory.
+pub fn sweepDeadSlots(self: anytype) errors.RuntimeError!void {
+    try sweepTable(self.allocator, &self.collector, self.arrays, &self.array_count, &self.free_arrays);
+    try sweepTable(self.allocator, &self.collector, self.dicts, &self.dict_count, &self.free_dicts);
+    try sweepTable(self.allocator, &self.collector, self.closures, &self.closure_count, &self.free_closures);
+    try sweepTable(self.allocator, &self.collector, self.cells, &self.cell_count, &self.free_cells);
+    try sweepTable(self.allocator, &self.collector, self.instances, &self.instance_count, &self.free_instances);
+    try sweepTable(self.allocator, &self.collector, self.exceptions, &self.exception_count, &self.free_exceptions);
+    try sweepTable(self.allocator, &self.collector, self.buffers, &self.buffer_count, &self.free_buffers);
+    self.free_strings.clearRetainingCapacity();
+    while (self.strings.items.len > 0 and !self.collector.isManaged(@ptrCast(self.strings.items[self.strings.items.len - 1]))) {
+        _ = self.strings.pop();
+    }
+    for (self.strings.items, 0..) |str_ptr, idx| {
+        if (!self.collector.isManaged(@ptrCast(str_ptr))) {
+            self.free_strings.append(self.allocator, idx) catch return error.OutOfMemory;
+        }
+    }
 }
 
 /// Tests an instance against a class or any of its single-inheritance bases.
@@ -188,6 +270,10 @@ pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
                 if (index >= self.exception_count or !self.collector.isManaged(@ptrCast(self.exceptions[index]))) return error.InvalidInstruction;
                 try addRoot(self, @ptrCast(self.exceptions[index]));
             },
+            .buffer => {
+                if (index >= self.buffer_count or !self.collector.isManaged(@ptrCast(self.buffers[index]))) return error.InvalidInstruction;
+                try addRoot(self, @ptrCast(self.buffers[index]));
+            },
             else => {},
         }
     }
@@ -215,6 +301,7 @@ pub fn objectPointer(self: anytype, value: Value) ?*anyopaque {
         .cell => if (index < self.cell_count and self.collector.isManaged(@ptrCast(self.cells[index]))) @ptrCast(self.cells[index]) else null,
         .instance => if (index < self.instance_count and self.collector.isManaged(@ptrCast(self.instances[index]))) @ptrCast(self.instances[index]) else null,
         .exception => if (index < self.exception_count and self.collector.isManaged(@ptrCast(self.exceptions[index]))) @ptrCast(self.exceptions[index]) else null,
+        .buffer => if (index < self.buffer_count and self.collector.isManaged(@ptrCast(self.buffers[index]))) @ptrCast(self.buffers[index]) else null,
         else => null,
     };
 }

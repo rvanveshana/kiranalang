@@ -1,0 +1,48 @@
+# kirana: language=en
+# kirana.buffers — contiguous raw Bytes and TypedBuffer (`u8`, `i32`, `i64`, `f32`, `f64`)
+# Zero-boxing memory primitives for binary I/O, DB wire protocols, FFI, and tensor math.
+
+def alloc(dtype: string, count: int):
+    return __kirana_buf_alloc(dtype, count)
+
+def bytes_alloc(count: int):
+    return __kirana_buf_alloc("u8", count)
+
+def from_string(text: string):
+    return __kirana_buf_from_str(text)
+
+def to_string(buf):
+    return __kirana_buf_to_str(buf)
+
+def length(buf):
+    return __kirana_buf_len(buf)
+
+def dtype(buf):
+    return __kirana_buf_dtype(buf)
+
+def get(buf, index: int):
+    return __kirana_buf_get(buf, index)
+
+def set(buf, index: int, value):
+    return __kirana_buf_set(buf, index, value)
+
+def fill(buf, value):
+    return __kirana_buf_fill(buf, value)
+
+def slice(buf, start: int, end: int):
+    return __kirana_buf_slice(buf, start, end)
+
+def concat(left, right):
+    return __kirana_buf_concat(left, right)
+
+def sum(buf):
+    return __kirana_buf_sum(buf)
+
+def dot(a, b):
+    return __kirana_buf_dot(a, b)
+
+def set_i64_str(buf, index: int, decimal: string):
+    return __kirana_buf_set_i64_str(buf, index, decimal)
+
+def get_i64_str(buf, index: int):
+    return __kirana_buf_get_i64_str(buf, index)

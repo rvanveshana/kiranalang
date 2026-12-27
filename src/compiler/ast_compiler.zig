@@ -200,6 +200,12 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     try chunk.emit(.{ .op = .call_value, .operand = @intCast(call.arg_count) });
                     return;
                 }
+                if (helpers.findCapture(self.ast_state.active_captures, name)) |capture| {
+                    try chunk.emit(.{ .op = .load_capture, .operand = @intCast(capture) });
+                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    try chunk.emit(.{ .op = .call_value, .operand = @intCast(call.arg_count) });
+                    return;
+                }
                 if (self.findAstFunction(module, name)) |function_index| {
                     const function_info = chunk.functions.items[function_index];
                     const positional_count = call.arg_count -| call.keyword_count;

@@ -22,6 +22,30 @@ pub const Parser = struct {
         return .{ .allocator = allocator, .tokens = tokens, .language = language };
     }
 
+    pub fn parseDecorator(self: *Parser, module: *ast.Module) ParseError!void {
+        const start = self.index;
+        self.index += 1; // skip '@'
+        const expr_id = try self.parseExpression(module, 0);
+        const deco_name = decoratorDisplayName(module, expr_id);
+        try module.decorators.append(self.allocator, .{
+            .name = deco_name,
+            .expr = expr_id,
+            .span = .{ .first = start, .last = self.index, .line = self.tokens[start].line },
+        });
+        while (self.at(.comment)) self.index += 1;
+        if (self.at(.newline)) self.index += 1;
+    }
+
+    fn decoratorDisplayName(module: *const ast.Module, expr_id: ast.ExprId) []const u8 {
+        if (@as(usize, expr_id) >= module.expressions.items.len) return "";
+        return switch (module.expressions.items[expr_id].kind) {
+            .name => |n| n,
+            .member => |m| m.name,
+            .call => |c| decoratorDisplayName(module, c.callee),
+            else => "",
+        };
+    }
+
     pub fn parse(self: *Parser) ParseError!ast.Module {
         var module = ast.Module{ .allocator = self.allocator, .language = self.language };
         errdefer module.deinit();
@@ -31,12 +55,7 @@ pub const Parser = struct {
             if (self.at(.eof)) break;
             if (module.statements.items.len == 0 and self.at(.string)) module.docstring = self.tokens[self.index].lexeme;
             if (self.at(.operator) and std.mem.eql(u8, self.tokens[self.index].lexeme, "@")) {
-                const start = self.index;
-                self.index += 1;
-                if (!self.at(.identifier)) return error.MissingName;
-                try module.decorators.append(self.allocator, .{ .name = self.tokens[self.index].lexeme, .span = .{ .first = start, .last = self.index + 1, .line = self.tokens[start].line } });
-                self.index += 1;
-                if (self.at(.newline)) self.index += 1;
+                try self.parseDecorator(&module);
                 continue;
             }
             try self.parseStatement(&module, &module.statements);
@@ -54,12 +73,13 @@ pub const Parser = struct {
             self.skipTrivia();
             if (self.at(.eof)) break;
             if (self.at(.operator) and std.mem.eql(u8, self.tokens[self.index].lexeme, "@")) {
-                const start = self.index;
-                self.index += 1;
-                if (!self.at(.identifier)) return error.MissingName;
-                try module.decorators.append(self.allocator, .{ .name = self.tokens[self.index].lexeme, .span = .{ .first = start, .last = self.index + 1, .line = self.tokens[start].line } });
-                self.index += 1;
-                if (self.at(.newline)) self.index += 1;
+                const before = self.index;
+                self.parseDecorator(&module) catch |err| {
+                    if (err == error.OutOfMemory) return error.OutOfMemory;
+                    try module.diagnostics.append(self.allocator, .{ .message = @errorName(err), .span = .{ .first = before, .last = @min(before + 1, self.tokens.len), .line = self.tokens[before].line } });
+                    while (!self.at(.newline) and !self.at(.eof)) self.index += 1;
+                    if (self.at(.newline)) self.index += 1;
+                };
                 continue;
             }
             const before = self.index;

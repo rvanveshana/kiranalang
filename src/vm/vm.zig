@@ -74,25 +74,37 @@ pub const Vm = struct {
     output_buffer: ?*std.ArrayListUnmanaged(u8) = null,
     arrays: []*heap.ManagedArray = &.{},
     array_count: usize = 0,
+    free_arrays: std.ArrayListUnmanaged(usize) = .empty,
     dicts: []*heap.ManagedDict = &.{},
     dict_count: usize = 0,
+    free_dicts: std.ArrayListUnmanaged(usize) = .empty,
     strings: std.ArrayListUnmanaged(*heap.ManagedString) = .empty,
+    free_strings: std.ArrayListUnmanaged(usize) = .empty,
     string_map: std.StringHashMapUnmanaged(usize) = .empty,
     gc_roots: std.ArrayListUnmanaged(*anyopaque) = .empty,
     closures: []*heap.ManagedClosure = &.{},
     closure_count: usize = 0,
+    free_closures: std.ArrayListUnmanaged(usize) = .empty,
     cells: []*heap.ManagedCell = &.{},
     cell_count: usize = 0,
+    free_cells: std.ArrayListUnmanaged(usize) = .empty,
     instances: []*heap.ManagedInstance = &.{},
     instance_count: usize = 0,
+    free_instances: std.ArrayListUnmanaged(usize) = .empty,
     exceptions: []*heap.ManagedException = &.{},
     exception_count: usize = 0,
+    free_exceptions: std.ArrayListUnmanaged(usize) = .empty,
+    buffers: []*heap.ManagedBuffer = &.{},
+    buffer_count: usize = 0,
+    free_buffers: std.ArrayListUnmanaged(usize) = .empty,
+    ffi_libs: std.ArrayListUnmanaged(?if (is_freestanding) struct {} else std.DynLib) = .empty,
     last_exception: Value = Value.nil(),
     trace: []TraceFrame,
     trace_count: usize = 0,
     handlers: std.ArrayListUnmanaged(ExceptionHandler) = .empty,
     fault_ip: usize = 0,
     debugger: ?*debug.Debugger = null,
+    active_chunk: ?*const bytecode.Chunk = null,
     collector: gc.Collector,
     resumable_machine: ?async_state.Machine = null,
     resumable_chunk: ?*const bytecode.Chunk = null,
@@ -120,8 +132,11 @@ pub const Vm = struct {
     http_method: []const u8 = "GET",
     http_path: []const u8 = "/",
     http_body: []const u8 = "",
+    http_headers_raw: []const u8 = "",
     http_status: u16 = 200,
     http_response: ?[]u8 = null,
+    http_response_content_type: ?[]u8 = null,
+    http_response_headers: std.ArrayListUnmanaged(struct { name: []u8, value: []u8 }) = .empty,
     task_generation: u32 = 0,
     worker_count: usize = 0,
     futures: std.ArrayListUnmanaged(tasks.Entry) = .empty,
@@ -147,11 +162,16 @@ pub const Vm = struct {
             tasks.closeScope(self);
             for (self.channels.items) |channel| channel.release();
             self.channels.deinit(self.allocator);
+            for (self.ffi_libs.items) |*slot| {
+                if (slot.*) |*lib| lib.close();
+                slot.* = null;
+            }
             if (self.host_backend) |backend| {
                 backend.deinit();
                 self.allocator.destroy(backend);
             }
         }
+        self.ffi_libs.deinit(self.allocator);
         self.futures.deinit(self.allocator);
         state_helpers.deinit(self);
         self.collector.deinit();
@@ -218,7 +238,8 @@ pub const Vm = struct {
         self.debugger = null;
     }
     pub fn collectGarbage(self: *Vm) RuntimeError!void {
-        return self.collector.collect() catch error.OutOfMemory;
+        self.collector.collect() catch return error.OutOfMemory;
+        try @import("object_storage.zig").sweepDeadSlots(self);
     }
     pub fn collectorStatistics(self: *const Vm) gc.Collector.Statistics {
         return self.collector.statistics();

@@ -118,11 +118,15 @@ pub const Compiler = struct {
             const function = module.statements.items[statement_index].kind.function;
             if (function.params_count > 64) return error.InvalidFunction;
             var defaults: [64]?i64 = @splat(null);
+            var param_names: [64][]const u8 = @splat("");
+            var param_types: [64][]const u8 = @splat("dynamic");
             var fixed_count: usize = function.params_count;
             var varargs_index: ?usize = null;
             var kwargs_index: ?usize = null;
             for (module.parameters.items[function.params_first .. function.params_first + function.params_count], 0..) |parameter, parameter_index| {
                 defaults[parameter_index] = parameter.default_value;
+                param_names[parameter_index] = parameter.name;
+                param_types[parameter_index] = parameter.annotation orelse "dynamic";
                 switch (parameter.kind) {
                     .positional => {},
                     .variadic => varargs_index = parameter_index,
@@ -138,7 +142,20 @@ pub const Compiler = struct {
                 method_name = method.name;
                 break;
             };
-            _ = try chunk.addFunction(.{ .entry = 0, .arity = function.params_count, .fixed_count = fixed_count, .varargs_index = varargs_index, .kwargs_index = kwargs_index, .name = function.name, .method_name = method_name, .defaults = defaults, .capture_count = function_captures.items[function_index].capture_count });
+            _ = try chunk.addFunction(.{
+                .entry = 0,
+                .arity = function.params_count,
+                .fixed_count = fixed_count,
+                .varargs_index = varargs_index,
+                .kwargs_index = kwargs_index,
+                .name = function.name,
+                .method_name = method_name,
+                .defaults = defaults,
+                .param_names = param_names,
+                .param_types = param_types,
+                .return_type = function.return_type orelse "dynamic",
+                .capture_count = function_captures.items[function_index].capture_count,
+            });
         }
         var lambdas: std.ArrayListUnmanaged(AstLambdaInfo) = .empty;
         defer lambdas.deinit(self.allocator);

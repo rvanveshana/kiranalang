@@ -1,0 +1,117 @@
+# kirana: language=en
+# Runtime & language foundation suite: buffers, decorators, composite types, reflection, HTTP helpers
+
+from kirana.testing import TestSuite, assert_eq
+from kirana.buffers import alloc, from_string, to_string, length, dtype, get, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
+from kirana.inspect import fn_meta
+from kirana.http import req_method, req_path, req_headers, req_query, set_header, respond_json
+
+suite = TestSuite("CoreFoundations")
+
+def test_buffers():
+    raw = from_string("Hello ಕಿರಣ")
+    assert_eq(dtype(raw), "u8")
+    assert_eq(to_string(raw), "Hello ಕಿರಣ")
+
+    part = slice(raw, 0, 5)
+    assert_eq(to_string(part), "Hello")
+    joined = concat(part, from_string("!"))
+    assert_eq(to_string(joined), "Hello!")
+
+    vec_a = alloc("f32", 4)
+    vec_b = alloc("f32", 4)
+    set(vec_a, 0, 1.0)
+    set(vec_a, 1, 2.0)
+    set(vec_a, 2, 3.0)
+    set(vec_a, 3, 4.0)
+    fill(vec_b, 2.0)
+    assert_eq(length(vec_a), 4)
+    assert_eq(sum(vec_a), 10.0)
+    assert_eq(dot(vec_a, vec_b), 20.0)
+
+    ids = alloc("i64", 2)
+    set_i64_str(ids, 0, "9223372036854775807")
+    set_i64_str(ids, 1, "-9007199254740993")
+    assert_eq(get_i64_str(ids, 0), "9223372036854775807")
+    assert_eq(get_i64_str(ids, 1), "-9007199254740993")
+
+routes = {}
+components = {}
+
+def route(path: str):
+    def register(handler):
+        routes[path] = handler
+        return handler
+    return register
+
+def add_ten(target):
+    def wrapped(x: int):
+        return target(x) + 10
+    return wrapped
+
+def double_res(target):
+    def wrapped(x: int):
+        return target(x) * 2
+    return wrapped
+
+@add_ten
+@double_res
+def compute(x: int) -> int:
+    return x + 1
+
+@route("/users/{id}")
+def get_user(id: int, fields: list[str], tag: str? = 0) -> dict[str, any] | none:
+    return {"id": id, "fields": fields}
+
+def component(selector: str):
+    def reg(meta):
+        components[selector] = meta
+        return meta
+    return reg
+
+@component("app-card")
+class Card:
+    public def render():
+        return "ok"
+
+def test_decorators():
+    assert_eq(compute(4), 20)
+    handler = routes.get("/users/{id}")
+    res = handler(7, ["name"], 0)
+    assert_eq(res.get("id"), 7)
+    card_meta = components.get("app-card")
+    assert_eq(card_meta.get("name"), "Card")
+    assert_eq(card_meta.get("methods")[0], "render")
+
+class UserDto:
+    public def init(name: str):
+        tanna.name = name
+
+def greet_user(user: UserDto, count: int) -> str | none:
+    return user.name
+
+def test_reflection_and_types():
+    meta = fn_meta(greet_user)
+    assert_eq(meta.get("name"), "greet_user")
+    assert_eq(meta.get("arity"), 2)
+    assert_eq(meta.get("params")[0], "user")
+    ptypes = meta.get("param_types")
+    assert_eq(ptypes.get("user"), "UserDto")
+    assert_eq(ptypes.get("count"), "int")
+    assert_eq(meta.get("return_type"), "str | none")
+
+def test_http_helpers():
+    assert_eq(req_method(), "GET")
+    assert_eq(req_path(), "/")
+    hdrs = req_headers()
+    qry = req_query()
+    assert_eq(hdrs.length(), 0)
+    assert_eq(qry.length(), 0)
+    set_header("X-Powered-By", "KiranaLang")
+    respond_json(200, {"ok": true})
+
+suite.test("kirana.buffers u8/f32/i64", test_buffers)
+suite.test("expression and class decorators", test_decorators)
+suite.test("fn_meta reflection and composite types", test_reflection_and_types)
+suite.test("kirana.http headers, query, JSON", test_http_helpers)
+suite.finish()
