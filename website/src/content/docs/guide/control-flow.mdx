@@ -1,82 +1,131 @@
 ---
 title: Control Flow
-description: Conditional branches, while loops, for-in iteration, zero-allocation range loops, and loop transfer statements.
+description: Complete guide to conditionals, chained comparisons, nested blocks, while loops, for-in iteration, range loops, break, continue, and pass.
 ---
 
 ## Overview
 
-Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentation. Conditions are evaluated by truthiness (`false`, `none`, `0`, and `0.0` are falsy; all other values are truthy).
+Control-flow blocks are delimited by a trailing colon (`:`) and 4-space indentation. Conditions are evaluated by truthiness: `false`, `none`, `0`, and `0.0` are falsy; all other values are truthy.
 
-## Exact Syntax
+## 1. Conditional Branches & Chained Comparisons
+
+Use `if`, `elif`, and `else` for multi-branch logic. Comparisons can be chained (`0 < x < 10`) and nested arbitrarily.
 
 ```python
-if condition:
-    ...
-elif other_condition:
-    ...
-else:
-    ...
+def classify(score: int) -> str:
+    if score < 0 or score > 100:
+        return "invalid"
+    elif 90 <= score <= 100:
+        return "A"
+    elif 75 <= score < 90:
+        return "B"
+    elif 50 <= score < 75:
+        return "C"
+    else:
+        return "F"
 
-while condition:
-    ...
-
-for item in iterable:
-    ...
-
-for i in range(stop):
-    ...
-for i in range(start, stop):
-    ...
-for i in range(start, stop, step):
-    ...
+print(classify(95))
+print(classify(82))
+print(classify(60))
+print(classify(30))
+print(classify(-5))
 ```
 
-Loop transfer and no-op statements:
+## 2. `while` Loops
 
-- `break` — exits the innermost enclosing `while` or `for` loop
-- `continue` — jumps to the next iteration of the innermost loop
-- `pass` — empty statement placeholder for syntactically required blocks
-
-## Semantics & Edge Cases
-
-### Zero-Allocation `range`
-
-When `range(...)` (`shreni` / `ಶ್ರೇಣಿ`) is used directly in a `for` header, the compiler lowers it to dedicated integer loop bytecode without allocating a list:
-
-- `range(stop)` iterates from `0` while `i < stop` with step `1`.
-- `range(start, stop)` iterates from `start` while `i < stop` with step `1`.
-- `range(start, stop, step)` iterates while `i < stop` (for `step > 0`) or `i > stop` (for `step < 0`).
-- `step == 0` raises a runtime error.
-
-### Chained Comparisons
-
-Comparisons such as `0 < x < 10` evaluate left-to-right and check both bounds (`0 < x and x < 10`).
-
-## Runnable Example
+Repeats a block as long as the condition stays truthy:
 
 ```python
+n = 1
+power = 1
+while n <= 5:
+    power = power * 2
+    n = n + 1
+
+print(power)  # 32
+```
+
+## 3. `for ... in range(...)` (Zero-Allocation Integer Loops)
+
+When `range(...)` (`shreni` in `kn`, `ಶ್ರೇಣಿ` in `knu`) is used in a `for` loop, the compiler emits dedicated integer loop instructions without allocating a list:
+
+- `range(stop)` — `0, 1, ..., stop - 1`
+- `range(start, stop)` — `start, start + 1, ..., stop - 1`
+- `range(start, stop, step)` — supports positive and negative steps
+
+```python
+# 1-argument: 0..4
+s1 = 0
+for i in range(5):
+    s1 = s1 + i
+print(s1)  # 10
+
+# 2-argument: 3..7
+s2 = 0
+for i in range(3, 8):
+    s2 = s2 + i
+print(s2)  # 25
+
+# 3-argument with positive step: 0, 2, 4, 6, 8
+evens = 0
+for i in range(0, 10, 2):
+    evens = evens + i
+print(evens)  # 20
+
+# 3-argument with negative step: 5, 4, 3, 2, 1
+countdown = 0
+for i in range(5, 0, -1):
+    countdown = countdown * 10 + i
+print(countdown)  # 54321
+```
+
+## 4. `for ... in` Over Collections
+
+Iterate directly over lists, tuples, or sets:
+
+```python
+words = ["kirana", "zig", "wasm"]
+for w in words:
+    print(w.upper())
+
+coords = (10, 20, 30)
 total = 0
-for i in range(1, 11):
-    if i % 2 == 0:
-        continue
-    if i > 7:
-        break
-    total = total + i
+for c in coords:
+    total = total + c
+print(total)  # 60
+```
 
-print(total)
+## 5. Nested Blocks, Nested Loops, `break`, `continue`, and `pass`
 
-items = ["a", "b", "c"]
-for ch in items:
-    print(ch)
+`break` exits only the **innermost** enclosing loop; `continue` skips to the next iteration of the innermost loop; `pass` is a no-op placeholder.
 
-n = 3
-while n > 0:
-    print(n)
-    n = n - 1
+```python
+matrix_sum = 0
+for row in range(1, 5):
+    col = 0
+    while col < 5:
+        col = col + 1
+        if col == 2:
+            continue
+        elif col == 5:
+            break
+        if (row + col) % 2 == 0:
+            matrix_sum = matrix_sum + (row * col)
+        else:
+            matrix_sum = matrix_sum + 1
+
+print(matrix_sum)
+
+# pass as a placeholder inside an empty branch
+flag = true
+if flag:
+    pass
+else:
+    print("unreachable")
 ```
 
 ## Errors & Limitations
 
 - Using `break` or `continue` outside a `while` or `for` loop is a compile-time error (`BreakOutsideLoop`, `ContinueOutsideLoop`).
-- `for ... else` and `while ... else` clauses are not supported.
-- Pattern matching (`match`/`case`) is not part of the current language.
+- `range` with `step == 0` raises a runtime error.
+- `for ... else`, `while ... else`, and `match`/`case` are not part of the grammar.

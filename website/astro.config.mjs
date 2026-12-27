@@ -75,6 +75,7 @@ export default defineConfig({
           label: 'Standard Library API',
           items: [
             { label: 'Core Modules', slug: 'stdlib/standard-library' },
+            { label: 'kirana.files', slug: 'stdlib/files' },
             { label: 'kirana.http', slug: 'stdlib/http' },
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },

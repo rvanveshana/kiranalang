@@ -1,70 +1,127 @@
 ---
 title: Functions & Closures
-description: Function definitions, default parameters, variadic arguments, lexical closures, lambdas, and recursion.
+description: Complete guide to function definitions, defaults, variadic arguments, lambdas, lexical closures, higher-order functions, and recursion.
 ---
 
 ## Overview
 
-Functions are first-class values. They can be assigned to variables, passed as arguments, returned from other functions, and inspected via `kirana.inspect.fn_meta`.
+Functions are first-class values in KiranaLang. They can be stored in variables, passed as arguments, returned from other functions, decorated with `@decorator`, and inspected at runtime via `kirana.inspect.fn_meta`.
 
-## Exact Syntax
+## 1. Defining Functions (`def`, `fn`, `function`)
+
+In the English profile (`en`), `def`, `fn`, and `function` are equivalent. Functions without a `return` statement return `none`.
 
 ```python
-def name(a: int, b: int = 10) -> int:
+def add(a: int, b: int) -> int:
     return a + b
 
-# Aliases in English profile: def, fn, function
 fn square(x: int) -> int:
     return x * x
 
-# Variadic positional and keyword parameters
-def collect(first, *rest, **kwargs):
-    ...
+function is_even(n: int) -> bool:
+    return n % 2 == 0
+
+print(add(15, 27))
+print(square(6))
+print(is_even(10))
 ```
 
-## Semantics & Edge Cases
+## 2. Default Parameters
 
-### Default Parameters
+Default parameter values currently require integer literals and must appear after required positional parameters.
 
-Parameters with default values must follow required positional parameters. Default parameter values currently require integer literals (for example `start: int = 0`). Omitted arguments receive their default value at call time.
+```python
+def power_plus(x: int, factor: int = 2, offset: int = 1) -> int:
+    return (x * factor) + offset
 
-### Lexical Closures
+print(power_plus(5))          # 11
+print(power_plus(5, 3))       # 16
+print(power_plus(5, 3, 10))   # 25
+```
 
-Nested functions capture variables from enclosing scopes via heap-allocated cells (`ManagedCell`). Captured bindings remain alive after the outer function returns and share mutations between closures referencing the same variable.
+## 3. Variadic Parameters (`*args` and `**kwargs`)
 
-### Return Value
+Functions can accept arbitrary extra positional arguments via `*args` (a list) and keyword arguments via `**kwargs` (a dict):
 
-A function that reaches the end of its body without executing `return` returns `none`.
+```python
+def sum_all(base: int, *nums) -> int:
+    total = base
+    for n in nums:
+        total = total + n
+    return total
 
-### Recursion
+print(sum_all(10, 1, 2, 3, 4))  # 20
 
-Recursive calls use the VM call-frame stack. Deep unbounded recursion raises `CallStackOverflowError`.
+def format_tag(label: str, **meta) -> str:
+    return f"{label}:{meta.get('env')}"
 
-## Runnable Example
+print(format_tag("api", env="prod"))  # api:prod
+```
+
+## 4. Lambdas & Higher-Order Functions
+
+Inline anonymous functions use `def(params) => expr` (`kriya(x) => expr` in `kn`, `ಕ್ರಿಯೆ(x) => expr` in `knu`):
+
+```python
+def apply_twice(f, value: int) -> int:
+    return f(f(value))
+
+double = def(x: int) => x * 2
+inc = def(x: int) => x + 1
+
+print(apply_twice(double, 3))  # 12
+print(apply_twice(inc, 10))    # 12
+```
+
+## 5. Lexical Closures & Captured Mutable State
+
+Nested functions capture variables from enclosing scopes via heap-allocated cells (`ManagedCell`). Multiple closures created in the same scope share mutations to captured variables:
 
 ```python
 def make_counter(start: int = 0):
     count = start
-    def next_val():
+    def next_val() -> int:
         count = count + 1
         return count
     return next_val
 
-c = make_counter(10)
-print(c())
-print(c())
+c1 = make_counter(10)
+c2 = make_counter(100)
+print(c1())  # 11
+print(c1())  # 12
+print(c2())  # 101
+```
+
+Returning a parameterized closure (factory pattern):
+
+```python
+def make_multiplier(k: int):
+    return def(x: int) => x * k
+
+times5 = make_multiplier(5)
+print(times5(7))  # 35
+```
+
+## 6. Recursion
+
+```python
+def factorial(n: int) -> int:
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)
 
 def fib(n: int) -> int:
     if n <= 1:
         return n
     return fib(n - 1) + fib(n - 2)
 
-print(fib(10))
+print(factorial(6))  # 720
+print(fib(10))       # 55
 ```
 
 ## Errors & Limitations
 
-- Passing fewer or more positional arguments than the function accepts produces `ArgumentCountMismatch`.
-- Passing keyword arguments to a function that does not accept them produces `UnexpectedKeywordArgument`.
-- Exceeding the maximum local slot budget in a single function produces `TooManyLocals`.
-- `kirana.inspect.fn_meta` records up to 64 parameters per function.
+- Wrong argument count raises `ArgumentCountMismatch`.
+- Passing keyword arguments to a function without `**kwargs` raises `UnexpectedKeywordArgument`.
+- Unbounded recursion raises `CallStackOverflowError`.
+- `kirana.inspect.fn_meta` tracks up to 64 parameters per function.
