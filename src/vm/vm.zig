@@ -14,6 +14,7 @@ const heap = @import("heap.zig");
 const Value = @import("kirana_vm_value").Value;
 const value_runtime = @import("value_runtime.zig");
 const execution = @import("execution.zig");
+const ffi_runtime = @import("ffi_runtime.zig");
 const async_state = @import("kirana_async_state");
 const scheduler = if (is_freestanding) struct {
     pub const Scheduler = struct {};
@@ -97,7 +98,7 @@ pub const Vm = struct {
     buffers: []*heap.ManagedBuffer = &.{},
     buffer_count: usize = 0,
     free_buffers: std.ArrayListUnmanaged(usize) = .empty,
-    ffi_libs: std.ArrayListUnmanaged(?if (is_freestanding) struct {} else std.DynLib) = .empty,
+    ffi_libs: std.ArrayListUnmanaged(?ffi_runtime.NativeLib) = .empty,
     last_exception: Value = Value.nil(),
     trace: []TraceFrame,
     trace_count: usize = 0,

@@ -9,6 +9,46 @@ const Value = @import("kirana_vm_value").Value;
 const Error = @import("errors.zig").RuntimeError;
 const buffers = @import("buffer_runtime.zig");
 
+const WinDynLib = struct {
+    handle: std.os.windows.HMODULE,
+
+    extern "kernel32" fn LoadLibraryW(lpLibFileName: [*:0]const u16) callconv(.winapi) ?std.os.windows.HMODULE;
+    extern "kernel32" fn FreeLibrary(hLibModule: std.os.windows.HMODULE) callconv(.winapi) std.os.windows.BOOL;
+    extern "kernel32" fn GetProcAddress(hModule: std.os.windows.HMODULE, lpProcName: [*:0]const u8) callconv(.winapi) ?std.os.windows.FARPROC;
+
+    pub fn open(path: []const u8) Error!WinDynLib {
+        var wide_buf: [4096:0]u16 = undefined;
+        const wide_len = std.unicode.utf8ToUtf16Le(&wide_buf, path) catch return error.IoError;
+        wide_buf[wide_len] = 0;
+        const h = LoadLibraryW(wide_buf[0..wide_len :0]) orelse return error.IoError;
+        return .{ .handle = h };
+    }
+
+    pub fn close(self: *WinDynLib) void {
+        _ = FreeLibrary(self.handle);
+    }
+
+    pub fn lookup(self: *WinDynLib, comptime T: type, name: [:0]const u8) ?T {
+        const proc = GetProcAddress(self.handle, name.ptr) orelse return null;
+        return @ptrCast(@alignCast(proc));
+    }
+};
+
+pub const NativeLib = if (is_freestanding)
+    struct {
+        pub fn open(_: []const u8) Error!@This() {
+            return error.IoError;
+        }
+        pub fn close(_: *@This()) void {}
+        pub fn lookup(_: *@This(), comptime T: type, _: [:0]const u8) ?T {
+            return null;
+        }
+    }
+else if (builtin.os.tag == .windows)
+    WinDynLib
+else
+    std.DynLib;
+
 const FnI64_1 = *const fn (i64) callconv(.c) i64;
 const FnI64_2 = *const fn (i64, i64) callconv(.c) i64;
 const FnF64_2 = *const fn (f64, f64) callconv(.c) f64;
@@ -30,7 +70,7 @@ fn toNumF64(val: Value) Error!f64 {
 pub fn open(vm: anytype, path: []const u8) Error!Value {
     if (is_freestanding) return error.IoError;
     if (path.len == 0 or path.len > 4096 or std.mem.indexOfScalar(u8, path, 0) != null) return error.IoError;
-    var lib = std.DynLib.open(path) catch return error.IoError;
+    var lib = NativeLib.open(path) catch return error.IoError;
     errdefer lib.close();
     for (vm.ffi_libs.items, 0..) |*slot, idx| {
         if (slot.* == null) {
@@ -56,7 +96,7 @@ pub fn close(vm: anytype, handle: Value) Error!Value {
     return Value.nil();
 }
 
-fn resolveLib(vm: anytype, handle: Value) Error!*std.DynLib {
+fn resolveLib(vm: anytype, handle: Value) Error!*NativeLib {
     if (is_freestanding) return error.IoError;
     if (!handle.isInt()) return error.TypeGuardFailed;
     const raw = handle.asInt();
@@ -65,7 +105,7 @@ fn resolveLib(vm: anytype, handle: Value) Error!*std.DynLib {
     return if (vm.ffi_libs.items[idx] != null) &vm.ffi_libs.items[idx].? else error.IoError;
 }
 
-fn lookupSymbol(comptime FnType: type, lib: *std.DynLib, symbol: []const u8) Error!FnType {
+fn lookupSymbol(comptime FnType: type, lib: *NativeLib, symbol: []const u8) Error!FnType {
     try validateName(symbol);
     var zbuf: [256:0]u8 = undefined;
     @memcpy(zbuf[0..symbol.len], symbol);
