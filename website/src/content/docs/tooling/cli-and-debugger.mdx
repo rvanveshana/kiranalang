@@ -1,57 +1,68 @@
 ---
-title: CLI, Formatter & Debugger
-description: Complete reference for all 12 KiranaLang CLI commands, flags, formatter, logging, profiling, and interactive debugger.
+title: CLI & Debugger Reference
+description: Complete command-line reference for kirana subcommands, options, diagnostics, profiling, and the interactive debugger.
 ---
 
-## CLI Commands
+## Usage
 
-Running `kirana <file.krn>` is shorthand for `kirana run <file.krn>`. Running `kirana` with no arguments validates a built-in sample module.
+```bash
+kirana <command> [options] <file.krn>
+```
+
+If `<command>` is omitted and a file path is provided, `kirana` defaults to `run`. If neither is provided, it runs `check` on an embedded sample module.
+
+## Commands
 
 | Command | Description |
 | :--- | :--- |
-| `kirana check <file.krn>` | Resolve, type-check, compile, and verify bytecode without running |
-| `kirana run <file.krn>` | Compile and execute on the bytecode VM (`stdout`) |
-| `kirana build <file.krn> [-o out]` | Compile supported subset AOT to a native binary via Zig/LLVM |
-| `kirana test <suite.krn>` | Run a KiranaLang unit test suite |
-| `kirana debug <file.krn> [--break LINE]` | Launch interactive source-level debugger |
-| `kirana serve <file.krn> [--port 8080]` | Serve module over HTTP/1.1 (compile once, run per request) |
-| `kirana cgi <file.krn>` | Execute module as a serverless CGI HTTP handler (`stdout`) |
-| `kirana trace <file.krn>` | Disassemble bytecode, then execute |
-| `kirana bytecode <file.krn>` | Print verified bytecode with source locations |
-| `kirana tokens <file.krn>` | Print lexer token stream |
-| `kirana fmt <file.krn>` | Format file in place (leading tabs -> 4 spaces, LF endings, trim trailing spaces) |
-| `kirana fmt-check <file.krn>` | Exit nonzero if formatting differs (ideal for CI) |
+| `check <file.krn>` | Lex, parse, resolve/link imports, type-check, and compile to bytecode without executing |
+| `run <file.krn>` | Compile and execute on the bytecode VM |
+| `build <file.krn>` | Lower supported subset to Zig and compile a native `-OReleaseFast` executable via `zig build-exe` |
+| `test <file.krn>` | Execute a KiranaLang test suite module on the bytecode VM |
+| `debug <file.krn>` | Launch the interactive source-level CLI debugger |
+| `serve <file.krn>` | Compile once and serve requests over concurrent HTTP/1.1 |
+| `cgi <file.krn>` | Execute once as a CGI HTTP handler using environment variables and `stdin`/`stdout` |
+| `trace <file.krn>` | Print disassembled bytecode, then execute |
+| `bytecode <file.krn>` | Print verified bytecode instructions with source locations |
+| `tokens <file.krn>` | Print the token stream (`line:col kind lexeme`) |
+| `fmt <file.krn>` | Format a `.krn` file in place |
+| `fmt-check <file.krn>` | Exit `1` if formatting differs from canonical output (for CI) |
 
-## CLI Options & Environment Variables
+## Options
 
-| Flag | Description |
-| :--- | :--- |
-| `--lang en\|kn` | Override source language profile (default: `en`) |
-| `-o`, `--out <path>` | Output binary path for `kirana build` |
-| `--port <N>` | Port for `kirana serve` (default: `8080`) |
-| `--break <LINE>` | Initial source line breakpoint for `kirana debug` |
-| `--diagnostic-format human\|compact\|json` | Format compiler/runtime diagnostics |
-| `--log-level error\|warn\|info\|debug\|trace` | Set debug log verbosity (or set `KIRANA_LOG` env var) |
-| `-v`, `--verbose` | Enable debug logging and crash local-variable snapshots |
-| `--profile` | Print lex/parse/link/compile/execute timings and VM/GC counters to `stderr` |
-| `-h`, `--help` | Show CLI usage |
-| `-V`, `--version` | Show compiler version |
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--lang en\|kn` | `en` (or file header) | Override source language profile |
+| `-o`, `--out <path>` | `<stem>` / `<stem>.exe` | Output binary path for `build` |
+| `--host <ipv4>` | `127.0.0.1` | Bind IPv4 address for `serve` |
+| `--port <u16>` | `8080` | TCP port for `serve` |
+| `--break <line>` | none | Initial breakpoint line number for `debug` |
+| `--diagnostic-format <fmt>` | `human` | Diagnostic output format: `human`, `compact`, or `json` |
+| `--log-level <level>` | `error` | Internal logger level: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG`) |
+| `-v`, `--verbose` | off | Enable `debug` logging and local variable snapshots in crash tracebacks |
+| `--profile` | off | Print phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and VM/scheduler counters |
+| `-h`, `--help` | — | Print CLI help |
+| `-V`, `--version` | — | Print compiler version |
 
-## Interactive Source Debugger (`kirana debug`)
+## Exit Codes
+
+| Code | Meaning |
+| :---: | :--- |
+| `0` | Command succeeded |
+| `1` | Lex, parse, module, compile, runtime, AOT, or `fmt-check` failure |
+| `2` | Invalid CLI flag or missing flag argument |
+
+## Interactive Source-Level Debugger
+
+Launch with an optional initial breakpoint:
 
 ```bash
-kirana debug examples/01_hello_world.krn
-kirana debug examples/05_functions_and_closures.krn --break 5
+kirana debug --break 12 app.krn
 ```
 
-| Command | Action |
-| :--- | :--- |
-| `s` / `step` (or Enter) | Step into next instruction |
-| `n` / `next` | Step over calls at current frame depth |
-| `o` / `out` | Step out of current frame |
-| `c` / `continue` | Continue until next breakpoint or program exit |
-| `b <line>` | Set a breakpoint at source line `<line>` |
-| `p` / `stack` | Inspect VM operand stack and current frame locals |
-| `bt` | Print call stack backtrace |
-| `l` / `list` | Re-print source lines around current pause point |
-| `q` / `quit` | Exit debugger |
+Inside the debugger prompt, step through instructions/lines, inspect stack frames and local variables, manage breakpoints, and continue execution until completion or the next breakpoint.
+
+## Environment Variables
+
+- `KIRANA_PATH`: Extra module search directories (`;` separated on Windows, `:` on Unix).
+- `KIRANA_LOG`: Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`).

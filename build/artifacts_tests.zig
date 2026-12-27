@@ -24,20 +24,23 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     helper_module.addImport("kirana_lexer", core_modules.lexer);
     helper_module.addImport("kirana_parser", language_modules.parser);
     helper_module.addImport("kirana_vm", runtime_modules.vm);
-    const compiler_vm_roots = [_][]const u8{ "compiler_vm_core_tests.zig", "compiler_vm_language_tests.zig", "compiler_vm_control_flow_tests.zig", "compiler_vm_values_tests.zig", "compiler_vm_collections_tests.zig", "compiler_vm_runtime_tests.zig" };
-    const compiler_vm = b.allocator.alloc(*std.Build.Step, compiler_vm_roots.len) catch @panic("out of memory allocating compiler VM test steps");
-    for (compiler_vm_roots, 0..) |root, index| {
-        const module = b.createModule(.{ .root_source_file = b.path(b.fmt("tests/integration/{s}", .{root})), .target = target, .optimize = optimize });
-        module.addImport("kirana_ast", core_modules.ast);
-        module.addImport("kirana_bytecode", core_modules.bytecode);
-        module.addImport("kirana_compiler", compiler_modules.compiler);
-        module.addImport("kirana_dispatch", core_modules.dispatch);
-        module.addImport("kirana_lexer", core_modules.lexer);
-        module.addImport("kirana_parser", language_modules.parser);
-        module.addImport("kirana_vm", runtime_modules.vm);
-        module.addImport("compiler_vm_test_helpers", helper_module);
-        compiler_vm[index] = &b.addRunArtifact(b.addTest(.{ .root_module = module })).step;
-    }
+    const integration_module = b.createModule(.{ .root_source_file = b.path("tests/integration/all_integration_tests.zig"), .target = target, .optimize = optimize });
+    integration_module.addImport("kirana_ast", core_modules.ast);
+    integration_module.addImport("kirana_bytecode", core_modules.bytecode);
+    integration_module.addImport("kirana_compiler", compiler_modules.compiler);
+    integration_module.addImport("kirana_config", core_modules.config);
+    integration_module.addImport("kirana_debug", core_modules.debug);
+    integration_module.addImport("kirana_diagnostics", core_modules.diagnostics);
+    integration_module.addImport("kirana_dispatch", core_modules.dispatch);
+    integration_module.addImport("kirana_lexer", core_modules.lexer);
+    integration_module.addImport("kirana_linker", language_modules.linker);
+    integration_module.addImport("kirana_loader", language_modules.loader);
+    integration_module.addImport("kirana_parser", language_modules.parser);
+    integration_module.addImport("kirana_pipeline", compiler_modules.pipeline);
+    integration_module.addImport("kirana_semantic", compiler_modules.semantic);
+    integration_module.addImport("kirana_vm", runtime_modules.vm);
+    integration_module.addImport("compiler_vm_test_helpers", helper_module);
+    const integration = b.addTest(.{ .root_module = integration_module });
 
     const semantic_tests_module = b.createModule(.{ .root_source_file = b.path("tests/unit/semantic/semantic_tests.zig"), .target = target, .optimize = optimize });
     semantic_tests_module.addImport("kirana_lexer", core_modules.lexer);
@@ -63,30 +66,10 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
 
     const bytecode_module = b.createModule(.{ .root_source_file = b.path("tests/unit/bytecode/bytecode_tests.zig"), .target = target, .optimize = optimize });
     bytecode_module.addImport("kirana_bytecode", core_modules.bytecode);
-    const phase0_module = b.createModule(.{ .root_source_file = b.path("tests/integration/phase0_tests.zig"), .target = target, .optimize = optimize });
-    phase0_module.addImport("kirana_bytecode", core_modules.bytecode);
-    phase0_module.addImport("kirana_lexer", core_modules.lexer);
-    phase0_module.addImport("kirana_parser", language_modules.parser);
-    const phase1_module = b.createModule(.{ .root_source_file = b.path("tests/integration/phase1_tests.zig"), .target = target, .optimize = optimize });
-    phase1_module.addImport("kirana_bytecode", core_modules.bytecode);
-    phase1_module.addImport("kirana_compiler", compiler_modules.compiler);
-    phase1_module.addImport("kirana_diagnostics", core_modules.diagnostics);
-    phase1_module.addImport("kirana_lexer", core_modules.lexer);
-    phase1_module.addImport("kirana_parser", language_modules.parser);
-    phase1_module.addImport("kirana_semantic", compiler_modules.semantic);
-    phase1_module.addImport("kirana_vm", runtime_modules.vm);
-    phase1_module.addImport("kirana_config", core_modules.config);
-    phase1_module.addImport("kirana_debug", core_modules.debug);
-
-    const module_pipeline = b.createModule(.{ .root_source_file = b.path("tests/integration/module_pipeline_tests.zig"), .target = target, .optimize = optimize });
-    module_pipeline.addImport("kirana_loader", language_modules.loader);
-    module_pipeline.addImport("kirana_linker", language_modules.linker);
-    module_pipeline.addImport("kirana_pipeline", compiler_modules.pipeline);
-    module_pipeline.addImport("kirana_vm", runtime_modules.vm);
     return .{
         .lexer = &b.addRunArtifact(lexer).step,
         .parser = &b.addRunArtifact(parser).step,
-        .compiler_vm = compiler_vm,
+        .integration = &b.addRunArtifact(integration).step,
         .semantic = &b.addRunArtifact(semantic).step,
         .semantic_symbols = &b.addRunArtifact(semantic_symbols).step,
         .value = &b.addRunArtifact(value).step,
@@ -109,9 +92,6 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
         .loader = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.loader })).step,
         .module_artifact = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.artifact })).step,
         .module_cache = &b.addRunArtifact(b.addTest(.{ .root_module = language_modules.cache })).step,
-        .module_pipeline = &b.addRunArtifact(b.addTest(.{ .root_module = module_pipeline })).step,
         .pipeline = &b.addRunArtifact(b.addTest(.{ .root_module = compiler_modules.pipeline })).step,
-        .phase0 = &b.addRunArtifact(b.addTest(.{ .root_module = phase0_module })).step,
-        .phase1 = &b.addRunArtifact(b.addTest(.{ .root_module = phase1_module })).step,
     };
 }

@@ -1,52 +1,50 @@
 ---
-title: Editors & Language Server (VS Code / LSP)
-description: Install and configure the KiranaLang Language Server (kirana-lsp) and official VS Code extension.
+title: Editors & Language Server (LSP)
+description: Configure kirana-lsp (JSON-RPC 2.0 over stdio) and the VS Code extension.
 ---
 
 ## Standalone Language Server (`kirana-lsp`)
 
-KiranaLang includes a built-in LSP server (`src/lsp_main.zig`) speaking JSON-RPC 2.0 over `stdio`:
+`kirana-lsp` (`src/lsp_main.zig`) implements JSON-RPC 2.0 over `stdio`. It is included in prebuilt release archives or can be built from source:
 
 ```bash
 zig build lsp -Doptimize=ReleaseFast
-# Produces: zig-out/bin/kirana-lsp (or kirana-lsp.exe on Windows)
+# Output: zig-out/bin/kirana-lsp (or kirana-lsp.exe on Windows)
 ```
 
-### Supported LSP Features
-- **Live Diagnostics** (`textDocument/didOpen`, `didChange`, `didClose`): Lexer, parser, semantic analyzer, and compiler errors with UTF-16 Kannada-accurate column positions; automatically cleared on file close.
-- **Trilingual Completions** (`textDocument/completion`): Profile-aware English, Kanglish, and Kannada Unicode keywords, all 8 `kirana.*` stdlib modules, local file functions/classes, and dot-triggered (`.`) built-in method completions.
-- **Symbol-Aware Hover** (`textDocument/hover`): Hover over keywords, builtins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, or local `def`/`class` declarations for instant docs.
-- **Document Formatting** (`textDocument/formatting`): Formats `.krn` documents using `kirana_formatter`.
+### Supported Capabilities
 
-## Official VS Code Extension (`editors/vscode/`)
+- **Live Diagnostics** (`textDocument/didOpen`, `didChange`, `didClose`): reports lexer, parser, semantic, and compiler diagnostics with UTF-16 column positions (accurate for Kannada Unicode identifiers and strings); clears diagnostics when a file closes.
+- **Profile-Aware Completions** (`textDocument/completion`): English, Kanglish, and Kannada Unicode keywords, all 11 `kirana.*` standard library modules, local function/class declarations, and dot-triggered (`.`) built-in method completions.
+- **Hover Documentation** (`textDocument/hover`): displays documentation for keywords, core builtins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, and local `def`/`class` symbols.
+- **Document Formatting** (`textDocument/formatting`): formats `.krn` buffers using `kirana_formatter`.
 
-The VS Code extension provides:
-- Trilingual TextMate syntax highlighting (`syntaxes/kirana.tmLanguage.json`) including f-string `{...}` interpolation, raw/triple-quoted strings, and English/Kanglish/Kannada keywords.
-- Automatic `kirana-lsp` integration.
-- Editor title buttons and Command Palette commands: **Run Current File** (`kirana.runFile`), **Debug Current File** (`kirana.debugFile`), and **Restart Language Server** (`kirana.restartLsp`).
+## VS Code Extension (`editors/vscode/`)
 
-### Setup & Packaging
+The extension bundles:
+
+- TextMate syntax grammar (`syntaxes/kirana.tmLanguage.json`) covering English, Kanglish, and Kannada Unicode keywords, raw strings, triple-quoted strings, and f-string `{...}` interpolation.
+- Automatic `kirana-lsp` client startup.
+- Commands: **Run Current File** (`kirana.runFile`), **Debug Current File** (`kirana.debugFile`), and **Restart Language Server** (`kirana.restartLsp`).
+
+### Building and Packaging the Extension
 
 ```bash
-# 1. Build both binaries from the repository root
 zig build -Doptimize=ReleaseFast
 zig build lsp -Doptimize=ReleaseFast
 
-# 2. Install VS Code extension dependencies
 cd editors/vscode
 npm install
-
-# 3. Press F5 in VS Code to launch Extension Development Host, or package:
 npx @vscode/vsce package
 ```
 
-### VS Code Settings
+### Extension Settings
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `kirana.lspPath` | `kirana-lsp` | Full path or `PATH` name of `kirana-lsp` |
-| `kirana.cliPath` | `kirana` | Full path or `PATH` name of `kirana` |
+| `kirana.lspPath` | `kirana-lsp` | Path or executable name for `kirana-lsp` |
+| `kirana.cliPath` | `kirana` | Path or executable name for `kirana` |
 
-## Other Editors (Neovim / Helix / Zed)
+## Neovim, Helix, and Other Editors
 
-Point any LSP-capable editor at `kirana-lsp` over stdio for `*.krn` files (filetype `kirana`).
+Configure any LSP client to launch `kirana-lsp` over `stdio` for `*.krn` files (filetype `kirana`). No extra CLI flags are required.

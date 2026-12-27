@@ -1,52 +1,65 @@
 ---
 title: Native AOT & Benchmarks
-description: Compile numeric and OOP KiranaLang programs to native binaries with kirana build and review reproducible VM & AOT benchmarks.
+description: Native AOT compilation with kirana build, exact supported subset vs VM, and cold-start vs sustained benchmark methodology.
 ---
 
 ## Native AOT Compilation (`kirana build`)
 
-For maximum CPU throughput, `kirana build` translates supported KiranaLang modules to Zig and compiles a native `-OReleaseFast` executable via Zig/LLVM (requires `zig` on `PATH`):
+`kirana build` (`src/compiler/aot_zig.zig`) translates a supported KiranaLang AST subset directly to Zig source and invokes `zig build-exe -OReleaseFast` to emit a standalone native executable.
 
 ```bash
 kirana build benchmarks/fib_recursive.krn -o fib_native
 ./fib_native
 ```
 
+Requires `zig` (`0.17.x`) on `PATH`.
+
 ### Supported AOT Subset vs Bytecode VM
 
 | Feature | Bytecode VM (`kirana run`) | Native AOT (`kirana build`) |
 | :--- | :---: | :---: |
-| Arithmetic, `if`/`elif`/`else`, `while`, functions, recursion | Yes | Yes |
-| Basic classes, `init`, `super`, `print` | Yes | Yes (integer fields) |
-| Lists, dicts, tuples, sets, slicing, f-strings, closures, lambdas | Yes | No (`UnsupportedAotConstruct`) |
-| `for` loops, `try`/`except`/`finally`, `with`, `import`, `async`/`await`, stdlib | Yes | No (`UnsupportedAotConstruct`) |
+| Arithmetic (`+`, `-`, `*`, `/`, `%`), comparisons, `and`/`or`/`not` | Yes | Yes |
+| `if` / `elif` / `else`, `while`, `break`, `continue`, `pass` | Yes | Yes |
+| `for x in range(...)` (`shreni` / `ಶ್ರೇಣಿ`, 1–3 args) | Yes | Yes |
+| Functions, recursion, `print` | Yes | Yes |
+| Classes, `init`, `super`, typed fields (`int`, `float`, `bool`, `str`) | Yes | Yes |
+| Lists, dicts, tuples, sets, slicing, f-strings, closures, decorators | Yes | No (`UnsupportedAotConstruct`) |
+| `for` over non-`range` iterables, `try`/`except`/`finally`, `with` | Yes | No (`UnsupportedAotConstruct`) |
+| `import` of stdlib/host builtins, `async`/`await`, channels, FFI | Yes | No (`UnsupportedAotConstruct`) |
 
-## Bytecode VM Benchmarks (`ReleaseFast` vs Python 3.13 / Node.js v24 / Go 1.26)
+## Benchmarks & Methodology
 
-Measured on Windows x86_64 via `./tools/run_benchmarks.ps1` (median of 3 runs). KiranaLang VM beats **Python 3.13 on 9/9**, **Node.js v24 V8 on 8/9**, and **Go 1.26 AOT on 5/9** end-to-end workloads:
+All benchmarks live in `benchmarks/` with matching `.krn`, `.py`, `.js`, and `.go` sources and are measured end-to-end (including process startup) on Windows x86_64 via `./tools/run_benchmarks.ps1` (median of 3 runs for VM, median of 5 runs for AOT).
 
-| Workload | Result | KiranaLang VM | Python 3.13 | Node.js v24 (V8) | Go 1.26 (AOT) | Kirana vs Python |
+### Cold-Start & Short-Lived Workloads
+
+Because KiranaLang ships as a single native binary with a small bytecode compiler and zero interpreter startup bloat, short-lived scripts and CLI/CGI invocations are dominated by process startup (~35 ms VM / ~27 ms AOT on Windows x86_64):
+
+| Workload | Output | KiranaLang VM (`ReleaseFast`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 (AOT) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | `ok` | 34.95 ms | 69.72 ms | 103.30 ms | 38.62 ms |
+| Collections (`collections_work`) | `50000` | 37.34 ms | 54.86 ms | 119.07 ms | 53.57 ms |
+| Dictionaries (`dict_work`) | `25010000` | 35.37 ms | 61.97 ms | 131.59 ms | 42.12 ms |
+| Strings (`strings_work`) | `85000` | 38.63 ms | 68.90 ms | 111.88 ms | 44.99 ms |
+| JSON Encode/Decode (`json_work`) | `2083000` | 36.46 ms | 103.97 ms | 116.70 ms | 43.34 ms |
+| Async/Await (`async_work`) | `120400` | 49.32 ms | 258.23 ms | 119.31 ms | 45.31 ms |
+
+### Sustained Compute Workloads (VM vs AOT)
+
+On CPU-bound sustained loops and deep recursion, the bytecode VM has interpreter dispatch overhead compared to JIT-compiled V8 or AOT-compiled Go. For workloads within the AOT subset, `kirana build` removes interpreter overhead by compiling through LLVM:
+
+| Workload | Output | KiranaLang VM | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 (AOT) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | **34.95 ms** | 69.72 ms | 103.30 ms | 38.62 ms | **1.99× faster** |
-| Collections (`collections_work`) | `50000` | **37.34 ms** | 54.86 ms | 119.07 ms | 53.57 ms | **1.47× faster** |
-| Dictionaries (`dict_work`) | `25010000` | **35.37 ms** | 61.97 ms | 131.59 ms | 42.12 ms | **1.75× faster** |
-| Strings (`strings_work`) | `85000` | **38.63 ms** | 68.90 ms | 111.88 ms | 44.99 ms | **1.78× faster** |
-| JSON Encode/Decode (`json_work`) | `2083000` | **36.46 ms** | 103.97 ms | 116.70 ms | 43.34 ms | **2.85× faster** |
-| Async/Await (`async_work`) | `120400` | **49.32 ms** | 258.23 ms | 119.31 ms | 45.31 ms | **5.24× faster** |
-| OOP & `super` (`oop_work`, 20k) | `400000000` | **50.90 ms** | 75.40 ms | 112.16 ms | 38.61 ms | **1.48× faster** |
-| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | **113.70 ms** | 375.41 ms | 107.57 ms | 43.07 ms | **3.30× faster** |
-| Recursion (`fib(28)`) | `317811` | **105.78 ms** | 118.95 ms | 113.22 ms | 37.35 ms | **1.12× faster** |
+| OOP & `super` (`oop_work`, 20k) | `400000000` | 50.90 ms | 24.74 ms | 75.40 ms | 112.16 ms | 38.61 ms (26.59 ms*) |
+| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | 113.70 ms | 26.90 ms | 375.41 ms | 107.57 ms | 43.07 ms (28.79 ms*) |
+| Recursion (`fib(28)`) | `317811` | 105.78 ms | 28.67 ms | 118.95 ms | 113.22 ms | 37.35 ms (29.91 ms*) |
 
-## Native AOT Benchmarks (`kirana build` vs Go 1.26 AOT)
+*\*Go AOT figures in parentheses are from the dedicated 5-run AOT comparison harness (`startup`: 26.84 ms Kirana AOT vs 29.55 ms Go AOT).*
 
-Measured on Windows x86_64 (median of 5 runs):
+### Limitations of Current Benchmarks
 
-| Workload | Result | **Kirana AOT (`kirana build`)** | **Go 1.26 AOT** | **Kirana AOT vs Go** |
-| :--- | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | **26.84 ms** | 29.55 ms | **1.10× faster** |
-| Arithmetic Loop (`loop_sum`, 1M) | `2999997` | **26.90 ms** | 28.79 ms | **1.07× faster** |
-| Recursion (`fib(28)`) | `317811` | **28.67 ms** | 29.91 ms | **1.04× faster** |
-| OOP & `super` (`oop_work`, 20k) | `400000000` | **24.74 ms** | 26.59 ms | **1.07× faster** |
+- End-to-end timings include OS process creation and binary launch overhead (~25–35 ms on Windows), which favors low-startup runtimes on short workloads.
+- For long-running numeric hot loops that require dynamic features outside `kirana build`, offload tight kernels to contiguous `kirana.buffers` or a native C/Zig extension via `kirana.ffi`.
 
 ## Reproducing Locally
 
@@ -54,5 +67,3 @@ Measured on Windows x86_64 (median of 5 runs):
 zig build -Doptimize=ReleaseFast
 ./tools/run_benchmarks.ps1
 ```
-
-All 9 benchmark workloads live in `benchmarks/` with side-by-side `.krn`, `.py`, `.js`, and `.go` implementations.

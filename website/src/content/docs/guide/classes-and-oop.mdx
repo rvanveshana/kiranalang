@@ -1,60 +1,106 @@
 ---
-title: Classes, OOP & Contexts
-description: Classes, constructors, single inheritance, super/guru dispatch, visibility modifiers, and with-as context blocks.
+title: Classes & Context Managers
+description: Class declarations, constructors, visibility modifiers, single inheritance with super, and with-statement context managers.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Overview
 
-## Classes, `self` / `tanna` / `ತನ್ನ`, and Inheritance
+KiranaLang supports single-inheritance classes with explicit method visibility (`public`, `private`, `protected`, `internal`), an implicit instance receiver (`self` / `tanna` / `ತನ್ನ`), base-class dispatch via `super` (`guru`), and deterministic resource cleanup via `with` context managers.
 
-Inside class methods, `self`, `tanna`, and `ತನ್ನ` all refer to the current instance receiver. Constructors are named `init` (or `huttu`). Single inheritance uses `class Child(Base):`, and parent methods are called via `super.method()` (or `guru.method()`).
-
-<Tabs>
-  <TabItem label="English (Default)">
-```python
-class Animal:
-    public def init(name: string):
-        self.name = name
-    public def speak():
-        return f"{self.name} makes a sound"
-
-class Dog(Animal):
-    public def speak():
-        return super.speak() + " — Woof!"
-
-dog = Dog("Kirana")
-print(dog.speak())
-```
-  </TabItem>
-  <TabItem label="Kannada Unicode">
-```python
-# kirana: language=kn
-ರೂಪ ಪ್ರಾಣಿ:
-    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ):
-        ತನ್ನ.ಹೆಸರು = ಹೆಸರು
-    ಸಾರ್ವ ಕ್ರಿಯೆ ಧ್ವನಿ():
-        ಕೊಡು f"{ತನ್ನ.ಹೆಸರು} ಧ್ವನಿ ಮಾಡುತ್ತದೆ"
-
-ನಾಯಿ = ಪ್ರಾಣಿ("ಕಿರಣ")
-ಮುದ್ರಿಸು(ನಾಯಿ.ಧ್ವನಿ())
-```
-  </TabItem>
-</Tabs>
-
-## Method Visibility Modifiers
-
-| English | Kanglish | Kannada Unicode | Behavior |
-| :--- | :--- | :--- | :--- |
-| `public` | `saarva` | `ಸಾರ್ವ` | Callable from anywhere |
-| `private` | `swanta` | `ಸ್ವಂತ` | Rejects external calls (`PrivateAccess`) |
-| `protected` | `vansha` | `ವಂಶ` | Declared for subclass visibility |
-| `internal` | `olage` | `ಒಳಗೆ` | Module-internal visibility |
-
-## Context Blocks (`with ... as ...`)
-
-Use `with` (`jote` / `ಜೊತೆ`) and `as` (`aagi` / `ಆಗಿ`) to bind a scoped resource or value for a block:
+## Exact Syntax
 
 ```python
-with {"host": "127.0.0.1", "port": 8080} as cfg:
-    print(f"{cfg.get('host')}:{cfg.get('port')}")
+class Base:
+    public def init(value: int):
+        self.value = value
+
+    public def describe() -> int:
+        return self.value
+
+class Child(Base):
+    public def init(value: int, extra: int):
+        super.init(value)
+        self.extra = extra
+
+    public def describe() -> int:
+        return super.describe() + self.extra
 ```
+
+Context manager protocol:
+
+```python
+class Resource:
+    public def __enter__():
+        return self
+
+    public def __exit__():
+        ...
+
+with Resource() as res:
+    ...
+```
+
+## Semantics & Edge Cases
+
+### Implicit Receiver (`self` / `tanna` / `ತನ್ನ`)
+
+Methods do not list `self` in their parameter list. Inside any method body, `self`, `tanna`, and `ತನ್ನ` all refer to the current instance.
+
+### Visibility Modifiers
+
+| Modifier (`en` / `kn` / Kannada) | Access Rule |
+| :--- | :--- |
+| `public` / `saarva` / `ಸಾರ್ವ` | Callable from anywhere |
+| `private` / `swanta` / `ಸ್ವಂತ` | Callable only within the declaring class |
+| `protected` / `vansha` / `ವಂಶ` | Callable within the declaring class and subclasses |
+| `internal` / `olage` / `ಒಳಗೆ` | Module-internal visibility |
+
+External callers attempting to invoke a non-public method fail at compile time with `PrivateAccess`.
+
+### Context Managers (`with`)
+
+Entering a `with expr as name:` block invokes `expr.__enter__()` and binds its return value to `name`. Leaving the block — normally, via `return`, or via an exception — invokes `__exit__()`.
+
+## Runnable Example
+
+```python
+class Counter:
+    public def init(start: int):
+        self.value = start
+
+    private def step() -> int:
+        self.value = self.value + 1
+        return self.value
+
+    public def next() -> int:
+        return self.step()
+
+class DoubleCounter(Counter):
+    public def next() -> int:
+        super.next()
+        return super.next()
+
+class ScopedLog:
+    public def init(tag: str):
+        self.tag = tag
+
+    public def __enter__():
+        print(f"enter {self.tag}")
+        return self
+
+    public def __exit__():
+        print(f"exit {self.tag}")
+
+dc = DoubleCounter(0)
+print(dc.next())
+print(dc.next())
+
+with ScopedLog("tx") as log:
+    print(f"inside {log.tag}")
+```
+
+## Errors & Limitations
+
+- Only single inheritance (`class Child(Base):`) is supported; multiple inheritance and mixins are not supported.
+- Calling a private method from outside its class fails with `PrivateAccess`.
+- In native AOT mode (`kirana build`), classes support typed fields (`int`, `float`, `bool`, `str`) and `super`, but not `with` context managers or dynamic attributes added outside methods.

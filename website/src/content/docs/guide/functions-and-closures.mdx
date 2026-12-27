@@ -1,64 +1,70 @@
 ---
-title: Functions, Lambdas & Closures
-description: Named functions, default integer parameters, variadic *args/**kwargs, arrow lambdas, and lexical closures.
+title: Functions & Closures
+description: Function definitions, default parameters, variadic arguments, lexical closures, lambdas, and recursion.
 ---
 
-## Named Functions
+## Overview
 
-Functions are declared with `def` (or `fn` / `function` in English; `kriya` in Kanglish; `ಕ್ರಿಯೆ` in Kannada Unicode).
+Functions are first-class values. They can be assigned to variables, passed as arguments, returned from other functions, and inspected via `kirana.inspect.fn_meta`.
+
+## Exact Syntax
 
 ```python
-def add(a: int, b: int = 10) -> int:
+def name(a: int, b: int = 10) -> int:
     return a + b
 
-print(add(5))      # 15
-print(add(5, -2))  # 3
+# Aliases in English profile: def, fn, function
+fn square(x: int) -> int:
+    return x * x
+
+# Variadic positional and keyword parameters
+def collect(first, *rest, **kwargs):
+    ...
 ```
 
-### Variadic Parameters (`*args` and `**kwargs`)
+## Semantics & Edge Cases
+
+### Default Parameters
+
+Parameters with default values must follow required positional parameters. Default parameter values currently require integer literals (for example `start: int = 0`). Omitted arguments receive their default value at call time.
+
+### Lexical Closures
+
+Nested functions capture variables from enclosing scopes via heap-allocated cells (`ManagedCell`). Captured bindings remain alive after the outer function returns and share mutations between closures referencing the same variable.
+
+### Return Value
+
+A function that reaches the end of its body without executing `return` returns `none`.
+
+### Recursion
+
+Recursive calls use the VM call-frame stack. Deep unbounded recursion raises `CallStackOverflowError`.
+
+## Runnable Example
 
 ```python
-def sum_all(first: int, *rest):
-    total = first
-    for x in rest:
-        total = total + x
-    return total
+def make_counter(start: int = 0):
+    count = start
+    def next_val():
+        count = count + 1
+        return count
+    return next_val
 
-print(sum_all(1, 2, 3, 4))  # 10
-```
+c = make_counter(10)
+print(c())
+print(c())
 
-## Single-Expression Lambdas (`=>`)
-
-Anonymous functions use `function(params) => expr` (or `kriya(params) => expr` / `ಕ್ರಿಯೆ(params) => expr`):
-
-```python
-double = function(x: int) => x * 2
-print(double(21))  # 42
-```
-
-## Lexical Closures
-
-Nested functions capture variables from enclosing scopes automatically:
-
-```python
-def make_adder(base: int):
-    def add_to(x: int):
-        return base + x
-    return add_to
-
-add10 = make_adder(10)
-print(add10(5))  # 15
-```
-
-## Recursion
-
-Recursive calls work naturally up to the VM call stack limit (`CallStackOverflowError` on runaway recursion):
-
-```python
 def fib(n: int) -> int:
     if n <= 1:
         return n
     return fib(n - 1) + fib(n - 2)
 
-print(fib(10))  # 55
+print(fib(10))
 ```
+
+## Errors & Limitations
+
+- Passing fewer or more positional arguments than the function accepts produces `ArgumentCountMismatch`.
+- Passing keyword arguments to a function that does not accept them produces `UnexpectedKeywordArgument`.
+- Exceeding the maximum local slot budget in a single function produces `TooManyLocals`.
+- `kirana.inspect.fn_meta` records up to 64 parameters per function.

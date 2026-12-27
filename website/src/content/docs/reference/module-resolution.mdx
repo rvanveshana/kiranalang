@@ -1,0 +1,51 @@
+---
+title: Module Resolution & Search Paths
+description: Import syntax, module search path order, KIRANA_PATH, dependency linking, and profile isolation across modules.
+---
+
+## Overview
+
+KiranaLang resolves modules statically before compilation (`src/main.zig`, `src/module/loader.zig`, `src/module/linker.zig`). All imported modules are loaded, parsed according to their own language profile header, checked for cycles, and linked into a single AST prior to bytecode compilation.
+
+## Import Syntax
+
+```python
+import kirana.math
+from kirana.math import gcd, pow_int
+from kirana.http import req_method, respond_json
+from utils.helpers import format_name
+```
+
+In the `kn` profile:
+
+```python
+# kirana: language=kn
+kirana.math inda gcd, pow_int tago
+```
+
+## Search Path Precedence
+
+When resolving an import such as `kirana.http` (mapped to `kirana/http.krn`), the loader searches in this order:
+
+1. **Importing file's directory** (relative local modules)
+2. **`lib/`** (relative to the current working directory — standard library root)
+3. **`.kirana/deps/`** (project-local third-party dependencies)
+4. **`KIRANA_PATH`** environment variable entries:
+   - Separated by `;` on Windows
+   - Separated by `:` on Linux and macOS
+
+Empty or whitespace-only entries in `KIRANA_PATH` are ignored.
+
+## Linking & Semantics
+
+- **Topological order**: Modules are loaded in dependency order.
+- **Circular imports**: Cyclic import graphs are rejected at load time with `KIRANA-MODULE-001` (`CircularImport`).
+- **Missing exports**: Requesting a symbol not defined in the target module fails during linking with `KIRANA-MODULE-002` (`MissingExport`).
+- **Mixed language profiles**: Each imported module is lexed using its own `# kirana: language=en|kn` header. For example, all `lib/kirana/*.krn` modules declare `# kirana: language=en` and can be imported directly from `# kirana: language=kn` user files.
+- **Module-prefixed symbols**: Internally, the linker namespaces symbols (`@m<id>:name`) to prevent collisions across modules. `kirana.inspect.fn_meta` strips this internal prefix when reporting function and parameter names.
+
+## Limitations
+
+- Dynamic runtime imports (computed module paths at runtime) are not supported.
+- Relative dot-import syntax (`from ..pkg import x`) is not supported; use paths anchored to the project root, `lib/`, `.kirana/deps/`, or `KIRANA_PATH`.
+- `kirana build` (AOT) does not support importing VM stdlib modules that call host builtins.

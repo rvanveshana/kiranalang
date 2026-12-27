@@ -1,65 +1,94 @@
 ---
-title: Quickstart (Trilingual)
-description: Write and run your first KiranaLang program in English, Kannada Unicode, or Kanglish.
+title: Quickstart
+description: Write, check, run, test, and serve your first KiranaLang program.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+## Overview
 
-## Your First Program
+This guide walks through creating a `.krn` source file, type-checking and executing it on the bytecode VM, importing a standard library module, and starting the built-in HTTP server.
 
-Create a file named `hello.krn`. **English is the default profile** — no header comment is required. To write in **Kannada Unicode** or **Kanglish**, put `# kirana: language=kn` on line 1 (or pass `--lang kn`).
+## 1. Create and Run a Module
 
-<Tabs>
-  <TabItem label="English (Default)">
+Save the following as `hello.krn`:
+
 ```python
-def greet(name: string):
-    return f"Hello, {name}!"
+def greet(name: str, count: int) -> str:
+    return f"Hello {name} ({count})"
 
-print(greet("KiranaLang"))
+for i in range(1, 4):
+    print(greet("Kirana", i))
 ```
-  </TabItem>
-  <TabItem label="Kannada Unicode">
-```python
-# kirana: language=kn
-ಕ್ರಿಯೆ ನಮಸ್ಕಾರ(ಹೆಸರು: ಪಠ್ಯ):
-    ಕೊಡು f"ನಮಸ್ಕಾರ, {ಹೆಸರು}!"
 
-ಮುದ್ರಿಸು(ನಮಸ್ಕಾರ("ಕಿರಣ"))
-```
-  </TabItem>
-  <TabItem label="Kanglish">
-```python
-# kirana: language=kn
-kriya namaskara(hesaru: padya):
-    kodu f"Namaskara, {hesaru}!"
-
-mudrisu(namaskara("KiranaLang"))
-```
-  </TabItem>
-</Tabs>
-
-## Run, Check, Format & Build
+Check syntax and types without executing:
 
 ```bash
-# Run on the bytecode VM (shorthand: `kirana hello.krn`)
-kirana run hello.krn
-
-# Static syntax, semantic & bytecode verification without executing
 kirana check hello.krn
-
-# Format in place (4-space indentation, LF line endings)
-kirana fmt hello.krn
-
-# Override profile from CLI (useful for headerless Kanglish/Kannada files)
-kirana run --lang kn hello.krn
-
-# Compile supported numeric/OOP programs to a native binary via Zig/LLVM
-kirana build hello.krn -o hello
 ```
 
-## Key Syntax Rules
+Execute on the bytecode VM:
 
-1. **Indentation uses spaces only** (4 spaces recommended). Leading tabs raise `TabIndentation`.
-2. **One language profile per file**: Mixing English and Kannada/Kanglish keywords in the same file raises `MixedLanguageKeyword`.
-3. **Header placement**: `# kirana: language=kn` or `# kirana: language=en` must be on **line 1** when used.
-4. **Output goes to `stdout`**, while diagnostics, `--profile` reports, and debug logs go to `stderr`.
+```bash
+kirana run hello.krn
+```
+
+Expected output:
+
+```text
+Hello Kirana (1)
+Hello Kirana (2)
+Hello Kirana (3)
+```
+
+Passing a file path without a subcommand defaults to `run` (`kirana hello.krn`).
+
+## 2. Import from the Standard Library
+
+Standard library modules live under `lib/kirana/` and are imported with `from kirana.<module> import ...`:
+
+```python
+from kirana.math import gcd, pow_int
+from kirana.json import encode
+
+payload = {
+    "gcd": gcd(48, 18),
+    "power": pow_int(2, 10)
+}
+print(encode(payload))
+```
+
+## 3. Run an HTTP Endpoint
+
+Save the following as `server.krn`:
+
+```python
+from kirana.http import req_method, req_path, req_query, respond_json
+
+method = req_method()
+path = req_path()
+query = req_query()
+
+respond_json(200, {
+    "method": method,
+    "path": path,
+    "query": query
+})
+```
+
+Start the concurrent HTTP/1.1 server:
+
+```bash
+kirana serve server.krn --host 127.0.0.1 --port 8080
+```
+
+Query the server:
+
+```bash
+curl "http://127.0.0.1:8080/health?env=dev"
+```
+
+## 4. Next Steps
+
+- [Language Profiles](/kiranalang/getting-started/trilingual-guide/) — English, Kannada Unicode, and Kanglish keyword mappings.
+- [Variables & Types](/kiranalang/guide/variables-and-types/) — gradual typing, generics, optional/union types, and 48-bit integer rules.
+- [Standard Library API](/kiranalang/stdlib/standard-library/) — reference for all 11 `kirana.*` modules.
+- [CLI & Debugger Reference](/kiranalang/tooling/cli-and-debugger/) — `build`, `debug`, `fmt`, `trace`, `bytecode`, and profiling flags.

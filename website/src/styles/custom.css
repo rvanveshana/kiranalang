@@ -3,9 +3,8 @@
   --sl-color-accent: #f59e0b;
   --sl-color-accent-high: #fde68a;
 
-  /* Full-width 3-column layout: Topics (left) | Wide Content (center) | Sections TOC (right) */
   --sl-sidebar-width: 17.5rem;
-  --sl-content-width: 62rem;
+  --sl-content-width: 60rem;
   --sl-content-pad-x: 2rem;
 }
 
@@ -15,7 +14,6 @@
   --sl-color-accent-high: #78350f;
 }
 
-/* Utilize wide desktop screens cleanly across all 3 columns */
 @media (min-width: 72rem) {
   .main-pane {
     width: 100%;
@@ -28,20 +26,43 @@
   }
 }
 
-/* Crisp tables & code blocks */
+/* Readable documentation typography */
+.sl-markdown-content {
+  line-height: 1.68;
+}
+
+.sl-markdown-content h2 {
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+}
+
+.sl-markdown-content h3 {
+  margin-top: 1.75rem;
+}
+
+/* Clean, scannable specification tables */
 .sl-markdown-content table {
   width: 100%;
   display: table;
+  border-collapse: collapse;
+  font-size: 0.92rem;
 }
 
-.hero-badge {
-  display: inline-block;
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.85rem;
+.sl-markdown-content th {
+  text-align: left;
   font-weight: 600;
-  background: var(--sl-color-accent-low);
-  color: var(--sl-color-accent-high);
-  border: 1px solid var(--sl-color-accent);
-  margin-bottom: 0.75rem;
+  background: var(--sl-color-bg-nav);
+}
+
+.sl-markdown-content td,
+.sl-markdown-content th {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--sl-color-hairline-light);
+  vertical-align: top;
+}
+
+.sl-markdown-content code:not(pre code) {
+  font-size: 0.88em;
+  padding: 0.12rem 0.32rem;
+  border-radius: 0.25rem;
 }

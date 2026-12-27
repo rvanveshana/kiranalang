@@ -1,56 +1,88 @@
 ---
-title: Errors, Exceptions & Tracebacks
-description: Structured try/except/finally, typed exception catching, raise, custom exception classes, and built-in error codes.
+title: Errors & Exceptions
+description: Exception handling with try/except/finally/raise, runtime exception names, tracebacks, and CLI diagnostic error codes.
 ---
 
-## `try` / `except` / `finally` & `raise`
+## Overview
 
-KiranaLang supports structured exception handling with optional typed matching (`except ZeroDivisionError as err:`), catch-all (`except err:` or `except:`), and `finally` blocks that execute on both normal completion and unhandled exceptions.
+Runtime errors and user-raised exceptions unwind the VM call stack to the nearest enclosing `try`/`except` handler while executing any `finally` blocks along the way. Uncaught exceptions print a source diagnostic and Python-style traceback to stderr and exit with status `1`.
+
+## Exact Syntax
 
 ```python
 try:
-    result = 10 / 0
-except ZeroDivisionError as err:
-    print("Caught division by zero")
-finally:
-    print("Cleanup always runs")
-```
-
-Kanglish: `nodu:` / `tappu err:` / `kone:` / `yese` · Kannada Unicode: `ನೋಡು:` / `ತಪ್ಪು err:` / `ಕೊನೆ:` / `ಎಸೆ`
-
-### Raising Exceptions
-
-```python
-class ValidationError(Exception):
-    pass
-
-try:
-    raise "invalid input"
+    risky_call()
 except err:
-    print(f"Handled: {err}")
+    handle(err)
+finally:
+    cleanup()
+
+raise "invalid configuration"
 ```
 
-## Built-In Runtime Error Codes
+## Semantics & Edge Cases
 
-| Error Name | Code | Cause |
-| :--- | :---: | :--- |
-| `TypeError` | 401 | Runtime type guard or type mismatch failure |
-| `ZeroDivisionError` | 511 | Division or modulo by zero |
-| `OverflowError` | 512 | Integer exceeded 48-bit signed range |
-| `IndexError` | 521 | List/string index out of bounds |
-| `KeyError` | 522 | Missing dictionary key |
-| `IoError` | 531 | File, network, or HTTP I/O failure |
-| `JsonError` | 532 | Invalid JSON syntax or non-serializable value |
-| `TimedOut` | 541 | Task or channel timeout elapsed |
-| `StackUnderflowError` | 551 | VM stack underflow |
-| `CallStackOverflowError` | 553 | Maximum recursion depth exceeded |
+- `finally` executes whether the `try` block succeeds, raises an exception, or returns early.
+- Passing `-v` / `--verbose` or `--log-level debug` to `kirana run` includes local variable snapshots in the crash traceback.
+- `--diagnostic-format` supports `human` (default), `compact`, and `json` for editor and CI integration.
 
-## Diagnostic Formats
+## Built-In Runtime Exception Names
 
-Control compiler and runtime diagnostic output with `--diagnostic-format`:
+Mapped in `src/vm/errors.zig`:
 
-```bash
-kirana check app.krn --diagnostic-format human   # colorized source caret + traceback
-kirana check app.krn --diagnostic-format compact # single-line file:line:col format
-kirana check app.krn --diagnostic-format json    # machine-readable JSONL
+| Runtime Error | Public Exception Name | Typical Cause |
+| :--- | :--- | :--- |
+| `DivisionByZero` | `ZeroDivisionError` | Integer or float division/modulo by `0` |
+| `TypeGuardFailed` | `TypeError` | Argument or operand type mismatch |
+| `UnsupportedTransfer` | `TypeError` | Non-transferable value sent across task/channel boundary |
+| `InvalidIndex` | `IndexError` | Out-of-bounds list, string, or buffer index |
+| `MissingKey` | `KeyError` | Dictionary lookup for a key that does not exist |
+| `IntegerOutOfRange` | `OverflowError` | Integer outside 48-bit signed range `[-2^47, 2^47 - 1]` |
+| `IoError` | `IoError` | File, HTTP, or FFI I/O failure |
+| `JsonError` | `JsonError` | Malformed JSON input or unsupported value during encode |
+| `InvalidUtf8` | `UnicodeError` | Invalid UTF-8 bytes in file, env, or buffer |
+| `AssertionFailed` | `AssertionError` | Failed assertion in `kirana.testing` |
+| `TimedOut` | `TimeoutError` | `wait_for`, `send_for`, or `receive_for` deadline expired |
+| `Cancelled` | `CancelledError` | Awaited task was cancelled |
+| `ChannelClosed` | `ChannelClosedError` | Send or receive on a closed channel |
+| `TransferLimit`, `TaskLimit` | `ResourceLimitError` | Exceeded transfer packet (8 MiB / 65,536 nodes) or task limit |
+| `CallStackOverflow` | `CallStackOverflowError` | Excessively deep recursion |
+| `StackOverflow`, `StackUnderflow` | `StackOverflowError`, `StackUnderflowError` | VM operand stack bounds exceeded |
+| `StringTooLong` | `StringTooLongError` | String exceeded 16 MiB limit |
+| `OutOfMemory` | `OutOfMemoryError` | Host allocator returned `OutOfMemory` |
+
+## CLI Error Code Reference
+
+| Code | Phase | Meaning |
+| :--- | :--- | :--- |
+| `KIRANA-LEX-001` | Lexer | Unterminated string, invalid number, invalid indentation, invalid escape, or invalid UTF-8 |
+| `KIRANA-PARSE-001` | Parser | Fatal syntax error (`UnexpectedToken`, `ExpectedColon`, `ExpectedIndent`, `ExpectedExpression`, `ExpectedIdentifier`) |
+| `KIRANA-PARSE-002` | Parser | Recovered syntax diagnostic collected during `parseRecovering()` |
+| `KIRANA-MODULE-001` | Loader | `FileNotFound`, `CircularImport`, or `InvalidImportPath` |
+| `KIRANA-MODULE-002` | Linker | `MissingExport` or module linking failure |
+| `KIRANA-COMPILE-001` | Semantic / Compiler | `InvalidName`, `TypeMismatch`, `ArgumentCountMismatch`, `UnknownMethod`, `PrivateAccess`, `BreakOutsideLoop`, `DuplicateDefinition`, `TooManyLocals` |
+| `KIRANA-RUNTIME-001` | VM Runtime | Uncaught raised exception or VM runtime error |
+
+## Runnable Example
+
+```python
+def safe_divide(a: int, b: int) -> int:
+    result = 0
+    try:
+        if b == 0:
+            raise "divisor cannot be zero"
+        result = a / b
+    except err:
+        result = -1
+    finally:
+        pass
+    return result
+
+print(safe_divide(20, 4))
+print(safe_divide(20, 0))
 ```
+
+## Errors & Limitations
+
+- Typed `except SomeError as e:` filtering is not yet separate from catch-all `except e:`; inspect the caught value inside the handler.
+- Exceptions are not supported in native AOT mode (`kirana build`).

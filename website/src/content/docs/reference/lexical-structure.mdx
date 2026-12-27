@@ -1,0 +1,58 @@
+---
+title: Lexical Structure & Indentation
+description: Source encoding, profile headers, indentation tokens, comments, identifiers, and literal limits in KiranaLang.
+---
+
+## Overview
+
+KiranaLang source files use the `.krn` extension and must be valid UTF-8. Block structure is determined by leading indentation (similar to Python) rather than braces.
+
+## Source Encoding & Profile Header
+
+- All source files are validated as UTF-8 (`InvalidUtf8` if malformed).
+- Maximum source file size loaded by the CLI: **16 MiB**.
+- Optional line-1 profile directive:
+  - `# kirana: language=en` — English profile (default when omitted)
+  - `# kirana: language=kn` — Kannada Unicode and Kanglish profile
+- Any other value after `# kirana: language=` fails with `InvalidLanguageHeader`.
+- A CLI `--lang en|kn` flag overrides the file header.
+
+## Comments
+
+Single-line comments begin with `#` and extend to the end of the line. There is no separate block comment delimiter; triple-quoted strings are string literals.
+
+## Indentation & Blocks
+
+Constants defined in `config/constants.zig`:
+
+| Parameter | Value |
+| :--- | :--- |
+| `spaces_per_indent` | `4` |
+| `tab_width` | `4` |
+
+- Blocks are opened by `:` followed by a newline and an increased indentation level (`INDENT`).
+- Decreasing indentation emits one or more `DEDENT` tokens matching an earlier active indent level.
+- Returning to an indentation column that does not match any active indent level raises `InvalidIndentation` (`KIRANA-LEX-001`).
+- Indentation inside parenthesized expressions (`(...)`, `[...]`, `{...}`) is ignored for line continuation.
+
+## Identifiers
+
+- Identifiers may contain ASCII letters, digits (not as first character), underscores, and Unicode identifier characters (including Kannada script codepoints).
+- Maximum identifier length: **256 bytes** (`max_identifier_bytes`).
+- Keywords belonging to the active profile are tokenized as keyword tokens; identifiers matching keywords of the *inactive* profile are rejected to prevent accidental profile mixing.
+
+## Literals
+
+| Literal Kind | Syntax | Limits & Notes |
+| :--- | :--- | :--- |
+| Integer | `0`, `42`, `1_000_000` | Must fit 48-bit signed range `[-140737488355328, 140737488355327]` |
+| Float | `3.14`, `0.5` | IEEE-754 64-bit `f64` |
+| Boolean | `true`, `false` (`houdu`/`sullu`, `ಸರಿ`/`ಸುಳ್ಳು`) | Dedicated NaN-box tags |
+| None | `none` (`shunya`, `ಶೂನ್ಯ`) | Dedicated NaN-box tag |
+| String | `'...'`, `"..."`, `'''...'''`, `"""..."""` | Valid UTF-8; max **16 MiB** (`max_string_bytes`) |
+| Raw String | `r"..."`, `R'...'` | Backslashes preserved verbatim |
+| F-String | `f"text {expr}"` | Interpolated expressions compiled inline |
+
+## Formatting
+
+Run `kirana fmt <file.krn>` to format source files in place, or `kirana fmt-check <file.krn>` in CI (exits non-zero if formatting differs).

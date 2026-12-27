@@ -1,0 +1,74 @@
+---
+title: kirana.buffers
+description: Contiguous raw bytes and typed numeric buffers (u8, i32, i64, f32, f64) for binary I/O, FFI, 64-bit integers, and vector math.
+---
+
+## Overview
+
+`kirana.buffers` (`lib/kirana/buffers.krn`, backed by `src/vm/buffer_runtime.zig`) provides GC-managed, contiguous, little-endian memory buffers without per-element NaN-boxing. Buffers can be passed zero-copy to native libraries via `kirana.ffi` and also provide full signed 64-bit integer storage (`i64`) beyond KiranaLang's 48-bit inline `int` range.
+
+## Supported Data Types (`dtype`)
+
+| `dtype` String | Element Size | Range / Representation |
+| :--- | :---: | :--- |
+| `"u8"` | 1 byte | Unsigned byte `0..255` (raw bytes / UTF-8) |
+| `"i32"` | 4 bytes | Signed 32-bit little-endian integer |
+| `"i64"` | 8 bytes | Signed 64-bit little-endian integer |
+| `"f32"` | 4 bytes | IEEE-754 single-precision float |
+| `"f64"` | 8 bytes | IEEE-754 double-precision float |
+
+## API Reference
+
+| Signature | Returns | Errors | Description |
+| :--- | :--- | :--- | :--- |
+| `alloc(dtype: string, count: int)` | `buffer` | `TypeError`, `InvalidIndex`, `OutOfMemoryError` | Allocates a zero-initialized buffer of `count` elements (`count >= 0`) |
+| `bytes_alloc(count: int)` | `buffer` | `InvalidIndex`, `OutOfMemoryError` | Shorthand for `alloc("u8", count)` |
+| `from_string(text: string)` | `buffer` | `TypeError`, `OutOfMemoryError` | Copies UTF-8 bytes of `text` into a new `"u8"` buffer |
+| `to_string(buf)` | `string` | `TypeError`, `UnicodeError` | Converts a `"u8"` buffer to a string after validating UTF-8 |
+| `length(buf)` | `int` | `TypeError` | Element count (not byte length) |
+| `dtype(buf)` | `string` | `TypeError` | Returns `"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"` |
+| `get(buf, index: int)` | `int \| float` | `TypeError`, `IndexError`, `OverflowError` | Reads element at `index`; `i64` values outside 48-bit range raise `OverflowError` |
+| `set(buf, index: int, value)` | `none` | `TypeError`, `IndexError`, `OverflowError` | Writes `value` at `index`; validates bounds for `u8` (`0..255`) and `i32` |
+| `fill(buf, value)` | `none` | `TypeError`, `OverflowError` | Writes `value` into every element |
+| `slice(buf, start: int, end: int)` | `buffer` | `TypeError`, `OutOfMemoryError` | Returns a new copied buffer of elements `[start, end)` (clamped to `[0, length]`) |
+| `concat(left, right)` | `buffer` | `TypeError`, `OutOfMemoryError` | Concatenates two buffers of the same `dtype` into a new buffer |
+| `sum(buf)` | `int \| float` | `TypeError`, `OverflowError` | Returns `f64` sum for `f32`/`f64`, or checked `int` sum for integer dtypes |
+| `dot(a, b)` | `float` | `TypeError` | Dot product of two buffers with matching `dtype` and `length`, accumulated in `f64` |
+| `set_i64_str(buf, index: int, decimal: string)` | `none` | `TypeError`, `IndexError`, `OverflowError` | Parses a base-10 signed 64-bit integer string and stores it in an `"i64"` buffer |
+| `get_i64_str(buf, index: int)` | `string` | `TypeError`, `IndexError` | Reads a full signed 64-bit integer from an `"i64"` buffer as a decimal string |
+
+## Runnable Example
+
+```python
+from kirana.buffers import alloc, from_string, to_string, length, dtype, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
+
+# UTF-8 raw bytes
+raw = from_string("Hello Kirana")
+print(dtype(raw))
+print(to_string(concat(slice(raw, 0, 5), from_string("!"))))
+
+# Typed float32 vectors
+a = alloc("f32", 4)
+b = alloc("f32", 4)
+set(a, 0, 1.0)
+set(a, 1, 2.0)
+set(a, 2, 3.0)
+set(a, 3, 4.0)
+fill(b, 2.0)
+print(length(a))
+print(sum(a))
+print(dot(a, b))
+
+# Full 64-bit signed integers (beyond 48-bit inline int)
+ids = alloc("i64", 2)
+set_i64_str(ids, 0, "9223372036854775807")
+set_i64_str(ids, 1, "-9223372036854775808")
+print(get_i64_str(ids, 0))
+print(get_i64_str(ids, 1))
+```
+
+## Errors & Limitations
+
+- `slice` allocates a copy rather than a shared view.
+- Calling `get(buf, i)` on an `"i64"` buffer whose stored value is outside `[-2^47, 2^47 - 1]` raises `OverflowError`; use `get_i64_str` when full 64-bit precision is needed in KiranaLang code, or pass the buffer directly to native code via `kirana.ffi`.
+- `concat` requires `dtype(left) == dtype(right)` and `dot` requires both matching `dtype` and matching `length`.

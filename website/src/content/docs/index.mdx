@@ -1,27 +1,29 @@
 ---
-title: KiranaLang
-description: Lightweight, fast, open-source trilingual (English, Kannada Unicode & Kanglish) programming language built in Zig.
+title: KiranaLang Documentation
+description: Official language guide, formal specification, standard library API reference, and tooling documentation for KiranaLang.
 template: splash
 hero:
-  tagline: Python-like simplicity, colorless async/await, serverless HTTP, native AOT, and browser WASM — with zero-overhead parity across English, Kannada Unicode, and Kanglish.
+  tagline: A bytecode-compiled programming language written in Zig with gradual typing, cooperative concurrency, contiguous numeric buffers, C-ABI FFI, HTTP/TLS runtime, native AOT, and English/Kannada/Kanglish source profiles.
   actions:
-    - text: Get Started
+    - text: Quickstart
       link: /kiranalang/getting-started/quickstart/
       icon: right-arrow
       variant: primary
-    - text: Try Live Playground (WASM)
+    - text: Language Reference
+      link: /kiranalang/reference/memory-model/
+      icon: open-book
+    - text: WASM Playground
       link: /kiranalang/playground/
-      icon: rocket
-    - text: View on GitHub
-      link: https://github.com/rvanveshana/kiranalang
-      icon: external
+      icon: laptop
 ---
 
 import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
-## One VM, Three Language Profiles
+## Language Overview
 
-**English** is the default profile for `.krn` files. Add `# kirana: language=kn` on line 1 (or pass `--lang kn`) to write in **Kannada Unicode** or **Kanglish** — keywords normalize at lex time with zero runtime overhead.
+KiranaLang compiles indentation-delimited `.krn` source files to register/stack bytecode executed on a 64-bit NaN-boxed virtual machine written in Zig. A supported numeric and class subset can also be lowered to Zig and compiled to native executables via `kirana build`.
+
+Source files default to the **English** keyword profile. Adding `# kirana: language=kn` on line 1 (or passing `--lang kn`) selects the **Kannada Unicode** and **Kanglish** keyword profile. Keywords normalize at lex time via comptime `StaticStringMap` lookup, producing identical ASTs and bytecode.
 
 <Tabs>
   <TabItem label="English (Default)">
@@ -35,10 +37,10 @@ class Account:
         return self.balance
 
 acc = Account("Kirana", 1000)
-print(f"Hello {acc.name}! Balance: {acc.deposit(500)}")
+print(f"Account {acc.name}: balance={acc.deposit(500)}")
 ```
   </TabItem>
-  <TabItem label="Kannada Unicode (ಕನ್ನಡ)">
+  <TabItem label="Kannada Unicode">
 ```python
 # kirana: language=kn
 ರೂಪ ಖಾತೆ:
@@ -50,7 +52,7 @@ print(f"Hello {acc.name}! Balance: {acc.deposit(500)}")
         ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್
 
 ಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)
-ಮುದ್ರಿಸು(f"ನಮಸ್ಕಾರ {ಗ್ರಾಹಕ.ಹೆಸರು}! ಒಟ್ಟು ಬ್ಯಾಲೆನ್ಸ್: {ಗ್ರಾಹಕ.ಜಮಾ(500)}")
+ಮುದ್ರಿಸು(f"ಖಾತೆ {ಗ್ರಾಹಕ.ಹೆಸರು}: ಬ್ಯಾಲೆನ್ಸ್={ಗ್ರಾಹಕ.ಜಮಾ(500)}")
 ```
   </TabItem>
   <TabItem label="Kanglish">
@@ -65,24 +67,24 @@ roopa Khate:
         kodu tanna.balance
 
 grahaka = Khate("Kirana", 1000)
-mudrisu(f"Namaskara {grahaka.hesaru}! Balance: {grahaka.jama(500)}")
+mudrisu(f"Khate {grahaka.hesaru}: balance={grahaka.jama(500)}")
 ```
   </TabItem>
 </Tabs>
 
-## Highlights
+## Documentation Sections
 
 <CardGrid>
-  <Card title="Fast Bytecode VM & Native AOT" icon="rocket">
-    64-bit NaN-boxed values, O(1) GC root tracking, and optional `kirana build` native AOT compilation via Zig/LLVM.
+  <Card title="Getting Started" icon="right-arrow">
+    Install prebuilt binaries or build from source with Zig 0.17.x, run your first module, and configure language profiles.
   </Card>
-  <Card title="Colorless Async & Channels" icon="random">
-    Every function is a normal `def`/`kriya`/`ಕ್ರಿಯೆ`. Callers opt into concurrency at the call site with `async`/`await` and bounded `kirana.tasks` channels.
+  <Card title="Language Guide" icon="open-book">
+    Learn gradual types, control flow, closures, expression decorators, classes, exceptions, and cooperative async channels.
   </Card>
-  <Card title="Zero-Boilerplate HTTP & CGI" icon="laptop">
-    Run `kirana serve app.krn` or `kirana cgi app.krn` with built-in `kirana.http` handlers and timeout-validated HTTP client.
+  <Card title="Language Reference" icon="document">
+    Formal rules for lexical structure, operator precedence, 64-bit NaN-boxing and GC, the C99 FFI ABI, and module resolution.
   </Card>
-  <Card title="LSP, VS Code & WASM Playground" icon="puzzle">
-    Standalone `kirana-lsp` server, official VS Code extension, interactive CLI debugger, and client-side WebAssembly playground.
+  <Card title="Standard Library & Tooling" icon="setting">
+    API specifications for all 11 `kirana.*` modules (`http`, `buffers`, `ffi`, `inspect`, `tasks`, `json`, `files`, `time`, `math`, `collections`, `testing`), CLI, LSP, AOT, and WASM.
   </Card>
 </CardGrid>

@@ -1,0 +1,46 @@
+---
+title: Release & Packaging Guide
+description: Automated cross-platform release workflow, target matrix, archive contents, and checksum verification.
+---
+
+## Overview
+
+Releases are built and published automatically by `.github/workflows/release.yml` whenever a version tag matching `v*` is pushed (or via manual `workflow_dispatch` with an explicit tag input).
+
+## Target Matrix
+
+| Artifact Name | Zig Target | Runner OS | Format |
+| :--- | :--- | :--- | :--- |
+| `kirana-linux-x86_64.tar.gz` | `x86_64-linux-musl` | `ubuntu-latest` | `.tar.gz` |
+| `kirana-linux-aarch64.tar.gz` | `aarch64-linux-musl` | `ubuntu-latest` | `.tar.gz` |
+| `kirana-macos-aarch64.tar.gz` | `aarch64-macos` | `macos-latest` | `.tar.gz` |
+| `kirana-macos-x86_64.tar.gz` | `x86_64-macos` | `macos-latest` | `.tar.gz` |
+| `kirana-windows-x86_64.zip` | `x86_64-windows-gnu` | `windows-latest` | `.zip` |
+| `kirana-playground.wasm` | `wasm32-freestanding` | `ubuntu-latest` | `.wasm` |
+
+All binaries are compiled with `-Doptimize=ReleaseFast` using Zig `0.17.1` (WASM uses `-OReleaseSmall`).
+
+## Archive Layout
+
+```text
+kirana-<target>/
+├── kirana              (or kirana.exe)
+├── kirana-lsp          (or kirana-lsp.exe)
+├── lib/
+│   └── kirana/         (11 stdlib .krn modules)
+├── include/
+│   └── kirana_abi.h    (C99 FFI header)
+├── README.md
+└── LICENSE
+```
+
+Every GitHub Release also publishes `SHA256SUMS.txt` generated across all uploaded archives and `kirana-playground.wasm`.
+
+## Cutting a Release
+
+```bash
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+GitHub Actions builds all 5 native targets + WASM, generates `SHA256SUMS.txt`, and publishes the GitHub Release with auto-generated release notes.
