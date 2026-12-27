@@ -268,6 +268,14 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .proc_write_line => return @import("process_runtime.zig").writeBytes(vm, args[0], try text(vm, args[1]), true),
         .proc_read_line => return @import("process_runtime.zig").readLine(vm, args[0], args[1]),
         .proc_read_available => return @import("process_runtime.zig").readAvailable(vm, args[0], args[1]),
+        .proc_read_until => {
+            const marker = vm.stringSlice(args[1]) orelse return error.TypeGuardFailed;
+            return @import("process_runtime.zig").readUntil(vm, args[0], marker, args[2]);
+        },
+        .proc_read_err_line => return @import("process_runtime.zig").readErrLine(vm, args[0], args[1]),
+        .proc_read_err_available => return @import("process_runtime.zig").readErrAvailable(vm, args[0], args[1]),
+        .proc_close_stdin => return @import("process_runtime.zig").closeStdin(vm, args[0]),
+        .proc_is_alive => return @import("process_runtime.zig").isAlive(vm, args[0]),
         .proc_kill => return @import("process_runtime.zig").kill(vm, args[0]),
         .proc_wait => return @import("process_runtime.zig").wait(vm, args[0]),
     }

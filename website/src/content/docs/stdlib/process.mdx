@@ -1,14 +1,14 @@
 ---
 title: kirana.process
-description: Complete API reference for kirana.process — cross-platform OS process execution and interactive console I/O with reliable millisecond read timeouts.
+description: Complete API reference for kirana.process — cross-platform OS process execution, direct prompt matching (read_until), separate stderr streaming, and reliable millisecond timeouts.
 ---
 
 ## Overview
 
-`kirana.process` spawns and communicates with OS processes directly via an `argv` list (avoiding shell quoting vulnerabilities). Interactive child processes support non-blocking writes and reliable millisecond read timeouts (`read_line`, `read_available`) across Windows, Linux, and macOS.
+`kirana.process` spawns and communicates with OS processes directly (avoiding shell quoting vulnerabilities). Interactive child processes use dedicated `stdout` and `stderr` background reader threads with zero-shift cursor buffering and condition variables, giving low-latency, reliable millisecond timeouts on Windows, Linux, and macOS — in both `kirana run` and native AOT (`kirana build` / `kirana build --shared`).
 
 ```kirana
-from kirana.process import run_cmd, exec, start, write, write_line, read_line, read_available, kill, join
+from kirana.process import run_cmd, exec, start, write, write_line, read_line, read_available, read_until, read_err_line, read_err_available, close_stdin, is_alive, kill, join
 ```
 
 ## API Reference
@@ -17,11 +17,16 @@ from kirana.process import run_cmd, exec, start, write, write_line, read_line, r
 | :--- | :--- | :--- | :--- | :--- |
 | `run_cmd(argv, timeout_ms: int = 5000)` | `argv: list[str]`, `timeout_ms: int` | `dict` | `TypeError`, `IoError`, `TimeoutError` | Runs `argv` with empty stdin and returns `{"exit_code", "ok", "stdout", "stderr"}` |
 | `exec(argv, stdin_text: string, timeout_ms: int = 5000)` | `argv: list[str]`, `stdin_text: string`, `timeout_ms: int` | `dict` | `TypeError`, `IoError`, `TimeoutError` | Runs `argv`, feeds `stdin_text`, and returns `{"exit_code", "ok", "stdout", "stderr"}` |
-| `start(argv)` | `argv: list[str]` | `int` | `TypeError`, `IoError` | Spawns an interactive child process with piped stdin/stdout/stderr and returns a process handle |
+| `start(argv)` | `argv: list[str] \| string` | `int` | `TypeError`, `IoError` | Spawns an interactive child process with piped stdin/stdout/stderr and returns a handle |
 | `write(proc: int, text: string)` | `proc: int`, `text: string` | `none` | `TypeError`, `IndexError`, `IoError` | Writes raw `text` to child stdin and flushes immediately |
 | `write_line(proc: int, text: string)` | `proc: int`, `text: string` | `none` | `TypeError`, `IndexError`, `IoError` | Writes `text + "\n"` to child stdin and flushes immediately |
-| `read_line(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads next line (strips `\r\n`), raises `TimeoutError` if no newline arrives in time, or returns `none` on EOF |
-| `read_available(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads currently buffered output (even without a trailing `\n`, e.g. prompts), or raises `TimeoutError` |
+| `read_line(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads next stdout line (strips `\r\n`), raises `TimeoutError` on timeout, or returns `none` on EOF |
+| `read_available(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads currently buffered stdout (even without `\n`, e.g. interactive prompts), or raises `TimeoutError` |
+| `read_until(proc: int, marker: string, timeout_ms: int = 5000)` | `proc: int`, `marker: string`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Waits directly until `marker` (e.g. `">>> "` or `"$ "`) appears in stdout and returns text through `marker` |
+| `read_err_line(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads next line from child `stderr` with millisecond timeout |
+| `read_err_available(proc: int, timeout_ms: int = 5000)` | `proc: int`, `timeout_ms: int` | `string \| none` | `TypeError`, `TimeoutError`, `IoError` | Reads currently buffered `stderr` output with millisecond timeout |
+| `close_stdin(proc: int)` | `proc: int` | `none` | `TypeError`, `IndexError` | Closes child `stdin` (sends EOF) without killing or blocking on `join` |
+| `is_alive(proc: int)` | `proc: int` | `bool` | `TypeError`, `IndexError` | Non-blocking check returning `true` while the child is still running |
 | `kill(proc: int)` | `proc: int` | `none` | `TypeError`, `IndexError` | Terminates the child process immediately and releases resources |
 | `join(proc: int)` | `proc: int` | `int` | `TypeError`, `IndexError`, `IoError` | Closes child stdin, waits for exit, releases resources, and returns the exit code |
 
@@ -49,36 +54,44 @@ print(res.get("exit_code"))
 print(res.get("stdout"))
 ```
 
-### 2. Interactive Console I/O with Read Timeouts
-
-If a child process stalls or does not send a newline within `timeout_ms`, `read_line` raises `TimeoutError` instead of hanging indefinitely:
+### 2. Interactive Prompt Waiting (`read_until`), `stderr`, and Clean EOF (`close_stdin`)
 
 ```kirana
-from kirana.process import start, write_line, read_line, kill
+from kirana.process import start, write_line, read_line, read_until, close_stdin, is_alive, join
 
-# Interactive worker communicating over stdin/stdout
-p = start(["python", "-u", "-c", "import sys\nfor l in sys.stdin:\n print('echo:' + l.strip(), flush=True)"])
-write_line(p, "hello")
-print(read_line(p, 2000))  # echo:hello
+p = start(["python", "-u", "-i"])
+print(is_alive(p))  # true
 
-# If nothing arrives within 100ms, read_line raises TimeoutError
+write_line(p, "print(21 * 2)")
+print(read_line(p, 2000))  # 42
+
+# Wait directly for a prompt marker with zero polling
+write_line(p, "import sys; sys.stdout.write('READY>'); sys.stdout.flush()")
+print(read_until(p, "READY>", 2000))  # READY>
+
+# Close stdin cleanly and collect exit status
+close_stdin(p)
+print(join(p))  # 0
+```
+
+### 3. Timeout Handling
+
+If a child process stalls or does not send the expected newline/marker within `timeout_ms`, `read_line` / `read_until` raises `TimeoutError` immediately instead of hanging:
+
+```kirana
+from kirana.process import start, read_line, kill
+
+p = start(["python", "-u", "-c", "import time; time.sleep(5)"])
 try:
     _ = read_line(p, 100)
 except err:
     print("read timed out cleanly")
-
 kill(p)
 ```
 
-### 3. Clean Shutdown & Leak Protection
-
-- Call `join(proc)` to close `stdin`, wait for normal exit, and retrieve the exit code.
-- Call `kill(proc)` to terminate a hung or long-running child process immediately.
-- Any unclosed child handles are automatically terminated and cleaned up when the program exits.
-
 ## Limits & Platform Support
 
-- `argv` must be a non-empty list or tuple of strings (1..256 entries, no NUL bytes).
-- Buffered stdout per child process is capped at **4 MiB**.
-- `run_cmd`, `exec`, `read_line`, `read_available`, and `join` offload to worker threads when called inside `async` tasks.
-- Unavailable in the browser WASM playground (`IoError`).
+- `argv` must be a non-empty list/tuple of strings (1..256 entries, no NUL bytes), or a command string in AOT mode.
+- Buffered `stdout` and `stderr` are each capped at **4 MiB** per child process.
+- Blocking calls (`run_cmd`, `exec`, `read_line`, `read_available`, `read_until`, `read_err_line`, `read_err_available`, `join`) automatically offload to worker threads inside `async` tasks.
+- Supported in native CLI (`kirana run`, `kirana serve`) and native AOT (`kirana build` / `kirana build --shared`). Unavailable in the browser WASM playground (`IoError`).

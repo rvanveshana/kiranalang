@@ -41,7 +41,9 @@ Specify `--target` to cross-compile binaries for Linux, macOS, Windows, or WebAs
 
 ## 2. Building C-ABI Shared Libraries (`--shared`)
 
-Pass `--shared` to compile top-level KiranaLang functions (`int`, `float`, `bool` parameters and return values) into a native dynamic library exporting standard C-ABI symbols.
+Pass `--shared` to compile top-level KiranaLang functions — including `int`, `float`, `bool`, and `str` parameters/return values as well as `kirana.process` interactive controllers — into a native dynamic library exporting standard C-ABI symbols.
+
+When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to free the string cleanly.
 
 ### Write `fastmath.krn`
 
@@ -119,6 +121,6 @@ kirana build --target wasm app.krn -o app.wasm
 
 ## 4. Supported AOT Constructs & Limitations
 
-- **Supported**: `int`, `float`, `bool`, `str`, arithmetic, comparisons, `if`/`elif`/`else`, `while`, `for ... in range(...)`, functions, recursion, classes (`init`, `self`/`tanna`/`ತನ್ನ`, `super`, typed fields), `print` / `print(f"...")`, dynamic `list`/`dict`, `kirana.buffers`, `kirana.json`, and `kirana.time`.
-- **Shared library exports (`--shared`)**: Top-level functions with C-ABI scalar parameters and return values (`int` → `int64_t`, `float` → `double`, `bool` → `bool`) are exported automatically under their KiranaLang name. Functions taking or returning Kirana strings remain internal.
-- **Runtime-only (use `kirana run` / `kirana serve`)**: `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `kirana.process`, `async`/`await`, and `kirana.ffi`.
+- **Supported**: `int`, `float`, `bool`, `str`, arithmetic, comparisons, `if`/`elif`/`else`, `while`, `for ... in range(...)`, functions, recursion, classes (`init`, `self`/`tanna`/`ತನ್ನ`, `super`, typed fields), `print` / `print(f"...")`, dynamic `list`/`dict`, `kirana.buffers`, `kirana.json`, `kirana.time`, and `kirana.process` (`start`, `write`, `write_line`, `read_line`, `read_available`, `read_until`, `read_err_line`, `read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
+- **Shared library exports (`--shared`)**: Top-level functions with C-ABI scalar and string signatures (`int` → `int64_t`, `float` → `double`, `bool` → `bool`, `str` → `const char*` / owned `char*` freed via `kirana_free_str`) are exported automatically under their KiranaLang name.
+- **Runtime-only (use `kirana run` / `kirana serve`)**: `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `async`/`await`, and `kirana.ffi`.

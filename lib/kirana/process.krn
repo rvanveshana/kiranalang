@@ -22,6 +22,21 @@ def read_line(proc: int, timeout_ms: int = 5000):
 def read_available(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_available(proc, timeout_ms)
 
+def read_until(proc: int, marker: string, timeout_ms: int = 5000):
+    return __kirana_proc_read_until(proc, marker, timeout_ms)
+
+def read_err_line(proc: int, timeout_ms: int = 5000):
+    return __kirana_proc_read_err_line(proc, timeout_ms)
+
+def read_err_available(proc: int, timeout_ms: int = 5000):
+    return __kirana_proc_read_err_available(proc, timeout_ms)
+
+def close_stdin(proc: int):
+    return __kirana_proc_close_stdin(proc)
+
+def is_alive(proc: int):
+    return __kirana_proc_is_alive(proc)
+
 def kill(proc: int):
     return __kirana_proc_kill(proc)
 
