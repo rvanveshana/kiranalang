@@ -4,7 +4,7 @@
     const base = sel && sel.dataset.currentBase
       ? sel.dataset.currentBase.replace(/\/$/, '')
       : (window.location.pathname.startsWith('/kiranalang/dev') ? '/kiranalang/dev' : (window.location.pathname.startsWith('/kiranalang') ? '/kiranalang' : ''));
-    const blocks = document.querySelectorAll('figure.frame pre[data-language="python"]');
+    const blocks = document.querySelectorAll('figure.frame pre[data-language="kirana"], figure.frame pre[data-language="kiranalang"], figure.frame pre[data-language="krn"]');
     blocks.forEach((pre) => {
       const code = (pre.innerText || pre.textContent || '').trim();
       if (!code || code.includes('...') || code.includes('risky_call(') || code.includes('@decorator_expr') || code.includes('from utils.helpers') || code.includes('compute = add_ten')) {
