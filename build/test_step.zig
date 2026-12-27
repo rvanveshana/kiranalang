@@ -3,7 +3,7 @@ const std = @import("std");
 pub const TestArtifacts = struct {
     lexer: *std.Build.Step,
     parser: *std.Build.Step,
-    compiler_vm: []const *std.Build.Step,
+    integration: *std.Build.Step,
     semantic: *std.Build.Step,
     semantic_symbols: *std.Build.Step,
     value: *std.Build.Step,
@@ -27,9 +27,6 @@ pub const TestArtifacts = struct {
     module_artifact: *std.Build.Step,
     module_cache: *std.Build.Step,
     pipeline: *std.Build.Step,
-    module_pipeline: *std.Build.Step,
-    phase0: *std.Build.Step,
-    phase1: *std.Build.Step,
 };
 
 pub fn addTestStep(b: *std.Build, artifacts: TestArtifacts) void {
