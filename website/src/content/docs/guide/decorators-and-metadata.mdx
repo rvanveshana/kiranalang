@@ -9,7 +9,7 @@ KiranaLang supports `@decorator` syntax on both functions and classes. Decorator
 
 ## Syntax
 
-```python
+```kirana
 @decorator_expr
 def target(x: int) -> int:
     return x
@@ -31,7 +31,7 @@ class Widget:
 
 Stacked decorators apply **bottom-up** (the decorator closest to `def` runs first):
 
-```python
+```kirana
 @add_ten
 @double_res
 def compute(x: int) -> int:
@@ -40,7 +40,7 @@ def compute(x: int) -> int:
 
 This is equivalent to:
 
-```python
+```kirana
 compute = add_ten(double_res(compute))
 ```
 
@@ -72,7 +72,7 @@ When a decorator is applied to a `class` declaration, the decorator receives a m
 
 ## Runnable Example
 
-```python
+```kirana
 from kirana.inspect import fn_meta
 
 routes = {}

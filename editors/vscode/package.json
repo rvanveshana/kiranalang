@@ -1,8 +1,8 @@
 {
   "name": "kiranalang",
   "displayName": "KiranaLang (English, Kannada & Kanglish)",
-  "description": "Syntax highlighting, LSP diagnostics, trilingual autocomplete, hover docs, formatting, and CLI run/debug commands for KiranaLang (.krn).",
-  "version": "0.2.0",
+  "description": "Full KiranaLang IDE support for Desktop and VS Code for the Web: syntax highlighting, multi-file LSP diagnostics, Go to Definition, References, Outline, Signature Help, CodeLens Run/Test/Debug, snippets, and WASM browser execution.",
+  "version": "0.3.0",
   "publisher": "rvanveshana",
   "license": "MIT",
   "repository": {
@@ -12,9 +12,10 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Programming Languages", "Formatters"],
+  "categories": ["Programming Languages", "Formatters", "Linters", "Snippets"],
   "activationEvents": ["onLanguage:kirana"],
   "main": "./src/extension.js",
+  "browser": "./src/webExtension.js",
   "contributes": {
     "languages": [
       {
@@ -31,6 +32,12 @@
         "path": "./syntaxes/kirana.tmLanguage.json"
       }
     ],
+    "snippets": [
+      {
+        "language": "kirana",
+        "path": "./snippets/kirana.json"
+      }
+    ],
     "commands": [
       {
         "command": "kirana.runFile",
@@ -38,13 +45,35 @@
         "icon": "$(play)"
       },
       {
+        "command": "kirana.runProject",
+        "title": "KiranaLang: Run Project Entry (kirana.json)",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "kirana.testFile",
+        "title": "KiranaLang: Run Test File",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "kirana.debugFile",
         "title": "KiranaLang: Debug Current File",
         "icon": "$(debug-alt)"
       },
       {
+        "command": "kirana.formatFile",
+        "title": "KiranaLang: Format Current File"
+      },
+      {
         "command": "kirana.restartLsp",
         "title": "KiranaLang: Restart Language Server"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "kirana.runFile",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == kirana"
       }
     ],
     "menus": {
@@ -52,6 +81,11 @@
         {
           "when": "resourceLangId == kirana",
           "command": "kirana.runFile",
+          "group": "navigation"
+        },
+        {
+          "when": "resourceLangId == kirana",
+          "command": "kirana.testFile",
           "group": "navigation"
         },
         {
@@ -67,12 +101,22 @@
         "kirana.lspPath": {
           "type": "string",
           "default": "kirana-lsp",
-          "description": "Path to the kirana-lsp executable (built via `zig build lsp`)."
+          "description": "Path to the kirana-lsp executable."
         },
         "kirana.cliPath": {
           "type": "string",
           "default": "kirana",
-          "description": "Path to the kirana CLI executable (built via `zig build`)."
+          "description": "Path to the kirana CLI executable."
+        },
+        "kirana.enableCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline Run / Test / Debug CodeLens actions at the top of .krn files."
+        },
+        "kirana.wasmUrl": {
+          "type": "string",
+          "default": "https://rvanveshana.github.io/kiranalang/kirana-playground.wasm",
+          "description": "WebAssembly runtime URL used by VS Code for the Web (vscode.dev / github.dev)."
         }
       }
     }

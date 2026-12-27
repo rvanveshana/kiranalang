@@ -16,6 +16,7 @@ const ModuleLoader = @import("kirana_loader").Loader;
 const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
 const aot_zig = @import("compiler/aot_zig.zig");
+const project_mod = @import("modules/project.zig");
 const version = "0.2.0-dev";
 const sample =
     "def calculate(a: int, b: int):\n" ++
@@ -56,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
     var language_override: ?config.SourceLanguage = null;
     var diagnostic_format: cli_diagnostics.DiagnosticFormat = .human;
     var logger = cli_diagnostics.Logger{};
-    if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_LOG")) |env_level| {
+    if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_LOG_LEVEL")) |env_level| {
         defer collector.allocator().free(env_level);
         if (cli_diagnostics.LogLevel.parse(env_level)) |parsed| logger.level = parsed;
     } else |_| {}
@@ -143,6 +144,18 @@ pub fn main(init: std.process.Init) !void {
             path = argument;
         }
     }
+    var project_cfg = project_mod.discover(collector.allocator(), init.io, path);
+    defer if (project_cfg) |*pc| pc.deinit();
+    var resolved_entry_path: ?[]u8 = null;
+    defer if (resolved_entry_path) |ep| collector.allocator().free(ep);
+    if (path == null) {
+        if (project_cfg) |*pc| {
+            if (pc.entry) |entry_rel| {
+                resolved_entry_path = try pc.resolvePath(collector.allocator(), entry_rel);
+                path = resolved_entry_path;
+            }
+        }
+    }
     const active_mode = mode orelse (if (path != null) "run" else "check");
     profile.begin();
     const loaded_source = if (path) |file_path| try std.Io.Dir.cwd().readFileAlloc(init.io, file_path, collector.allocator(), .limited(16 * 1024 * 1024)) else sample;
@@ -167,7 +180,7 @@ pub fn main(init: std.process.Init) !void {
     const language = if (language_override) |selected| selected else (config.languageFromHeader(source) catch |err| {
         std.debug.print("language header error: {s}\n", .{@errorName(err)});
         std.process.exit(1);
-    }) orelse config.default_language;
+    }) orelse (if (project_cfg) |pc| pc.language else null) orelse config.default_language;
     logger.log(.debug, "load", "loaded '{s}' ({d} bytes, mode={s})", .{ managed_source.name, source.len, active_mode });
     profile.begin();
     var lexer = try Lexer.initWithLanguage(collector.allocator(), source, language);
@@ -195,7 +208,7 @@ pub fn main(init: std.process.Init) !void {
     if (module.diagnostics.items.len != 0) {
         for (module.diagnostics.items) |diagnostic| {
             const token = if (diagnostic.span.first < tokens.len) tokens[diagnostic.span.first] else tokens[tokens.len - 1];
-            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, diagnostic.note orelse "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
     }
@@ -216,9 +229,43 @@ pub fn main(init: std.process.Init) !void {
     defer if (linked) |*value| value.deinit();
     if (path) |file_path| {
         profile.begin();
-        try loader.addSearchPath("lib");
-        try loader.addSearchPath(".kirana/deps");
-        if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_PATH")) |extra_paths| {
+        const include_dev_deps = std.mem.eql(u8, active_mode, "test") or std.mem.eql(u8, active_mode, "check") or std.mem.eql(u8, active_mode, "debug");
+        var owned_search_paths: std.ArrayListUnmanaged([]u8) = .empty;
+        defer {
+            for (owned_search_paths.items) |sp| collector.allocator().free(sp);
+            owned_search_paths.deinit(collector.allocator());
+        }
+        // 1. Project paths from kirana.json (src, deps, and devDeps for test/check/debug)
+        if (project_cfg) |*pc| {
+            const p_src = try pc.resolvePath(collector.allocator(), pc.src_dir);
+            try owned_search_paths.append(collector.allocator(), p_src);
+            try loader.addSearchPath(p_src);
+            const p_deps = try pc.resolvePath(collector.allocator(), pc.deps_dir);
+            try owned_search_paths.append(collector.allocator(), p_deps);
+            try loader.addSearchPath(p_deps);
+            if (include_dev_deps) {
+                const p_dev = try pc.resolvePath(collector.allocator(), pc.dev_deps_dir);
+                try owned_search_paths.append(collector.allocator(), p_dev);
+                try loader.addSearchPath(p_dev);
+            }
+        } else {
+            try loader.addSearchPath(".kirana/deps");
+            if (include_dev_deps) try loader.addSearchPath(".kirana/dev_deps");
+        }
+        // 2. Official standard library: KIRANA_STDLIB_DIR -> <exe_dir>/lib -> ./lib
+        if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_STDLIB_DIR")) |stdlib_dir| {
+            try owned_search_paths.append(collector.allocator(), stdlib_dir);
+            const trimmed = std.mem.trim(u8, stdlib_dir, " \t");
+            if (trimmed.len != 0) try loader.addSearchPath(trimmed);
+        } else |_| {
+            if (project_mod.discoverStdlibDir(collector.allocator(), init.io)) |auto_stdlib| {
+                try owned_search_paths.append(collector.allocator(), auto_stdlib);
+                try loader.addSearchPath(auto_stdlib);
+            }
+            try loader.addSearchPath("lib");
+        }
+        // 3. Global / shared library directories: KIRANA_LIB_DIRS
+        if (init.minimal.environ.getAlloc(collector.allocator(), "KIRANA_LIB_DIRS")) |extra_paths| {
             defer collector.allocator().free(extra_paths);
             var it = std.mem.splitScalar(u8, extra_paths, if (@import("builtin").os.tag == .windows) ';' else ':');
             while (it.next()) |entry| {
@@ -409,7 +456,7 @@ fn printHelp(io: std.Io) void {
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'
         \\  --diagnostic-format human|compact|json
-        \\  --log-level LEVEL  Set debug log level (error|warn|info|debug|trace) or KIRANA_LOG
+        \\  --log-level LEVEL  Set debug log level (error|warn|info|debug|trace) or KIRANA_LOG_LEVEL
         \\  -v, --verbose      Enable debug logging and crash local-variable snapshots
         \\  --profile          Report phase timings and root VM/scheduler counters
         \\  -h, --help    Show this help

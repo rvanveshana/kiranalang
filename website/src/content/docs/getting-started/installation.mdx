@@ -1,79 +1,46 @@
 ---
 title: Installation
-description: Download and install KiranaLang on Linux, macOS, and Windows, verify checksums, and configure PATH and KIRANA_PATH.
+description: Install KiranaLang on Windows, Linux, or macOS with a single command, or download prebuilt portable archives.
 ---
 
-## Download Prebuilt Releases
+## Quick Install (Recommended)
 
-Prebuilt release archives are available on [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) for five platforms:
+The official install scripts download the latest prebuilt release for your OS and architecture, verify the `SHA256SUMS.txt` checksum, and add `kirana` and `kirana-lsp` to your `PATH` automatically (no administrator privileges required).
 
-| Platform | Architecture | Archive |
-| :--- | :--- | :--- |
-| Linux | x86_64 | `kirana-linux-x86_64.tar.gz` |
-| Linux | ARM64 | `kirana-linux-aarch64.tar.gz` |
-| macOS | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
-| macOS | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
-| Windows | x86_64 | `kirana-windows-x86_64.zip` |
-
-### What's Included
-
-Each release archive contains everything needed to write, run, test, debug, and serve KiranaLang applications:
-
-- `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, interactive debugger, and HTTP/CGI server
-- `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary for editor integration
-- `lib/kirana/` — the 12 standard library modules
-- `include/kirana_abi.h` — C99 header for writing native FFI extensions
-
-## Verify Checksums & Extract
-
-Every release includes `SHA256SUMS.txt` so you can verify your download before extracting.
-
-### Linux & macOS
-
-```bash
-sha256sum -c SHA256SUMS.txt --ignore-missing
-mkdir -p ~/.local/kirana
-tar -xzf kirana-linux-x86_64.tar.gz -C ~/.local/kirana
-```
-
-*(On macOS, replace the archive name with `kirana-macos-aarch64.tar.gz` or `kirana-macos-x86_64.tar.gz`, and use `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.)*
+KiranaLang automatically discovers its standard library (`lib/kirana/`) relative to the `kirana` binary, so you do **not** need to configure any environment variables for standard usage.
 
 ### Windows (PowerShell)
 
 ```powershell
-Get-FileHash kirana-windows-x86_64.zip -Algorithm SHA256
-Expand-Archive kirana-windows-x86_64.zip -DestinationPath "$HOME\kirana"
+irm https://rvanveshana.github.io/kiranalang/install.ps1 | iex
 ```
 
-Compare the output hash against the corresponding line in `SHA256SUMS.txt`.
+Installs to `%LOCALAPPDATA%\kirana` and adds it to your User `PATH`.
 
-## Configure Environment Variables
+To pin a specific version or custom directory:
 
-Add the extracted directory to `PATH` so `kirana` and `kirana-lsp` can be invoked from anywhere, and set `KIRANA_PATH` to the extracted `lib` directory so standard library imports (`from kirana.math import ...`) resolve from any working directory.
+```powershell
+$env:KIRANA_VERSION = "v0.3.0"
+$env:KIRANA_INSTALL_DIR = "$HOME\tools\kirana"
+irm https://rvanveshana.github.io/kiranalang/install.ps1 | iex
+```
 
-### Linux & macOS (`~/.bashrc` or `~/.zshrc`)
+### Linux & macOS (Bash / Zsh)
 
 ```bash
-export PATH="$HOME/.local/kirana:$PATH"
-export KIRANA_PATH="$HOME/.local/kirana/lib"
+curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
 ```
 
-### Windows (PowerShell)
+Installs to `~/.local/kirana` and adds it to your shell profile (`~/.zshrc`, `~/.bashrc`, or `~/.profile`).
 
-For the current session:
+To pin a specific version or custom directory:
 
-```powershell
-$env:PATH = "$HOME\kirana;$env:PATH"
-$env:KIRANA_PATH = "$HOME\kirana\lib"
+```bash
+KIRANA_VERSION=v0.3.0 KIRANA_INSTALL_DIR="$HOME/kirana" \
+  curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
 ```
 
-To persist across terminals:
-
-```powershell
-setx KIRANA_PATH "$HOME\kirana\lib"
-```
-
-*(Add `%USERPROFILE%\kirana` to your user `Path` in Windows Environment Variables.)*
+---
 
 ## Verify Your Installation
 
@@ -84,4 +51,49 @@ kirana --version
 kirana --help
 ```
 
-If both commands succeed, you are ready to move on to the [Quickstart](../quickstart/).
+If both commands succeed, you are ready for the [Quickstart](../quickstart/).
+
+---
+
+## Manual Installation (Portable Archives)
+
+Prebuilt archives are also published on [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) for CI, containers, and offline environments:
+
+| Platform | Architecture | Archive |
+| :--- | :--- | :--- |
+| Linux | x86_64 | `kirana-linux-x86_64.tar.gz` |
+| Linux | ARM64 | `kirana-linux-aarch64.tar.gz` |
+| macOS | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
+| macOS | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
+| Windows | x86_64 | `kirana-windows-x86_64.zip` |
+
+Each archive contains:
+- `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, debugger, and HTTP/CGI server
+- `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary
+- `lib/kirana/` — the 12 standard library modules
+- `include/kirana_abi.h` — C99 header for native FFI extensions
+
+### Verify Checksums & Extract
+
+```bash
+# Linux / macOS
+sha256sum -c SHA256SUMS.txt --ignore-missing
+mkdir -p ~/.local/kirana
+tar -xzf kirana-linux-x86_64.tar.gz -C ~/.local/kirana
+export PATH="$HOME/.local/kirana:$PATH"
+```
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash kirana-windows-x86_64.zip -Algorithm SHA256
+Expand-Archive kirana-windows-x86_64.zip -DestinationPath "$HOME\kirana"
+$env:PATH = "$HOME\kirana;$env:PATH"
+```
+
+## Optional Environment Variables
+
+| Variable | Purpose | Default |
+| :--- | :--- | :--- |
+| `KIRANA_STDLIB_DIR` | Override the official standard library location | Auto-discovered `<exe_dir>/lib` |
+| `KIRANA_LIB_DIRS` | Global/shared library directories (`;` on Windows, `:` on Unix) | None |
+| `KIRANA_LOG_LEVEL` | Default CLI log level (`error\|warn\|info\|debug\|trace`) | `error` |

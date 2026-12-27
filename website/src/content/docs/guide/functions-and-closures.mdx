@@ -11,7 +11,7 @@ Functions are first-class values in KiranaLang. They can be stored in variables,
 
 In the English profile (`en`), `def`, `fn`, and `function` are interchangeable synonyms (in Kanglish use `kriya`; in Kannada Unicode use `ಕ್ರಿಯೆ`). Functions without a `return` statement return `none`.
 
-```python
+```kirana
 def add(a: int, b: int) -> int:
     return a + b
 
@@ -30,7 +30,7 @@ print(is_even(10))
 
 Default parameter values must appear after required positional parameters and currently accept integer literals:
 
-```python
+```kirana
 def power_plus(x: int, factor: int = 2, offset: int = 1) -> int:
     return (x * factor) + offset
 
@@ -43,7 +43,7 @@ print(power_plus(5, 3, 10))   # 25
 
 Functions can accept arbitrary extra positional arguments via `*args` (received as a `list`) and arbitrary keyword arguments via `**kwargs` (received as a `dict`):
 
-```python
+```kirana
 def sum_all(base: int, *nums) -> int:
     total = base
     for n in nums:
@@ -62,7 +62,7 @@ print(format_tag("api", env="prod"))  # api:prod
 
 Inline anonymous functions use `def(params) => expr` (`kriya(x) => expr` in `kn`, `ಕ್ರಿಯೆ(x) => expr` in `knu`):
 
-```python
+```kirana
 def apply_twice(f, value: int) -> int:
     return f(f(value))
 
@@ -77,7 +77,7 @@ print(apply_twice(inc, 10))    # 12
 
 Nested functions capture variables from enclosing scopes by reference. Multiple closures created in the same scope share mutations to captured variables:
 
-```python
+```kirana
 def make_counter(start: int = 0):
     count = start
     def next_val() -> int:
@@ -94,7 +94,7 @@ print(c2())  # 101
 
 Returning a parameterized closure (factory pattern):
 
-```python
+```kirana
 def make_multiplier(k: int):
     return def(x: int) => x * k
 
@@ -106,7 +106,7 @@ print(times5(7))  # 35
 
 Functions can read module-level variables directly. To reassign a module-level variable inside a function, declare it with `global`:
 
-```python
+```kirana
 total_calls = 0
 
 def log_call(label: str):
@@ -122,7 +122,7 @@ log_call("run")
 
 Functions may call themselves directly or mutually:
 
-```python
+```kirana
 def factorial(n: int) -> int:
     if n <= 1:
         return 1

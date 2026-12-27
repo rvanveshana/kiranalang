@@ -40,7 +40,7 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | `--port <u16>` | `8080` | TCP port for `serve` |
 | `--break <line>` | none | Initial breakpoint line number for `debug` |
 | `--diagnostic-format <fmt>` | `human` | Diagnostic output format: `human`, `compact`, or `json` |
-| `--log-level <level>` | `error` | Log verbosity: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG`) |
+| `--log-level <level>` | `error` | Log verbosity: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG_LEVEL`) |
 | `-v`, `--verbose` | off | Enable `debug` logging and local variable snapshots in crash tracebacks |
 | `--profile` | off | Print execution phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and runtime counters |
 | `-h`, `--help` | — | Print CLI help |
@@ -80,5 +80,6 @@ If `--break` is omitted, the debugger pauses before the first executable line.
 
 ## Environment Variables
 
-- `KIRANA_PATH`: Extra module search directories (`;` separated on Windows, `:` separated on Linux/macOS).
-- `KIRANA_LOG`: Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`).
+- `KIRANA_STDLIB_DIR`: Override the official standard library directory (default: auto-discovered `<exe_dir>/lib`).
+- `KIRANA_LIB_DIRS`: Extra global/shared library directories (`;` separated on Windows, `:` separated on Linux/macOS).
+- `KIRANA_LOG_LEVEL`: Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`).

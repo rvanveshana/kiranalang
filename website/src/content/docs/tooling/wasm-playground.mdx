@@ -1,15 +1,22 @@
 ---
 title: WASM Playground
-description: Run KiranaLang directly in the browser with the interactive WebAssembly playground and compile standalone .wasm modules.
+description: Run single-file and multi-file KiranaLang projects directly in the browser with live diagnostics, KiranaLang syntax highlighting, and WebAssembly builds.
 ---
 
 ## Overview
 
-KiranaLang runs directly in modern web browsers via WebAssembly with zero server round-trips. Open the [interactive browser playground](../../playground/) to write, edit, and run `.krn` programs immediately, or click **▶ Run in Playground** on any compatible code block in this documentation.
+KiranaLang runs directly in modern web browsers via WebAssembly with zero server round-trips. Open the [interactive browser playground](../../playground/) to write, edit, and run single-file or multi-file `.krn` projects immediately, or click **▶ Run in Playground** on any compatible code block in this documentation.
+
+## Playground Features
+
+- **Dedicated KiranaLang Syntax Highlighter**: Highlights English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) keywords, type annotations, decorators, raw strings, triple-quoted strings, and f-strings.
+- **Live Inline Diagnostics**: As you type, the playground runs fast client-side checking and underlines syntax, type, and compile errors in red directly on the offending token with hover fix notes.
+- **Multi-File Projects**: Click **+ New File** in the tab bar to create local modules (for example `utils/math_extra.krn`) and import them from `main.krn` (`from utils.math_extra import ...`).
+- **Shareable URLs**: Click **🔗 Share** to encode single-file or multi-file projects into a shareable browser link.
 
 ## Two WebAssembly Workflows
 
-1. **Browser Playground**: Runs the full KiranaLang compiler and runtime client-side in your browser, including English, Kannada Unicode, and Kanglish profiles and the embedded standard library (`math`, `collections`, `json`, `buffers`, `inspect`, `testing`, `time`, and single-threaded `tasks` shared memory).
+1. **Browser Playground**: Runs the full KiranaLang compiler, multi-file module linker, embedded standard library (`math`, `collections`, `json`, `buffers`, `inspect`, `testing`, `time`, and single-threaded `tasks` shared memory), and runtime client-side in your browser.
 2. **AOT Compiled WebAssembly (`kirana build --target wasm`)**: Compiles your `.krn` module directly into a compact standalone `.wasm` binary exporting `kirana_main`:
 
 ```bash
@@ -18,11 +25,10 @@ kirana build --target wasm app.krn -o app.wasm
 
 ## Browser / Freestanding WASM Capabilities
 
-Because browser WebAssembly runs in a sandbox without OS threads, sockets, local filesystem access, or dynamic shared library loading, some OS-dependent modules are disabled in the playground:
-
 | Feature / Module | Native CLI (`kirana run`) | Browser WASM Playground |
 | :--- | :---: | :---: |
 | Core language, types, closures, classes, decorators, exceptions | Yes | Yes |
+| Multi-file project imports | Yes | Yes |
 | `kirana.math`, `kirana.collections`, `kirana.json`, `kirana.buffers`, `kirana.inspect`, `kirana.testing`, `kirana.time` | Yes | Yes |
 | `kirana.tasks` (`shared_int`, `shared_dict`, `cpu_count`) | Yes (multi-core) | Single-threaded (`cpu_count() == 1`) |
 | `kirana.files` (disk I/O, `env_get`) | Yes | Disabled (`IoError`) |

@@ -9,7 +9,7 @@ Runtime errors and user-raised exceptions unwind the call stack to the nearest e
 
 ## 1. Basic `try` / `except` / `finally`
 
-```python
+```kirana
 def safe_divide(a: int, b: int) -> int:
     result = 0
     try:
@@ -28,7 +28,7 @@ print(safe_divide(20, 0))  # -1
 
 Any string or exception value can be raised with `raise`:
 
-```python
+```kirana
 def validate_age(age: int) -> int:
     if age < 0 or age > 150:
         raise "age out of valid range"
@@ -45,7 +45,7 @@ except err:
 
 You can nest `try` blocks and match specific built-in exception names such as `ZeroDivisionError`:
 
-```python
+```kirana
 score = 0
 try:
     try:
@@ -63,7 +63,7 @@ print(score)  # 111
 
 ## 4. Catching Index & Key Errors
 
-```python
+```kirana
 def safe_lookup(data, key: str):
     if not data.contains(key):
         raise "missing key"

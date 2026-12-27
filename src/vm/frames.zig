@@ -12,6 +12,8 @@ pub const Frame = struct {
     captures: []const Value = &.{},
     /// Owning receiver class for method frames; null for free functions.
     owner_class: ?usize = null,
+    /// Bytecode function index for debug/traceback local name resolution.
+    function_index: ?usize = null,
 
     pub inline fn localsSlice(self: *Frame) []Value {
         return if (self.heap_locals.len != 0) self.heap_locals[0..self.local_count] else self.inline_locals[0..self.local_count];
@@ -27,6 +29,7 @@ pub const Frame = struct {
         self.local_count = 0;
         self.captures = &.{};
         self.owner_class = null;
+        self.function_index = null;
         self.return_ip = 0;
         self.base = 0;
     }

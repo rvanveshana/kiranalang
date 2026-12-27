@@ -30,7 +30,7 @@ KiranaLang ships **12 standard library modules** under the `kirana.*` namespace.
 
 Import specific functions or classes using `from kirana.<module> import ...`:
 
-```python
+```kirana
 from kirana.math import gcd, clamp
 from kirana.json import encode, decode
 from kirana.time import monotonic_ms
@@ -38,7 +38,7 @@ from kirana.time import monotonic_ms
 
 Because every standard library module declares `# kirana: language=en`, you can import them from English (`en`), Kanglish (`kn`), or Kannada Unicode (`knu`) files without any extra configuration:
 
-```python
+```kirana
 # kirana: language=kn
 kirana.math inda gcd, pow_int tago
 

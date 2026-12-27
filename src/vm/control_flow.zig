@@ -25,7 +25,11 @@ pub fn returnValue(comptime Error: type, self: anytype, ip: *usize) Error!?Value
     const return_ip = self.frames[self.frame_top].return_ip;
     self.frames[self.frame_top].deinit(self.allocator);
     self.frame_top -= 1;
-    if (self.trace_count > 0) self.trace_count -= 1;
+    if (self.frame_top == 0) {
+        self.trace_count = 0;
+    } else if (self.trace_count > 0) {
+        self.trace_count -= 1;
+    }
     self.stack_top = old_base;
     try state_helpers.push(self, value);
     ip.* = return_ip;

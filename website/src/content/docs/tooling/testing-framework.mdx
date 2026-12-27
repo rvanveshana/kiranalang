@@ -11,7 +11,7 @@ KiranaLang includes a built-in testing workflow combining the [`kirana.testing`]
 
 Place test files under `tests/` (for example `tests/test_math.krn`) and group test cases with `TestSuite`:
 
-```python
+```kirana
 from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_raises
 from kirana.math import gcd, pow_int
 
@@ -43,7 +43,7 @@ kirana test tests/test_math.krn
 
 Use `before_each` and `after_each` to isolate shared state between tests. `after_each` runs in a `finally` block so cleanup executes even when a test fails:
 
-```python
+```kirana
 from kirana.testing import TestSuite, assert_eq
 
 suite = TestSuite("CartSuite")

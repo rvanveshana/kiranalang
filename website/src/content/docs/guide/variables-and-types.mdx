@@ -9,7 +9,7 @@ Variables in KiranaLang are created on first assignment—there is no `let` or `
 
 ## Assignment & Type Annotation Syntax
 
-```python
+```kirana
 name = value
 name: Type = value
 
@@ -31,7 +31,7 @@ Supported type annotation forms:
 - Assignments inside a function create **local** variables by default.
 - Functions can read module-level variables directly. To **modify** a module-level variable from inside a function, declare it with `global` (`ella` in `kn`, `ಎಲ್ಲ` in `knu`):
 
-```python
+```kirana
 counter = 0
 
 def increment():
@@ -51,7 +51,7 @@ print(counter)  # 2
 
 Checked 48-bit signed integers ranging from `-140737488355328` (`-2^47`) to `140737488355327` (`2^47 - 1`). Arithmetic overflow raises `OverflowError` instead of silently wrapping. Underscores are allowed in numeric literals for readability (`1_000_000`).
 
-```python
+```kirana
 a: int = 42
 b: int = -10
 big: int = 1_000_000
@@ -68,7 +68,7 @@ print(type(a))     # integer
 
 64-bit IEEE-754 double-precision numbers. Mixing `int` and `float` in an arithmetic expression automatically promotes the result to `float`.
 
-```python
+```kirana
 pi: float = 3.14159
 radius: float = 2.5
 area: float = pi * radius * radius
@@ -82,7 +82,7 @@ print(type(pi))    # float
 
 Boolean literals are `true` and `false` (`houdu`/`sullu` in `kn`, `ಸರಿ`/`ಸುಳ್ಳು` in `knu`).
 
-```python
+```kirana
 is_ready: bool = true
 is_empty: bool = false
 
@@ -96,7 +96,7 @@ print(type(is_ready))             # boolean
 
 Immutable, Unicode codepoint-indexed UTF-8 strings up to 16 MiB.
 
-```python
+```kirana
 greeting: str = "Hello"
 lang: string = "KiranaLang"
 combined = f"{greeting}, {lang}!"
@@ -110,7 +110,7 @@ print(type(greeting))
 
 Represents the absence of a value. Functions without an explicit `return` statement return `none`.
 
-```python
+```kirana
 missing = none
 print(missing == none)   # true
 print(missing is none)   # true
@@ -121,7 +121,7 @@ print(type(missing))
 
 KiranaLang provides four built-in collection types (see [Strings & Collections](../collections-and-strings/) for every method and slicing rule):
 
-```python
+```kirana
 nums: list[int] = [10, 20, 30]
 pair = (100, 200)
 tags = {"core", "fast", "clean"}
@@ -137,7 +137,7 @@ print(profile.get("name"))
 
 When you need raw bytes, high-throughput numeric arrays, or full signed 64-bit integers beyond the 48-bit `int` range, use [`kirana.buffers`](../../stdlib/buffers/):
 
-```python
+```kirana
 from kirana.buffers import alloc, set_i64_str, get_i64_str, set, sum
 
 ids = alloc("i64", 2)
@@ -155,7 +155,7 @@ print(sum(weights))
 
 ### 8. Class Types, Optional (`T?`) & Union (`A | B`) Annotations
 
-```python
+```kirana
 class UserDto:
     public def init(name: str):
         self.name = name

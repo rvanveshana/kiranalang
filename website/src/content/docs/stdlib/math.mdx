@@ -7,7 +7,7 @@ description: Complete API reference for kirana.math — abs, minimum, maximum, c
 
 `kirana.math` provides numeric helper functions for integers and floating-point values, including absolute value, min/max selection, range clamping, greatest common divisor, and integer exponentiation.
 
-```python
+```kirana
 from kirana.math import abs, minimum, maximum, clamp, gcd, pow_int
 ```
 
@@ -58,7 +58,7 @@ Computes integer exponentiation (`base^exp`) using checked 48-bit integer multip
 
 ### Basic Numeric Helpers
 
-```python
+```kirana
 from kirana.math import abs, minimum, maximum, clamp
 
 print(abs(-42))           # 42
@@ -72,7 +72,7 @@ print(clamp(42, 0, 100))  # 42
 
 ### Greatest Common Divisor & Integer Powers
 
-```python
+```kirana
 from kirana.math import gcd, pow_int
 
 print(gcd(48, 18))   # 6
@@ -86,7 +86,7 @@ print(pow_int(5, 0))  # 1
 
 ### Handling Invalid Arguments
 
-```python
+```kirana
 from kirana.math import clamp, pow_int
 
 try:

@@ -14,8 +14,9 @@ const Compiler = @import("kirana_compiler").Compiler;
 const builtin_methods = @import("kirana_compiler").builtin_methods;
 const formatter = @import("kirana_formatter");
 const cli_diagnostics = @import("diagnostics/cli.zig");
+const lsp_nav = @import("lsp_navigation.zig");
 
-const DocumentStore = std.StringHashMapUnmanaged([]u8);
+pub const DocumentStore = std.StringHashMapUnmanaged([]u8);
 
 pub fn main(init: std.process.Init) !void {
     const allocator = std.heap.smp_allocator;
@@ -57,7 +58,7 @@ pub fn main(init: std.process.Init) !void {
             try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
             try appendJsonId(&out, allocator, id_val);
             try out.appendSlice(allocator,
-                \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.2.0"}}}
+                \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"documentSymbolProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]},"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.3.0"}}}
             );
             try writeMessage(&writer.interface, out.items);
         } else if (std.mem.eql(u8, method, "initialized") or std.mem.eql(u8, method, "$/cancelRequest")) {
@@ -115,6 +116,14 @@ pub fn main(init: std.process.Init) !void {
             try handleHover(allocator, &writer.interface, &docs, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/formatting")) {
             try handleFormatting(allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/definition")) {
+            try lsp_nav.handleDefinition(@This(), allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/documentSymbol")) {
+            try lsp_nav.handleDocumentSymbol(@This(), allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/references")) {
+            try lsp_nav.handleReferences(@This(), allocator, &writer.interface, &docs, root, id_val);
+        } else if (std.mem.eql(u8, method, "textDocument/signatureHelp")) {
+            try lsp_nav.handleSignatureHelp(@This(), allocator, &writer.interface, &docs, root, id_val);
         } else if (id_val != null) {
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(allocator);
@@ -126,12 +135,12 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-fn getObject(obj: std.json.ObjectMap, key: []const u8) ?std.json.ObjectMap {
+pub fn getObject(obj: std.json.ObjectMap, key: []const u8) ?std.json.ObjectMap {
     const val = obj.get(key) orelse return null;
     return if (val == .object) val.object else null;
 }
 
-fn getString(obj: std.json.ObjectMap, key: []const u8) ?[]const u8 {
+pub fn getString(obj: std.json.ObjectMap, key: []const u8) ?[]const u8 {
     const val = obj.get(key) orelse return null;
     return if (val == .string) val.string else null;
 }
@@ -141,7 +150,7 @@ fn getArray(obj: std.json.ObjectMap, key: []const u8) ?std.json.Array {
     return if (val == .array) val.array else null;
 }
 
-fn getUsize(obj: std.json.ObjectMap, key: []const u8) ?usize {
+pub fn getUsize(obj: std.json.ObjectMap, key: []const u8) ?usize {
     const val = obj.get(key) orelse return null;
     if (val != .integer or val.integer < 0) return null;
     return @intCast(val.integer);
@@ -186,13 +195,14 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
 
     if (is_dot) {
         for (builtin_methods.methods) |m| {
-            const label = if (lang == .kn) m.kannada else m.english;
+            const label = switch (lang) {
+                .kn => m.kannada,
+                .knu => m.kannada_unicode,
+                .en => m.english,
+            };
             const detail = try std.fmt.allocPrint(allocator, "{s} / {s} / {s} ({d} args)", .{ m.english, m.kannada, m.kannada_unicode, m.arguments });
             defer allocator.free(detail);
             try appendCompletionItem(&out, allocator, &count, label, 2, detail);
-            if (lang == .kn) {
-                try appendCompletionItem(&out, allocator, &count, m.kannada_unicode, 2, detail);
-            }
         }
     } else {
         // Dynamically generated from config/constants.zig (single source of truth)
@@ -216,14 +226,18 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
             try appendCompletionItem(&out, allocator, &count, s, 6, "parent class receiver");
         }
         const stdlib_items = [_]struct { label: []const u8, detail: []const u8 }{
-            .{ .label = "kirana.math", .detail = "Checked math stdlib" },
-            .{ .label = "kirana.collections", .detail = "Collections stdlib" },
-            .{ .label = "kirana.json", .detail = "Native JSON codec" },
-            .{ .label = "kirana.files", .detail = "UTF-8 files & env stdlib" },
-            .{ .label = "kirana.time", .detail = "Clocks & sleep stdlib" },
-            .{ .label = "kirana.tasks", .detail = "Tasks & channels stdlib" },
-            .{ .label = "kirana.testing", .detail = "Unit test framework" },
-            .{ .label = "kirana.http", .detail = "HTTP client & serverless handlers" },
+            .{ .label = "kirana.math", .detail = "Checked math helpers (abs, clamp, gcd, pow_int)" },
+            .{ .label = "kirana.collections", .detail = "Collection helpers (sum, sum_from, all, any)" },
+            .{ .label = "kirana.json", .detail = "Strict RFC 8259 JSON encode/decode" },
+            .{ .label = "kirana.files", .detail = "UTF-8 files, paths, and env_get" },
+            .{ .label = "kirana.time", .detail = "Monotonic/wall clocks and sleep_ms" },
+            .{ .label = "kirana.tasks", .detail = "Multi-core tasks, channels, shared_int, shared_dict" },
+            .{ .label = "kirana.testing", .detail = "Assertions and TestSuite runner" },
+            .{ .label = "kirana.http", .detail = "HTTP/HTTPS client, serve, and CGI helpers" },
+            .{ .label = "kirana.process", .detail = "Cross-platform OS process execution & interactive I/O" },
+            .{ .label = "kirana.buffers", .detail = "Contiguous typed buffers (u8, i32, i64, f32, f64)" },
+            .{ .label = "kirana.ffi", .detail = "Dynamic C-ABI shared library FFI" },
+            .{ .label = "kirana.inspect", .detail = "Runtime function reflection (fn_meta)" },
         };
         for (stdlib_items) |item| try appendCompletionItem(&out, allocator, &count, item.label, 9, item.detail);
         try appendDocumentSymbols(&out, allocator, &count, doc_text, lang);
@@ -255,7 +269,7 @@ fn appendDocumentSymbols(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Al
     }
 }
 
-fn extractDeclName(line: []const u8, lang: config.SourceLanguage) ?struct { name: []const u8, is_class: bool } {
+pub fn extractDeclName(line: []const u8, lang: config.SourceLanguage) ?struct { name: []const u8, is_class: bool } {
     var words = std.mem.tokenizeAny(u8, line, " \t(:");
     var first = words.next() orelse return null;
     const first_canon = config.keywordCanonicalFor(lang, first) orelse return null;
@@ -477,7 +491,7 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
     try writeMessage(writer, out.items);
 }
 
-fn lineSlice(source: []const u8, line_idx: usize) []const u8 {
+pub fn lineSlice(source: []const u8, line_idx: usize) []const u8 {
     var cur: usize = 0;
     var start: usize = 0;
     while (start <= source.len) {
@@ -490,7 +504,7 @@ fn lineSlice(source: []const u8, line_idx: usize) []const u8 {
     return "";
 }
 
-fn utf16Len(slice: []const u8) usize {
+pub fn utf16Len(slice: []const u8) usize {
     var units: usize = 0;
     var i: usize = 0;
     while (i < slice.len) {
@@ -503,12 +517,12 @@ fn utf16Len(slice: []const u8) usize {
     return units;
 }
 
-fn byteColToUtf16(source: []const u8, line_idx: usize, byte_col: usize) usize {
+pub fn byteColToUtf16(source: []const u8, line_idx: usize, byte_col: usize) usize {
     const line = lineSlice(source, line_idx);
     return utf16Len(line[0..@min(byte_col, line.len)]);
 }
 
-fn utf16ColToByte(line: []const u8, utf16_col: usize) usize {
+pub fn utf16ColToByte(line: []const u8, utf16_col: usize) usize {
     var units: usize = 0;
     var i: usize = 0;
     while (i < line.len and units < utf16_col) {
@@ -521,11 +535,11 @@ fn utf16ColToByte(line: []const u8, utf16_col: usize) usize {
     return i;
 }
 
-fn isIdentByte(b: u8) bool {
+pub fn isIdentByte(b: u8) bool {
     return std.ascii.isAlphanumeric(b) or b == '_' or b >= 0x80;
 }
 
-fn wordAtPosition(source: []const u8, line_idx: usize, utf16_col: usize) ?[]const u8 {
+pub fn wordAtPosition(source: []const u8, line_idx: usize, utf16_col: usize) ?[]const u8 {
     const line = lineSlice(source, line_idx);
     if (line.len == 0) return null;
     const byte_pos = @min(utf16ColToByte(line, utf16_col), line.len);
@@ -563,12 +577,12 @@ fn readMessage(allocator: std.mem.Allocator, reader: anytype) ![]u8 {
     return buf;
 }
 
-fn writeMessage(writer: anytype, body: []const u8) !void {
+pub fn writeMessage(writer: anytype, body: []const u8) !void {
     try writer.print("Content-Length: {d}\r\n\r\n{s}", .{ body.len, body });
     try writer.flush();
 }
 
-fn appendJsonId(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, id: ?std.json.Value) !void {
+pub fn appendJsonId(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, id: ?std.json.Value) !void {
     if (id) |v| switch (v) {
         .integer => |n| {
             const s = try std.fmt.allocPrint(allocator, "{d}", .{n});
@@ -589,7 +603,7 @@ fn appendJsonId(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, 
     try out.appendSlice(allocator, "null");
 }
 
-fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
+pub fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
     for (value) |byte| switch (byte) {

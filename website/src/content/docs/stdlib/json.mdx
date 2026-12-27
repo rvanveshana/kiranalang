@@ -7,7 +7,7 @@ description: Complete API reference for kirana.json — strict RFC 8259 JSON enc
 
 `kirana.json` provides strict RFC 8259 JSON serialization (`encode`) and deserialization (`decode`) for KiranaLang values.
 
-```python
+```kirana
 from kirana.json import encode, decode
 ```
 
@@ -56,7 +56,7 @@ Parses strict RFC 8259 JSON:
 
 ### Encoding and Decoding Nested Data
 
-```python
+```kirana
 from kirana.json import encode, decode
 
 payload = {
@@ -80,7 +80,7 @@ print(parsed.get("note") is none)
 
 ### Handling Malformed JSON Safely
 
-```python
+```kirana
 from kirana.json import decode
 
 def parse_or_default(text: str, fallback):

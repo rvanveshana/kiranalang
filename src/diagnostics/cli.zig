@@ -224,20 +224,36 @@ pub fn printTraceback(vm: anytype, chunk: *const bytecode.Chunk, sources: anytyp
         const frame = &vm.frames[vm.frame_top];
         const locals = frame.localsConstSlice();
         if (locals.len > 0) {
+            const fn_info: ?bytecode.FunctionInfo = if (frame.function_index) |fi| (if (fi < chunk.functions.items.len) chunk.functions.items[fi] else null) else null;
+            const has_receiver = frame.owner_class != null;
             std.debug.print("  locals:", .{});
             for (locals, 0..) |val, slot| {
-                if (vm.stringSlice(val)) |s| {
-                    std.debug.print(" ${d}=\"{s}\"", .{ slot, s });
-                } else if (val.isInt()) {
-                    std.debug.print(" ${d}={d}", .{ slot, val.asInt() });
-                } else if (val.isBool()) {
-                    std.debug.print(" ${d}={s}", .{ slot, if (val.asBool()) "true" else "false" });
-                } else if (val.isFloat()) {
-                    std.debug.print(" ${d}={d}", .{ slot, val.asFloat() });
-                } else if (val.isNil()) {
-                    std.debug.print(" ${d}=none", .{slot});
+                var slot_name: ?[]const u8 = null;
+                if (has_receiver and slot == 0) {
+                    slot_name = "self";
+                } else if (fn_info) |fi| {
+                    const param_idx = if (has_receiver) slot - 1 else slot;
+                    if (param_idx < fi.arity and param_idx < fi.param_names.len and fi.param_names[param_idx].len > 0) {
+                        slot_name = fi.param_names[param_idx];
+                    }
+                }
+                if (slot_name) |sname| {
+                    std.debug.print(" {s}=", .{sname});
                 } else {
-                    std.debug.print(" ${d}=<{s}>", .{ slot, if (val.handleKind()) |k| @tagName(k) else "value" });
+                    std.debug.print(" ${d}=", .{slot});
+                }
+                if (vm.stringSlice(val)) |s| {
+                    std.debug.print("\"{s}\"", .{s});
+                } else if (val.isInt()) {
+                    std.debug.print("{d}", .{val.asInt()});
+                } else if (val.isBool()) {
+                    std.debug.print("{s}", .{if (val.asBool()) "true" else "false"});
+                } else if (val.isFloat()) {
+                    std.debug.print("{d}", .{val.asFloat()});
+                } else if (val.isNil()) {
+                    std.debug.print("none", .{});
+                } else {
+                    std.debug.print("<{s}>", .{if (val.handleKind()) |k| @tagName(k) else "value"});
                 }
             }
             std.debug.print("\n", .{});

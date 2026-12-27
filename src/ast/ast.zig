@@ -3,7 +3,7 @@ const std = @import("std");
 pub const ExprId = u32;
 pub const StmtId = u32;
 
-pub const Span = struct { first: usize, last: usize, line: usize, start_offset: usize = 0, end_offset: usize = 0, source_id: u32 = 0 };
+pub const Span = struct { first: usize, last: usize, line: usize, column: usize = 1, start_offset: usize = 0, end_offset: usize = 0, source_id: u32 = 0 };
 
 pub const UnaryOp = enum { negate, not };
 pub const BinaryOp = enum { add, subtract, multiply, divide, modulo, equal, not_equal, less, less_equal, greater, greater_equal, logic_and, logic_or, in_op, is };
@@ -43,7 +43,7 @@ pub const Expr = struct {
 pub const ParameterKind = enum { positional, variadic, keyword_variadic };
 pub const Parameter = struct { name: []const u8, annotation: ?[]const u8, span: Span, default_value: ?i64 = null, kind: ParameterKind = .positional };
 pub const Decorator = struct { name: []const u8, expr: ?ExprId = null, span: Span };
-pub const ParseDiagnostic = struct { message: []const u8, span: Span };
+pub const ParseDiagnostic = struct { message: []const u8, note: ?[]const u8 = null, span: Span };
 
 pub const Stmt = struct {
     language: ?@import("kirana_config").SourceLanguage = null,
@@ -81,6 +81,7 @@ pub const Module = struct {
     decorators: std.ArrayListUnmanaged(Decorator) = .empty,
     docstring: ?[]const u8 = null,
     diagnostics: std.ArrayListUnmanaged(ParseDiagnostic) = .empty,
+    diag_messages: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(self: *Module) void {
         self.expressions.deinit(self.allocator);
@@ -97,5 +98,7 @@ pub const Module = struct {
         self.type_names.deinit(self.allocator);
         self.decorators.deinit(self.allocator);
         self.diagnostics.deinit(self.allocator);
+        for (self.diag_messages.items) |msg| self.allocator.free(msg);
+        self.diag_messages.deinit(self.allocator);
     }
 };

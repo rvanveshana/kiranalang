@@ -7,7 +7,7 @@ description: Complete API reference for kirana.buffers — contiguous raw bytes 
 
 `kirana.buffers` provides garbage-collected, contiguous, little-endian typed memory buffers. Buffers store elements densely without per-element boxing overhead, provide fast native `sum` and `dot` operations, support full signed 64-bit integers (`i64`) beyond KiranaLang's 48-bit inline `int` range, and can be passed zero-copy to native libraries via [`kirana.ffi`](../ffi/).
 
-```python
+```kirana
 from kirana.buffers import alloc, bytes_alloc, from_string, to_string, length, dtype, get, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
 ```
 
@@ -43,7 +43,7 @@ from kirana.buffers import alloc, bytes_alloc, from_string, to_string, length, d
 
 ## Runnable Example
 
-```python
+```kirana
 from kirana.buffers import alloc, from_string, to_string, length, dtype, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
 
 # UTF-8 raw bytes

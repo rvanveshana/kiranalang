@@ -7,7 +7,7 @@ description: Complete API reference for kirana.time — monotonic_ms, wall_ms, a
 
 `kirana.time` provides millisecond-resolution monotonic and wall-clock timestamps alongside cooperative task sleeping.
 
-```python
+```kirana
 from kirana.time import monotonic_ms, wall_ms, sleep_ms
 ```
 
@@ -45,7 +45,7 @@ Suspends the current execution context for `ms` milliseconds.
 
 ### Measuring Elapsed Time
 
-```python
+```kirana
 from kirana.time import monotonic_ms, sleep_ms
 
 start = monotonic_ms()
@@ -60,7 +60,7 @@ print(elapsed >= 0)
 
 ### Wall-Clock Timestamps & Delays
 
-```python
+```kirana
 from kirana.time import wall_ms, monotonic_ms, sleep_ms
 
 ts = wall_ms()

@@ -14,7 +14,7 @@ description: Complete API reference for kirana.tasks — multi-core task control
 
 For architectural patterns (fan-out/fan-in worker pools, request/reply, graceful thread shutdown), see [Multi-Threading, Channels & Shared Memory](../../guide/async-and-concurrency/).
 
-```python
+```kirana
 from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, shared_add, shared_get
 ```
 
@@ -33,7 +33,7 @@ from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, s
 
 ### Example: Cooperative Cancellation & Timeouts
 
-```python
+```kirana
 from kirana.tasks import cpu_count, cancel, is_cancelled, wait_for, done
 
 print(f"CPU cores: {cpu_count()}")
@@ -73,7 +73,7 @@ Channels provide FIFO message passing between tasks with backpressure when full.
 
 ### Example: Producer / Consumer with Timeout
 
-```python
+```kirana
 from kirana.tasks import channel, send, receive, receive_for, close
 
 def producer(ch):
@@ -109,7 +109,7 @@ print(total)  # 60
 
 ### Example: Lock-Free Counter & Compare-And-Swap
 
-```python
+```kirana
 from kirana.tasks import shared_int, shared_get, shared_set, shared_add, shared_cas
 
 counter = shared_int(10)
@@ -137,7 +137,7 @@ print(shared_get(counter))             # 0
 
 ### Example: Shared State Across Workers
 
-```python
+```kirana
 from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
 
 state = shared_dict()
