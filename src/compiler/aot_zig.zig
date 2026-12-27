@@ -7,57 +7,28 @@ const ast = @import("kirana_ast");
 const config = @import("kirana_config");
 
 pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
+pub const runtime_source = @embedFile("aot_rt.zig");
 
 pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError![]u8 {
+    return emitZigForTarget(allocator, module, false);
+}
+
+pub fn emitZigForTarget(allocator: std.mem.Allocator, module: *const ast.Module, is_wasm: bool) AotError![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     try out.appendSlice(allocator,
         \\const std = @import("std");
-        \\var kirana_io: std.Io = undefined;
-        \\fn kiranaWriteStr(s: []const u8) void {
-        \\    var stdout_file = std.Io.File.stdout();
-        \\    var buf: [512]u8 = undefined;
-        \\    var w = stdout_file.writer(kirana_io, &buf);
-        \\    w.interface.writeAll(s) catch {};
-        \\    w.interface.flush() catch {};
-        \\}
-        \\fn kiranaWriteVal(v: anytype) void {
-        \\    var stdout_file = std.Io.File.stdout();
-        \\    var buf: [512]u8 = undefined;
-        \\    var w = stdout_file.writer(kirana_io, &buf);
-        \\    const T = @TypeOf(v);
-        \\    if (T == []const u8 or T == [:0]const u8) {
-        \\        w.interface.writeAll(v) catch {};
-        \\    } else if (@typeInfo(T) == .pointer and @typeInfo(T).pointer.child == u8) {
-        \\        w.interface.writeAll(v) catch {};
-        \\    } else if (@typeInfo(T) == .pointer and @typeInfo(@typeInfo(T).pointer.child) == .array and @typeInfo(@typeInfo(T).pointer.child).array.child == u8) {
-        \\        w.interface.writeAll(v) catch {};
-        \\    } else if (T == bool) {
-        \\        w.interface.writeAll(if (v) "true" else "false") catch {};
-        \\    } else {
-        \\        w.interface.print("{d}", .{v}) catch {};
-        \\    }
-        \\    w.interface.flush() catch {};
-        \\}
-        \\fn kiranaPrint(v: anytype) void {
-        \\    kiranaWriteVal(v);
-        \\    kiranaWriteStr("\n");
-        \\}
-        \\fn kiranaDiv(a: anytype, b: anytype) @TypeOf(a) {
-        \\    if (@typeInfo(@TypeOf(a)) == .float or @typeInfo(@TypeOf(b)) == .float) return a / b;
-        \\    return @divTrunc(a, b);
-        \\}
-        \\fn kiranaMonotonicMs() i64 {
-        \\    return @intCast(@divTrunc(std.Io.Clock.now(.awake, kirana_io).nanoseconds, std.time.ns_per_ms));
-        \\}
-        \\fn kiranaWallMs() i64 {
-        \\    return @intCast(@divTrunc(std.Io.Clock.now(.real, kirana_io).nanoseconds, std.time.ns_per_ms));
-        \\}
-        \\fn kiranaSleepMs(ms: i64) i64 {
-        \\    if (ms > 0) kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
-        \\    return 0;
-        \\}
+        \\const rt = @import("kirana_aot_rt.zig");
+        \\const kiranaWriteStr = rt.kiranaWriteStr;
+        \\const kiranaWriteVal = rt.kiranaWriteVal;
+        \\const kiranaPrint = rt.kiranaPrint;
+        \\const kiranaDiv = rt.kiranaDiv;
+        \\const kiranaAdd = rt.kiranaAdd;
+        \\const kiranaGet = rt.kiranaGet;
+        \\const kiranaMonotonicMs = rt.kiranaMonotonicMs;
+        \\const kiranaWallMs = rt.kiranaWallMs;
+        \\const kiranaSleepMs = rt.kiranaSleepMs;
         \\
     );
 
@@ -68,7 +39,7 @@ pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError
         const stmt = module.statements.items[idx];
         switch (stmt.kind) {
             .function => |f| {
-                try emitter.emitFunction(f);
+                if (!isBuiltinStdlibWrapper(f.name)) try emitter.emitFunction(f);
                 idx = @max(idx + 1, f.body_first + f.body_count);
             },
             .class_decl => |c| {
@@ -79,8 +50,16 @@ pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError
         }
     }
 
-    // Emit main() for top-level executable statements
-    try out.appendSlice(allocator, "pub fn main(init: std.process.Init) void {\n    kirana_io = init.io;\n");
+    // Emit entry point for top-level executable statements
+    if (is_wasm) {
+        try out.appendSlice(allocator, "export fn kirana_main() void {\n");
+    } else {
+        try out.appendSlice(allocator,
+            \\pub fn main(init: std.process.Init) void {
+            \\    rt.kirana_io = init.io;
+            \\
+        );
+    }
     var locals = std.StringHashMap(void).init(allocator);
     defer locals.deinit();
     idx = 0;
@@ -455,6 +434,43 @@ const Emitter = struct {
                 try self.write(std.fmt.bufPrint(&buf, "{d}", .{v}) catch unreachable);
             },
             .boolean => |v| try self.write(if (v) "true" else "false"),
+            .none => try self.write("rt.RtVal.none"),
+            .array => |arr| {
+                try self.write("rt.RtList.create(&.{");
+                for (self.module.collection_items.items[arr.first .. arr.first + arr.count], 0..) |item, idx_i| {
+                    if (idx_i > 0) try self.write(", ");
+                    try self.write("rt.RtVal.from(");
+                    try self.emitExpr(item, super_base);
+                    try self.write(")");
+                }
+                try self.write("})");
+            },
+            .map => |mp| {
+                try self.write("rt.RtDict.create(&.{");
+                var pair_i: usize = 0;
+                while (pair_i < mp.count) : (pair_i += 2) {
+                    if (pair_i > 0) try self.write(", ");
+                    try self.write("rt.RtVal.from(");
+                    try self.emitExpr(self.module.collection_items.items[mp.first + pair_i], super_base);
+                    try self.write(")");
+                }
+                try self.write("}, &.{");
+                pair_i = 0;
+                while (pair_i < mp.count) : (pair_i += 2) {
+                    if (pair_i > 0) try self.write(", ");
+                    try self.write("rt.RtVal.from(");
+                    try self.emitExpr(self.module.collection_items.items[mp.first + pair_i + 1], super_base);
+                    try self.write(")");
+                }
+                try self.write("})");
+            },
+            .index => |ix| {
+                try self.write("kiranaGet(");
+                try self.emitExpr(ix.object, super_base);
+                try self.write(", ");
+                try self.emitExpr(ix.index, super_base);
+                try self.write(")");
+            },
             .string => |raw| {
                 try self.write("\"");
                 const inner = if (raw.len >= 2) raw[1 .. raw.len - 1] else raw;
@@ -481,7 +497,13 @@ const Emitter = struct {
                 try self.write(")");
             },
             .binary => |b| {
-                if (b.op == .divide) {
+                if (b.op == .add) {
+                    try self.write("kiranaAdd(");
+                    try self.emitExpr(b.left, super_base);
+                    try self.write(", ");
+                    try self.emitExpr(b.right, super_base);
+                    try self.write(")");
+                } else if (b.op == .divide) {
                     try self.write("kiranaDiv(");
                     try self.emitExpr(b.left, super_base);
                     try self.write(", ");
@@ -516,8 +538,17 @@ const Emitter = struct {
             },
             .call => |call| {
                 const callee = self.module.expressions.items[call.callee];
+                if (callee.kind == .member and std.mem.eql(u8, callee.kind.member.name, "get") and call.arg_count == 1) {
+                    try self.write("kiranaGet(");
+                    try self.emitExpr(callee.kind.member.object, super_base);
+                    try self.write(", ");
+                    try self.emitExpr(self.module.call_args.items[call.first_arg], super_base);
+                    try self.write(")");
+                    return;
+                }
                 if (callee.kind == .name) {
                     const n = callee.kind.name;
+                    if (try self.emitStdlibCall(n, call, super_base)) return;
                     if (std.mem.eql(u8, n, "__kirana_monotonic")) {
                         try self.write("kiranaMonotonicMs()");
                         return;
@@ -603,7 +634,108 @@ const Emitter = struct {
         }
         try self.write("kiranaWriteStr(\"\\n\"); break :blk_fmt; }");
     }
+
+    fn emitStdlibCall(self: *Emitter, raw_name: []const u8, call: anytype, super_base: ?[]const u8) AotError!bool {
+        const name = unprefix(raw_name);
+        if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
+        const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+        if (std.mem.eql(u8, name, "monotonic_ms")) {
+            try self.write("kiranaMonotonicMs()");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "wall_ms")) {
+            try self.write("kiranaWallMs()");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "sleep_ms") and args.len == 1) {
+            try self.write("kiranaSleepMs(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "alloc") and args.len == 2) {
+            try self.write("rt.RtBuf.alloc(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(", ");
+            try self.emitExpr(args[1], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "bytes_alloc") and args.len == 1) {
+            try self.write("rt.RtBuf.alloc(\"u8\", ");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "from_string") and args.len == 1) {
+            try self.write("rt.RtBuf.fromString(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "to_string") and args.len == 1) {
+            try self.write("rt.RtBuf.toString(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "fill") and args.len == 2) {
+            try self.write("rt.RtBuf.fill(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(", ");
+            try self.emitExpr(args[1], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "dot") and args.len == 2) {
+            try self.write("rt.RtBuf.dot(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(", ");
+            try self.emitExpr(args[1], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "sum") and args.len == 1) {
+            try self.write("rt.RtBuf.sum(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "encode") and args.len == 1) {
+            try self.write("rt.jsonEncode(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "decode") and args.len == 1) {
+            try self.write("rt.jsonDecode(");
+            try self.emitExpr(args[0], super_base);
+            try self.write(")");
+            return true;
+        }
+        return false;
+    }
 };
+
+fn unprefix(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@m")) {
+        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
+    }
+    return name;
+}
+
+fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
+    if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
+    const n = unprefix(raw_name);
+    const wrappers = [_][]const u8{
+        "monotonic_ms", "wall_ms",     "sleep_ms",    "alloc",  "bytes_alloc",
+        "from_string",  "to_string",   "length",      "dtype",  "get",
+        "set",          "fill",        "slice",       "concat", "sum",
+        "dot",          "set_i64_str", "get_i64_str", "encode", "decode",
+    };
+    for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
+    return false;
+}
 
 fn nextStmt(stmt: ast.Stmt, idx: usize) usize {
     return switch (stmt.kind) {

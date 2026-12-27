@@ -15,7 +15,10 @@ $cases = @(
     "benchmarks/modern/cpu_loop.krn",
     "benchmarks/modern/cpu_fib.krn",
     "benchmarks/modern/cpu_float.krn",
-    "benchmarks/modern/oop_dispatch.krn"
+    "benchmarks/modern/buffers_dot.krn",
+    "benchmarks/modern/oop_dispatch.krn",
+    "benchmarks/modern/dict_churn.krn",
+    "benchmarks/modern/json_roundtrip.krn"
 )
 
 $passed = 0

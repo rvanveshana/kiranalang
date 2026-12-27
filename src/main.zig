@@ -48,6 +48,7 @@ pub fn main(init: std.process.Init) !void {
     var mode: ?[]const u8 = null;
     var path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var build_target: ?[]const u8 = null;
     var host: []const u8 = "127.0.0.1";
     var port: u16 = 8080;
     var break_line: ?usize = null;
@@ -101,6 +102,11 @@ pub fn main(init: std.process.Init) !void {
         } else if (std.mem.eql(u8, argument, "-o") or std.mem.eql(u8, argument, "--out")) {
             out_path = args.next() orelse {
                 std.debug.print("missing output path after -o\n", .{});
+                std.process.exit(2);
+            };
+        } else if (std.mem.eql(u8, argument, "--target")) {
+            build_target = args.next() orelse {
+                std.debug.print("missing target after --target (e.g. wasm or x86_64-linux-musl)\n", .{});
                 std.process.exit(2);
             };
         } else if (std.mem.eql(u8, argument, "--break")) {
@@ -281,21 +287,31 @@ pub fn main(init: std.process.Init) !void {
     }
     if (std.mem.eql(u8, active_mode, "build")) {
         const target_mod = if (linked) |*value| value else &module;
-        const zig_src = aot_zig.emitZig(collector.allocator(), target_mod) catch |err| {
+        const is_wasm_target = if (build_target) |t| std.mem.eql(u8, t, "wasm") or std.mem.startsWith(u8, t, "wasm32") else false;
+        const zig_src = aot_zig.emitZigForTarget(collector.allocator(), target_mod, is_wasm_target) catch |err| {
             std.debug.print("AOT build error: {s}\n", .{@errorName(err)});
             std.process.exit(1);
         };
         const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
         const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_rt.zig", .data = aot_zig.runtime_source });
+        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_rt.zig") catch {};
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
         defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
-        const default_bin = if (@import("builtin").os.tag == .windows)
+        const default_bin = if (is_wasm_target)
+            try std.fmt.allocPrint(collector.allocator(), "{s}.wasm", .{stem})
+        else if (@import("builtin").os.tag == .windows)
             try std.fmt.allocPrint(collector.allocator(), "{s}.exe", .{stem})
         else
             stem;
         const final_out = out_path orelse default_bin;
         const emit_arg = try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{final_out});
-        var child = try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
+        var child = if (is_wasm_target)
+            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic", emit_arg, tmp_zig } })
+        else if (build_target) |t|
+            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", "-target", t, emit_arg, tmp_zig } })
+        else
+            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
         const term = try child.wait(init.io);
         if (term != .exited or term.exited != 0) {
             std.debug.print("AOT native compilation failed\n", .{});
@@ -371,6 +387,7 @@ fn printHelp(io: std.Io) void {
         \\Options:
         \\  --lang en|kn|knu  Override source profile (default: en; kn=Kanglish, knu=Kannada Unicode)
         \\  -o, --out     Output path for 'build'
+        \\  --target T    Cross-compile target for 'build' (e.g. wasm, x86_64-linux-musl)
         \\  --host ADDR   Bind IPv4 address for 'serve' (default: 127.0.0.1)
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'

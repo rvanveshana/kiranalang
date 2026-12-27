@@ -48,7 +48,7 @@ if ($hasGo) {
     if ($LASTEXITCODE -ne 0) { $hasGo = $false }
 }
 
-$aotWorkloads = @("cpu_loop", "cpu_fib", "cpu_float", "oop_dispatch")
+$aotWorkloads = @("cpu_loop", "cpu_fib", "cpu_float", "buffers_dot", "oop_dispatch", "dict_churn", "json_roundtrip")
 $rows = @()
 foreach ($w in $workloads) {
     $krnPath = Join-Path $benchDir "$w.krn"
