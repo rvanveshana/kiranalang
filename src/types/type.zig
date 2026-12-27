@@ -5,8 +5,50 @@ pub const Type = struct { kind: Kind, name: []const u8 };
 pub const TypeId = u32;
 pub const Guard = enum { none, check_integer, check_float, check_boolean, check_string, box_dynamic };
 
+pub fn baseTypeName(name: []const u8) []const u8 {
+    var trimmed = std.mem.trim(u8, name, " \t");
+    if (std.mem.endsWith(u8, trimmed, "?")) trimmed = std.mem.trimEnd(u8, trimmed[0 .. trimmed.len - 1], " \t");
+    if (std.mem.indexOfScalar(u8, trimmed, '[')) |bracket| trimmed = std.mem.trimEnd(u8, trimmed[0..bracket], " \t");
+    return trimmed;
+}
+
+pub fn isBuiltinContainer(name: []const u8) bool {
+    return std.mem.eql(u8, name, "list") or
+        std.mem.eql(u8, name, "array") or
+        std.mem.eql(u8, name, "dict") or
+        std.mem.eql(u8, name, "set") or
+        std.mem.eql(u8, name, "tuple") or
+        std.mem.eql(u8, name, "bytes") or
+        std.mem.eql(u8, name, "buffer") or
+        std.mem.eql(u8, name, "any") or
+        std.mem.eql(u8, name, "object") or
+        std.mem.eql(u8, name, "Optional") or
+        std.mem.eql(u8, name, "Result");
+}
+
 pub fn fromName(name: []const u8) Type {
-    const kind: Kind = if (std.mem.eql(u8, name, "int") or std.mem.eql(u8, name, "integer") or std.mem.eql(u8, name, "sankhye") or std.mem.eql(u8, name, "ಸಂಖ್ಯೆ")) .integer else if (std.mem.eql(u8, name, "float") or std.mem.eql(u8, name, "dashamsha") or std.mem.eql(u8, name, "ದಶಾಂಶ")) .float else if (std.mem.eql(u8, name, "bool") or std.mem.eql(u8, name, "boolean") or std.mem.eql(u8, name, "tarka") or std.mem.eql(u8, name, "ತರ್ಕ")) .boolean else if (std.mem.eql(u8, name, "str") or std.mem.eql(u8, name, "string") or std.mem.eql(u8, name, "padya") or std.mem.eql(u8, name, "ಪಠ್ಯ")) .string else if (std.mem.eql(u8, name, "none") or std.mem.eql(u8, name, "shunya") or std.mem.eql(u8, name, "ಶೂನ್ಯ")) .none else if (std.mem.eql(u8, name, "dinamika") or std.mem.eql(u8, name, "dynamic")) .dynamic else if (std.mem.eql(u8, name, "function") or std.mem.eql(u8, name, "kriya") or std.mem.eql(u8, name, "ಕ್ರಿಯೆ")) .function else if (std.mem.eql(u8, name, "never")) .never else .unknown;
+    const trimmed = std.mem.trim(u8, name, " \t");
+    if (std.mem.indexOfScalar(u8, trimmed, '|') != null) {
+        var parts = std.mem.splitScalar(u8, trimmed, '|');
+        while (parts.next()) |part| {
+            const p = std.mem.trim(u8, part, " \t");
+            if (p.len == 0) return .{ .kind = .unknown, .name = name };
+            if (fromName(p).kind == .unknown) return .{ .kind = .unknown, .name = name };
+        }
+        return .{ .kind = .dynamic, .name = name };
+    }
+    if (std.mem.endsWith(u8, trimmed, "?")) {
+        const inner = std.mem.trimEnd(u8, trimmed[0 .. trimmed.len - 1], " \t");
+        if (inner.len == 0 or fromName(inner).kind == .unknown) return .{ .kind = .unknown, .name = name };
+        return .{ .kind = .dynamic, .name = name };
+    }
+    if (std.mem.indexOfScalar(u8, trimmed, '[')) |bracket| {
+        const base = std.mem.trimEnd(u8, trimmed[0..bracket], " \t");
+        if (isBuiltinContainer(base)) return .{ .kind = .dynamic, .name = name };
+        return .{ .kind = .unknown, .name = name };
+    }
+    if (isBuiltinContainer(trimmed)) return .{ .kind = .dynamic, .name = name };
+    const kind: Kind = if (std.mem.eql(u8, trimmed, "int") or std.mem.eql(u8, trimmed, "integer") or std.mem.eql(u8, trimmed, "sankhye") or std.mem.eql(u8, trimmed, "ಸಂಖ್ಯೆ")) .integer else if (std.mem.eql(u8, trimmed, "float") or std.mem.eql(u8, trimmed, "dashamsha") or std.mem.eql(u8, trimmed, "ದಶಾಂಶ")) .float else if (std.mem.eql(u8, trimmed, "bool") or std.mem.eql(u8, trimmed, "boolean") or std.mem.eql(u8, trimmed, "tarka") or std.mem.eql(u8, trimmed, "ತರ್ಕ")) .boolean else if (std.mem.eql(u8, trimmed, "str") or std.mem.eql(u8, trimmed, "string") or std.mem.eql(u8, trimmed, "padya") or std.mem.eql(u8, trimmed, "ಪಠ್ಯ")) .string else if (std.mem.eql(u8, trimmed, "none") or std.mem.eql(u8, trimmed, "shunya") or std.mem.eql(u8, trimmed, "ಶೂನ್ಯ")) .none else if (std.mem.eql(u8, trimmed, "dinamika") or std.mem.eql(u8, trimmed, "dynamic")) .dynamic else if (std.mem.eql(u8, trimmed, "function") or std.mem.eql(u8, trimmed, "kriya") or std.mem.eql(u8, trimmed, "ಕ್ರಿಯೆ")) .function else if (std.mem.eql(u8, trimmed, "never")) .never else .unknown;
     return .{ .kind = kind, .name = name };
 }
 

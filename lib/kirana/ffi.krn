@@ -1,0 +1,33 @@
+# kirana: language=en
+# kirana.ffi — native C-ABI Foreign Function Interface & extension loader.
+# Supports dynamic shared libraries (.so / .dylib / .dll) with zero-copy ManagedBuffers.
+
+def open(path: string):
+    return __kirana_ffi_open(path)
+
+def close(lib: int):
+    return __kirana_ffi_close(lib)
+
+def has_symbol(lib: int, symbol: string):
+    return __kirana_ffi_has_symbol(lib, symbol)
+
+def call_i64_1(lib: int, symbol: string, a: int):
+    return __kirana_ffi_call_i64_1(lib, symbol, a)
+
+def call_i64_2(lib: int, symbol: string, a: int, b: int):
+    return __kirana_ffi_call_i64_2(lib, symbol, a, b)
+
+def call_f64_2(lib: int, symbol: string, a: float, b: float):
+    return __kirana_ffi_call_f64_2(lib, symbol, a, b)
+
+def call_cstr_i64(lib: int, symbol: string, text: string):
+    return __kirana_ffi_call_cstr_i64(lib, symbol, text)
+
+def call_buf_i64(lib: int, symbol: string, buf):
+    return __kirana_ffi_call_buf_i64(lib, symbol, buf)
+
+def call_buf_f64(lib: int, symbol: string, buf):
+    return __kirana_ffi_call_buf_f64(lib, symbol, buf)
+
+def call_buf2_i64(lib: int, symbol: string, a, b):
+    return __kirana_ffi_call_buf2_i64(lib, symbol, a, b)

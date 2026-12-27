@@ -4,7 +4,7 @@ const Error = @import("errors.zig").RuntimeError;
 const storage = @import("object_storage.zig");
 const collections = @import("kirana_vm_collections");
 const state = @import("state_helpers.zig");
-const Kind = enum { scalar, string, array, dictionary, closure, cell, instance, exception, channel };
+const Kind = enum { scalar, string, array, dictionary, closure, cell, instance, exception, channel, buffer };
 const Node = struct { kind: Kind = .scalar, value: Value = Value.nil(), meta: usize = 0, bytes: []const u8 = "", edges: []usize = &.{} };
 
 /// Bounded immutable copy graph. IDs preserve aliases and cycles within a
@@ -93,6 +93,11 @@ pub const Packet = struct {
                 node.kind = .exception;
                 node.bytes = vm.exceptions[index].name;
             },
+            .buffer => {
+                node.kind = .buffer;
+                node.meta = (@as(usize, @backingInt(vm.buffers[index].dtype)) << 32) | vm.buffers[index].len;
+                node.bytes = vm.buffers[index].data;
+            },
             .dictionary, .instance => {
                 node.kind = if (kind == .dictionary) .dictionary else .instance;
                 if (kind == .instance) node.meta = vm.instances[index].class_index;
@@ -118,23 +123,8 @@ pub const Packet = struct {
     }
 
     pub fn restore(self: *const Packet, vm: anytype) Error![]Value {
-        const counts = .{ vm.array_count, vm.dict_count, vm.closure_count, vm.cell_count, vm.instance_count, vm.exception_count, vm.strings.items.len, vm.gc_roots.items.len, vm.channels.items.len };
-        errdefer {
-            for (vm.gc_roots.items[counts[7]..]) |root| {
-                vm.collector.removeRoot(root);
-                vm.collector.discardUnpublished(root);
-            }
-            vm.gc_roots.items.len = counts[7];
-            vm.array_count = counts[0];
-            vm.dict_count = counts[1];
-            vm.closure_count = counts[2];
-            vm.cell_count = counts[3];
-            vm.instance_count = counts[4];
-            vm.exception_count = counts[5];
-            vm.strings.items.len = counts[6];
-            for (vm.channels.items[counts[8]..]) |channel| channel.release();
-            vm.channels.items.len = counts[8];
-        }
+        const snapshot = @import("allocation_transaction.zig").Snapshot.begin(vm);
+        errdefer snapshot.rollback(vm);
         const memo = vm.allocator.alloc(?Value, self.nodes.items.len) catch return error.OutOfMemory;
         defer vm.allocator.free(memo);
         @memset(memo, null);
@@ -175,6 +165,15 @@ pub const Packet = struct {
             .exception => blk: {
                 slot = try storage.newException(vm, node.bytes);
                 break :blk try makeHandle(.exception, slot);
+            },
+            .buffer => blk: {
+                const dtype: @import("heap.zig").BufferDType = @fromBackingInt(@intCast(@as(u8, @truncate(node.meta >> 32))));
+                const len: usize = node.meta & 0xFFFFFFFF;
+                slot = try storage.newBuffer(vm, dtype, len);
+                if (node.bytes.len == vm.buffers[slot].data.len and node.bytes.len != 0) {
+                    @memcpy(vm.buffers[slot].data, node.bytes);
+                }
+                break :blk try makeHandle(.buffer, slot);
             },
         };
         memo[id] = result;

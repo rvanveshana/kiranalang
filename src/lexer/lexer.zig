@@ -289,7 +289,7 @@ pub const Lexer = struct {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '+', '*', '/', '%' => .operator,
+            '+', '*', '/', '%', '|', '?' => .operator,
             else => return error.InvalidCharacter,
         };
         try self.emit(kind, start, self.index - start);

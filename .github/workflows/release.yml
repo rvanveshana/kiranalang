@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target_name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-linux-musl
+            target_name: linux-x86_64
+            archive: tar.gz
+          - os: ubuntu-latest
+            target: aarch64-linux-musl
+            target_name: linux-aarch64
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-macos
+            target_name: macos-aarch64
+            archive: tar.gz
+          - os: macos-latest
+            target: x86_64-macos
+            target_name: macos-x86_64
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-windows-gnu
+            target_name: windows-x86_64
+            archive: zip
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install official Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build CLI and LSP binaries
+        run: |
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+      - name: Build WebAssembly module
+        if: matrix.target_name == 'linux-x86_64'
+        run: zig build wasm
+      - name: Package release archive (Unix)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          mkdir -p dist/pkg/lib dist/pkg/include
+          cp zig-out/bin/kirana zig-out/bin/kirana-lsp dist/pkg/
+          cp -r lib/* dist/pkg/lib/
+          cp -r include/* dist/pkg/include/
+          cp README.md LICENSE dist/pkg/
+          tar -czf "dist/kirana-${{ matrix.target_name }}.tar.gz" -C dist/pkg .
+          if [ -f zig-out/bin/kirana-playground.wasm ]; then
+            cp zig-out/bin/kirana-playground.wasm dist/kirana-playground.wasm
+          fi
+      - name: Package release archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/pkg/lib, dist/pkg/include | Out-Null
+          Copy-Item zig-out/bin/kirana.exe, zig-out/bin/kirana-lsp.exe dist/pkg/
+          Copy-Item -Recurse lib/* dist/pkg/lib/
+          Copy-Item -Recurse include/* dist/pkg/include/
+          Copy-Item README.md, LICENSE dist/pkg/
+          Compress-Archive -Path dist/pkg/* -DestinationPath "dist/kirana-${{ matrix.target_name }}.zip"
+      - name: Upload packaged artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target_name }}
+          path: |
+            dist/kirana-*.tar.gz
+            dist/kirana-*.zip
+            dist/kirana-playground.wasm
+          if-no-files-found: ignore
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: artifacts
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: artifacts/*

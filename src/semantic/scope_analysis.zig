@@ -24,16 +24,52 @@ fn Context(comptime Analyzer: type) type {
             return self.analyzer.symbols.declare(scope, name, ty, .internal);
         }
 
-        fn annotation(self: *Self, name: ?[]const u8) Error!types.Type {
-            _ = self;
-            const ty = types.fromName(name orelse "dynamic");
-            if (!types.isValid(ty)) return error.UnknownType;
-            return ty;
+        fn resolveClassType(self: *Self, scope: symbols.ScopeId, base: []const u8) bool {
+            if (self.analyzer.symbols.resolve(scope, base) != null) return true;
+            var cur: ?symbols.ScopeId = scope;
+            while (cur) |sid| {
+                const sc = self.analyzer.symbols.scopes.items[@backingInt(sid)];
+                for (sc.symbols.items) |sym| {
+                    if (std.mem.startsWith(u8, sym.name, "@m")) {
+                        if (std.mem.indexOfScalar(u8, sym.name, ':')) |colon| {
+                            if (std.mem.eql(u8, sym.name[colon + 1 ..], base)) return true;
+                        }
+                    }
+                }
+                cur = sc.parent;
+            }
+            return false;
+        }
+
+        fn annotation(self: *Self, scope: symbols.ScopeId, name: ?[]const u8) Error!types.Type {
+            const raw = name orelse return dynamic;
+            const ty = types.fromName(raw);
+            if (types.isValid(ty)) return ty;
+            // Allow declared class types (including optional/union forms like User? or User | none).
+            var parts = std.mem.splitScalar(u8, raw, '|');
+            var any_part = false;
+            while (parts.next()) |part| {
+                any_part = true;
+                const p = std.mem.trim(u8, part, " \t");
+                if (p.len == 0) return error.UnknownType;
+                if (types.isValid(types.fromName(p))) continue;
+                const base = types.baseTypeName(p);
+                if (self.resolveClassType(scope, base)) continue;
+                return error.UnknownType;
+            }
+            return if (any_part) dynamic else error.UnknownType;
         }
 
         fn bindVariable(self: *Self, scope: symbols.ScopeId, name: []const u8, ty: types.Type) Error!void {
             for (self.analyzer.symbols.scopes.items[@backingInt(scope)].symbols.items) |symbol| if (std.mem.eql(u8, symbol.name, name)) return;
             _ = try self.declare(scope, name, ty);
+        }
+
+        fn analyzeDecorators(self: *Self, scope: symbols.ScopeId, first: usize, count: usize) Error!void {
+            if (count == 0 or first + count > self.module.decorators.items.len) return;
+            for (self.module.decorators.items[first .. first + count]) |decorator| {
+                if (decorator.expr) |expr_id| _ = try self.expression(scope, expr_id);
+            }
         }
 
         fn suite(self: *Self, scope: symbols.ScopeId, first: usize, count: usize, return_type: ?types.Type) Error!void {
@@ -65,18 +101,20 @@ fn Context(comptime Analyzer: type) type {
                         _ = try self.expression(scope, id);
                     },
                     .function => |function| {
+                        try self.analyzeDecorators(scope, function.decorators_first, function.decorators_count);
                         const child = try self.analyzer.symbols.pushScope(scope);
                         if (function.method_name != null or isMethod(self.module, index)) {
                             for (config.receiver_names) |receiver_name| try self.bindVariable(child, receiver_name, dynamic);
                         }
                         for (self.module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
                             self.analyzer.last_span = parameter.span;
-                            _ = try self.declare(child, parameter.name, try self.annotation(parameter.annotation));
+                            _ = try self.declare(child, parameter.name, try self.annotation(scope, parameter.annotation));
                         }
-                        const expected = try self.annotation(function.return_type);
+                        const expected = try self.annotation(scope, function.return_type);
                         try self.suite(child, function.body_first, function.body_count, expected);
                     },
                     .class_decl => |class| {
+                        try self.analyzeDecorators(scope, class.decorators_first, class.decorators_count);
                         if (class.base) |base| if (self.analyzer.symbols.resolve(scope, base) == null and !std.mem.eql(u8, base, "Exception") and !std.mem.eql(u8, base, "BaseException")) return error.UnknownBaseClass;
                         const child = try self.analyzer.symbols.pushScope(scope);
                         try self.suite(child, class.body_first, class.body_count, null);
@@ -134,7 +172,7 @@ fn Context(comptime Analyzer: type) type {
                 },
                 .assignment => |value| blk: {
                     const actual = try self.expression(scope, value.value);
-                    const expected = try self.annotation(value.annotation);
+                    const expected = try self.annotation(scope, value.annotation);
                     if (value.array_type) {
                         try self.analyzer.validateTypedArray(self.module, value.value, value.annotation orelse "dynamic");
                     } else if (!types.assignable(actual, expected)) return error.TypeMismatch;
@@ -174,11 +212,11 @@ fn Context(comptime Analyzer: type) type {
                             const function = self.module.statements.items[statement_id].kind.function;
                             if (arg_index < function.params_count) {
                                 const parameter = self.module.parameters.items[function.params_first + arg_index];
-                                if (parameter.kind == .positional and !types.assignable(actual, try self.annotation(parameter.annotation))) return error.TypeMismatch;
+                                if (parameter.kind == .positional and !types.assignable(actual, try self.annotation(scope, parameter.annotation))) return error.TypeMismatch;
                             }
                         }
                     }
-                    break :blk if (declaration) |statement_id| try self.annotation(self.module.statements.items[statement_id].kind.function.return_type) else dynamic;
+                    break :blk if (declaration) |statement_id| try self.annotation(scope, self.module.statements.items[statement_id].kind.function.return_type) else dynamic;
                 },
                 .member => |value| blk: {
                     _ = try self.expression(scope, value.object);
@@ -213,7 +251,7 @@ fn Context(comptime Analyzer: type) type {
                 },
                 .lambda => |value| blk: {
                     const child = try self.analyzer.symbols.pushScope(scope);
-                    for (self.module.parameters.items[value.params_first .. value.params_first + value.params_count]) |parameter| _ = try self.declare(child, parameter.name, try self.annotation(parameter.annotation));
+                    for (self.module.parameters.items[value.params_first .. value.params_first + value.params_count]) |parameter| _ = try self.declare(child, parameter.name, try self.annotation(scope, parameter.annotation));
                     _ = try self.expression(child, value.body);
                     break :blk types.fromName("function");
                 },

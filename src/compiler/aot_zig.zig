@@ -109,7 +109,18 @@ const Emitter = struct {
             try self.writeIdent(base);
             try self.write(" = .{},\n");
         }
-        // Discover fields assigned to tanna.<field> inside methods
+        // Discover fields assigned to tanna.<field> inside methods and infer their Zig types
+        var param_types = std.StringHashMap([]const u8).init(self.allocator);
+        defer param_types.deinit();
+        var pi_idx: usize = c.body_first;
+        while (pi_idx < c.body_first + c.body_count) : (pi_idx += 1) {
+            if (self.module.statements.items[pi_idx].kind == .function) {
+                const m = self.module.statements.items[pi_idx].kind.function;
+                for (self.module.parameters.items[m.params_first .. m.params_first + m.params_count]) |p| {
+                    try param_types.put(p.name, zigType(p.annotation));
+                }
+            }
+        }
         var fields = std.StringHashMap(void).init(self.allocator);
         defer fields.deinit();
         var i: usize = c.body_first;
@@ -120,12 +131,18 @@ const Emitter = struct {
                     const target = self.module.expressions.items[e.kind.assignment.target.?];
                     if (target.kind == .member) {
                         const obj = self.module.expressions.items[target.kind.member.object];
-                        if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "tanna") or std.mem.endsWith(u8, obj.kind.name, ":tanna"))) {
+                        if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "tanna") or std.mem.endsWith(u8, obj.kind.name, ":tanna") or std.mem.eql(u8, obj.kind.name, "self"))) {
                             if (!fields.contains(target.kind.member.name)) {
                                 try fields.put(target.kind.member.name, {});
+                                const ftype = self.inferFieldType(e.kind.assignment.value, &param_types);
+                                const fdef = defaultValueForType(ftype);
                                 try self.write("    ");
                                 try self.writeIdent(target.kind.member.name);
-                                try self.write(": i64 = 0,\n");
+                                try self.write(": ");
+                                try self.write(ftype);
+                                try self.write(" = ");
+                                try self.write(fdef);
+                                try self.write(",\n");
                             }
                         }
                     }
@@ -201,6 +218,24 @@ const Emitter = struct {
         try self.write("};\n");
     }
 
+    fn inferFieldType(self: *const Emitter, expr_id: ast.ExprId, param_types: *const std.StringHashMap([]const u8)) []const u8 {
+        const expr = self.module.expressions.items[expr_id];
+        return switch (expr.kind) {
+            .float => "f64",
+            .boolean => "bool",
+            .string => "[]const u8",
+            .name => |n| param_types.get(n) orelse "i64",
+            else => "i64",
+        };
+    }
+
+    fn defaultValueForType(ftype: []const u8) []const u8 {
+        if (std.mem.eql(u8, ftype, "f64")) return "0.0";
+        if (std.mem.eql(u8, ftype, "bool")) return "false";
+        if (std.mem.eql(u8, ftype, "[]const u8")) return "\"\"";
+        return "0";
+    }
+
     fn emitFunction(self: *Emitter, f: anytype) AotError!void {
         try self.write("fn ");
         try self.writeIdent(f.name);
@@ -264,6 +299,46 @@ const Emitter = struct {
                     try self.emitExpr(ctrl.condition.?, super_base);
                     try self.write(") {\n");
                     try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 1, locals, super_base);
+                    try self.indent(depth);
+                    try self.write("}\n");
+                } else if (std.mem.eql(u8, ctrl.keyword, "for")) {
+                    const target = ctrl.target orelse return error.UnsupportedAotConstruct;
+                    const iter_id = ctrl.iterable orelse return error.UnsupportedAotConstruct;
+                    const iter_expr = self.module.expressions.items[iter_id];
+                    if (iter_expr.kind != .call) return error.UnsupportedAotConstruct;
+                    const call = iter_expr.kind.call;
+                    const callee = self.module.expressions.items[call.callee];
+                    if (callee.kind != .name) return error.UnsupportedAotConstruct;
+                    if (!std.mem.eql(u8, callee.kind.name, "range") and !std.mem.eql(u8, callee.kind.name, "shreni") and !std.mem.eql(u8, callee.kind.name, "ಶ್ರೇಣಿ")) return error.UnsupportedAotConstruct;
+                    if (call.arg_count == 0 or call.arg_count > 3) return error.UnsupportedAotConstruct;
+                    const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+                    try self.write("{\n");
+                    try self.indent(depth + 1);
+                    try self.write("var ");
+                    try self.writeIdent(target);
+                    try self.write(": i64 = ");
+                    if (call.arg_count == 1) try self.write("0") else try self.emitExpr(args[0], super_base);
+                    try self.write(";\n");
+                    try self.indent(depth + 1);
+                    try self.write("const _kirana_end: i64 = ");
+                    try self.emitExpr(if (call.arg_count == 1) args[0] else args[1], super_base);
+                    try self.write(";\n");
+                    try self.indent(depth + 1);
+                    try self.write("const _kirana_step: i64 = ");
+                    if (call.arg_count == 3) try self.emitExpr(args[2], super_base) else try self.write("1");
+                    try self.write(";\n");
+                    try self.indent(depth + 1);
+                    try self.write("while (if (_kirana_step > 0) ");
+                    try self.writeIdent(target);
+                    try self.write(" < _kirana_end else ");
+                    try self.writeIdent(target);
+                    try self.write(" > _kirana_end) : (");
+                    try self.writeIdent(target);
+                    try self.write(" += _kirana_step) {\n");
+                    try locals.put(target, {});
+                    try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, locals, super_base);
+                    try self.indent(depth + 1);
+                    try self.write("}\n");
                     try self.indent(depth);
                     try self.write("}\n");
                 } else return error.UnsupportedAotConstruct;

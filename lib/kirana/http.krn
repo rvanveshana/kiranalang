@@ -1,9 +1,12 @@
 # kirana: language=en
-# kirana.http — robust HTTP/1.1 client (explicit timeouts, structured responses)
-# and zero-boilerplate serverless web request/response helpers.
+# kirana.http — HTTP/1.1 & HTTPS/TLS client (custom headers, timeouts, structured responses)
+# and web server request/response helpers (headers, query params, JSON content-type).
 
 def request(method: string, url: string, body: string, timeout_ms: int = 5000):
     return __kirana_http_request(method, url, body, timeout_ms)
+
+def request_with_headers(method: string, url: string, body: string, headers, timeout_ms: int = 5000):
+    return __kirana_http_request_headers(method, url, body, headers, timeout_ms)
 
 def get(url: string, timeout_ms: int = 5000):
     return __kirana_http_request("GET", url, "", timeout_ms)
@@ -17,7 +20,7 @@ def put(url: string, body: string, timeout_ms: int = 5000):
 def delete(url: string, timeout_ms: int = 5000):
     return __kirana_http_request("DELETE", url, "", timeout_ms)
 
-# Serverless / built-in HTTP server request context
+# Built-in / serverless HTTP request & response context
 def req_method():
     return __kirana_http_method()
 
@@ -27,8 +30,17 @@ def req_path():
 def req_body():
     return __kirana_http_body()
 
+def req_headers():
+    return __kirana_http_req_headers()
+
+def req_query():
+    return __kirana_http_req_query()
+
+def set_header(name: string, value: string):
+    return __kirana_http_set_header(name, value)
+
 def respond(status: int, body: string):
     return __kirana_http_respond(status, body)
 
 def respond_json(status: int, data):
-    return __kirana_http_respond(status, __kirana_json_encode(data))
+    return __kirana_http_respond_json(status, __kirana_json_encode(data))

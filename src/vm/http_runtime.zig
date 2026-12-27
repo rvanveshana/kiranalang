@@ -1,5 +1,5 @@
-//! Lightweight, zero-dependency HTTP/1.1 client, server, and serverless/CGI
-//! runtime for KiranaLang. Enforces explicit timeouts and bounded response sizes.
+//! HTTP/1.1 & HTTPS/TLS client, concurrent multi-worker HTTP server, and
+//! serverless/CGI runtime for KiranaLang with full header, query, and JSON support.
 
 const std = @import("std");
 const bytecode = @import("kirana_bytecode");
@@ -9,28 +9,56 @@ const Error = @import("errors.zig").RuntimeError;
 const state = @import("state_helpers.zig");
 const storage = @import("object_storage.zig");
 const io_runtime = @import("host_io.zig");
+const Scheduler = @import("kirana_scheduler").Scheduler;
 const Vm = @import("vm.zig").Vm;
+
+pub const Header = struct {
+    name: []u8,
+    value: []u8,
+};
 
 pub const Request = struct {
     method: []const u8 = "GET",
     path: []const u8 = "/",
+    headers_raw: []const u8 = "",
     body: []const u8 = "",
 };
 
 pub const Response = struct {
     status: u16,
+    content_type: []u8,
+    headers: []Header,
     body: []u8,
+
+    pub fn deinit(self: Response, allocator: std.mem.Allocator) void {
+        allocator.free(self.content_type);
+        for (self.headers) |h| {
+            allocator.free(h.name);
+            allocator.free(h.value);
+        }
+        allocator.free(self.headers);
+        allocator.free(self.body);
+    }
 };
 
 pub const ParsedUrl = struct {
     host: []const u8,
     port: u16,
     path: []const u8,
+    is_tls: bool = false,
 };
 
 pub fn parseHttpUrl(url: []const u8) !ParsedUrl {
-    if (!std.mem.startsWith(u8, url, "http://")) return error.IoError;
-    const rest = url["http://".len..];
+    var is_tls = false;
+    var rest: []const u8 = undefined;
+    if (std.mem.startsWith(u8, url, "https://")) {
+        is_tls = true;
+        rest = url["https://".len..];
+    } else if (std.mem.startsWith(u8, url, "http://")) {
+        rest = url["http://".len..];
+    } else {
+        return error.IoError;
+    }
     if (rest.len == 0 or rest.len > 4096) return error.IoError;
     for (rest) |ch| if (ch == '\r' or ch == '\n' or ch == 0 or ch == ' ') return error.IoError;
     const slash = std.mem.indexOfScalar(u8, rest, '/');
@@ -41,9 +69,9 @@ pub fn parseHttpUrl(url: []const u8) !ParsedUrl {
         const host = authority[0..colon];
         const port = std.fmt.parseInt(u16, authority[colon + 1 ..], 10) catch return error.IoError;
         if (host.len == 0 or port == 0) return error.IoError;
-        return .{ .host = host, .port = port, .path = path };
+        return .{ .host = host, .port = port, .path = path, .is_tls = is_tls };
     }
-    return .{ .host = authority, .port = 80, .path = path };
+    return .{ .host = authority, .port = if (is_tls) 443 else 80, .path = path, .is_tls = is_tls };
 }
 
 pub fn parseHttpRequest(raw: []const u8) Request {
@@ -57,12 +85,97 @@ pub fn parseHttpRequest(raw: []const u8) Request {
     if (parts.next()) |p| if (p.len > 0) {
         req.path = p;
     };
+    const header_start = if (line_end + 2 <= raw.len and raw[line_end] == '\r') line_end + 2 else if (line_end + 1 <= raw.len) line_end + 1 else raw.len;
     if (std.mem.indexOf(u8, raw, "\r\n\r\n")) |sep| {
+        if (sep >= header_start) req.headers_raw = raw[header_start..sep];
         req.body = raw[sep + 4 ..];
     } else if (std.mem.indexOf(u8, raw, "\n\n")) |sep| {
+        if (sep >= header_start) req.headers_raw = raw[header_start..sep];
         req.body = raw[sep + 2 ..];
+    } else if (header_start <= raw.len) {
+        req.headers_raw = raw[header_start..];
     }
     return req;
+}
+
+pub fn parseContentLength(headers_raw: []const u8) usize {
+    var lines = std.mem.splitScalar(u8, headers_raw, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        const name = std.mem.trim(u8, line[0..colon], " \t");
+        if (std.ascii.eqlIgnoreCase(name, "content-length")) {
+            const val = std.mem.trim(u8, line[colon + 1 ..], " \t");
+            return std.fmt.parseInt(usize, val, 10) catch 0;
+        }
+    }
+    return 0;
+}
+
+pub fn requestHeadersDict(vm: anytype) Error!Value {
+    const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
+    errdefer transaction.rollback(vm);
+    const slot = try storage.newDict(vm);
+    var lines = std.mem.splitScalar(u8, vm.http_headers_raw, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trimEnd(u8, raw_line, "\r");
+        const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
+        const raw_name = std.mem.trim(u8, line[0..colon], " \t");
+        const val = std.mem.trim(u8, line[colon + 1 ..], " \t");
+        if (raw_name.len == 0) continue;
+        const lower = vm.allocator.alloc(u8, raw_name.len) catch return error.OutOfMemory;
+        defer vm.allocator.free(lower);
+        for (raw_name, 0..) |ch, i| lower[i] = std.ascii.toLower(ch);
+        try collections.put(vm.dicts[slot], try state.internString(vm, lower), try state.internString(vm, val));
+    }
+    return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
+}
+
+fn decodeUrlComponent(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        if (raw[i] == '+') {
+            try out.append(allocator, ' ');
+        } else if (raw[i] == '%' and i + 2 < raw.len) {
+            const hi = std.fmt.charToDigit(raw[i + 1], 16) catch {
+                try out.append(allocator, raw[i]);
+                continue;
+            };
+            const lo = std.fmt.charToDigit(raw[i + 2], 16) catch {
+                try out.append(allocator, raw[i]);
+                continue;
+            };
+            try out.append(allocator, (hi << 4) | lo);
+            i += 2;
+        } else {
+            try out.append(allocator, raw[i]);
+        }
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+pub fn requestQueryDict(vm: anytype) Error!Value {
+    const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
+    errdefer transaction.rollback(vm);
+    const slot = try storage.newDict(vm);
+    const q_idx = std.mem.indexOfScalar(u8, vm.http_path, '?') orelse return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
+    const query = vm.http_path[q_idx + 1 ..];
+    var pairs = std.mem.splitScalar(u8, query, '&');
+    while (pairs.next()) |pair| {
+        if (pair.len == 0) continue;
+        const eq = std.mem.indexOfScalar(u8, pair, '=');
+        const raw_k = if (eq) |idx| pair[0..idx] else pair;
+        const raw_v = if (eq) |idx| pair[idx + 1 ..] else "";
+        const k = decodeUrlComponent(vm.allocator, raw_k) catch return error.OutOfMemory;
+        defer vm.allocator.free(k);
+        const v = decodeUrlComponent(vm.allocator, raw_v) catch return error.OutOfMemory;
+        defer vm.allocator.free(v);
+        if (!std.unicode.utf8ValidateSlice(k) or !std.unicode.utf8ValidateSlice(v)) continue;
+        try collections.put(vm.dicts[slot], try state.internString(vm, k), try state.internString(vm, v));
+    }
+    return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
 }
 
 pub fn statusText(code: u16) []const u8 {
@@ -90,63 +203,138 @@ pub fn statusText(code: u16) []const u8 {
     };
 }
 
-fn isValidHttpMethod(method: []const u8) bool {
-    if (method.len == 0 or method.len > 16) return false;
-    for (method) |c| {
-        if (!std.ascii.isAlphabetic(c) and c != '-' and c != '_') return false;
-    }
-    return true;
+fn parseHttpMethod(method: []const u8) ?std.http.Method {
+    if (std.mem.eql(u8, method, "GET")) return .GET;
+    if (std.mem.eql(u8, method, "POST")) return .POST;
+    if (std.mem.eql(u8, method, "PUT")) return .PUT;
+    if (std.mem.eql(u8, method, "DELETE")) return .DELETE;
+    if (std.mem.eql(u8, method, "PATCH")) return .PATCH;
+    if (std.mem.eql(u8, method, "HEAD")) return .HEAD;
+    if (std.mem.eql(u8, method, "OPTIONS")) return .OPTIONS;
+    return null;
 }
 
-/// Robust HTTP/1.1 client with explicit timeout validation and bounded response body.
-/// Returns a dict: {"status": int, "ok": bool, "body": string, "url": string}
-pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []const u8, timeout_ms: i64) Error!Value {
-    if (!isValidHttpMethod(method) or timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
+/// HTTP/1.1 & HTTPS/TLS client with custom headers, redirects, decompression,
+/// and bounded response size.
+/// Returns dict: {"status": int, "ok": bool, "body": str, "url": str, "headers": dict}
+pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []const u8, headers_val: ?Value, timeout_ms: i64) Error!Value {
+    const http_method = parseHttpMethod(method) orelse return error.TypeGuardFailed;
+    if (timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
     if (std.mem.indexOfAny(u8, url, "\r\n ") != null) return error.IoError;
-    const parsed = parseHttpUrl(url) catch return error.IoError;
+    _ = parseHttpUrl(url) catch return error.IoError;
     const io = try io_runtime.runtime(vm);
 
-    var stream = blk: {
-        if (std.Io.net.IpAddress.parseIp4(parsed.host, parsed.port)) |ip| {
-            break :blk ip.connect(io, .{ .mode = .stream }) catch return error.IoError;
-        } else |_| {
-            const host_name = std.Io.net.HostName.init(parsed.host) catch return error.IoError;
-            break :blk host_name.connect(io, parsed.port, .{ .mode = .stream }) catch return error.IoError;
+    var extra_headers: std.ArrayListUnmanaged(std.http.Header) = .empty;
+    defer extra_headers.deinit(vm.allocator);
+    if (headers_val) |hv| {
+        if (!hv.isNil()) {
+            if (hv.handleKind() != .dictionary) return error.TypeGuardFailed;
+            const dslot = hv.handleIndex() orelse return error.InvalidInstruction;
+            if (dslot >= vm.dict_count or !vm.collector.isManaged(@ptrCast(vm.dicts[dslot]))) return error.InvalidInstruction;
+            const dict = vm.dicts[dslot];
+            for (dict.occupied, 0..) |occupied, i| if (occupied) {
+                const k = vm.stringSlice(dict.keys[i]) orelse return error.TypeGuardFailed;
+                const v = vm.stringSlice(dict.values[i]) orelse return error.TypeGuardFailed;
+                if (std.mem.indexOfAny(u8, k, "\r\n:") != null or std.mem.indexOfAny(u8, v, "\r\n") != null) return error.IoError;
+                extra_headers.append(vm.allocator, .{ .name = k, .value = v }) catch return error.OutOfMemory;
+            };
         }
+    }
+
+    var client: std.http.Client = .{ .allocator = vm.allocator, .io = io };
+    defer client.deinit();
+
+    const uri = std.Uri.parse(url) catch return error.IoError;
+    var req = client.request(http_method, uri, .{
+        .extra_headers = extra_headers.items,
+        .keep_alive = false,
+    }) catch return error.IoError;
+    defer req.deinit();
+
+    if (body.len > 0) {
+        req.transfer_encoding = .{ .content_length = body.len };
+        var body_writer = req.sendBodyUnflushed(&.{}) catch return error.IoError;
+        body_writer.writer.writeAll(body) catch return error.IoError;
+        body_writer.end() catch return error.IoError;
+        if (req.connection) |conn| conn.flush() catch return error.IoError;
+    } else {
+        req.sendBodiless() catch return error.IoError;
+    }
+
+    var redirect_buf: [8 * 1024]u8 = undefined;
+    var response = req.receiveHead(&redirect_buf) catch return error.IoError;
+
+    const status: i64 = @backingInt(response.head.status);
+
+    var resp_headers: std.ArrayListUnmanaged(Header) = .empty;
+    defer {
+        for (resp_headers.items) |h| {
+            vm.allocator.free(h.name);
+            vm.allocator.free(h.value);
+        }
+        resp_headers.deinit(vm.allocator);
+    }
+    var hit = response.head.iterateHeaders();
+    while (hit.next()) |hdr| {
+        const lower = vm.allocator.alloc(u8, hdr.name.len) catch return error.OutOfMemory;
+        for (hdr.name, 0..) |ch, i| lower[i] = std.ascii.toLower(ch);
+        const val_dup = vm.allocator.dupe(u8, hdr.value) catch {
+            vm.allocator.free(lower);
+            return error.OutOfMemory;
+        };
+        resp_headers.append(vm.allocator, .{ .name = lower, .value = val_dup }) catch {
+            vm.allocator.free(lower);
+            vm.allocator.free(val_dup);
+            return error.OutOfMemory;
+        };
+    }
+
+    var transfer_buf: [4096]u8 = undefined;
+    var decompress_buf: [std.compress.flate.max_window_len]u8 = undefined;
+    var decompress: std.http.Decompress = undefined;
+    const reader = switch (response.head.content_encoding) {
+        .identity => response.reader(&transfer_buf),
+        .gzip, .deflate => response.readerDecompressing(&transfer_buf, &decompress, &decompress_buf),
+        else => response.reader(&transfer_buf),
     };
-    defer stream.close(io);
-
-    var write_buf: [4096]u8 = undefined;
-    var writer = stream.writer(io, &write_buf);
-    writer.interface.print("{s} {s} HTTP/1.1\r\nHost: {s}:{d}\r\nUser-Agent: KiranaLang/0.2\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ method, parsed.path, parsed.host, parsed.port, body.len, body }) catch return error.IoError;
-    writer.interface.flush() catch return error.IoError;
-
-    var read_buf: [8192]u8 = undefined;
-    var reader = stream.reader(io, &read_buf);
-    const raw = reader.interface.allocRemaining(vm.allocator, .limited(4 * 1024 * 1024)) catch return error.IoError;
-    defer vm.allocator.free(raw);
-
-    var status: i64 = 0;
-    const first_line_end = std.mem.indexOf(u8, raw, "\r\n") orelse std.mem.indexOfScalar(u8, raw, '\n') orelse raw.len;
-    var status_parts = std.mem.splitScalar(u8, raw[0..first_line_end], ' ');
-    _ = status_parts.next();
-    if (status_parts.next()) |code_str| status = std.fmt.parseInt(i64, code_str, 10) catch 0;
-
-    const resp_body = if (std.mem.indexOf(u8, raw, "\r\n\r\n")) |sep|
-        raw[sep + 4 ..]
-    else if (std.mem.indexOf(u8, raw, "\n\n")) |sep|
-        raw[sep + 2 ..]
-    else
-        "";
+    const resp_body = reader.allocRemaining(vm.allocator, .limited(8 * 1024 * 1024)) catch return error.IoError;
+    defer vm.allocator.free(resp_body);
 
     const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
     errdefer transaction.rollback(vm);
+    const hdr_slot = try storage.newDict(vm);
+    for (resp_headers.items) |h| {
+        if (std.unicode.utf8ValidateSlice(h.name) and std.unicode.utf8ValidateSlice(h.value)) {
+            try collections.put(vm.dicts[hdr_slot], try state.internString(vm, h.name), try state.internString(vm, h.value));
+        }
+    }
     const slot = try storage.newDict(vm);
     try collections.put(vm.dicts[slot], try state.internString(vm, "status"), Value.fromInt(status));
     try collections.put(vm.dicts[slot], try state.internString(vm, "ok"), Value.fromBool(status >= 200 and status < 300));
     try collections.put(vm.dicts[slot], try state.internString(vm, "body"), try state.internString(vm, resp_body));
     try collections.put(vm.dicts[slot], try state.internString(vm, "url"), try state.internString(vm, url));
+    try collections.put(vm.dicts[slot], try state.internString(vm, "headers"), Value.fromHandle(.dictionary, hdr_slot) catch return error.InvalidInstruction);
     return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
+}
+
+fn copyResponseHeaders(allocator: std.mem.Allocator, vm: *const Vm) ![]Header {
+    const out = try allocator.alloc(Header, vm.http_response_headers.items.len);
+    var built: usize = 0;
+    errdefer {
+        for (out[0..built]) |h| {
+            allocator.free(h.name);
+            allocator.free(h.value);
+        }
+        allocator.free(out);
+    }
+    for (vm.http_response_headers.items, 0..) |h, i| {
+        const n = try allocator.dupe(u8, h.name);
+        errdefer allocator.free(n);
+        const v = try allocator.dupe(u8, h.value);
+        out[i] = .{ .name = n, .value = v };
+        built += 1;
+    }
+    return out;
 }
 
 pub fn serveOnce(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, req: Request) !Response {
@@ -156,47 +344,126 @@ pub fn serveOnce(allocator: std.mem.Allocator, io: std.Io, environ: std.process.
     vm.environ = environ;
     vm.http_method = req.method;
     vm.http_path = req.path;
+    vm.http_headers_raw = req.headers_raw;
     vm.http_body = req.body;
     const val = try vm.runValue(chunk);
-    if (vm.http_response) |resp| {
-        const out = try allocator.dupe(u8, resp);
-        return .{ .status = vm.http_status, .body = out };
+    const ct = try allocator.dupe(u8, vm.http_response_content_type orelse "text/plain; charset=utf-8");
+    errdefer allocator.free(ct);
+    const headers = try copyResponseHeaders(allocator, &vm);
+    errdefer {
+        for (headers) |h| {
+            allocator.free(h.name);
+            allocator.free(h.value);
+        }
+        allocator.free(headers);
     }
-    if (vm.stringSlice(val)) |s| {
-        return .{ .status = vm.http_status, .body = try allocator.dupe(u8, s) };
-    }
-    if (val.isInt()) {
-        return .{ .status = vm.http_status, .body = try std.fmt.allocPrint(allocator, "{d}", .{val.asInt()}) };
-    }
-    if (val.isBool()) {
-        return .{ .status = vm.http_status, .body = try allocator.dupe(u8, if (val.asBool()) "true" else "false") };
-    }
-    if (val.isFloat()) {
-        return .{ .status = vm.http_status, .body = try std.fmt.allocPrint(allocator, "{d}", .{val.asFloat()}) };
-    }
-    return .{ .status = vm.http_status, .body = try allocator.dupe(u8, "") };
+    const body = if (vm.http_response) |resp|
+        try allocator.dupe(u8, resp)
+    else if (vm.stringSlice(val)) |s|
+        try allocator.dupe(u8, s)
+    else if (val.isInt())
+        try std.fmt.allocPrint(allocator, "{d}", .{val.asInt()})
+    else if (val.isBool())
+        try allocator.dupe(u8, if (val.asBool()) "true" else "false")
+    else if (val.isFloat())
+        try std.fmt.allocPrint(allocator, "{d}", .{val.asFloat()})
+    else
+        try allocator.dupe(u8, "");
+    return .{ .status = vm.http_status, .content_type = ct, .headers = headers, .body = body };
 }
 
+fn readFullHttpRequest(allocator: std.mem.Allocator, io: std.Io, stream: *std.Io.net.Stream) ![]u8 {
+    var raw: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer raw.deinit(allocator);
+    var read_buf: [8192]u8 = undefined;
+    var reader = stream.reader(io, &read_buf);
+    var header_end: ?usize = null;
+    var expected_total: ?usize = null;
+    const max_req_bytes: usize = 4 * 1024 * 1024;
+    while (raw.items.len < max_req_bytes) {
+        const chunk_bytes = reader.interface.peekGreedy(1) catch break;
+        if (chunk_bytes.len == 0) break;
+        const take = @min(chunk_bytes.len, max_req_bytes - raw.items.len);
+        try raw.appendSlice(allocator, chunk_bytes[0..take]);
+        reader.interface.toss(take);
+        if (header_end == null) {
+            if (std.mem.indexOf(u8, raw.items, "\r\n\r\n")) |sep| {
+                header_end = sep + 4;
+                const req_head = parseHttpRequest(raw.items[0..header_end.?]);
+                const cl = parseContentLength(req_head.headers_raw);
+                expected_total = @min(header_end.? + cl, max_req_bytes);
+            } else if (std.mem.indexOf(u8, raw.items, "\n\n")) |sep| {
+                header_end = sep + 2;
+                const req_head = parseHttpRequest(raw.items[0..header_end.?]);
+                const cl = parseContentLength(req_head.headers_raw);
+                expected_total = @min(header_end.? + cl, max_req_bytes);
+            }
+        }
+        if (expected_total) |need| {
+            if (raw.items.len >= need) break;
+        }
+    }
+    return raw.toOwnedSlice(allocator);
+}
+
+const ConnJob = struct {
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    environ: std.process.Environ,
+    chunk: *const bytecode.Chunk,
+    stream: std.Io.net.Stream,
+
+    fn handle(raw_ctx: ?*anyopaque) void {
+        const self: *ConnJob = @ptrCast(@alignCast(raw_ctx.?));
+        defer self.allocator.destroy(self);
+        defer self.stream.close(self.io);
+        const raw = readFullHttpRequest(self.allocator, self.io, &self.stream) catch return;
+        defer self.allocator.free(raw);
+        if (raw.len == 0) return;
+        const req = parseHttpRequest(raw);
+        const res = serveOnce(self.allocator, self.io, self.environ, self.chunk, req) catch {
+            var wbuf: [512]u8 = undefined;
+            var w = self.stream.writer(self.io, &wbuf);
+            w.interface.writeAll("HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 21\r\nConnection: close\r\n\r\nInternal Server Error") catch {};
+            w.interface.flush() catch {};
+            return;
+        };
+        defer res.deinit(self.allocator);
+        var write_buf: [4096]u8 = undefined;
+        var writer = self.stream.writer(self.io, &write_buf);
+        writer.interface.print("HTTP/1.1 {d} {s}\r\nContent-Type: {s}\r\n", .{ res.status, statusText(res.status), res.content_type }) catch return;
+        for (res.headers) |h| {
+            writer.interface.print("{s}: {s}\r\n", .{ h.name, h.value }) catch return;
+        }
+        writer.interface.print("Content-Length: {d}\r\nConnection: close\r\n\r\n", .{res.body.len}) catch return;
+        writer.interface.writeAll(res.body) catch return;
+        writer.interface.flush() catch {};
+    }
+};
+
 pub fn serveTcp(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, port: u16) !void {
-    const addr = std.Io.net.IpAddress.parseIp4("127.0.0.1", port) catch unreachable;
+    return serveTcpHost(allocator, io, environ, chunk, "127.0.0.1", port);
+}
+
+pub fn serveTcpHost(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ, chunk: *const bytecode.Chunk, host: []const u8, port: u16) !void {
+    const addr = std.Io.net.IpAddress.parseIp4(host, port) catch return error.IoError;
     var server = try addr.listen(io, .{ .reuse_address = true });
     defer server.deinit(io);
-    std.debug.print("KiranaLang server listening on http://127.0.0.1:{d}\n", .{port});
+    const pool = try Scheduler.initWithCapacity(allocator, 0, 1024);
+    defer pool.deinit();
+    std.debug.print("KiranaLang concurrent HTTP server listening on http://{s}:{d}\n", .{ host, port });
     while (true) {
-        var stream = server.accept(io) catch continue;
-        defer stream.close(io);
-        var read_buf: [8192]u8 = undefined;
-        var reader = stream.reader(io, &read_buf);
-        const raw = reader.interface.peekGreedy(1) catch "";
-        const req = parseHttpRequest(raw);
-        const res = serveOnce(allocator, io, environ, chunk, req) catch Response{
-            .status = 500,
-            .body = allocator.dupe(u8, "Internal Server Error") catch continue,
+        const stream = server.accept(io) catch continue;
+        const job = allocator.create(ConnJob) catch {
+            var s = stream;
+            s.close(io);
+            continue;
         };
-        defer allocator.free(res.body);
-        var write_buf: [4096]u8 = undefined;
-        var writer = stream.writer(io, &write_buf);
-        writer.interface.print("HTTP/1.1 {d} {s}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ res.status, statusText(res.status), res.body.len, res.body }) catch {};
-        writer.interface.flush() catch {};
+        job.* = .{ .allocator = allocator, .io = io, .environ = environ, .chunk = chunk, .stream = stream };
+        pool.spawnTask(ConnJob.handle, job) catch {
+            var s = job.stream;
+            s.close(io);
+            allocator.destroy(job);
+        };
     }
 }

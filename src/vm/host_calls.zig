@@ -158,12 +158,43 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             return state.internString(vm, value);
         },
         .http_request => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
             if (!args[3].isInt()) return error.TypeGuardFailed;
-            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), args[3].asInt());
+            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), null, args[3].asInt());
+        },
+        .http_request_headers => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
+            if (!args[4].isInt()) return error.TypeGuardFailed;
+            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), args[3], args[4].asInt());
         },
         .http_request_method => return state.internString(vm, vm.http_method),
         .http_request_path => return state.internString(vm, vm.http_path),
         .http_request_body => return state.internString(vm, vm.http_body),
+        .http_req_headers => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
+            return @import("http_runtime.zig").requestHeadersDict(vm);
+        },
+        .http_req_query => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
+            return @import("http_runtime.zig").requestQueryDict(vm);
+        },
+        .http_set_header => {
+            const name = try text(vm, args[0]);
+            const val = try text(vm, args[1]);
+            if (name.len == 0 or std.mem.indexOfAny(u8, name, "\r\n:") != null or std.mem.indexOfAny(u8, val, "\r\n") != null) return error.IoError;
+            if (std.ascii.eqlIgnoreCase(name, "content-type")) {
+                const ct = vm.allocator.dupe(u8, val) catch return error.OutOfMemory;
+                if (vm.http_response_content_type) |old| vm.allocator.free(old);
+                vm.http_response_content_type = ct;
+                return Value.nil();
+            }
+            const name_dup = vm.allocator.dupe(u8, name) catch return error.OutOfMemory;
+            errdefer vm.allocator.free(name_dup);
+            const val_dup = vm.allocator.dupe(u8, val) catch return error.OutOfMemory;
+            errdefer vm.allocator.free(val_dup);
+            vm.http_response_headers.append(vm.allocator, .{ .name = name_dup, .value = val_dup }) catch return error.OutOfMemory;
+            return Value.nil();
+        },
         .http_respond => {
             if (!args[0].isInt() or args[0].asInt() < 100 or args[0].asInt() > 599) return error.TypeGuardFailed;
             const body = try text(vm, args[1]);
@@ -173,5 +204,88 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             vm.http_response = copy;
             return Value.nil();
         },
+        .http_respond_json => {
+            if (!args[0].isInt() or args[0].asInt() < 100 or args[0].asInt() > 599) return error.TypeGuardFailed;
+            const body = try text(vm, args[1]);
+            const copy = vm.allocator.dupe(u8, body) catch return error.OutOfMemory;
+            errdefer vm.allocator.free(copy);
+            const ct = vm.allocator.dupe(u8, "application/json; charset=utf-8") catch return error.OutOfMemory;
+            if (vm.http_response) |old| vm.allocator.free(old);
+            if (vm.http_response_content_type) |old_ct| vm.allocator.free(old_ct);
+            vm.http_status = @intCast(args[0].asInt());
+            vm.http_response = copy;
+            vm.http_response_content_type = ct;
+            return Value.nil();
+        },
+        .buf_alloc => {
+            if (!args[1].isInt()) return error.TypeGuardFailed;
+            return @import("buffer_runtime.zig").alloc(vm, try text(vm, args[0]), args[1].asInt());
+        },
+        .buf_from_str => return @import("buffer_runtime.zig").fromString(vm, try text(vm, args[0])),
+        .buf_to_str => return @import("buffer_runtime.zig").toString(vm, args[0]),
+        .buf_len => return @import("buffer_runtime.zig").length(vm, args[0]),
+        .buf_dtype => return @import("buffer_runtime.zig").dtypeName(vm, args[0]),
+        .buf_get => return @import("buffer_runtime.zig").get(vm, args[0], args[1]),
+        .buf_set => return @import("buffer_runtime.zig").set(vm, args[0], args[1], args[2]),
+        .buf_fill => return @import("buffer_runtime.zig").fill(vm, args[0], args[1]),
+        .buf_slice => return @import("buffer_runtime.zig").slice(vm, args[0], args[1], args[2]),
+        .buf_concat => return @import("buffer_runtime.zig").concat(vm, args[0], args[1]),
+        .buf_sum => return @import("buffer_runtime.zig").sum(vm, args[0]),
+        .buf_dot => return @import("buffer_runtime.zig").dot(vm, args[0], args[1]),
+        .buf_set_i64_str => return @import("buffer_runtime.zig").setI64Str(vm, args[0], args[1], try text(vm, args[2])),
+        .buf_get_i64_str => return @import("buffer_runtime.zig").getI64Str(vm, args[0], args[1]),
+        .ffi_open => return @import("ffi_runtime.zig").open(vm, try text(vm, args[0])),
+        .ffi_close => return @import("ffi_runtime.zig").close(vm, args[0]),
+        .ffi_has_symbol => return @import("ffi_runtime.zig").hasSymbol(vm, args[0], try text(vm, args[1])),
+        .ffi_call_i64_1 => return @import("ffi_runtime.zig").callI64_1(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_i64_2 => return @import("ffi_runtime.zig").callI64_2(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_f64_2 => return @import("ffi_runtime.zig").callF64_2(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_cstr_i64 => return @import("ffi_runtime.zig").callCStrI64(vm, args[0], try text(vm, args[1]), try text(vm, args[2])),
+        .ffi_call_buf_i64 => return @import("ffi_runtime.zig").callBufI64(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_buf_f64 => return @import("ffi_runtime.zig").callBufF64(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_buf2_i64 => return @import("ffi_runtime.zig").callBuf2I64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .fn_meta => return fnMetaDict(vm, args[0]),
     }
+}
+
+fn fnMetaDict(vm: anytype, target: Value) Error!Value {
+    const chunk = vm.active_chunk orelse return error.InvalidInstruction;
+    const fn_index: usize = switch (target.handleKind() orelse return error.TypeGuardFailed) {
+        .function => target.handleIndex() orelse return error.InvalidFunction,
+        .closure => blk: {
+            const cslot = target.handleIndex() orelse return error.InvalidFunction;
+            if (cslot >= vm.closure_count or !vm.collector.isManaged(@ptrCast(vm.closures[cslot]))) return error.InvalidFunction;
+            break :blk vm.closures[cslot].function_index;
+        },
+        else => return error.TypeGuardFailed,
+    };
+    if (fn_index >= chunk.functions.items.len) return error.InvalidFunction;
+    const info = chunk.functions.items[fn_index];
+    const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
+    errdefer transaction.rollback(vm);
+    const params_slot = try storage.newArray(vm);
+    const types_slot = try storage.newDict(vm);
+    var i: usize = 0;
+    while (i < info.arity and i < 64) : (i += 1) {
+        const raw_name = info.param_names[i];
+        const pname = stripModulePrefix(raw_name);
+        const name_val = try state.internString(vm, pname);
+        try collections.append(vm.arrays[params_slot], name_val);
+        try collections.put(vm.dicts[types_slot], name_val, try state.internString(vm, info.param_types[i]));
+    }
+    const dict_slot = try storage.newDict(vm);
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "name"), try state.internString(vm, stripModulePrefix(info.name)));
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "arity"), Value.fromInt(@intCast(info.arity)));
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "fixed_count"), Value.fromInt(@intCast(info.fixed_count)));
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "params"), Value.fromHandle(.array, params_slot) catch return error.InvalidInstruction);
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "param_types"), Value.fromHandle(.dictionary, types_slot) catch return error.InvalidInstruction);
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "return_type"), try state.internString(vm, info.return_type));
+    return Value.fromHandle(.dictionary, dict_slot) catch return error.InvalidInstruction;
+}
+
+fn stripModulePrefix(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@m")) {
+        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
+    }
+    return name;
 }

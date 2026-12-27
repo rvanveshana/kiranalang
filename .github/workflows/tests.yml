@@ -54,5 +54,7 @@ jobs:
         shell: pwsh
         run: |
           zig build --summary all
+          zig build lsp --summary all
+          if ($IsLinux) { zig build wasm --summary all }
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1

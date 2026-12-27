@@ -35,6 +35,7 @@ pub fn execute(self: anytype, chunk: *const bytecode.Chunk) RuntimeError!Value {
     if (!is_freestanding) try @import("tasks.zig").joinScope(self);
     try object_storage.refreshRoots(self);
     self.collector.collect() catch return error.OutOfMemory;
+    try object_storage.sweepDeadSlots(self);
     return switch (result) {
         .completed => |value| value,
         .suspended => unreachable,
@@ -46,6 +47,9 @@ pub fn executeResumable(self: anytype, chunk: *const bytecode.Chunk, machine: *a
 }
 
 pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, reset: bool) RuntimeError!ResumableResult {
+    const prev_chunk = self.active_chunk;
+    self.active_chunk = chunk;
+    defer self.active_chunk = prev_chunk;
     const verified = self.cooperative and self.task_program != null and chunk == &self.task_program.?.chunk;
     const verification_started = self.metrics.now(self.host_io);
     if (!verified) chunk.verifyWithAllocator(self.allocator) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidInstruction;
@@ -63,6 +67,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         state_helpers.clearContainers(self);
         state_helpers.clearStrings(self);
         self.collector.collect() catch return error.OutOfMemory;
+        try object_storage.sweepDeadSlots(self);
         self.cell_count = 0;
         self.last_exception = Value.nil();
         self.trace_count = 0;
@@ -81,8 +86,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
             }
             if (self.debugger) |debugger| {
+                const before_gc = self.collector.collections;
                 try object_storage.refreshRoots(self);
                 self.collector.safepoint() catch return error.OutOfMemory;
+                if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
                 if (debugger.onInstruction(ip, self.frame_top)) return error.DebuggerPaused;
             }
             self.fault_ip = ip;
@@ -90,8 +97,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
             self.metrics.record();
         } else if (safepoint_ticks == 0) {
             if (self.collector.stress or self.collector.live_allocations >= self.collector.collection_threshold) {
+                const before_gc = self.collector.collections;
                 try object_storage.refreshRoots(self);
                 self.collector.safepoint() catch return error.OutOfMemory;
+                if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
             }
             safepoint_ticks = 4095;
         } else {

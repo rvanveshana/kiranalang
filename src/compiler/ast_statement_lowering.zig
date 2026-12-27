@@ -50,6 +50,7 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 const slot = try helpers.localSlot(names, self.allocator, function.name);
                 try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
                 try chunk.emit(.{ .op = .pop });
+                try @import("ast_statements.zig").applyFunctionDecorators(CompileError, self, chunk, module, names, function.decorators_first, function.decorators_count, slot);
                 statement_index = function.body_first + function.body_count;
                 statement_index -= 1;
             },

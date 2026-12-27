@@ -91,6 +91,14 @@ pub const Linker = struct {
                     expression.kind.name = renamed(&locals, expression.kind.name);
                 }
                 if (expression.kind == .assignment and shadowed(source, original.span, expression.kind.assignment.name)) expression.kind.assignment.name = renamed(&locals, expression.kind.assignment.name);
+                if (expression.kind == .assignment) {
+                    if (expression.kind.assignment.annotation) |ann| {
+                        const owned = try self.allocator.dupe(u8, ann);
+                        errdefer self.allocator.free(owned);
+                        try result.type_names.append(self.allocator, owned);
+                        expression.kind.assignment.annotation = owned;
+                    }
+                }
                 relocateExpression(&expression, offsets, &names);
                 try result.expressions.append(self.allocator, expression);
             }
@@ -98,13 +106,27 @@ pub const Linker = struct {
                 var statement = original;
                 statement.language = loaded.language;
                 statement.span.source_id = @intCast(module_id);
-                if (statement.kind == .function and isMethod(source, index)) statement.kind.function.method_name = statement.kind.function.name;
+                if (statement.kind == .function) {
+                    if (isMethod(source, index)) statement.kind.function.method_name = statement.kind.function.name;
+                    if (statement.kind.function.return_type) |rt| {
+                        const owned = try self.allocator.dupe(u8, rt);
+                        errdefer self.allocator.free(owned);
+                        try result.type_names.append(self.allocator, owned);
+                        statement.kind.function.return_type = owned;
+                    }
+                }
                 relocateStatement(&statement, offsets, &locals, &names);
                 try result.statements.append(self.allocator, statement);
             }
             for (source.parameters.items) |original| {
                 var parameter = original;
                 parameter.name = renamed(&locals, parameter.name);
+                if (parameter.annotation) |ann| {
+                    const owned = try self.allocator.dupe(u8, ann);
+                    errdefer self.allocator.free(owned);
+                    try result.type_names.append(self.allocator, owned);
+                    parameter.annotation = owned;
+                }
                 parameter.span.source_id = @intCast(module_id);
                 try result.parameters.append(self.allocator, parameter);
             }
@@ -112,7 +134,12 @@ pub const Linker = struct {
             for (source.format_args.items) |id_value| try result.format_args.append(self.allocator, id_value + offsets.expression);
             for (source.call_args.items) |id_value| try result.call_args.append(self.allocator, id_value + offsets.expression);
             try result.call_keywords.appendSlice(self.allocator, source.call_keywords.items);
-            try result.decorators.appendSlice(self.allocator, source.decorators.items);
+            for (source.decorators.items) |original| {
+                var decorator = original;
+                if (decorator.expr) |*expr_id| expr_id.* += offsets.expression;
+                decorator.span.source_id = @intCast(module_id);
+                try result.decorators.append(self.allocator, decorator);
+            }
         }
         return result;
     }
@@ -186,6 +213,7 @@ fn relocateStatement(statement: *ast.Stmt, o: Offsets, names: *const std.StringH
             v.name = renamed(names, v.name);
             if (v.base) |*base| base.* = renamed(globals, base.*);
             v.body_first += o.statement;
+            v.decorators_first += o.decorator;
         },
         .control => |*v| {
             if (v.condition) |*id| id.* += o.expression;

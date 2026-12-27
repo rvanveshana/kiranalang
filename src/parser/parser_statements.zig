@@ -57,6 +57,57 @@ pub fn parseStatement(
     }
 }
 
+pub fn parseTypeAnnotation(parser: anytype, module: *ast.Module) ParseError![]const u8 {
+    var buf: std.ArrayListUnmanaged(u8) = .empty;
+    defer buf.deinit(parser.allocator);
+    try parseTypeTerm(parser, &buf);
+    while (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "|")) {
+        parser.index += 1;
+        try buf.appendSlice(parser.allocator, " | ");
+        try parseTypeTerm(parser, &buf);
+    }
+    const owned = try buf.toOwnedSlice(parser.allocator);
+    module.type_names.append(parser.allocator, owned) catch |err| {
+        parser.allocator.free(owned);
+        return err;
+    };
+    return module.type_names.items[module.type_names.items.len - 1];
+}
+
+fn parseTypeTerm(parser: anytype, buf: *std.ArrayListUnmanaged(u8)) ParseError!void {
+    if (!parser.at(.identifier) and !(parser.at(.keyword) and parser.word("none"))) return error.MissingName;
+    try buf.appendSlice(parser.allocator, parser.tokens[parser.index].lexeme);
+    parser.index += 1;
+    if (parser.at(.l_bracket)) {
+        // Leave empty `[]` for legacy typed array syntax (`x: int[] = [...]`)
+        if (parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind == .r_bracket) return;
+        parser.index += 1;
+        try buf.append(parser.allocator, '[');
+        var arg_idx: usize = 0;
+        while (!parser.at(.r_bracket)) : (arg_idx += 1) {
+            if (arg_idx > 0) try buf.appendSlice(parser.allocator, ", ");
+            try parseTypeTerm(parser, buf);
+            while (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "|")) {
+                parser.index += 1;
+                try buf.appendSlice(parser.allocator, " | ");
+                try parseTypeTerm(parser, buf);
+            }
+            if (parser.at(.comma)) {
+                parser.index += 1;
+            } else if (!parser.at(.r_bracket)) {
+                return error.UnexpectedToken;
+            }
+        }
+        if (arg_idx == 0) return error.UnexpectedToken;
+        parser.index += 1;
+        try buf.append(parser.allocator, ']');
+    }
+    if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "?")) {
+        parser.index += 1;
+        try buf.append(parser.allocator, '?');
+    }
+}
+
 fn parseClass(
     parser: anytype,
     module: *ast.Module,
@@ -80,10 +131,13 @@ fn parseClass(
         if (!parser.at(.r_paren)) return error.UnexpectedToken;
         parser.index += 1;
     }
+    const decorators_first = parser.pending_decorators_first;
+    const decorators_count = module.decorators.items.len - decorators_first;
+    parser.pending_decorators_first = module.decorators.items.len;
     const statement_index = out.items.len;
     try out.append(parser.allocator, .{ .span = .{ .first = start, .last = start, .line = parser.tokens[start].line }, .kind = .{ .transfer = "pass" } });
     const body = try parseSuite(parser, module, parseExpressionFn);
-    out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .class_decl = .{ .name = name, .base = base, .body_first = body.first, .body_count = body.count, .visibility = visibility } } };
+    out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .class_decl = .{ .name = name, .base = base, .body_first = body.first, .body_count = body.count, .decorators_first = decorators_first, .decorators_count = decorators_count, .visibility = visibility } } };
 }
 
 fn parseModulePath(parser: anytype, module: *ast.Module) ParseError![]const u8 {
@@ -164,9 +218,7 @@ fn parseFunction(
             var annotation: ?[]const u8 = null;
             if (parser.at(.colon)) {
                 parser.index += 1;
-                if (!parser.at(.identifier)) return error.MissingName;
-                annotation = parser.tokens[parser.index].lexeme;
-                parser.index += 1;
+                annotation = try parseTypeAnnotation(parser, module);
             }
             var default_value: ?i64 = null;
             if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "=")) {
@@ -190,9 +242,7 @@ fn parseFunction(
     var return_type: ?[]const u8 = null;
     if (parser.at(.arrow)) {
         parser.index += 1;
-        if (!parser.at(.identifier) and !(parser.at(.keyword) and parser.word("none"))) return error.MissingName;
-        return_type = parser.tokens[parser.index].lexeme;
-        parser.index += 1;
+        return_type = try parseTypeAnnotation(parser, module);
     }
     const decorators_first = parser.pending_decorators_first;
     const decorators_count = module.decorators.items.len - decorators_first;
@@ -297,6 +347,10 @@ fn parseSuite(
     while (!parser.at(.dedent) and !parser.at(.eof)) {
         while (parser.at(.newline) or parser.at(.comment)) parser.index += 1;
         if (parser.at(.dedent) or parser.at(.eof)) break;
+        if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "@")) {
+            try parser.parseDecorator(module);
+            continue;
+        }
         try parseStatement(parser, module, &module.statements, parseExpressionFn);
     }
     if (parser.at(.dedent)) parser.index += 1;

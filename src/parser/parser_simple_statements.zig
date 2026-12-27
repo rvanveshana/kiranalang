@@ -63,9 +63,7 @@ pub fn parseTypedAssignment(
     const name = parser.tokens[parser.index].lexeme;
     parser.index += 1;
     parser.index += 1;
-    if (!parser.at(.identifier)) return error.MissingName;
-    const annotation = parser.tokens[parser.index].lexeme;
-    parser.index += 1;
+    const annotation = try @import("parser_statements.zig").parseTypeAnnotation(parser, module);
     var array_type = false;
     if (parser.at(.l_bracket)) {
         parser.index += 1;
