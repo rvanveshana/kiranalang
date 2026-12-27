@@ -195,7 +195,7 @@ pub fn main(init: std.process.Init) !void {
     if (module.diagnostics.items.len != 0) {
         for (module.diagnostics.items) |diagnostic| {
             const token = if (diagnostic.span.first < tokens.len) tokens[diagnostic.span.first] else tokens[tokens.len - 1];
-            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, diagnostic.note orelse "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
     }

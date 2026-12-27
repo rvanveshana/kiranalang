@@ -2,21 +2,34 @@ const state_helpers = @import("state_helpers.zig");
 const bytecode = @import("kirana_bytecode");
 const Value = @import("kirana_vm_value").Value;
 
+fn pushTraceFrame(self: anytype, call_site_ip: usize, callee_name: []const u8, callee_entry: usize) void {
+    if (self.trace_count == 0) {
+        if (self.trace_count < self.trace.len) {
+            self.trace[0] = .{ .function = "<module>", .instruction = call_site_ip };
+            self.trace_count = 1;
+        }
+    } else {
+        self.trace[self.trace_count - 1].instruction = call_site_ip;
+    }
+    if (self.trace_count < self.trace.len) {
+        self.trace[self.trace_count] = .{ .function = callee_name, .instruction = callee_entry };
+        self.trace_count += 1;
+    }
+}
+
 pub fn call(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void {
     if (operand < 0 or operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
     if (self.frame_top + 1 >= self.frames.len) return error.CallStackOverflow;
-    const function = chunk.functions.items[@intCast(operand)];
+    const fn_idx: usize = @intCast(operand);
+    const function = chunk.functions.items[fn_idx];
     if (self.stack_top < function.arity) return error.StackUnderflow;
     const base = self.stack_top - function.arity;
     self.frame_top += 1;
-    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base };
+    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .function_index = fn_idx };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
     const locals = self.frames[self.frame_top].localsSlice();
     for (0..function.arity) |i| locals[i] = self.stack[base + i];
-    if (self.trace_count < self.trace.len) {
-        self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
-        self.trace_count += 1;
-    }
+    pushTraceFrame(self, ip.*, function.name, function.entry);
     ip.* = function.entry - 1;
 }
 
@@ -35,14 +48,11 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
         if (arity > function.arity or self.frame_top + 1 >= self.frames.len) return error.InvalidFunction;
         const base = self.stack_top - arity;
         self.frame_top += 1;
-        self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1, .captures = closure.captures };
+        self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1, .captures = closure.captures, .function_index = closure.function_index };
         try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
         const locals = self.frames[self.frame_top].localsSlice();
         for (0..function.arity) |i| locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
-        if (self.trace_count < self.trace.len) {
-            self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
-            self.trace_count += 1;
-        }
+        pushTraceFrame(self, ip.*, function.name, function.entry);
         ip.* = function.entry - 1;
         return;
     } else blk: {
@@ -55,14 +65,11 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
     if (arity > function.arity or self.frame_top + 1 >= self.frames.len) return error.InvalidFunction;
     const base = self.stack_top - arity;
     self.frame_top += 1;
-    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1 };
+    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base - 1, .function_index = function_index };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity);
     const locals = self.frames[self.frame_top].localsSlice();
     for (0..function.arity) |i| locals[i] = if (i < arity) self.stack[base + i] else try Value.tryFromInt(function.defaults[i].?);
-    if (self.trace_count < self.trace.len) {
-        self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
-        self.trace_count += 1;
-    }
+    pushTraceFrame(self, ip.*, function.name, function.entry);
     ip.* = function.entry - 1;
 }
 
@@ -91,15 +98,12 @@ pub fn callMethod(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void
     if (method_visibility == 2 and !bytecode.canAccessProtected(chunk.classes.items, declaring_class orelse return error.InvalidFunction, caller)) return error.InvalidFunction;
     function = chunk.functions.items[resolved];
     self.frame_top += 1;
-    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .owner_class = declaring_class orelse return error.InvalidFunction };
+    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .owner_class = declaring_class orelse return error.InvalidFunction, .function_index = resolved };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity + 1);
     const locals = self.frames[self.frame_top].localsSlice();
     locals[0] = receiver;
     for (0..function.arity) |index| locals[index + 1] = self.stack[base + index + 1];
-    if (self.trace_count < self.trace.len) {
-        self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
-        self.trace_count += 1;
-    }
+    pushTraceFrame(self, ip.*, function.name, function.entry);
     ip.* = function.entry - 1;
 }
 
@@ -118,15 +122,12 @@ pub fn callSuper(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void 
     if (function.arity != requested.arity) return error.InvalidFunction;
     const call_base = self.stack_top - function.arity - 1;
     self.frame_top += 1;
-    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = call_base, .owner_class = base };
+    self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = call_base, .owner_class = base, .function_index = resolved };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity + 1);
     const locals = self.frames[self.frame_top].localsSlice();
     locals[0] = receiver;
     for (0..function.arity) |index| locals[index + 1] = self.stack[call_base + index + 1];
-    if (self.trace_count < self.trace.len) {
-        self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
-        self.trace_count += 1;
-    }
+    pushTraceFrame(self, ip.*, function.name, function.entry);
     ip.* = function.entry - 1;
 }
 

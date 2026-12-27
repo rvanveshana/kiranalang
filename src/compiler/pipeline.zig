@@ -21,7 +21,7 @@ pub const Pipeline = struct {
         var analyzer = Analyzer.init(self.allocator);
         defer analyzer.deinit();
         analyzer.analyzeModule(module) catch |err| {
-            if (analyzer.last_span) |span| self.last_location = .{ .source_id = span.source_id, .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = 1 };
+            if (analyzer.last_span) |span| self.last_location = .{ .source_id = span.source_id, .start_offset = span.start_offset, .end_offset = span.end_offset, .line = span.line, .column = span.column };
             return err;
         };
         self.timings.analysis += self.now() - started;

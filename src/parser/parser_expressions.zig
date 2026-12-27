@@ -5,7 +5,7 @@ const config = @import("kirana_config");
 const precedence = @import("precedence.zig");
 const helpers = @import("helpers.zig");
 
-pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
+pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, ExpectedColon, ExpectedIndent, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
 
 pub fn parseExpression(
     parser: anytype,

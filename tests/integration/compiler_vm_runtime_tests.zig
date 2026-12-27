@@ -104,10 +104,26 @@ test "runtime failures retain active KiranaLang frames and source locations" {
     var vm = try vm_mod.Vm.init(std.testing.allocator);
     defer vm.deinit();
     try std.testing.expectError(error.DivisionByZero, vm.run(&chunk));
-    try std.testing.expectEqual(@as(usize, 1), vm.trace_count);
-    const frame = vm.trace[0];
-    try std.testing.expectEqualStrings("fail", frame.function);
-    try std.testing.expect(chunk.source_map.items[frame.instruction].line > 0);
+    try std.testing.expectEqual(@as(usize, 2), vm.trace_count);
+    try std.testing.expectEqualStrings("<module>", vm.trace[0].function);
+    try std.testing.expectEqual(@as(usize, 4), chunk.source_map.items[vm.trace[0].instruction].line);
+    try std.testing.expectEqualStrings("fail", vm.trace[1].function);
+    try std.testing.expectEqual(@as(usize, 2), chunk.source_map.items[vm.trace[1].instruction].line);
+}
+
+test "parser recovery reports exact inner token line and column instead of outer def" {
+    const source = "def classify(score: int) -> str:\n    if score < 0 or score u > 100:\n        return \"invalid\"\n";
+    var lex = try lexer.Lexer.initWithLanguage(std.testing.allocator, source, .en);
+    defer lex.deinit();
+    const tokens = try lex.tokenize();
+    var p = parser.Parser.initWithLanguage(std.testing.allocator, tokens, .en);
+    var module = try p.parseRecovering();
+    defer module.deinit();
+    try std.testing.expect(module.diagnostics.items.len >= 1);
+    const d = module.diagnostics.items[0];
+    try std.testing.expectEqual(@as(usize, 2), d.span.line);
+    try std.testing.expectEqual(@as(usize, 27), d.span.column);
+    try std.testing.expect(std.mem.indexOf(u8, d.message, "'u'") != null);
 }
 
 test "arrays and strings support bounded slices" {

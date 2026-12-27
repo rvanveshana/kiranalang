@@ -2,7 +2,7 @@ const std = @import("std");
 const ast = @import("kirana_ast");
 const config = @import("kirana_config");
 
-pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
+pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, ExpectedColon, ExpectedIndent, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
 
 pub fn parseReturn(
     parser: anytype,

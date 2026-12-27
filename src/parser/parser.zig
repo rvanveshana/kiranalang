@@ -6,7 +6,7 @@ const helpers = @import("helpers.zig");
 const parser_statements = @import("parser_statements.zig");
 const parser_expressions = @import("parser_expressions.zig");
 
-pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
+pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, ExpectedColon, ExpectedIndent, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
 
 pub const Parser = struct {
     tokens: []const lexer_mod.Token,
@@ -14,12 +14,90 @@ pub const Parser = struct {
     allocator: std.mem.Allocator,
     language: config.SourceLanguage = .kn,
     pending_decorators_first: usize = 0,
+    recovering: bool = false,
+    error_index: ?usize = null,
+    error_message: ?[]const u8 = null,
+    error_note: ?[]const u8 = null,
 
     pub fn init(allocator: std.mem.Allocator, tokens: []const lexer_mod.Token) Parser {
         return .{ .allocator = allocator, .tokens = tokens };
     }
     pub fn initWithLanguage(allocator: std.mem.Allocator, tokens: []const lexer_mod.Token, language: config.SourceLanguage) Parser {
         return .{ .allocator = allocator, .tokens = tokens, .language = language };
+    }
+
+    pub fn clearError(self: *Parser) void {
+        self.error_index = null;
+        self.error_message = null;
+        self.error_note = null;
+    }
+
+    pub fn setError(self: *Parser, token_index: usize, message: []const u8, note: ?[]const u8) void {
+        if (self.error_index != null) return;
+        self.error_index = if (self.tokens.len == 0) 0 else @min(token_index, self.tokens.len - 1);
+        self.error_message = message;
+        self.error_note = note;
+    }
+
+    pub fn setErrorFmt(self: *Parser, module: *ast.Module, token_index: usize, comptime fmt: []const u8, args: anytype, note: ?[]const u8) void {
+        if (self.error_index != null) return;
+        const owned = std.fmt.allocPrint(self.allocator, fmt, args) catch {
+            self.setError(token_index, "syntax error", note);
+            return;
+        };
+        module.diag_messages.append(self.allocator, owned) catch {
+            self.allocator.free(owned);
+            self.setError(token_index, "syntax error", note);
+            return;
+        };
+        self.setError(token_index, owned, note);
+    }
+
+    pub fn appendCapturedDiagnostic(self: *Parser, module: *ast.Module, err: ParseError) !void {
+        const idx = self.error_index orelse if (self.tokens.len == 0) 0 else @min(self.index, self.tokens.len - 1);
+        const tok = self.tokens[idx];
+        const msg = self.error_message orelse switch (err) {
+            error.ExpectedColon => "expected ':' at the end of block header",
+            error.ExpectedIndent => "expected an indented block after ':'",
+            error.MissingSuite => "expected ':' and an indented block",
+            error.MissingName => "expected an identifier (variable, function, or parameter name)",
+            error.UnterminatedCall => "missing closing ')' in function call",
+            error.InvalidNumber => "invalid numeric literal",
+            error.InvalidImportOrder => "invalid import statement syntax",
+            error.InvalidExpression => "expected a valid expression",
+            else => blk: {
+                if (tok.lexeme.len > 0 and tok.kind != .newline and tok.kind != .eof) {
+                    const owned = std.fmt.allocPrint(self.allocator, "unexpected token '{s}'", .{tok.lexeme}) catch break :blk @errorName(err);
+                    module.diag_messages.append(self.allocator, owned) catch {
+                        self.allocator.free(owned);
+                        break :blk @errorName(err);
+                    };
+                    break :blk owned;
+                }
+                break :blk "unexpected end of line or token";
+            },
+        };
+        const note = self.error_note orelse switch (err) {
+            error.ExpectedColon => "add ':' at the end of if/elif/else/while/for/def/class/try/with headers",
+            error.ExpectedIndent, error.MissingSuite => "indent the block body by 4 spaces (or add 'pass')",
+            error.MissingName => "provide a valid identifier name here",
+            error.UnterminatedCall => "add the matching ')' to close the call arguments",
+            error.InvalidImportOrder => "use `from module import name` or `import module`",
+            else => "check for a stray token, missing operator, or mismatched language profile",
+        };
+        try module.diagnostics.append(self.allocator, .{
+            .message = msg,
+            .note = note,
+            .span = .{
+                .first = idx,
+                .last = @min(idx + 1, self.tokens.len),
+                .line = tok.line,
+                .column = tok.column,
+                .start_offset = tok.start_offset,
+                .end_offset = tok.end_offset,
+            },
+        });
+        self.clearError();
     }
 
     pub fn parseDecorator(self: *Parser, module: *ast.Module) ParseError!void {
@@ -69,24 +147,29 @@ pub const Parser = struct {
         var module = ast.Module{ .allocator = self.allocator, .language = self.language };
         errdefer module.deinit();
         self.pending_decorators_first = 0;
+        self.recovering = true;
+        self.clearError();
         while (!self.at(.eof)) {
             self.skipTrivia();
             if (self.at(.eof)) break;
             if (self.at(.operator) and std.mem.eql(u8, self.tokens[self.index].lexeme, "@")) {
                 const before = self.index;
+                self.clearError();
                 self.parseDecorator(&module) catch |err| {
                     if (err == error.OutOfMemory) return error.OutOfMemory;
-                    try module.diagnostics.append(self.allocator, .{ .message = @errorName(err), .span = .{ .first = before, .last = @min(before + 1, self.tokens.len), .line = self.tokens[before].line } });
+                    try self.appendCapturedDiagnostic(&module, err);
                     while (!self.at(.newline) and !self.at(.eof)) self.index += 1;
                     if (self.at(.newline)) self.index += 1;
                 };
+                if (self.index == before) self.index += 1;
                 continue;
             }
             const before = self.index;
+            self.clearError();
             self.parseStatement(&module, &module.statements) catch |err| {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
-                try module.diagnostics.append(self.allocator, .{ .message = @errorName(err), .span = .{ .first = before, .last = @min(before + 1, self.tokens.len), .line = self.tokens[before].line } });
-                while (!self.at(.newline) and !self.at(.eof)) self.index += 1;
+                try self.appendCapturedDiagnostic(&module, err);
+                while (!self.at(.newline) and !self.at(.dedent) and !self.at(.eof)) self.index += 1;
                 if (self.at(.newline)) self.index += 1;
             };
             if (self.index == before) self.index += 1;
@@ -97,7 +180,10 @@ pub const Parser = struct {
     }
 
     fn locate(self: *const Parser, span: *ast.Span) void {
-        if (span.first < self.tokens.len) span.start_offset = self.tokens[span.first].start_offset;
+        if (span.first < self.tokens.len) {
+            span.start_offset = self.tokens[span.first].start_offset;
+            span.column = self.tokens[span.first].column;
+        }
         if (span.last > span.first and span.last <= self.tokens.len) span.end_offset = self.tokens[span.last - 1].end_offset;
     }
 

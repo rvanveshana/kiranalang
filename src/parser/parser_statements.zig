@@ -3,7 +3,7 @@ const ast = @import("kirana_ast");
 const config = @import("kirana_config");
 const parser_simple_statements = @import("parser_simple_statements.zig");
 
-pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
+pub const ParseError = std.mem.Allocator.Error || error{ UnexpectedToken, MissingSuite, ExpectedColon, ExpectedIndent, InvalidImportOrder, MissingName, InvalidExpression, InvalidNumber, UnterminatedCall };
 
 pub fn parseStatement(
     parser: anytype,
@@ -336,22 +336,80 @@ fn parseSuite(
     module: *ast.Module,
     parseExpressionFn: fn (@TypeOf(parser), *ast.Module, u8) ParseError!ast.ExprId,
 ) ParseError!struct { first: usize, count: usize } {
-    if (!parser.at(.colon)) return error.MissingSuite;
+    if (!parser.at(.colon)) {
+        const idx = if (parser.tokens.len == 0) 0 else @min(parser.index, parser.tokens.len - 1);
+        const tok = parser.tokens[idx];
+        if (tok.kind == .newline or tok.kind == .eof) {
+            parser.setError(idx, "expected ':' at the end of block header", "add ':' after if/elif/else/while/for/def/class/try/with headers");
+            return error.ExpectedColon;
+        }
+        parser.setErrorFmt(module, idx, "unexpected token '{s}' before ':'; expected ':' or an operator", .{tok.lexeme}, "remove the stray token or add an operator before ':'");
+        return error.UnexpectedToken;
+    }
     parser.index += 1;
     while (parser.at(.comment)) parser.index += 1;
-    if (!parser.at(.newline)) return error.MissingSuite;
+    if (!parser.at(.newline)) {
+        const idx = if (parser.tokens.len == 0) 0 else @min(parser.index, parser.tokens.len - 1);
+        const tok = parser.tokens[idx];
+        parser.setErrorFmt(module, idx, "unexpected token '{s}' after ':'; expected a newline", .{tok.lexeme}, "place the block body on the next indented line");
+        return error.UnexpectedToken;
+    }
     parser.index += 1;
-    if (!parser.at(.indent)) return error.MissingSuite;
+    if (!parser.at(.indent)) {
+        const idx = if (parser.tokens.len == 0) 0 else @min(parser.index, parser.tokens.len - 1);
+        parser.setError(idx, "expected an indented block after ':'", "indent the block body by 4 spaces (or add 'pass')");
+        return error.ExpectedIndent;
+    }
     parser.index += 1;
     const first = module.statements.items.len;
     while (!parser.at(.dedent) and !parser.at(.eof)) {
         while (parser.at(.newline) or parser.at(.comment)) parser.index += 1;
         if (parser.at(.dedent) or parser.at(.eof)) break;
         if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "@")) {
-            try parser.parseDecorator(module);
+            if (parser.recovering) {
+                const before = parser.index;
+                parser.clearError();
+                parser.parseDecorator(module) catch |err| {
+                    if (err == error.OutOfMemory) return error.OutOfMemory;
+                    try parser.appendCapturedDiagnostic(module, err);
+                    while (!parser.at(.newline) and !parser.at(.dedent) and !parser.at(.eof)) parser.index += 1;
+                    if (parser.at(.newline)) parser.index += 1;
+                };
+                if (parser.index == before) parser.index += 1;
+            } else {
+                try parser.parseDecorator(module);
+            }
             continue;
         }
-        try parseStatement(parser, module, &module.statements, parseExpressionFn);
+        if (parser.recovering) {
+            const before = parser.index;
+            parser.clearError();
+            parseStatement(parser, module, &module.statements, parseExpressionFn) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+                try parser.appendCapturedDiagnostic(module, err);
+                while (!parser.at(.newline) and !parser.at(.dedent) and !parser.at(.eof)) parser.index += 1;
+                if (parser.at(.newline)) parser.index += 1;
+                // Skip any orphaned indented suite belonging to the failed header
+                if (parser.at(.indent)) {
+                    var depth: usize = 0;
+                    while (!parser.at(.eof)) {
+                        if (parser.at(.indent)) {
+                            depth += 1;
+                        } else if (parser.at(.dedent)) {
+                            if (depth <= 1) {
+                                parser.index += 1;
+                                break;
+                            }
+                            depth -= 1;
+                        }
+                        parser.index += 1;
+                    }
+                }
+            };
+            if (parser.index == before) parser.index += 1;
+        } else {
+            try parseStatement(parser, module, &module.statements, parseExpressionFn);
+        }
     }
     if (parser.at(.dedent)) parser.index += 1;
     return .{ .first = first, .count = module.statements.items.len - first };

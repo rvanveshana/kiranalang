@@ -82,6 +82,10 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
     var safepoint_ticks: u16 = 4095;
     var quantum: usize = 0;
     while (ip < code_len) : (ip += 1) {
+        errdefer {
+            self.fault_ip = ip;
+            if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
+        }
         if (has_hooks) {
             if (!is_freestanding) {
                 if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
@@ -594,9 +598,18 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                 frame.local_count = function.arity;
                                 frame.captures = &.{};
                                 frame.owner_class = null;
+                                frame.function_index = fn_idx;
                                 for (0..function.arity) |i| frame.inline_locals[i] = self.stack[base + i];
+                                if (self.trace_count == 0) {
+                                    if (self.trace_count < self.trace.len) {
+                                        self.trace[0] = .{ .function = "<module>", .instruction = ip };
+                                        self.trace_count = 1;
+                                    }
+                                } else {
+                                    self.trace[self.trace_count - 1].instruction = ip;
+                                }
                                 if (self.trace_count < self.trace.len) {
-                                    self.trace[self.trace_count] = .{ .function = function.name, .instruction = ip };
+                                    self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
                                     self.trace_count += 1;
                                 }
                                 ip = function.entry - 1;
@@ -615,7 +628,11 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             const return_ip = frame.return_ip;
                             frame.local_count = 0;
                             self.frame_top -= 1;
-                            if (self.trace_count > 0) self.trace_count -= 1;
+                            if (self.frame_top == 0) {
+                                self.trace_count = 0;
+                            } else if (self.trace_count > 0) {
+                                self.trace_count -= 1;
+                            }
                             self.stack_top = old_base + 1;
                             self.stack[old_base] = ret_val;
                             ip = return_ip;

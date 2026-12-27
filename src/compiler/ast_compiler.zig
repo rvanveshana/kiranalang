@@ -10,7 +10,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
     if (@as(usize, expression_id) >= module.expressions.items.len) return error.InvalidExpression;
     const expression_value = module.expressions.items[expression_id];
     const language = expression_value.language orelse self.language;
-    self.last_location = .{ .source_id = expression_value.span.source_id, .start_offset = expression_value.span.start_offset, .end_offset = expression_value.span.end_offset, .line = expression_value.span.line, .column = 1 };
+    self.last_location = .{ .source_id = expression_value.span.source_id, .start_offset = expression_value.span.start_offset, .end_offset = expression_value.span.end_offset, .line = expression_value.span.line, .column = expression_value.span.column };
     const previous_location = chunk.current_location;
     chunk.setSourceLocation(self.last_location);
     defer chunk.setSourceLocation(previous_location);
