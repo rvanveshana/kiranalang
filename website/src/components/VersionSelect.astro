@@ -1,7 +1,7 @@
 ---
 import Default from '@astrojs/starlight/components/SocialIcons.astro';
 
-const currentVersion = process.env.DOCS_VERSION || 'dev';
+const currentVersion = process.env.DOCS_VERSION || 'latest';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const isDev = base.endsWith('/dev');
 ---
@@ -13,14 +13,48 @@ const isDev = base.endsWith('/dev');
     id="kirana-version-select"
     class="kirana-version-select"
     aria-label="Documentation version"
-    onchange="if(this.value) window.location.href = this.value;"
+    data-current-base={base}
   >
-    <option value="/kiranalang/" selected={!isDev}>
-      {currentVersion !== 'dev' ? `${currentVersion} (latest)` : 'latest (stable)'}
+    <option value="/kiranalang" selected={!isDev && base === '/kiranalang'}>
+      {currentVersion !== 'dev' && currentVersion !== 'latest' ? `${currentVersion} (latest)` : 'latest (stable)'}
     </option>
-    <option value="/kiranalang/dev/" selected={isDev}>dev (main)</option>
+    <option value="/kiranalang/dev" selected={isDev}>dev (main)</option>
   </select>
 </div>
+
+<script>
+  (function () {
+    const sel = document.getElementById('kirana-version-select') as HTMLSelectElement | null;
+    if (!sel) return;
+    const currentBase = (sel.dataset.currentBase || '/kiranalang').replace(/\/$/, '');
+
+    // Load additional archived versions (e.g. v0.2, v0.3) from root versions.json if deployed
+    fetch('/kiranalang/versions.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        for (const item of list) {
+          if (!item || !item.base || !item.label) continue;
+          const b = String(item.base).replace(/\/$/, '');
+          if ([...sel.options].some((o) => o.value === b)) continue;
+          const opt = document.createElement('option');
+          opt.value = b;
+          opt.textContent = item.label;
+          if (b === currentBase) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      })
+      .catch(() => {});
+
+    sel.addEventListener('change', () => {
+      const targetBase = sel.value.replace(/\/$/, '');
+      if (!targetBase || targetBase === currentBase) return;
+      const path = window.location.pathname;
+      const suffix = path.startsWith(currentBase) ? path.slice(currentBase.length) : '/';
+      window.location.href = targetBase + (suffix.startsWith('/') ? suffix : '/' + suffix);
+    });
+  })();
+</script>
 
 <Default><slot /></Default>
 

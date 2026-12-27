@@ -5,12 +5,14 @@ description: API reference for kirana.math, kirana.collections, kirana.json, kir
 
 ## Overview
 
-KiranaLang ships 11 standard library modules in `lib/kirana/`. This page documents the 7 core modules. Dedicated API pages cover:
+KiranaLang ships 12 standard library modules in `lib/kirana/`. This page documents the 7 core modules. Dedicated API pages cover:
 
-- [`kirana.http`](/kiranalang/stdlib/http/) — HTTP/HTTPS client, concurrent server, and CGI helpers
-- [`kirana.buffers`](/kiranalang/stdlib/buffers/) — contiguous raw bytes and typed numeric buffers
-- [`kirana.ffi`](/kiranalang/stdlib/ffi/) — dynamic C-ABI shared library loader
-- [`kirana.inspect`](/kiranalang/stdlib/inspect/) — function reflection metadata
+- [`kirana.files`](../files/) — UTF-8 file I/O, paths, environment variables, and async file I/O
+- [`kirana.process`](../process/) — cross-platform OS process execution & interactive console I/O with read timeouts
+- [`kirana.http`](../http/) — HTTP/HTTPS client, concurrent server, and CGI helpers
+- [`kirana.buffers`](../buffers/) — contiguous raw bytes and typed numeric buffers
+- [`kirana.ffi`](../ffi/) — dynamic C-ABI shared library loader
+- [`kirana.inspect`](../inspect/) — function reflection metadata
 
 ---
 
@@ -128,7 +130,7 @@ print(elapsed >= 0)
 
 ## `kirana.tasks`
 
-Multi-core tasks, thread cancellation, bounded channels, and thread-safe shared memory (`lib/kirana/tasks.krn`). See [Multi-Threading, Channels & Shared Memory](/kiranalang/guide/async-and-concurrency/) for full usage patterns.
+Multi-core tasks, thread cancellation, bounded channels, and thread-safe shared memory (`lib/kirana/tasks.krn`). See [Multi-Threading, Channels & Shared Memory](../../guide/async-and-concurrency/) for full usage patterns.
 
 | Signature | Returns | Errors | Description |
 | :--- | :--- | :--- | :--- |
@@ -160,7 +162,7 @@ Multi-core tasks, thread cancellation, bounded channels, and thread-safe shared 
 
 ## `kirana.testing`
 
-Unit testing assertions and `TestSuite` runner (`lib/kirana/testing.krn`). See [Testing Framework](/kiranalang/tooling/testing-framework/) for full usage.
+Unit testing assertions and `TestSuite` runner (`lib/kirana/testing.krn`). See [Testing Framework](../../tooling/testing-framework/) for full usage.
 
 | Signature | Returns | Errors | Description |
 | :--- | :--- | :--- | :--- |

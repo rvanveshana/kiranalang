@@ -262,6 +262,14 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .shared_dict_has => return @import("shared_memory.zig").dictHas(vm, args[0], try text(vm, args[1])),
         .shared_dict_del => return @import("shared_memory.zig").dictDel(vm, args[0], try text(vm, args[1])),
         .shared_dict_len => return @import("shared_memory.zig").dictLen(vm, args[0]),
+        .proc_exec => return @import("process_runtime.zig").exec(vm, args[0], try text(vm, args[1]), args[2]),
+        .proc_spawn => return @import("process_runtime.zig").spawn(vm, args[0]),
+        .proc_write => return @import("process_runtime.zig").writeBytes(vm, args[0], try text(vm, args[1]), false),
+        .proc_write_line => return @import("process_runtime.zig").writeBytes(vm, args[0], try text(vm, args[1]), true),
+        .proc_read_line => return @import("process_runtime.zig").readLine(vm, args[0], args[1]),
+        .proc_read_available => return @import("process_runtime.zig").readAvailable(vm, args[0], args[1]),
+        .proc_kill => return @import("process_runtime.zig").kill(vm, args[0]),
+        .proc_wait => return @import("process_runtime.zig").wait(vm, args[0]),
     }
 }
 

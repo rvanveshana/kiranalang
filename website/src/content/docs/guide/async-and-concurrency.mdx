@@ -122,6 +122,72 @@ print(total)
 
 Use `send_for(ch, value, timeout_ms)` and `receive_for(ch, timeout_ms)` when channel operations must fail with `TimeoutError` instead of waiting indefinitely.
 
+### Multi-Channel Worker Pool (Fan-Out / Fan-In)
+
+Wire two channels (`jobs_ch` → multiple parallel workers → `results_ch`) to distribute work across CPU cores and collect results:
+
+```python
+from kirana.tasks import channel, send, receive, close
+
+def pool_worker(jobs_ch, results_ch):
+    while true:
+        try:
+            job = receive(jobs_ch)
+            send(results_ch, job * job)
+        except err:
+            break
+    return 0
+
+jobs = channel(8)
+results = channel(8)
+
+w1 = async pool_worker(jobs, results)
+w2 = async pool_worker(jobs, results)
+
+for n in range(1, 7):
+    send(jobs, n)
+close(jobs)
+
+total = 0
+for _ in range(6):
+    total = total + receive(results)
+
+await w1
+await w2
+close(results)
+print(total)  # 1+4+9+16+25+36 = 91
+```
+
+### Two-Way Request / Reply Between Threads
+
+Use a pair of channels (`req_ch` and `reply_ch`) for two-way communication between a main thread and a dedicated service thread:
+
+```python
+from kirana.tasks import channel, send, receive, close
+
+def rpc_service(req_ch, reply_ch):
+    while true:
+        try:
+            msg = receive(req_ch)
+            send(reply_ch, msg * 10)
+        except err:
+            break
+    return 0
+
+req_ch = channel(4)
+reply_ch = channel(4)
+svc = async rpc_service(req_ch, reply_ch)
+
+send(req_ch, 7)
+print(receive(reply_ch))  # 70
+send(req_ch, 12)
+print(receive(reply_ch))  # 120
+
+close(req_ch)
+await svc
+close(reply_ch)
+```
+
 ## 4. How to Stop Threads Safely
 
 KiranaLang supports two clean ways to stop running worker threads (never abruptly killing OS threads and leaking resources):

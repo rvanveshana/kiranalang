@@ -29,6 +29,7 @@ All KiranaLang user documentation is maintained in [`website/src/content/docs/`]
 ## Standard Library API
 - [Core Modules (`math`, `collections`, `json`, `files`, `time`, `tasks`, `testing`)](../website/src/content/docs/stdlib/standard-library.mdx)
 - [`kirana.files` (File Handling, Paths & Async I/O)](../website/src/content/docs/stdlib/files.mdx)
+- [`kirana.process` (Cross-Platform Process Control & Read Timeouts)](../website/src/content/docs/stdlib/process.mdx)
 - [`kirana.http`](../website/src/content/docs/stdlib/http.mdx)
 - [`kirana.buffers`](../website/src/content/docs/stdlib/buffers.mdx)
 - [`kirana.ffi`](../website/src/content/docs/stdlib/ffi.mdx)

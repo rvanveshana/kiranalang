@@ -12,5 +12,6 @@ pub fn lookup(path: []const u8) ?[]const u8 {
     if (std.mem.endsWith(u8, path, "kirana/http.krn") or std.mem.endsWith(u8, path, "kirana\\http.krn")) return @embedFile("kirana/http.krn");
     if (std.mem.endsWith(u8, path, "kirana/files.krn") or std.mem.endsWith(u8, path, "kirana\\files.krn")) return @embedFile("kirana/files.krn");
     if (std.mem.endsWith(u8, path, "kirana/ffi.krn") or std.mem.endsWith(u8, path, "kirana\\ffi.krn")) return @embedFile("kirana/ffi.krn");
+    if (std.mem.endsWith(u8, path, "kirana/process.krn") or std.mem.endsWith(u8, path, "kirana\\process.krn")) return @embedFile("kirana/process.krn");
     return null;
 }

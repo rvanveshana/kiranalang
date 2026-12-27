@@ -1,0 +1,65 @@
+# kirana: language=en
+# Cross-platform kirana.process test suite: run_cmd, spawn, read_line, read_line timeout, kill, wait.
+
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kirana.process import run_cmd, start, read_line, kill, join
+from kirana.files import write_text
+
+suite = TestSuite("ProcessRuntime")
+
+def find_kirana():
+    try:
+        r = run_cmd(["zig-out/bin/kirana.exe", "--version"], 5000)
+        if r.get("ok"):
+            return "zig-out/bin/kirana.exe"
+    except err:
+        pass
+    return "zig-out/bin/kirana"
+
+kirana_bin = find_kirana()
+
+def test_run_cmd():
+    res = run_cmd([kirana_bin, "--version"], 5000)
+    assert_true(res.get("ok"))
+    assert_eq(res.get("exit_code"), 0)
+    assert_true(res.get("stdout").find("kirana") >= 0)
+
+def test_spawn_and_timeout():
+    script_path = ".zig-cache/test_proc_child.krn"
+    write_text(script_path, "print(\"line1\")\nsleep(400)\nprint(\"line2\")\n")
+    p = start([kirana_bin, "run", script_path])
+
+    first = read_line(p, 3000)
+    assert_eq(first, "line1")
+
+    # Child sleeps 400ms before line2, so a 40ms read_line must raise TimeoutError
+    timed_out = false
+    try:
+        _ = read_line(p, 40)
+    except err:
+        timed_out = true
+    assert_true(timed_out)
+
+    # Now wait enough time for line2 to arrive
+    second = read_line(p, 2000)
+    assert_eq(second, "line2")
+
+    code = join(p)
+    assert_eq(code, 0)
+
+def test_kill_hung_child():
+    script_path = ".zig-cache/test_proc_hang.krn"
+    write_text(script_path, "sleep(5000)\nprint(\"never\")\n")
+    p = start([kirana_bin, "run", script_path])
+    timed_out = false
+    try:
+        _ = read_line(p, 50)
+    except err:
+        timed_out = true
+    assert_true(timed_out)
+    kill(p)
+
+suite.test("run_cmd executes child and captures stdout", test_run_cmd)
+suite.test("spawn + read_line + read timeout + wait", test_spawn_and_timeout)
+suite.test("kill terminates hung child after read timeout", test_kill_hung_child)
+suite.finish()
