@@ -1,0 +1,100 @@
+---
+title: Operators & Precedence
+description: Complete operator precedence table, associativity, arithmetic, comparisons, chained comparisons, logical short-circuiting, membership, and identity operators in KiranaLang.
+---
+
+## Operator Precedence Table
+
+Operators are listed from **highest precedence** (evaluated first) to **lowest precedence** (evaluated last):
+
+| Precedence | Operators | Description | Associativity |
+| :---: | :--- | :--- | :---: |
+| 1 *(highest)* | `(expr)`, `[...]`, `{...}`, `f"..."` | Grouping, collection & string literals | — |
+| 2 | `obj.attr`, `fn(args)`, `seq[i]`, `seq[a:b]` | Attribute access, function/method call, indexing, slicing | Left-to-right |
+| 3 | `-x` | Unary arithmetic negation | Right-to-left |
+| 4 | `*`, `/`, `%` | Multiplication, division, modulo | Left-to-right |
+| 5 | `+`, `-` | Addition (and string concatenation), subtraction | Left-to-right |
+| 6 | `<`, `<=`, `>`, `>=`, `==`, `!=`, `in`, `is` | Comparisons, membership, identity (chainable) | Left-to-right |
+| 7 | `not` (`alla` / `ಅಲ್ಲ`) | Logical negation | Right-to-left |
+| 8 | `and` (`mattu` / `ಮತ್ತು`) | Short-circuit logical AND | Left-to-right |
+| 9 | `or` (`athva` / `ಅಥವಾ`) | Short-circuit logical OR | Left-to-right |
+| 10 | `lambda params: expr` | Anonymous single-expression function | Right-to-left |
+| 11 *(lowest)* | `=` | Assignment (variable, `obj.field = v`, `seq[i] = v`) | Right-to-left |
+
+---
+
+## Arithmetic Operators
+
+```kirana
+print(10 + 5)      # 15
+print(10 - 5)      # 5
+print(10 * 5)      # 50
+print(10 / 4)      # 2     (int / int truncates toward zero)
+print(10.0 / 4)    # 2.5   (float division when either operand is float)
+print(10 % 4)      # 2
+print(-7)          # -7
+
+# String concatenation with +
+print("Kirana" + "Lang")   # KiranaLang
+```
+
+- Integer overflow raises `OverflowError` instead of wrapping silently.
+- Division or modulo by `0` or `0.0` raises `ZeroDivisionError`.
+
+---
+
+## Comparison & Chained Comparison Operators
+
+All comparison operators return a `bool` (`true` or `false`):
+
+```kirana
+score = 84
+
+# Standard comparisons
+print(score == 84)          # true
+print(score != 100)         # true
+print(score >= 75)          # true
+
+# Chained comparisons work naturally like Python
+if 75 <= score < 90:
+    print("Grade B")        # Grade B
+
+print(1 < 2 < 3 < 4)        # true
+print(1 < 5 < 3)            # false
+```
+
+---
+
+## Membership (`in`) & Identity (`is`)
+
+```kirana
+# Membership (`in` / `alli` / `ಅಲ್ಲಿ`)
+colors = ["red", "green", "blue"]
+print("green" in colors)        # true
+print("yellow" in colors)       # false
+
+user = {"name": "Asha", "role": "dev"}
+print("role" in user)           # true (checks dictionary keys)
+
+# Identity (`is` / `ide` / `ಇದೆ`)
+val = none
+print(val is none)              # true
+```
+
+---
+
+## Logical Operators (`and`, `or`, `not`)
+
+Both `and` and `or` use **short-circuit evaluation**:
+
+```kirana
+items = []
+
+# Safe: items[0] is never evaluated because items.length() > 0 is false
+if items.length() > 0 and items[0] == "first":
+    print("Matched")
+
+# Combine with parentheses for readability
+is_valid = (items.length() == 0) or (not false)
+print(is_valid)   # true
+```

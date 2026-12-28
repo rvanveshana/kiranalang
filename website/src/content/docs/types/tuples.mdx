@@ -1,0 +1,124 @@
+---
+title: Tuples (tuple)
+description: Complete guide to KiranaLang tuples — creating immutable fixed sequences, single-element syntax, indexing, slicing, conversions, and built-in tuple methods.
+---
+
+## Overview
+
+A `tuple` is an **ordered, immutable** sequence of values. Use tuples when a group of values belongs together as a fixed record—such as coordinates `(x, y)`, RGB colors `(255, 165, 0)`, or multi-value function return records.
+
+- **Type name**: `tuple` / `tuple[...]`
+- **Runtime type**: `type((1, 2))` returns `"tuple"`
+- **Mutability**: Immutable (elements cannot be appended, removed, or reassigned)
+
+---
+
+## Creating Tuples
+
+```kirana
+# Empty tuple
+empty = ()
+empty2 = tuple()
+
+# Multi-element tuple
+point = (10, 20)
+rgb = (255, 158, 11)
+record = ("Asha", 28, true)
+
+# Single-element tuple MUST include a trailing comma!
+single = (42,)
+not_a_tuple = (42)      # This is just the integer 42 in parentheses
+
+print(type(single))       # tuple
+print(type(not_a_tuple))  # int
+
+# Converting other iterables to a tuple
+from_list = tuple([1, 2, 3])     # (1, 2, 3)
+from_range = tuple(range(4))     # (0, 1, 2, 3)
+from_str = tuple("hi")           # (h, i)
+from_set = tuple({10, 20})       # (10, 20)
+```
+
+---
+
+## Indexing, Slicing & Iteration
+
+Tuples support 0-based indexing, slicing, and `for` iteration just like lists:
+
+```kirana
+coords = (12.97, 77.59, 920)
+
+print(coords[0])          # 12.97
+print(coords[1])          # 77.59
+print(coords[2])          # 920
+
+# Slicing returns a new list containing the sliced range
+lat_lon = coords[0:2]
+print(lat_lon)            # [12.97, 77.59]
+
+# Iterating over tuple items
+for value in coords:
+    print(value)
+```
+
+---
+
+## Returning Multiple Values from a Function
+
+Tuples are ideal for returning structured multi-part results from functions:
+
+```kirana
+def min_max(items: list[int]):
+    low = items[0]
+    high = items[0]
+    for x in items:
+        if x < low:
+            low = x
+        if x > high:
+            high = x
+    return (low, high)
+
+bounds = min_max([14, 3, 29, 8, 21])
+print(f"min={bounds[0]}, max={bounds[1]}")
+# Output: min=3, max=29
+```
+
+---
+
+## Complete Built-In Tuple Methods Reference
+
+Because tuples are immutable, they provide read-only inspection methods:
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | Number of elements in the tuple |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | Alias for `.length()` (number of elements) |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | Returns `true` if `value` is present in the tuple |
+
+### Method Examples
+
+```kirana
+status_codes = (200, 201, 204)
+
+print(status_codes.length())         # 3
+print(status_codes.count())          # 3
+print(status_codes.contains(200))    # true
+print(status_codes.contains(404))    # false
+print(201 in status_codes)           # true
+```
+
+---
+
+## Converting Between Tuples and Lists
+
+When you need to modify a tuple's data, convert it to a `list`, apply your edits, and convert it back to a `tuple`:
+
+```kirana
+frozen = (1, 2, 3)
+editable = list(frozen)
+editable.append(4)
+updated = tuple(editable)
+
+print(frozen)      # (1, 2, 3)    — untouched
+print(updated)     # (1, 2, 3, 4) — new tuple
+```

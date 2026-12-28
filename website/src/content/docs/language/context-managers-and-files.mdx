@@ -1,0 +1,170 @@
+---
+title: Context Managers & File Handling
+description: Pythonic file handling with open() and with statements, automatic guaranteed cleanup on normal exit, return, break, and exceptions, plus building custom context manager classes.
+---
+
+## Pythonic File Handling with `with open(...)`
+
+KiranaLang provides clean, Python-style file handling through `kirana.files.open` and the `with` statement (`jote ... aagi` in `kn`, `ಜೊತೆ ... ಆಗಿ` in `knu`).
+
+When you open a file inside a `with` block, KiranaLang **guarantees** that the file handle is closed automatically when the block finishes—whether it completes normally, exits early via `return`, `break`, or `continue`, or raises an exception:
+
+```kirana
+from kirana.files import open
+
+# Write text to a file (automatically closed when leaving `with`)
+with open("journal.txt", "w") as f:
+    f.writeline("Day 1: Started learning KiranaLang")
+    f.writeline("Day 2: Built a fast CLI tool")
+
+# Read it back (mode defaults to "r" when omitted)
+with open("journal.txt") as f:
+    content = f.read()
+    print(content)
+```
+
+---
+
+## File Open Modes
+
+| Mode | Meaning | Creates if Missing? | Truncates Existing? | Fails if Exists? |
+| :---: | :--- | :---: | :---: | :---: |
+| `"r"` *(default)* | Read UTF-8 text from start | No (`IoError`) | No | No |
+| `"w"` | Write UTF-8 text from start | Yes | **Yes** | No |
+| `"a"` | Append UTF-8 text to end of file | Yes | No | No |
+| `"x"` | Exclusive create for writing | Yes | No | **Yes (`IoError`)** |
+| `"r+"` | Read and write existing file | No (`IoError`) | No | No |
+| `"w+"` | Read and write (truncate/create) | Yes | **Yes** | No |
+| `"a+"` | Read and append | Yes | No | No |
+| `"x+"` | Exclusive create for read and write | Yes | No | **Yes (`IoError`)** |
+
+---
+
+## Reading, Writing & Seeking Examples
+
+### Reading Line by Line (Memory-Friendly Streaming)
+
+```kirana
+from kirana.files import open
+
+with open("server.log", "r") as f:
+    line_num = 1
+    while true:
+        line = f.readline()
+        if line.length() == 0:
+            break
+        print(f"{line_num}: {line.strip()}")
+        line_num = line_num + 1
+```
+
+### Reading All Lines, Partial Chunks & Seeking
+
+```kirana
+from kirana.files import open
+
+with open("journal.txt", "r") as f:
+    # Read only the first 5 bytes
+    prefix = f.read_n(5)
+    print(f"Prefix: {prefix}, cursor={f.tell()}")
+
+    # Jump back to byte offset 0 and read all lines
+    f.seek(0)
+    lines = f.readlines()
+    print(f"Total lines: {lines.length()}")
+```
+
+### Appending & Exclusive Creation
+
+```kirana
+from kirana.files import open
+
+# Append to an existing log without erasing previous entries
+with open("audit.log", "a") as f:
+    f.writeline("2026-12-28 user logged in")
+    f.flush()
+
+# Create a lockfile safely (raises IoError if it already exists)
+try:
+    with open("job.lock", "x") as lock:
+        lock.write("running")
+except IoError:
+    print("Another job is already holding job.lock!")
+```
+
+### Early `return` and Exceptions Still Close Files
+
+```kirana
+from kirana.files import open
+
+def read_first_line(path: str) -> str:
+    with open(path, "r") as f:
+        # Even though we return directly inside `with`,
+        # f.exit() -> f.close() runs automatically before returning!
+        return f.readline().strip()
+
+try:
+    with open("temp.txt", "w") as f:
+        f.writeline("partial data")
+        raise "Something went wrong mid-write"
+except:
+    print("Error handled — temp.txt was closed safely before unwinding")
+```
+
+For the full list of `File` methods, convenience helpers (`read_text`, `write_text`, `append_text`, `read_lines`, `write_lines`, `copy_file`), and filesystem operations (`exists`, `is_file`, `is_dir`, `file_size`, `mkdir`, `list_dir`, `rename`, `remove`, `cwd`, `abs_path`), see [`kirana.files`](../../stdlib/files/).
+
+---
+
+## How the `with` Context Manager Protocol Works
+
+When KiranaLang executes:
+
+```kirana
+with expr as target:
+    body
+```
+
+It follows a clean, deterministic lifecycle:
+
+1. Evaluates `expr` once to obtain the context manager object `mgr`.
+2. **Enter**: If `mgr` defines a zero-argument `enter()` (or `__enter__()`) method, KiranaLang calls it and binds the returned value to `target`. Otherwise, `mgr` itself is bound directly to `target`.
+3. **Body**: Executes `body` inside an automatic cleanup guard.
+4. **Exit (Guaranteed)**: Whether `body` finishes normally, exits via `return`/`break`/`continue`, or raises an exception, KiranaLang calls `mgr.exit()` (or `__exit__()`, or `close()` if neither exit method exists). If an exception occurred, it is re-raised after cleanup finishes.
+
+---
+
+## Writing Your Own Custom Context Manager
+
+Any class with `public def enter():` and `public def exit():` works automatically with `with`:
+
+```kirana
+from kirana.time import monotonic_ms, elapsed_ms
+
+class Timer:
+    public def init(label: str):
+        self.label = label
+        self.start = 0
+
+    public def enter():
+        self.start = monotonic_ms()
+        print(f"[start] {self.label}")
+        return self
+
+    public def exit():
+        dt = elapsed_ms(self.start)
+        print(f"[done]  {self.label} ({dt} ms)")
+
+with Timer("Heavy calculation") as t:
+    total = 0
+    for i in range(100000):
+        total = total + i
+    print(f"Result: {total}")
+```
+
+### Scoped Plain Values
+
+Because `enter()` and `exit()` are optional, `with` also works with plain values like dictionaries for clean local scoping:
+
+```kirana
+with {"host": "127.0.0.1", "port": 8080} as cfg:
+    print(f"Serving on {cfg['host']}:{cfg['port']}")
+```

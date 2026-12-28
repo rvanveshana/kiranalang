@@ -1,0 +1,134 @@
+---
+title: Modules, Projects & Testing
+description: Complete guide to splitting KiranaLang programs across modules, kirana.json project configuration, isolated dependency directories, module resolution order, and writing unit tests with kirana test.
+---
+
+## Importing Modules
+
+Split larger applications into reusable `.krn` files and import symbols using `import` or `from ... import`:
+
+```kirana
+# Import specific functions or classes from the standard library
+from kirana.math import gcd, clamp
+from kirana.files import open, exists
+
+# Import from a local file in the same project (e.g. utils/pricing.krn)
+from utils.pricing import apply_discount, format_inr
+
+# Import all public symbols from a module
+import helpers
+```
+
+### Cross-Profile Imports
+
+Every module compiles according to its own `# kirana: language=...` header. You can freely import an English (`en`) library from a Kannada Unicode (`knu`) or Kanglish (`kn`) module and vice versa.
+
+### Circular Imports
+
+KiranaLang resolves imports into a deterministic directed acyclic dependency graph. Circular module imports are detected at check/compile time and reported clearly.
+
+---
+
+## Project Layout & `kirana.json`
+
+For multi-file applications and packages, place a `kirana.json` manifest at your project root:
+
+```text
+my-app/
+├── kirana.json
+├── src/
+│   ├── main.krn
+│   └── services/
+│       └── auth.krn
+├── tests/
+│   └── test_auth.krn
+└── .kirana/
+    ├── deps/         # Project-isolated runtime dependencies
+    └── dev_deps/     # Project-isolated dev/test dependencies
+```
+
+### Example `kirana.json`
+
+```json
+{
+  "name": "my-app",
+  "version": "0.1.0",
+  "entry": "src/main.krn",
+  "kiranaVersion": "v0.5.0",
+  "libDirs": ["src"],
+  "dependencies": {
+    "http_router": "^1.0.0"
+  },
+  "devDependencies": {
+    "mock_tools": "^0.2.0"
+  }
+}
+```
+
+| Field | Description |
+| :--- | :--- |
+| `name` | Project or package identifier |
+| `version` | Semantic version (`MAJOR.MINOR.PATCH`) |
+| `entry` | Default entry file executed by VS Code's **Run Project Entry** command |
+| `kiranaVersion` | Optional pinned KiranaLang release tag (stored in user LocalData, never inside the project) |
+| `libDirs` | Optional extra source/library folders relative to the project root |
+| `dependencies` | Runtime package dependencies (resolved from `.kirana/deps/`) |
+| `devDependencies` | Development/test dependencies (resolved from `.kirana/dev_deps/`) |
+
+---
+
+## Module Search & Resolution Order
+
+When a file imports `a.b` (mapped to `a/b.krn`), KiranaLang searches in this deterministic priority order:
+
+1. **Relative to the importing file's directory** (`<current_dir>/a/b.krn`)
+2. **Project root & `libDirs`** declared in the nearest ancestor `kirana.json`
+3. **Project-isolated dependencies** (`.kirana/deps/` and `.kirana/dev_deps/` under the project root)
+4. **Global / shared library directories** configured in the `KIRANA_LIB_DIRS` environment variable (`;` separated on Windows, `:` separated on Linux/macOS)
+5. **Official Standard Library** (`KIRANA_STDLIB_DIR` if set, otherwise auto-discovered `<kirana_exe_dir>/lib/`)
+
+---
+
+## Writing & Running Tests (`kirana test`)
+
+KiranaLang ships a built-in test framework in [`kirana.testing`](../../stdlib/testing/) with `TestSuite` and rich assertion helpers (`assert_eq`, `assert_neq`, `assert_true`, `assert_false`, `assert_none`, `assert_not_none`, `assert_raises`).
+
+Save a test file such as `tests/test_pricing.krn`:
+
+```kirana
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
+
+suite = TestSuite("Pricing")
+
+def apply_discount(price: int, pct: int) -> int:
+    if pct < 0 or pct > 100:
+        raise "Invalid discount"
+    return price - (price * pct) / 100
+
+def test_valid_discount():
+    assert_eq(apply_discount(1000, 10), 900)
+    assert_eq(apply_discount(500, 0), 500)
+
+def test_invalid_discount_raises():
+    assert_raises(lambda: apply_discount(1000, 150))
+
+suite.test("applies valid percentage discounts", test_valid_discount)
+suite.test("rejects discount outside 0..100", test_invalid_discount_raises)
+suite.finish()
+```
+
+Run it from the terminal or directly from VS Code's **🧪 Test** button:
+
+```bash
+kirana test tests/test_pricing.krn
+```
+
+Output:
+
+```text
+  PASS Pricing :: applies valid percentage discounts
+  PASS Pricing :: rejects discount outside 0..100
+Suite [Pricing]: 2 passed, 0 failed
+```
+
+`suite.finish()` exits with status code `0` when all tests pass, or raises `AssertionError` (exit code `1`) if any test fails—making CI integration effortless.

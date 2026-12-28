@@ -5,7 +5,7 @@ description: Complete API reference for kirana.ffi — load dynamic C-ABI shared
 
 ## Overview
 
-`kirana.ffi` loads dynamic shared libraries at runtime and invokes exported C-ABI symbols matching the signatures in `include/kirana_abi.h`. See [Native C-ABI & FFI Specification](../../reference/native-abi-ffi/) for the formal C99 ABI header and pointer lifetime rules.
+`kirana.ffi` loads dynamic shared libraries at runtime and invokes exported C-ABI symbols matching the signatures in `include/kirana_abi.h`. See [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/) for the formal C99 ABI header and pointer lifetime rules.
 
 ```kirana
 from kirana.ffi import open, close, has_symbol, call_i64_1, call_i64_2, call_f64_2, call_cstr_i64, call_buf_i64, call_buf_f64, call_buf2_i64

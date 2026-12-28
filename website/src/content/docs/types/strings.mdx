@@ -1,0 +1,223 @@
+---
+title: Strings (str)
+description: Complete guide to KiranaLang strings — quotes, multiline strings, raw strings, f-strings, escape sequences, Unicode indexing & slicing, and every built-in string method with examples.
+---
+
+## Overview
+
+Strings in KiranaLang are **immutable UTF-8 text sequences** indexed by **Unicode codepoints** (so Kannada script, emojis, and ASCII characters each count as 1 character in `.length()`, indexing, and slicing).
+
+- **Type names**: `str` / `string` (`en`), `padya` (`kn`), `ಪಠ್ಯ` (`knu`)
+- **Runtime type**: `type("hello")` returns `"str"`
+- **Maximum size**: 16 MiB per string (`StringTooLongError` if exceeded)
+
+---
+
+## Creating Strings
+
+### Single & Double Quotes
+
+Single quotes `'...'` and double quotes `"..."` are completely equivalent. Use one inside the other to avoid escaping:
+
+```kirana
+a = "Hello, KiranaLang"
+b = 'Single quotes work identically'
+c = "It's easy to include apostrophes"
+d = 'She said "Welcome!"'
+```
+
+### Multi-Line Strings (`"""..."""` and `'''...'''`)
+
+Triple-quoted strings span multiple lines and preserve embedded newlines and indentation verbatim:
+
+```kirana
+message = """Line 1: Welcome
+Line 2: Multi-line text works cleanly
+Line 3: Done"""
+
+print(message)
+```
+
+### Raw Strings (`r"..."` and `r'...'`)
+
+Prefix a string with `r` to keep backslashes literal—ideal for Windows file paths and regex patterns:
+
+```kirana
+win_path = r"C:\Users\Asha\Documents\notes.txt"
+pattern = r"\d{4}-\d{2}-\d{2}"
+print(win_path)    # C:\Users\Asha\Documents\notes.txt
+print(pattern)     # \d{4}-\d{2}-\d{2}
+```
+
+### Formatted Strings / f-Strings (`f"..."` and `f'...'`)
+
+Prefix a string with `f` to embed any KiranaLang expression inside `{...}` braces. Expressions are evaluated and formatted automatically:
+
+```kirana
+name = "Kirana"
+items = 3
+unit_price = 49.5
+
+summary = f"Order for {name}: {items} items x {unit_price} = {items * unit_price}"
+print(summary)
+# Output: Order for Kirana: 3 items x 49.5 = 148.5
+```
+
+### Escape Sequences
+
+In standard (non-raw) strings:
+
+| Escape | Meaning |
+| :---: | :--- |
+| `\n` | Newline (LF) |
+| `\r` | Carriage return (CR) |
+| `\t` | Horizontal tab |
+| `\\` | Literal backslash `\` |
+| `\"` | Literal double quote `"` |
+| `\'` | Literal single quote `'` |
+
+---
+
+## Operators on Strings
+
+| Operation | Example | Result | Notes |
+| :--- | :--- | :--- | :--- |
+| Concatenation (`+`) | `"Hello, " + "World"` | `"Hello, World"` | Both operands must be `str`; convert numbers with `str(n)` |
+| Equality (`==`, `!=`) | `"abc" == "abc"` | `true` | Exact UTF-8 comparison |
+| Ordering (`<`, `<=`, `>`, `>=`) | `"apple" < "banana"` | `true` | Lexicographic UTF-8 byte order |
+| Substring indexing (`s[i]`) | `"ABC"[0]` | `65` (Unicode codepoint `int`) | 0-based; raises `IndexError` if out of range |
+| Slicing (`s[start:end]`) | `"KiranaLang"[0:6]` | `"Kirana"` | Returns a new `str`; `start` inclusive, `end` exclusive |
+
+### Indexing & Slicing Unicode Strings
+
+Slicing operates on **Unicode characters**, never splitting multi-byte UTF-8 sequences in half:
+
+```kirana
+word = "KiranaLang"
+print(word[0:6])       # Kirana
+print(word[6:10])      # Lang
+print(word[6:])        # Lang   (omit end to slice to the end)
+print(word[:6])        # Kirana (omit start to slice from 0)
+
+# Indexing returns the integer Unicode codepoint
+print("A"[0])          # 65
+print("a"[0])          # 97
+
+# Full Unicode / Kannada script support
+kannada = "ಕಿರಣ"
+print(kannada.length())  # 4
+print(kannada[0:2])      # ಕಿರ
+```
+
+### Iterating Over Characters
+
+Use `list(s)` to split a string into a list of single-character strings:
+
+```kirana
+chars = list("ಕಿರಣ")
+print(chars.length())   # 4
+for ch in chars:
+    print(ch)
+```
+
+---
+
+## Complete Built-In String Methods Reference
+
+All string methods return **new values** and never mutate the original string.
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | Number of Unicode codepoints in the string |
+| `.lower()` | `.chikku()` | `.ಚಿಕ್ಕದು()` | none | `str` | Converts ASCII uppercase letters (`A`–`Z`) to lowercase |
+| `.upper()` | `.doddu()` | `.ದೊಡ್ಡದು()` | none | `str` | Converts ASCII lowercase letters (`a`–`z`) to uppercase |
+| `.strip()` | `.kadi()` | `.ಕಡಿ()` | none | `str` | Removes leading and trailing ASCII whitespace (` `, `\t`, `\r`, `\n`) |
+| `.find(sub)` | `.huduk(sub)` | `.ಹುಡುಕು(sub)` | `sub: str` | `int` | Returns the 0-based codepoint index of the first occurrence of `sub`, or `-1` if not found |
+| `.replace(old, new)` | `.badla(old, new)` | `.ಬದಲಿಸು(old, new)` | `old: str`, `new: str` | `str` | Replaces every non-overlapping occurrence of `old` with `new` (`old` must be non-empty) |
+| `.split(sep)` | `.ode(sep)` | `.ಒಡೆ(sep)` | `sep: str` | `list[str]` | Splits the string on every occurrence of `sep` (`sep` must be non-empty) |
+| `.join(items)` | `.jote(items)` | `.ಜೊತೆ(items)` | `items: list[str]` | `str` | Joins a list/tuple of strings using the receiver string as the separator |
+
+---
+
+## Detailed Method Examples
+
+### `.length()`
+
+```kirana
+print("".length())            # 0
+print("Kirana".length())      # 6
+print("ಕಿರಣ".length())         # 4
+```
+
+### `.lower()`, `.upper()`, and `.strip()`
+
+```kirana
+raw = "   Hello, KiranaLang!  \n"
+clean = raw.strip()
+print(clean)                  # Hello, KiranaLang!
+print(clean.lower())          # hello, kiranalang!
+print(clean.upper())          # HELLO, KIRANALANG!
+
+# Original string is never modified
+print(raw.length())           # 26
+```
+
+### `.find(sub)`
+
+Returns the 0-based Unicode character index of the first match, or `-1` when not found:
+
+```kirana
+text = "KiranaLang is fast and clean"
+print(text.find("Lang"))      # 6
+print(text.find("clean"))     # 23
+print(text.find("missing"))   # -1
+
+# Safe substring check
+if text.find("fast") >= 0:
+    print("Contains 'fast'")
+```
+
+### `.replace(old, new)`
+
+Replaces **all** occurrences of `old` with `new`:
+
+```kirana
+template = "Hello NAME! Welcome to NAME's workspace."
+print(template.replace("NAME", "Asha"))
+# Output: Hello Asha! Welcome to Asha's workspace.
+
+# Remove characters by replacing with ""
+phone = "987-654-3210"
+print(phone.replace("-", ""))   # 9876543210
+```
+
+### `.split(sep)` and `.join(items)`
+
+```kirana
+# Parse CSV row
+row = "alice,engineer,bengaluru"
+fields = row.split(",")
+print(fields.length())          # 3
+print(fields[0])                # alice
+print(fields[2])                # bengaluru
+
+# Re-join with a new delimiter
+print(" | ".join(fields))       # alice | engineer | bengaluru
+
+# Multi-character delimiter
+parts = "a::b::c".split("::")
+print("-".join(parts))          # a-b-c
+```
+
+---
+
+## Converting Any Value to a String (`str()`)
+
+Use `str(value)` (`padya` in `kn`, `ಪಠ್ಯ` in `knu`) to format any number, boolean, `none`, or collection as a string:
+
+```kirana
+print("Score: " + str(98))            # Score: 98
+print("Active: " + str(true))         # Active: true
+print("Items: " + str([1, 2, 3]))     # Items: [1, 2, 3]
+print("Empty: " + str(none))          # Empty: none
+```

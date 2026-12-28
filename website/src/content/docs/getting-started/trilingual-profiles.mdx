@@ -1,0 +1,112 @@
+---
+title: Language Profiles (en / kn / knu)
+description: Complete reference for KiranaLang's three language profiles — English (en), Kanglish (kn), and Kannada Unicode (knu) — including all keywords, built-in functions, type names, and methods.
+---
+
+## How Language Profiles Work
+
+KiranaLang supports **three first-class syntax profiles**:
+
+| Profile | Header Directive | CLI Override | Style |
+| :--- | :--- | :--- | :--- |
+| **English** *(default)* | `# kirana: language=en` | `--lang en` | Familiar Pythonic English keywords |
+| **Kanglish** | `# kirana: language=kn` | `--lang kn` | Romanized Kannada keywords in ASCII |
+| **Kannada Unicode** | `# kirana: language=knu` | `--lang knu` | Native Kannada script (`ಕನ್ನಡ`) keywords |
+
+Every profile has **100% feature parity** and identical runtime performance:
+
+- **Single profile per file**: Mixing keywords from two profiles in the same file is rejected with a clear diagnostic so codebases stay consistent.
+- **Seamless cross-profile imports**: A Kannada Unicode (`knu`) file can import an English (`en`) library (including all `kirana.*` standard library modules), and an English file can import a Kanglish (`kn`) module.
+- **Profile-isolated autocomplete**: Both the VS Code extension and the Web Playground automatically detect the active file's profile and suggest only keywords and methods belonging to that profile.
+
+---
+
+## Complete Keyword Reference
+
+| Concept | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- |
+| Conditional | `if`, `elif`, `else` | `adre`, `inadre`, `illa` | `ಆದರೆ`, `ಇಲ್ಲದಿದ್ದರೆ`, `ಇಲ್ಲ` |
+| Loops | `while`, `for` | `vargu`, `prati` | `ವರೆಗೆ`, `ಪ್ರತಿ` |
+| Loop control | `break`, `continue`, `pass` | `nillu`, `munde`, `bidu` | `ನಿಲ್ಲು`, `ಮುಂದೆ`, `ಬಿಡು` |
+| Function | `def`, `fn`, `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| Return / Yield | `return`, `yield` | `kodu`, `taru` | `ಕೊಡು`, `ತರು` |
+| Concurrency | `async`, `spawn`, `await`, `wait` | `asama`, `horabidu`, `kaayu` | `ಅಸಮ`, `ಹೊರಬಿಡು`, `ಕಾಯು` |
+| Exceptions | `try`, `except`, `finally`, `raise` | `nodu`, `tappu`, `kone`, `yese` | `ನೋಡು`, `ತಪ್ಪು`, `ಕೊನೆ`, `ಎಸೆ` |
+| Imports | `import`, `from`, `as` | `tago`, `inda`, `aagi` | `ತಗೋ`, `ಇಂದ`, `ಆಗಿ` |
+| Context manager | `with`, `as` | `jote`, `aagi` | `ಜೊತೆ`, `ಆಗಿ` |
+| Boolean literals | `true`, `false` | `houdu`, `sullu` *(or `true`/`false`)* | `ಸರಿ`, `ಸುಳ್ಳು` |
+| Null literal | `none` | `shunya` *(or `none`)* | `ಶೂನ್ಯ` |
+| Logical operators | `and`, `or`, `not` | `mattu`, `athva`, `alla` | `ಮತ್ತು`, `ಅಥವಾ`, `ಅಲ್ಲ` |
+| Membership / Identity | `in`, `is` | `alli`, `ide` | `ಅಲ್ಲಿ`, `ಇದೆ` |
+| Classes | `class` | `roopa` | `ರೂಪ` |
+| Instance receiver | `self` | `tanna` | `ತನ್ನ` |
+| Base class call | `super` | `guru` | `super` |
+| Visibility | `public`, `private`, `protected`, `internal` | `saarva`, `swanta`, `vansha`, `olage` | `ಸಾರ್ವ`, `ಸ್ವಂತ`, `ವಂಶ`, `ಒಳಗೆ` |
+| Global scope | `global` | `ella` | `ಎಲ್ಲ` |
+
+---
+
+## Core Built-In Functions & Type Conversions
+
+| Purpose | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- |
+| Print to stdout | `print(x)` | `mudrisu(x)` | `ಮುದ್ರಿಸು(x)` |
+| Runtime type name | `type(x)` | `vidha(x)` | `ವಿಧ(x)` |
+| Sleep milliseconds | `sleep(ms)` | `malagu(ms)` | `ಮಲಗು(ms)` |
+| Integer sequence | `range(...)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` |
+| Convert to integer | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` |
+| Convert to float | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` |
+| Convert to string | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` |
+| Convert to boolean | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` |
+| Convert to list | `list(x)` | `patti(x)` | `ಪಟ್ಟಿ(x)` |
+| Convert to tuple | `tuple(x)` | `tuple(x)` | `tuple(x)` |
+| Convert to set | `set(x)` | `gumpu(x)` | `ಗುಂಪು(x)` |
+
+---
+
+## Type Annotation Names
+
+| Type | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- |
+| Integer | `int` / `integer` | `sankhye` | `ಸಂಖ್ಯೆ` |
+| Float | `float` | `dashamsha` | `ದಶಾಂಶ` |
+| String | `str` / `string` | `padya` | `ಪಠ್ಯ` |
+| Boolean | `bool` / `boolean` | `tarka` | `ತರ್ಕ` |
+| None | `none` | `shunya` | `ಶೂನ್ಯ` |
+| Dynamic | `dynamic` | `dinamika` | `dynamic` |
+| Function | `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| Collections | `list`, `tuple`, `set`, `dict` | `patti`, `tuple`, `gumpu`, `dict` | `ಪಟ್ಟಿ`, `tuple`, `ಗುಂಪು`, `dict` |
+
+---
+
+## Built-In Method Names Across Profiles
+
+| Operation | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- |
+| Length | `.length()` | `.gatra()` | `.ಗಾತ್ರ()` |
+| Count | `.count()` | `.enisu()` | `.ಎಣಿಸು()` |
+| Lowercase / Uppercase | `.lower()`, `.upper()` | `.chikku()`, `.doddu()` | `.ಚಿಕ್ಕದು()`, `.ದೊಡ್ಡದು()` |
+| Trim whitespace | `.strip()` | `.kadi()` | `.ಕಡಿ()` |
+| Find / Replace | `.find(s)`, `.replace(a, b)` | `.huduk(s)`, `.badla(a, b)` | `.ಹುಡುಕು(s)`, `.ಬದಲಿಸು(a, b)` |
+| Split / Join | `.split(sep)`, `.join(xs)` | `.ode(sep)`, `.jote(xs)` | `.ಒಡೆ(sep)`, `.ಜೊತೆ(xs)` |
+| Append / Insert | `.append(v)`, `.insert(i, v)` | `.serisu(v)`, `.haku(i, v)` | `.ಸೇರಿಸು(v)`, `.ಹಾಕು(i, v)` |
+| Remove / Pop / Clear | `.remove(v)`, `.pop()`, `.clear()` | `.tegi(v)`, `.kithu()`, `.khaali()` | `.ತೆಗೆ(v)`, `.ಕಿತ್ತು()`, `.ಖಾಲಿ()` |
+| Contains | `.contains(v)` | `.olagide(v)` | `.ಒಳಗಿದೆ(v)` |
+| Reverse / Sort | `.reverse()`, `.sort()` | `.ultha()`, `.jodisu()` | `.ಉಲ್ಟಾ()`, `.ಜೋಡಿಸು()` |
+| Dict get / update | `.get(k)`, `.update(k, v)` | `.tago(k)`, `.badala(k, v)` | `.ತಗೋ(k)`, `.ನವೀಕರಿಸು(k, v)` |
+| Dict keys / values / items | `.keys()`, `.values()`, `.items()` | `.kili()`, `.bele()`, `.jodi()` | `.ಕೀಲಿ()`, `.ಬೆಲೆ()`, `.ಜೋಡಿ()` |
+| Set algebra | `.union(s)`, `.intersection(s)`, `.difference(s)` | `.koodu(s)`, `.ondu(s)`, `.bere(s)` | `.ಕೂಡು(s)`, `.ಒಂದು(s)`, `.ಬೇರೆ(s)` |
+
+---
+
+## Cross-Profile Import Example
+
+A Kannada Unicode program importing the English `kirana.math` standard library:
+
+```kirana
+# kirana: language=knu
+kirana.math ಇಂದ gcd, pow_int ತಗೋ
+
+ಮುದ್ರಿಸು(gcd(48, 18))       # 6
+ಮುದ್ರಿಸು(pow_int(2, 10))    # 1024
+```
