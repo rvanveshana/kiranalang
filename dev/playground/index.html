@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.Dtglk5o5.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/dev/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/dev/getting-started/quickstart/">← Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" aria-label="Example preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="conversions" class="astro-5wq3ak55">Data Conversions &amp; Comments</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="resetBtn" type="button" title="Reset code to selected preset" class="astro-5wq3ak55">↺ Reset</button> <button id="runBtn" type="button" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> <button id="stopBtn" type="button" class="danger astro-5wq3ak55">■ Stop Execution</button> </div> </header> <nav class="mobile-switcher astro-5wq3ak55" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active astro-5wq3ak55">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab astro-5wq3ak55">▸ Output <span id="outputDot" class="status-dot astro-5wq3ak55"></span></button> </nav> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55" id="editorCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Editor <span class="desktop-hint astro-5wq3ak55">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Auto-saved)</span></span> <span class="head-meta astro-5wq3ak55"> <span id="saveState" class="save-badge astro-5wq3ak55"></span> <span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span> </span> </div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> <div class="mobile-keys astro-5wq3ak55" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key astro-5wq3ak55" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key astro-5wq3ak55" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert=":">:</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="()">()</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="[]">[]</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="{}"></button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden astro-5wq3ak55" id="outputCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Program Output</span> <span id="timing" class="astro-5wq3ak55"></span> </div> <div class="exec-status-bar astro-5wq3ak55"> <span id="execPill" class="status-pill loading astro-5wq3ak55"><span class="spinner astro-5wq3ak55"></span><span id="execPillText" class="astro-5wq3ak55">Loading WASM VM…</span></span> <button id="clearOutBtn" type="button" class="clear-btn astro-5wq3ak55">Clear</button> </div> <pre id="output" class="astro-5wq3ak55">Loading KiranaLang WebAssembly runtime in a background worker…</pre> <details class="exec-log astro-5wq3ak55" open> <summary class="astro-5wq3ak55"><span class="astro-5wq3ak55">Live Execution Log</span><span id="logCount" class="astro-5wq3ak55">0 events</span></summary> <div class="log-list astro-5wq3ak55" id="logList"></div> </details> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Non-Blocking Web Worker WASM Runtime + Auto-Saved Workspace</footer> <script type="module">const wasmBase = "/kiranalang/dev";
+<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.DLhK3-1I.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/dev/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/dev/getting-started/quickstart/">← Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" aria-label="Example preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="conversions" class="astro-5wq3ak55">Data Conversions &amp; Comments</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="resetBtn" type="button" title="Reset code to selected preset" class="astro-5wq3ak55">↺ Reset</button> <button id="runBtn" type="button" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> <button id="stopBtn" type="button" class="danger astro-5wq3ak55">■ Stop Execution</button> </div> </header> <nav class="mobile-switcher astro-5wq3ak55" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active astro-5wq3ak55">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab astro-5wq3ak55">▸ Output <span id="outputDot" class="status-dot astro-5wq3ak55"></span></button> </nav> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55" id="editorCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Editor <span class="desktop-hint astro-5wq3ak55">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Auto-saved)</span></span> <span class="head-meta astro-5wq3ak55"> <span id="saveState" class="save-badge astro-5wq3ak55"></span> <span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span> </span> </div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> <div class="mobile-keys astro-5wq3ak55" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key astro-5wq3ak55" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key astro-5wq3ak55" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert=":">:</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="()">()</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="[]">[]</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="{}"></button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden astro-5wq3ak55" id="outputCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Program Output</span> <span id="timing" class="astro-5wq3ak55"></span> </div> <div class="exec-status-bar astro-5wq3ak55"> <span id="execPill" class="status-pill loading astro-5wq3ak55"><span class="spinner astro-5wq3ak55"></span><span id="execPillText" class="astro-5wq3ak55">Loading WASM VM…</span></span> <button id="clearOutBtn" type="button" class="clear-btn astro-5wq3ak55">Clear</button> </div> <pre id="output" class="astro-5wq3ak55">Loading KiranaLang WebAssembly runtime…</pre> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Non-Blocking Web Worker WASM Runtime + Auto-Saved Workspace</footer> <script type="module">const wasmBase = "/kiranalang/dev";
 
     const STORAGE_KEY = "kiranalang_playground_v1";
 
@@ -322,8 +322,11 @@
     };
 
     // Inline Web Worker source so WASM compilation & execution never block the UI thread
+    // and `print(...)` streams live to the Output pane as each line executes.
     const WORKER_SRC = `
       let wasm = null;
+      let currentRunId = 0;
+      let streamedAny = false;
       const enc = new TextEncoder();
       const dec = new TextDecoder();
 
@@ -357,12 +360,22 @@
       self.onmessage = async (e) => {
         const msg = e.data;
         if (msg.type === "init") {
+          const imports = {
+            env: {
+              kirana_js_write(ptr, len) {
+                if (!wasm || len === 0 || currentRunId === 0) return;
+                streamedAny = true;
+                const chunk = dec.decode(new Uint8Array(wasm.memory.buffer, ptr, len));
+                self.postMessage({ type: "stdout", id: currentRunId, chunk });
+              }
+            }
+          };
           for (const url of msg.urls) {
             try {
               const res = await fetch(url);
               if (!res.ok) continue;
               const bytes = await res.arrayBuffer();
-              const mod = await WebAssembly.instantiate(bytes, {});
+              const mod = await WebAssembly.instantiate(bytes, imports);
               wasm = mod.instance.exports;
               self.postMessage({ type: "ready", sizeKB: Math.round(bytes.byteLength / 1024), url });
               return;
@@ -377,6 +390,7 @@
         }
         if (msg.type === "check") {
           try {
+            currentRunId = 0;
             syncVfs(msg.files);
             const encoded = enc.encode(msg.source || "");
             const ptr = wasm.kirana_wasm_buffer();
@@ -390,14 +404,13 @@
         }
         if (msg.type === "run") {
           try {
-            const fileCount = Object.keys(msg.files || {}).length;
-            self.postMessage({ type: "stage", id: msg.id, text: "Syncing " + fileCount + " file(s) & compiling…" });
+            currentRunId = msg.id;
+            streamedAny = false;
             syncVfs(msg.files);
             const entryText = (msg.files && msg.files["main.krn"] !== undefined) ? msg.files["main.krn"] : (msg.source || "");
             const encoded = enc.encode(entryText);
             const ptr = wasm.kirana_wasm_buffer();
             new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
-            self.postMessage({ type: "stage", id: msg.id, text: "Executing main.krn in WASM VM…" });
             const t0 = performance.now();
             const instructions = wasm.kirana_run(ptr, encoded.length, msg.profileId);
             const dt = (performance.now() - t0).toFixed(2);
@@ -405,9 +418,12 @@
             const outLen = wasm.kirana_output_len();
             const text = dec.decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
             const diags = readDiagnostics();
-            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, instructions, dt, output: text, diags });
+            const wasStreamed = streamedAny;
+            currentRunId = 0;
+            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, instructions, dt, output: text, streamed: wasStreamed, diags });
           } catch (err) {
-            self.postMessage({ type: "result", id: msg.id, ok: false, instructions: -1, dt: "0.00", output: String(err), diags: [] });
+            currentRunId = 0;
+            self.postMessage({ type: "result", id: msg.id, ok: false, instructions: -1, dt: "0.00", output: String(err), streamed: false, diags: [] });
           }
         }
       };
@@ -426,7 +442,6 @@
     let setDiagnosticsFn = null;
     let lintTimer = null;
     let saveTimer = null;
-    let logCount = 0;
 
     let projectFiles = { "main.krn": PRESETS.en_oop.files["main.krn"] };
     let activeFile = "main.krn";
@@ -451,22 +466,6 @@
     const clearOutBtn = document.getElementById("clearOutBtn");
     const execPill = document.getElementById("execPill");
     const execPillText = document.getElementById("execPillText");
-    const logList = document.getElementById("logList");
-    const logCountEl = document.getElementById("logCount");
-
-    function appendLog(msg, level = "info") {
-      const now = new Date();
-      const ts = now.toTimeString().slice(0, 8);
-      const row = document.createElement("div");
-      row.className = "log-entry " + level;
-      row.innerHTML = `<span class="log-time">[${ts}]</span><span class="log-msg"></span>`;
-      row.querySelector(".log-msg").textContent = msg;
-      logList.appendChild(row);
-      logCount += 1;
-      if (logList.children.length > 60) logList.removeChild(logList.firstChild);
-      logCountEl.textContent = `${logCount} event${logCount === 1 ? "" : "s"}`;
-      logList.scrollTop = logList.scrollHeight;
-    }
 
     function setExecStatus(state, text) {
       execPill.className = "status-pill " + state;
@@ -554,7 +553,6 @@
         if (data.profile) profile.value = data.profile;
         if (data.preset && PRESETS[data.preset]) preset.value = data.preset;
         saveState.textContent = "✓ Restored";
-        appendLog(`Restored ${Object.keys(projectFiles).length} saved file(s) from browser storage`, "info");
         return true;
       } catch (_) {
         return false;
@@ -665,7 +663,6 @@
       renderFileTabs();
       setMobileView("editor");
       persistWorkspaceNow();
-      appendLog(`Loaded preset: ${key} (${p.profile})`, "info");
       scheduleLiveLint();
     }
 
@@ -766,7 +763,6 @@
           status.textContent = `WASM Ready (${msg.sizeKB} KB)`;
           status.className = "ok";
           setExecStatus("idle", "Ready");
-          appendLog(`WASM VM ready in background worker (${msg.sizeKB} KB)`, "ok");
           if (autoRunAfterReady) {
             runCode(false);
           } else {
@@ -780,15 +776,16 @@
           setExecStatus("err", "WASM failed to load");
           output.className = "err";
           output.textContent = msg.error;
-          appendLog(msg.error, "err");
           return;
         }
         if (msg.type === "checked") {
           applyEditorDiagnostics(msg.diags);
           return;
         }
-        if (msg.type === "stage" && msg.id === activeRunId) {
-          appendLog(msg.text, "run");
+        if (msg.type === "stdout" && msg.id === activeRunId) {
+          output.className = "ok";
+          output.textContent += msg.chunk;
+          output.scrollTop = output.scrollHeight;
           return;
         }
         if (msg.type === "result" && msg.id === activeRunId) {
@@ -797,26 +794,25 @@
           if (msg.ok) {
             output.className = "ok";
             timing.textContent = `${msg.dt} ms · ${msg.instructions} ops`;
-            output.textContent = msg.output || "(program exited with no output)";
+            if (!msg.streamed) {
+              output.textContent = msg.output || "(program exited with no output)";
+            }
             setExecStatus("ok", `Completed in ${msg.dt} ms`);
-            appendLog(`✓ Completed in ${msg.dt} ms (${msg.instructions} ops)`, "ok");
           } else {
             output.className = "err";
             timing.textContent = `${msg.dt} ms · error`;
             output.textContent = msg.output || "Execution failed.";
             setExecStatus("err", `Failed (${msg.dt} ms)`);
-            appendLog(`✗ Execution failed after ${msg.dt} ms`, "err");
           }
+          output.scrollTop = output.scrollHeight;
         }
       };
 
       worker.onerror = (err) => {
         setRunningUI(false);
         setExecStatus("err", "Worker error");
-        appendLog(`Worker error: ${err.message || err}`, "err");
       };
 
-      appendLog("Starting background WASM worker…", "info");
       worker.postMessage({ type: "init", urls: wasmUrls });
     }
 
@@ -837,8 +833,7 @@
       setExecStatus("running", "Running… (0.0s)");
       timing.textContent = "running…";
       output.className = "";
-      output.textContent = "Running main.krn in WebAssembly worker…";
-      appendLog(`▶ Run started (profile=${activeProf}, files=${Object.keys(projectFiles).length})`, "run");
+      output.textContent = "";
 
       if (switchToOutputOnMobile && window.innerWidth <= 900) {
         setMobileView("output");
@@ -859,9 +854,12 @@
       setRunningUI(false);
       setExecStatus("stopped", "Stopped by user");
       timing.textContent = "stopped";
-      output.className = "err";
-      output.textContent = "Execution stopped by user. Restarting WASM VM…";
-      appendLog("■ Execution terminated by user — respawning WASM worker…", "err");
+      if (!output.textContent) {
+        output.className = "err";
+        output.textContent = "Execution stopped by user.";
+      } else {
+        output.textContent += "\n[Execution stopped by user]\n";
+      }
       spawnWasmWorker(false);
     }
 
@@ -1073,7 +1071,6 @@
         }
         profile.value = payload.profile || "en";
         bootedFromHash = true;
-        appendLog("Loaded shared project from URL link", "info");
       } catch (_) {}
     }
     if (!bootedFromHash && !loadPersistedWorkspace()) {
@@ -1104,9 +1101,6 @@
       output.className = "";
       output.textContent = "";
       timing.textContent = "";
-      logList.innerHTML = "";
-      logCount = 0;
-      logCountEl.textContent = "0 events";
       if (!isRunning && workerReady) setExecStatus("idle", "Ready");
     });
     document.getElementById("shareBtn").addEventListener("click", () => {
