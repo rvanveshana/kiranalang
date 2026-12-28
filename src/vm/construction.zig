@@ -14,6 +14,7 @@ pub fn collection(comptime Error: type, self: anytype, operand: i64, is_tuple: b
     if (operand < 0 or self.stack_top < @as(usize, @intCast(operand))) return error.InvalidInstruction;
     const count: usize = @intCast(operand);
     const slot = try object_storage.newArray(self);
+    if (!is_set and count > 0) try self.arrays[slot].ensureUnusedCapacity(count);
     for (0..count) |index| {
         const value = self.stack[self.stack_top - count + index];
         if (is_set) try collections.appendUnique(self.arrays[slot], value) else try collections.append(self.arrays[slot], value);
@@ -21,6 +22,28 @@ pub fn collection(comptime Error: type, self: anytype, operand: i64, is_tuple: b
     self.stack_top -= count;
     const kind: Value.ObjectKind = if (is_tuple) .tuple else if (is_set) .set else .array;
     try state_helpers.push(self, try value_runtime.makeHandle(kind, slot));
+}
+
+pub fn exception(comptime Error: type, self: anytype) Error!void {
+    if (self.stack_top == 0) return error.StackUnderflow;
+    const name = self.stringSlice(self.stack[self.stack_top - 1]) orelse return error.TypeGuardFailed;
+    const slot = object_storage.newException(self, name) catch return error.OutOfMemory;
+    self.stack_top -= 1;
+    try state_helpers.push(self, Value.fromHandle(.exception, slot) catch return error.InvalidInstruction);
+}
+
+pub fn closure(comptime Error: type, self: anytype, operand: i64, functions: anytype) Error!void {
+    if (operand < 0 or operand >= @as(i64, @intCast(functions.len))) return error.InvalidFunction;
+    const function_index: usize = @intCast(operand);
+    const count = functions[function_index].capture_count;
+    if (self.stack_top < count) return error.StackUnderflow;
+    const slot = try object_storage.newClosure(self, function_index, count);
+    for (0..count) |capture| {
+        const value = self.stack[self.stack_top - count + capture];
+        self.closures[slot].captures[capture] = if (value.handleKind() == .cell) value else try value_runtime.makeHandle(.cell, try object_storage.newCell(self, value));
+    }
+    self.stack_top -= count;
+    try state_helpers.push(self, try value_runtime.makeHandle(.closure, slot));
 }
 
 pub fn dictionary(comptime Error: type, self: anytype, operand: i64) Error!void {

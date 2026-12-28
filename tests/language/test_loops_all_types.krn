@@ -1,0 +1,133 @@
+# kirana: language=en
+from kirana.testing import TestSuite, assert_eq
+
+suite = TestSuite("LoopsAllTypes")
+
+def test_range_loops():
+    total = 0
+    for i in range(10):
+        total = total + i
+    assert_eq(total, 45)
+
+    # 2-arg and 3-arg positive/negative step
+    s2 = 0
+    for i in range(2, 10, 2):
+        s2 = s2 + i
+    assert_eq(s2, 20)
+
+    s3 = 0
+    for i in range(10, 0, -3):
+        s3 = s3 + i
+    assert_eq(s3, 22)
+
+    # Empty ranges
+    ran = 0
+    for i in range(0):
+        ran = 1
+    for i in range(5, 2):
+        ran = 1
+    for i in range(2, 5, -1):
+        ran = 1
+    assert_eq(ran, 0)
+
+    # break and continue
+    bc = 0
+    for i in range(20):
+        if i % 2 == 0:
+            continue
+        if i > 10:
+            break
+        bc = bc + i
+    assert_eq(bc, 25)
+
+def test_sequence_loops():
+    # list
+    xs = list(range(1, 6))
+    s_list = 0
+    for x in xs:
+        s_list = s_list + x
+    assert_eq(s_list, 15)
+
+    # tuple
+    tp = tuple(range(1, 6))
+    s_tuple = 0
+    for x in tp:
+        if x == 3:
+            continue
+        s_tuple = s_tuple + x
+    assert_eq(s_tuple, 12)
+
+    # set
+    st = {10, 20, 30, 20}
+    s_set = 0
+    for x in st:
+        s_set = s_set + x
+    assert_eq(s_set, 60)
+
+    # empty containers
+    hit = 0
+    for x in []:
+        hit = 1
+    for x in tuple():
+        hit = 1
+    for x in set():
+        hit = 1
+    assert_eq(hit, 0)
+
+def test_dict_and_string_loops():
+    d = {1: 10, 2: 20, 3: 30}
+    ksum = 0
+    for k in d:
+        ksum = ksum + k
+    assert_eq(ksum, 6)
+
+    kview = 0
+    for k in d.keys():
+        kview = kview + k
+    assert_eq(kview, 6)
+
+    vview = 0
+    for v in d.values():
+        vview = vview + v
+    assert_eq(vview, 60)
+
+    # empty dict
+    dhit = 0
+    for k in {}:
+        dhit = 1
+    for v in {}.values():
+        dhit = 1
+    assert_eq(dhit, 0)
+
+    # string ASCII + UTF-8 Kannada
+    ascii_sum = 0
+    for ch in "ABC":
+        ascii_sum = ascii_sum + ch
+    assert_eq(ascii_sum, 65 + 66 + 67)
+
+    kn_count = 0
+    for ch in "ಕಿರಣ":
+        kn_count = kn_count + 1
+    assert_eq(kn_count, 4)
+
+    # runtime int shorthand
+    n = 6
+    nsum = 0
+    for x in n:
+        nsum = nsum + x
+    assert_eq(nsum, 15)
+
+def test_loop_closure_capture():
+    # Ensure closure capturing loop target variable works with fused loops
+    acc = 0
+    for i in range(5):
+        def get_i():
+            return i
+        acc = acc + get_i()
+    assert_eq(acc, 10)
+
+suite.test("range loops (1/2/3 args, empty, break, continue)", test_range_loops)
+suite.test("list, tuple, and set loops", test_sequence_loops)
+suite.test("dict, dict.keys(), dict.values(), str, and int loops", test_dict_and_string_loops)
+suite.test("loop target captured by closure", test_loop_closure_capture)
+suite.finish()

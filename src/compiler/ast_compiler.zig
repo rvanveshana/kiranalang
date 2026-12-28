@@ -102,6 +102,22 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
             try chunk.emit(.{ .op = .get_property, .operand = @intCast(property) });
         },
         .unary => |unary| {
+            if (@as(usize, unary.operand) < module.expressions.items.len) {
+                const inner = module.expressions.items[unary.operand].kind;
+                if (unary.op == .negate and inner == .integer and inner.integer > -(1 << 47)) {
+                    try chunk.emit(.{ .op = .constant, .operand = -inner.integer });
+                    return;
+                }
+                if (unary.op == .negate and inner == .float) {
+                    const float_index = try chunk.addFloat(-inner.float);
+                    try chunk.emit(.{ .op = .make_float, .operand = @intCast(float_index) });
+                    return;
+                }
+                if (unary.op == .not and inner == .boolean) {
+                    try chunk.emit(.{ .op = if (inner.boolean) .false_value else .true_value });
+                    return;
+                }
+            }
             try expression(Error, self, chunk, module, unary.operand, names);
             try chunk.emit(.{ .op = switch (unary.op) {
                 .negate => .negate,
@@ -190,6 +206,19 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     }
                     if (config.conversionBuiltin(name)) |cid| {
                         if (call.keyword_count != 0) return error.ArgumentCountMismatch;
+                        if (cid == .conv_list and call.arg_count == 1) {
+                            const arg_id = module.call_args.items[call.first_arg];
+                            if (@as(usize, arg_id) < module.expressions.items.len and module.expressions.items[arg_id].kind == .call) {
+                                const inner_call = module.expressions.items[arg_id].kind.call;
+                                if (@as(usize, inner_call.callee) < module.expressions.items.len and module.expressions.items[inner_call.callee].kind == .name) {
+                                    const inner_name = module.expressions.items[inner_call.callee].kind.name;
+                                    if (helpers.findLocal(names.items, inner_name) == null and self.findAstFunction(module, inner_name) == null and (config.isCoreBuiltin(language, inner_name, .range) or std.mem.eql(u8, inner_name, "range"))) {
+                                        try expression(Error, self, chunk, module, arg_id, names);
+                                        return;
+                                    }
+                                }
+                            }
+                        }
                         if (call.arg_count == 0 and (cid == .conv_list or cid == .conv_tuple or cid == .conv_set)) {
                             try chunk.emit(.{ .op = .none_value });
                         } else if (call.arg_count == 1) {

@@ -132,7 +132,54 @@ pub fn toStr(vm: anytype, val: Value) Error!Value {
     return state.internString(vm, out.items);
 }
 
-fn collectIterable(vm: anytype, val: Value, out: *std.ArrayListUnmanaged(Value)) Error!void {
+pub fn printTop(vm: anytype, comptime is_freestanding: bool) Error!void {
+    if (vm.stack_top == 0) return error.StackUnderflow;
+    const value = vm.stack[vm.stack_top - 1];
+    vm.stack_top -= 1;
+    var tmp: [64]u8 = undefined;
+    var owned_buf: std.ArrayListUnmanaged(u8) = .empty;
+    defer owned_buf.deinit(vm.allocator);
+    const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
+        const slot = value.handleIndex().?;
+        if (slot >= vm.strings.items.len) return error.InvalidInstruction;
+        break :blk_s vm.strings.items[slot].bytes;
+    } else if (value.isInt())
+        std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
+    else if (value.isBool())
+        (if (value.asBool()) "true" else "false")
+    else if (value.isFloat())
+        std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
+    else if (value.isNil())
+        "none"
+    else blk_f: {
+        try formatValueInto(vm, &owned_buf, value, 0);
+        break :blk_f owned_buf.items;
+    };
+    if (vm.output_buffer != null or vm.output_hook != null) {
+        if (vm.output_hook) |hook| {
+            hook(slice);
+            hook("\n");
+        }
+        if (vm.output_buffer) |buf| {
+            buf.appendSlice(vm.allocator, slice) catch return error.OutOfMemory;
+            buf.append(vm.allocator, '\n') catch return error.OutOfMemory;
+        }
+    } else if (!is_freestanding) {
+        if (vm.host_io) |io| {
+            var stdout_file = std.Io.File.stdout();
+            var out_buf: [512]u8 = undefined;
+            var w = stdout_file.writer(io, &out_buf);
+            w.interface.writeAll(slice) catch {};
+            w.interface.writeByte('\n') catch {};
+            w.interface.flush() catch {};
+        } else {
+            std.debug.print("{s}\n", .{slice});
+        }
+    }
+    vm.pub_printed = true;
+}
+
+fn fillSequence(vm: anytype, val: Value, slot: usize, unique: bool) Error!void {
     if (val.isNil()) return;
     if (vm.stringSlice(val)) |s| {
         var i: usize = 0;
@@ -140,24 +187,37 @@ fn collectIterable(vm: anytype, val: Value, out: *std.ArrayListUnmanaged(Value))
             const seq = std.unicode.utf8ByteSequenceLength(s[i]) catch 1;
             const next = @min(i + seq, s.len);
             const ch_val = try state.internString(vm, s[i..next]);
-            out.append(vm.allocator, ch_val) catch return error.OutOfMemory;
+            if (unique) try collections.appendUnique(vm.arrays[slot], ch_val) else try collections.append(vm.arrays[slot], ch_val);
             i = next;
         }
         return;
     }
     const kind = val.handleKind() orelse return error.TypeGuardFailed;
-    const slot = val.handleIndex() orelse return error.InvalidInstruction;
+    const src_slot = val.handleIndex() orelse return error.InvalidInstruction;
     switch (kind) {
         .array, .tuple, .set => {
-            if (slot >= vm.array_count) return error.InvalidInstruction;
-            const arr = vm.arrays[slot];
-            out.appendSlice(vm.allocator, arr.items[0..arr.len]) catch return error.OutOfMemory;
+            if (src_slot >= vm.array_count) return error.InvalidInstruction;
+            const src = vm.arrays[src_slot];
+            if (!unique) {
+                if (src.len > 0) {
+                    try vm.arrays[slot].ensureUnusedCapacity(src.len);
+                    @memcpy(vm.arrays[slot].items[0..src.len], src.items[0..src.len]);
+                    vm.arrays[slot].len = src.len;
+                }
+            } else {
+                for (src.items[0..src.len]) |item| try collections.appendUnique(vm.arrays[slot], item);
+            }
         },
         .dictionary => {
-            if (slot >= vm.dict_count) return error.InvalidInstruction;
-            const dict = vm.dicts[slot];
+            if (src_slot >= vm.dict_count) return error.InvalidInstruction;
+            const dict = vm.dicts[src_slot];
+            if (!unique and dict.len > 0) try vm.arrays[slot].ensureUnusedCapacity(dict.len);
             for (dict.occupied, 0..) |occ, i| {
-                if (occ) out.append(vm.allocator, dict.keys[i]) catch return error.OutOfMemory;
+                if (!occ) continue;
+                if (unique) try collections.appendUnique(vm.arrays[slot], dict.keys[i]) else {
+                    vm.arrays[slot].items[vm.arrays[slot].len] = dict.keys[i];
+                    vm.arrays[slot].len += 1;
+                }
             }
         },
         else => return error.TypeGuardFailed,
@@ -165,31 +225,22 @@ fn collectIterable(vm: anytype, val: Value, out: *std.ArrayListUnmanaged(Value))
 }
 
 pub fn toList(vm: anytype, val: Value) Error!Value {
-    var items: std.ArrayListUnmanaged(Value) = .empty;
-    defer items.deinit(vm.allocator);
-    try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
-    for (items.items) |item| try collections.append(vm.arrays[slot], item);
-    vm.collector.recordBytes(items.items.len * @sizeOf(Value));
+    try fillSequence(vm, val, slot, false);
+    vm.collector.recordBytes(vm.arrays[slot].len * @sizeOf(Value));
     return Value.fromHandle(.array, slot) catch return error.InvalidInstruction;
 }
 
 pub fn toTuple(vm: anytype, val: Value) Error!Value {
-    var items: std.ArrayListUnmanaged(Value) = .empty;
-    defer items.deinit(vm.allocator);
-    try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
-    for (items.items) |item| try collections.append(vm.arrays[slot], item);
-    vm.collector.recordBytes(items.items.len * @sizeOf(Value));
+    try fillSequence(vm, val, slot, false);
+    vm.collector.recordBytes(vm.arrays[slot].len * @sizeOf(Value));
     return Value.fromHandle(.tuple, slot) catch return error.InvalidInstruction;
 }
 
 pub fn toSet(vm: anytype, val: Value) Error!Value {
-    var items: std.ArrayListUnmanaged(Value) = .empty;
-    defer items.deinit(vm.allocator);
-    try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
-    for (items.items) |item| try collections.appendUnique(vm.arrays[slot], item);
+    try fillSequence(vm, val, slot, true);
     vm.collector.recordBytes(vm.arrays[slot].len * @sizeOf(Value));
     return Value.fromHandle(.set, slot) catch return error.InvalidInstruction;
 }
@@ -200,14 +251,31 @@ pub fn rangeList(vm: anytype, start_val: Value, stop_val: Value, step_val: Value
     const stop = stop_val.asInt();
     const step = step_val.asInt();
     if (step == 0) return error.DivisionByZero;
+    const count: usize = if (step > 0) blk: {
+        if (start >= stop) break :blk 0;
+        const diff: u64 = @intCast(stop - start);
+        const ustep: u64 = @intCast(step);
+        const total = (diff - 1) / ustep + 1;
+        if (total > max_range_items) return error.OutOfMemory;
+        break :blk @intCast(total);
+    } else blk: {
+        if (start <= stop) break :blk 0;
+        const diff: u64 = @intCast(start - stop);
+        const ustep: u64 = @intCast(-step);
+        const total = (diff - 1) / ustep + 1;
+        if (total > max_range_items) return error.OutOfMemory;
+        break :blk @intCast(total);
+    };
     const slot = try storage.newArray(vm);
-    var cur = start;
-    var count: usize = 0;
-    while (if (step > 0) cur < stop else cur > stop) {
-        if (count >= max_range_items) return error.OutOfMemory;
-        try collections.append(vm.arrays[slot], Value.tryFromInt(cur) catch return error.IntegerOutOfRange);
-        cur += step;
-        count += 1;
+    if (count > 0) {
+        try vm.arrays[slot].ensureUnusedCapacity(count);
+        const dst = vm.arrays[slot].items[0..count];
+        var cur = start;
+        for (dst) |*item| {
+            item.* = Value.fromInt(cur);
+            cur += step;
+        }
+        vm.arrays[slot].len = count;
     }
     vm.collector.recordBytes(count * @sizeOf(Value));
     return Value.fromHandle(.array, slot) catch return error.InvalidInstruction;

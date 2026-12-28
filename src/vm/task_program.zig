@@ -17,7 +17,7 @@ pub const Program = struct {
         const allocator = self.arena.allocator();
         self.chunk = bytecode.Chunk.init(allocator);
         self.source = source;
-        inline for (.{ "code", "floats", "source_map", "root_map", "functions", "classes", "methods", "captures", "formats" }) |field|
+        inline for (.{ "code", "floats", "range_loops", "iter_loops", "source_map", "root_map", "functions", "classes", "methods", "captures", "formats" }) |field|
             try @field(self.chunk, field).appendSlice(allocator, @field(source, field).items);
         for (source.strings.items) |text| try self.chunk.strings.append(allocator, try allocator.dupe(u8, text));
         for (self.chunk.formats.items) |*format| format.template = try allocator.dupe(u8, format.template);

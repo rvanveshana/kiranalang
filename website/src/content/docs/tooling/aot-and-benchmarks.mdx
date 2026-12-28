@@ -55,13 +55,13 @@ Measured inside each process using monotonic clocks (median of 3 runs):
 
 | Workload | Output | KiranaLang Runtime | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Integer Loop (`cpu_loop`, 10M) | `29999994` | 980 ms | **11 ms** | 1652 ms | 56 ms | 30 ms |
-| Recursion (`cpu_fib(32)`) | `2178309` | 939 ms | **7 ms** | 431 ms | 62 ms | 18 ms |
-| Float Arithmetic (`cpu_float`, 5M) | `11` | 586 ms | **14 ms** | 1449 ms | 17 ms | 13 ms |
-| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 514 ms | 11 ms | 3 ms |
-| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 109 ms | **< 1 ms** | 55 ms | 13 ms | < 1 ms |
-| Dict Churn (`dict_churn`, 50k) | `3749925000` | 25 ms | **6 ms** | 22 ms | 11 ms | 3 ms |
-| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | 20 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
+| Integer Loop (`cpu_loop`, 10M) | `29999994` | **290 ms** | **14 ms** | 1762 ms | 26 ms | 11 ms |
+| Recursion (`cpu_fib(32)`) | `2178309` | **303 ms** | **9 ms** | 583 ms | 30 ms | 13 ms |
+| Float Arithmetic (`cpu_float`, 5M) | `11` | **367 ms** | **13 ms** | 901 ms | 13 ms | 12 ms |
+| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **2 ms** | 371 ms | 7 ms | 2 ms |
+| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | **48 ms** | **< 1 ms** | 56 ms | 13 ms | < 1 ms |
+| Dict Churn (`dict_churn`, 50k) | `3749925000` | **13 ms** | **5 ms** | 25 ms | 9 ms | 3 ms |
+| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **12 ms** | **2 ms** | 12 ms | 2 ms | 5 ms |
 
 ### Performance Tips
 

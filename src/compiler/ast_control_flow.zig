@@ -10,154 +10,75 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
     if (std.mem.eql(u8, control.keyword, "for")) {
         const iterable = control.iterable orelse return error.InvalidExpression;
         const target = control.target orelse return error.InvalidExpression;
+        if (@as(usize, iterable) < module.expressions.items.len) {
+            const iter_expr = module.expressions.items[iterable];
+            if (iter_expr.kind == .call) {
+                const range_call = iter_expr.kind.call;
+                if (@as(usize, range_call.callee) < module.expressions.items.len and module.expressions.items[range_call.callee].kind == .name) {
+                    const range_name = module.expressions.items[range_call.callee].kind.name;
+                    if (config.isCoreBuiltinAny(range_name, .range) and range_call.arg_count >= 1 and range_call.arg_count <= 3 and range_call.keyword_count == 0 and helpers.findLocal(names.items, range_name) == null and self.findAstFunction(module, range_name) == null) {
+                        if (range_call.first_arg > module.call_args.items.len or range_call.arg_count > module.call_args.items.len - range_call.first_arg) return error.InvalidExpression;
+                        const range_args = module.call_args.items[range_call.first_arg .. range_call.first_arg + range_call.arg_count];
+                        const start_expr: ?ast.ExprId = if (range_call.arg_count == 1) null else range_args[0];
+                        const limit_expr: ast.ExprId = if (range_call.arg_count == 1) range_args[0] else range_args[1];
+                        const step_expr: ?ast.ExprId = if (range_call.arg_count == 3) range_args[2] else null;
+                        try lowerRangeLoop(CompileError, self, chunk, module, control, target, start_expr, limit_expr, step_expr, names, loops, break_targets);
+                        statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);
+                        statement_index.* -= 1;
+                        return;
+                    }
+                }
+            } else if (iter_expr.kind == .integer) {
+                try lowerRangeLoop(CompileError, self, chunk, module, control, target, null, iterable, null, names, loops, break_targets);
+                statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);
+                statement_index.* -= 1;
+                return;
+            }
+        }
         const collection_name = try generatedName(self, "__ast_for_collection_{d}", .{names.items.len});
         const index_name = try generatedName(self, "__ast_for_index_{d}", .{names.items.len});
         const collection_slot = try helpers.localSlot(names, self.allocator, collection_name);
         const index_slot = try helpers.localSlot(names, self.allocator, index_name);
-        if (@as(usize, iterable) < module.expressions.items.len and module.expressions.items[iterable].kind == .call) {
-            const range_call = module.expressions.items[iterable].kind.call;
-            if (@as(usize, range_call.callee) < module.expressions.items.len and module.expressions.items[range_call.callee].kind == .name) {
-                const range_name = module.expressions.items[range_call.callee].kind.name;
-                const is_range = config.isCoreBuiltinAny(range_name, .range);
-                if (is_range and range_call.arg_count >= 1 and range_call.arg_count <= 3) {
-                    const current_name = try generatedName(self, "__ast_range_current_{d}", .{names.items.len});
-                    const limit_name = try generatedName(self, "__ast_range_limit_{d}", .{names.items.len});
-                    const step_name = try generatedName(self, "__ast_range_step_{d}", .{names.items.len});
-                    const current_slot = try helpers.localSlot(names, self.allocator, current_name);
-                    const limit_slot = try helpers.localSlot(names, self.allocator, limit_name);
-                    const step_slot = try helpers.localSlot(names, self.allocator, step_name);
-                    if (range_call.first_arg > module.call_args.items.len or range_call.arg_count > module.call_args.items.len - range_call.first_arg) return error.InvalidExpression;
-                    const range_args = module.call_args.items[range_call.first_arg .. range_call.first_arg + range_call.arg_count];
-                    if (range_call.arg_count == 1) try chunk.emit(.{ .op = .constant, .operand = 0 }) else try self.compileAstExpression(chunk, module, range_args[0], names);
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(current_slot) });
-                    try chunk.emit(.{ .op = .pop });
-                    const limit_argument: usize = if (range_call.arg_count == 1) 0 else 1;
-                    try self.compileAstExpression(chunk, module, range_args[limit_argument], names);
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(limit_slot) });
-                    try chunk.emit(.{ .op = .pop });
-                    if (range_call.arg_count == 3) try self.compileAstExpression(chunk, module, range_args[2], names) else try chunk.emit(.{ .op = .constant, .operand = 1 });
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(step_slot) });
-                    try chunk.emit(.{ .op = .pop });
-                    const loop_start = chunk.code.items.len;
-                    try chunk.emit(.{ .op = .load_local, .operand = @intCast(current_slot) });
-                    try chunk.emit(.{ .op = .load_local, .operand = @intCast(limit_slot) });
-                    try chunk.emit(.{ .op = .load_local, .operand = @intCast(step_slot) });
-                    try chunk.emit(.{ .op = .range_condition });
-                    const exit_jump = chunk.code.items.len;
-                    try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-                    const target_slot = try helpers.localSlot(names, self.allocator, target);
-                    try chunk.emit(.{ .op = .load_local, .operand = @intCast(current_slot) });
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(target_slot) });
-                    try chunk.emit(.{ .op = .pop });
-                    const break_first = break_targets.items.len;
-                    const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
-                    const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
-                    try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
-                    try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
-                    _ = loops.pop();
-                    const increment_start = chunk.code.items.len;
-                    if (self.ast_state.continue_targets) |targets| {
-                        for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(increment_start);
-                        targets.shrinkRetainingCapacity(continue_first);
-                    }
-                    const packed_slots = (@as(i64, @intCast(current_slot)) << 32) | @as(i64, @intCast(step_slot));
-                    try chunk.emit(.{ .op = .range_step, .operand = packed_slots });
-                    try chunk.emit(.{ .op = .jump, .operand = @intCast(loop_start) });
-                    chunk.code.items[exit_jump].operand = @intCast(chunk.code.items.len);
-                    for (break_targets.items[break_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(chunk.code.items.len);
-                    break_targets.shrinkRetainingCapacity(break_first);
-                    statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);
-                    statement_index.* -= 1;
-                    return;
-                }
-            }
-        }
-        if (@as(usize, iterable) < module.expressions.items.len and module.expressions.items[iterable].kind == .integer) {
-            const current_name = try generatedName(self, "__ast_range_current_{d}", .{names.items.len});
-            const limit_name = try generatedName(self, "__ast_range_limit_{d}", .{names.items.len});
-            const step_name = try generatedName(self, "__ast_range_step_{d}", .{names.items.len});
-            const current_slot = try helpers.localSlot(names, self.allocator, current_name);
-            const limit_slot = try helpers.localSlot(names, self.allocator, limit_name);
-            const step_slot = try helpers.localSlot(names, self.allocator, step_name);
-            try chunk.emit(.{ .op = .constant, .operand = 0 });
-            try chunk.emit(.{ .op = .store_local, .operand = @intCast(current_slot) });
-            try chunk.emit(.{ .op = .pop });
-            try self.compileAstExpression(chunk, module, iterable, names);
-            try chunk.emit(.{ .op = .store_local, .operand = @intCast(limit_slot) });
-            try chunk.emit(.{ .op = .pop });
-            try chunk.emit(.{ .op = .constant, .operand = 1 });
-            try chunk.emit(.{ .op = .store_local, .operand = @intCast(step_slot) });
-            try chunk.emit(.{ .op = .pop });
-            const loop_start = chunk.code.items.len;
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(current_slot) });
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(limit_slot) });
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(step_slot) });
-            try chunk.emit(.{ .op = .range_condition });
-            const exit_jump = chunk.code.items.len;
-            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-            const target_slot = try helpers.localSlot(names, self.allocator, target);
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(current_slot) });
-            try chunk.emit(.{ .op = .store_local, .operand = @intCast(target_slot) });
-            try chunk.emit(.{ .op = .pop });
-            const break_first = break_targets.items.len;
-            const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
-            const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
-            try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .finalizers_first = fin_first });
-            try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
-            _ = loops.pop();
-            const increment_start = chunk.code.items.len;
-            if (self.ast_state.continue_targets) |targets| {
-                for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(increment_start);
-                targets.shrinkRetainingCapacity(continue_first);
-            }
-            try chunk.emit(.{ .op = .range_step, .operand = (@as(i64, @intCast(current_slot)) << 32) | @as(i64, @intCast(step_slot)) });
-            try chunk.emit(.{ .op = .jump, .operand = @intCast(loop_start) });
-            chunk.code.items[exit_jump].operand = @intCast(chunk.code.items.len);
-            for (break_targets.items[break_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(chunk.code.items.len);
-            break_targets.shrinkRetainingCapacity(break_first);
-            statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);
-            statement_index.* -= 1;
-            return;
-        }
+        const before_iter_len = chunk.code.items.len;
         try self.compileAstExpression(chunk, module, iterable, names);
-        try chunk.emit(.{ .op = .iterable });
-        try chunk.emit(.{ .op = .store_local, .operand = @intCast(collection_slot) });
-        try chunk.emit(.{ .op = .pop });
+        var mode: bytecode.IterLoopMode = .auto;
+        if (chunk.code.items.len > before_iter_len) {
+            const last_op = chunk.code.items[chunk.code.items.len - 1].op;
+            if (last_op == .dict_keys or last_op == .dict_values) {
+                mode = if (last_op == .dict_keys) .dict_keys else .dict_values;
+                _ = chunk.code.pop();
+                _ = chunk.source_map.pop();
+                _ = chunk.root_map.pop();
+            }
+        }
+        try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(collection_slot) });
         try chunk.emit(.{ .op = .constant, .operand = 0 });
-        try chunk.emit(.{ .op = .store_local, .operand = @intCast(index_slot) });
-        try chunk.emit(.{ .op = .pop });
-        const loop_start = chunk.code.items.len;
-        try chunk.emit(.{ .op = .load_local, .operand = @intCast(index_slot) });
-        try chunk.emit(.{ .op = .load_local, .operand = @intCast(collection_slot) });
-        try chunk.emit(.{ .op = .length });
-        try chunk.emit(.{ .op = .less });
-        const exit_jump = chunk.code.items.len;
-        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-        try chunk.emit(.{ .op = .load_local, .operand = @intCast(collection_slot) });
-        try chunk.emit(.{ .op = .load_local, .operand = @intCast(index_slot) });
-        try chunk.emit(.{ .op = .index });
+        try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(index_slot) });
         const target_slot = try helpers.localSlot(names, self.allocator, target);
-        try chunk.emit(.{ .op = .store_local, .operand = @intCast(target_slot) });
-        try chunk.emit(.{ .op = .pop });
+        const loop_id = try chunk.addIterLoop(.{
+            .collection_slot = @intCast(collection_slot),
+            .index_slot = @intCast(index_slot),
+            .target_slot = @intCast(target_slot),
+            .mode = mode,
+        });
+        try chunk.emit(.{ .op = .for_iter_next, .operand = @intCast(loop_id) });
+        const body_ip = chunk.code.items.len;
         const break_first = break_targets.items.len;
         const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
         const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
         try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
         try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
         _ = loops.pop();
-        const increment_start = chunk.code.items.len;
+        const back_ip = chunk.code.items.len;
         if (self.ast_state.continue_targets) |targets| {
-            for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(increment_start);
+            for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(back_ip);
             targets.shrinkRetainingCapacity(continue_first);
         }
-        try chunk.emit(.{ .op = .load_local, .operand = @intCast(index_slot) });
-        try chunk.emit(.{ .op = .constant, .operand = 1 });
-        try chunk.emit(.{ .op = .add });
-        try chunk.emit(.{ .op = .store_local, .operand = @intCast(index_slot) });
-        try chunk.emit(.{ .op = .pop });
-        try chunk.emit(.{ .op = .jump, .operand = @intCast(loop_start) });
-        chunk.code.items[exit_jump].operand = @intCast(chunk.code.items.len);
-        for (break_targets.items[break_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(chunk.code.items.len);
+        try chunk.emit(.{ .op = .for_iter_back, .operand = @intCast(loop_id) });
+        const exit_ip = chunk.code.items.len;
+        chunk.iter_loops.items[loop_id].body_ip = @intCast(body_ip);
+        chunk.iter_loops.items[loop_id].exit_ip = @intCast(exit_ip);
+        for (break_targets.items[break_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(exit_ip);
         break_targets.shrinkRetainingCapacity(break_first);
     } else if (std.mem.eql(u8, control.keyword, "if") or std.mem.eql(u8, control.keyword, "elif")) {
         const condition = control.condition orelse return error.InvalidExpression;
@@ -191,6 +112,60 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
     statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);
     if (control.else_count != 0) statement_index.* = @max(statement_index.*, control.else_first + control.else_count);
     statement_index.* -= 1;
+}
+
+fn lowerRangeLoop(
+    comptime CompileError: type,
+    self: anytype,
+    chunk: *bytecode.Chunk,
+    module: *const ast.Module,
+    control: anytype,
+    target: []const u8,
+    start_expr: ?ast.ExprId,
+    limit_expr: ast.ExprId,
+    step_expr: ?ast.ExprId,
+    names: *std.ArrayListUnmanaged([]const u8),
+    loops: *std.ArrayListUnmanaged(AstLoopContext),
+    break_targets: *std.ArrayListUnmanaged(usize),
+) CompileError!void {
+    const current_name = try generatedName(self, "__ast_range_current_{d}", .{names.items.len});
+    const limit_name = try generatedName(self, "__ast_range_limit_{d}", .{names.items.len});
+    const step_name = try generatedName(self, "__ast_range_step_{d}", .{names.items.len});
+    const current_slot = try helpers.localSlot(names, self.allocator, current_name);
+    const limit_slot = try helpers.localSlot(names, self.allocator, limit_name);
+    const step_slot = try helpers.localSlot(names, self.allocator, step_name);
+    if (start_expr) |expr| try self.compileAstExpression(chunk, module, expr, names) else try chunk.emit(.{ .op = .constant, .operand = 0 });
+    try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(current_slot) });
+    try self.compileAstExpression(chunk, module, limit_expr, names);
+    try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(limit_slot) });
+    if (step_expr) |expr| try self.compileAstExpression(chunk, module, expr, names) else try chunk.emit(.{ .op = .constant, .operand = 1 });
+    try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(step_slot) });
+    const target_slot = try helpers.localSlot(names, self.allocator, target);
+    const loop_id = try chunk.addRangeLoop(.{
+        .current_slot = @intCast(current_slot),
+        .limit_slot = @intCast(limit_slot),
+        .step_slot = @intCast(step_slot),
+        .target_slot = @intCast(target_slot),
+    });
+    try chunk.emit(.{ .op = .for_range_next, .operand = @intCast(loop_id) });
+    const body_ip = chunk.code.items.len;
+    const break_first = break_targets.items.len;
+    const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
+    const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+    try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
+    try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
+    _ = loops.pop();
+    const back_ip = chunk.code.items.len;
+    if (self.ast_state.continue_targets) |targets| {
+        for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(back_ip);
+        targets.shrinkRetainingCapacity(continue_first);
+    }
+    try chunk.emit(.{ .op = .for_range_back, .operand = @intCast(loop_id) });
+    const exit_ip = chunk.code.items.len;
+    chunk.range_loops.items[loop_id].body_ip = @intCast(body_ip);
+    chunk.range_loops.items[loop_id].exit_ip = @intCast(exit_ip);
+    for (break_targets.items[break_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(exit_ip);
+    break_targets.shrinkRetainingCapacity(break_first);
 }
 
 fn generatedName(self: anytype, comptime format: []const u8, args: anytype) ![]const u8 {

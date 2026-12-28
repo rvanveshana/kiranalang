@@ -59,3 +59,28 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
         try state_helpers.push(self, self.arrays[slot].items[@intCast(position)]);
     } else return error.InvalidInstruction;
 }
+
+pub fn dictGetOrContains(comptime Error: type, self: anytype, chunk: anytype, is_contains: bool, ip: *usize) Error!void {
+    if (self.stack_top < 2) return error.StackUnderflow;
+    const key = self.stack[self.stack_top - 1];
+    const handle = self.stack[self.stack_top - 2];
+    if (!is_contains and handle.handleKind() == .instance) {
+        const inst_slot = handle.handleIndex() orelse return error.InvalidInstruction;
+        if (inst_slot < self.instance_count) {
+            if (@import("kirana_bytecode").lookupMethod(chunk.classes.items, chunk.methods.items, self.instances[inst_slot].class_index, "get")) |m_fn| {
+                const fn_info = chunk.functions.items[m_fn];
+                if (fn_info.kwargs_index != null and fn_info.fixed_count == 1) {
+                    const empty_kw = try object_storage.newDict(self);
+                    try state_helpers.push(self, Value.fromHandle(.dictionary, empty_kw) catch return error.InvalidInstruction);
+                }
+                try @import("call_runtime.zig").invoke(self, .call_method, chunk, @intCast(m_fn), ip);
+                return;
+            }
+        }
+    }
+    const slot = value_runtime.dictSlot(handle) orelse return error.InvalidInstruction;
+    if (slot >= self.dict_count) return error.InvalidInstruction;
+    const result = collections.get(self.dicts[slot], key);
+    self.stack[self.stack_top - 2] = if (is_contains) Value.fromBool(result != null) else result orelse Value.nil();
+    self.stack_top -= 1;
+}

@@ -1,7 +1,6 @@
 const std = @import("std");
 const is_freestanding = @import("builtin").os.tag == .freestanding;
 const bytecode = @import("kirana_bytecode");
-const collections = @import("kirana_vm_collections");
 const RuntimeError = @import("errors.zig").RuntimeError;
 const Value = @import("kirana_vm_value").Value;
 const state_helpers = @import("state_helpers.zig");
@@ -26,7 +25,6 @@ const async_state = @import("kirana_async_state");
 const task_suspension = if (is_freestanding) struct {} else @import("task_suspension.zig");
 const integer = value_runtime.integer;
 const makeHandle = value_runtime.makeHandle;
-const dictSlot = value_runtime.dictSlot;
 
 pub const ResumableResult = union(enum) { suspended: Value, completed: Value };
 pub fn execute(self: anytype, chunk: *const bytecode.Chunk) RuntimeError!Value {
@@ -74,86 +72,123 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         self.handlers.clearRetainingCapacity();
         self.fault_ip = 0;
     }
+    const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
+    if (!has_hooks) return executeLoop(true, self, chunk, machine, ip_start, next_ip);
+    return executeLoop(false, self, chunk, machine, ip_start, next_ip);
+}
+
+fn runGcSafepoint(self: anytype) RuntimeError!void {
+    const before_gc = self.collector.collections;
+    try object_storage.refreshRoots(self);
+    self.collector.safepoint() catch return error.OutOfMemory;
+    if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
+}
+
+fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize) RuntimeError!ResumableResult {
     var ip: usize = ip_start;
     const code = chunk.code.items;
     const code_len = code.len;
     const floats = chunk.floats.items;
-    const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
-    var safepoint_ticks: u16 = 1023;
+    const range_loops = chunk.range_loops.items;
+    const iter_loops = chunk.iter_loops.items;
+    var safepoint_ticks: u16 = 4095;
     var quantum: usize = 0;
     while (ip < code_len) : (ip += 1) {
         errdefer {
             self.fault_ip = ip;
             if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
         }
-        if (has_hooks) {
+        if (!fast) {
             if (!is_freestanding) {
                 if (self.cooperative and try task_suspension.poll(self, &ip, next_ip, &quantum)) return .{ .suspended = Value.nil() };
             }
             if (self.debugger) |debugger| {
-                const before_gc = self.collector.collections;
-                try object_storage.refreshRoots(self);
-                self.collector.safepoint() catch return error.OutOfMemory;
-                if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
+                try runGcSafepoint(self);
                 const dbg_loc = if (ip < chunk.source_map.items.len) chunk.source_map.items[ip] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
                 if (debugger.onInstructionAt(ip, self.frame_top, dbg_loc.line, dbg_loc.source_id)) return error.DebuggerPaused;
             }
             self.fault_ip = ip;
             if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
             self.metrics.record();
-        } else if (safepoint_ticks == 0) {
-            if (self.collector.shouldCollect()) {
-                const before_gc = self.collector.collections;
-                try object_storage.refreshRoots(self);
-                self.collector.safepoint() catch return error.OutOfMemory;
-                if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
-            }
-            safepoint_ticks = 1023;
-        } else {
-            safepoint_ticks -= 1;
         }
 
-        const instruction = code[ip];
         const instruction_result: RuntimeError!void = blk: {
-            switch (instruction.op) {
+            sw: switch (code[ip].op) {
                 .constant => {
-                    if (self.stack_top < self.stack.len and instruction.operand >= Value.min_int and instruction.operand <= Value.max_int) {
-                        self.stack[self.stack_top] = Value.fromInt(instruction.operand);
+                    const opnd = code[ip].operand;
+                    if (self.stack_top < self.stack.len and opnd >= Value.min_int and opnd <= Value.max_int) {
+                        self.stack[self.stack_top] = Value.fromInt(opnd);
                         self.stack_top += 1;
-                        continue;
+                        if (fast) {
+                            ip += 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        }
+                        break :blk {};
                     }
-                    try state_helpers.push(self, try integer(instruction.operand));
+                    try state_helpers.push(self, try integer(opnd));
                 },
                 .load_local => {
+                    const opnd = code[ip].operand;
                     const locals = self.frames[self.frame_top].localsSlice();
-                    if (instruction.operand >= 0) {
-                        const slot: usize = @intCast(instruction.operand);
+                    if (opnd >= 0) {
+                        const slot: usize = @intCast(opnd);
                         if (slot < locals.len) {
                             const val = locals[slot];
                             if (val.handleKind() != .cell and self.stack_top < self.stack.len) {
                                 self.stack[self.stack_top] = val;
                                 self.stack_top += 1;
-                                continue;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
                             }
                         }
                     }
-                    try frame_access.loadLocal(RuntimeError, self, instruction.operand);
+                    try frame_access.loadLocal(RuntimeError, self, opnd);
                 },
                 .store_local => {
-                    if (instruction.operand >= 0 and self.stack_top > 0) {
-                        const slot: usize = @intCast(instruction.operand);
+                    const opnd = code[ip].operand;
+                    if (opnd >= 0 and self.stack_top > 0) {
+                        const slot: usize = @intCast(opnd);
                         const locals = self.frames[self.frame_top].localsSlice();
                         if (slot < locals.len and locals[slot].handleKind() != .cell) {
                             locals[slot] = self.stack[self.stack_top - 1];
-                            continue;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
                         }
                     }
-                    try frame_access.storeLocal(RuntimeError, self, instruction.operand);
+                    try frame_access.storeLocal(RuntimeError, self, opnd);
+                },
+                .store_local_pop => {
+                    const opnd = code[ip].operand;
+                    if (opnd >= 0 and self.stack_top > 0) {
+                        const slot: usize = @intCast(opnd);
+                        const locals = self.frames[self.frame_top].localsSlice();
+                        if (slot < locals.len and locals[slot].handleKind() != .cell) {
+                            locals[slot] = self.stack[self.stack_top - 1];
+                            self.stack_top -= 1;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
+                        }
+                    }
+                    try frame_access.storeLocal(RuntimeError, self, opnd);
+                    self.stack_top -= 1;
                 },
                 .pop => {
                     if (self.stack_top > 0) {
                         self.stack_top -= 1;
-                        continue;
+                        if (fast) {
+                            ip += 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        }
+                        break :blk {};
                     }
                     try stack_operations.discard(RuntimeError, self);
                 },
@@ -166,12 +201,20 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             if (sum >= Value.min_int and sum <= Value.max_int) {
                                 self.stack[self.stack_top - 2] = Value.fromInt(sum);
                                 self.stack_top -= 1;
-                                continue;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
                             }
                         } else if (lhs.isFloat() and rhs.isFloat()) {
                             self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() + rhs.asFloat());
                             self.stack_top -= 1;
-                            continue;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .add, &ip);
@@ -185,12 +228,20 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             if (diff >= Value.min_int and diff <= Value.max_int) {
                                 self.stack[self.stack_top - 2] = Value.fromInt(diff);
                                 self.stack_top -= 1;
-                                continue;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
                             }
                         } else if (lhs.isFloat() and rhs.isFloat()) {
                             self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() - rhs.asFloat());
                             self.stack_top -= 1;
-                            continue;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .subtract, &ip);
@@ -204,12 +255,20 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             if (mul[1] == 0 and mul[0] >= Value.min_int and mul[0] <= Value.max_int) {
                                 self.stack[self.stack_top - 2] = Value.fromInt(mul[0]);
                                 self.stack_top -= 1;
-                                continue;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
                             }
                         } else if (lhs.isFloat() and rhs.isFloat()) {
                             self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() * rhs.asFloat());
                             self.stack_top -= 1;
-                            continue;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
                         }
                     }
                     try arithmetic_operations.binary(RuntimeError, self, .multiply, &ip);
@@ -221,107 +280,298 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         if (lhs.isInt() and rhs.isInt()) {
                             const r = rhs.asInt();
                             if (r != 0) {
-                                const rem = @rem(lhs.asInt(), r);
-                                self.stack[self.stack_top - 2] = Value.fromInt(rem);
+                                self.stack[self.stack_top - 2] = Value.fromInt(@rem(lhs.asInt(), r));
                                 self.stack_top -= 1;
-                                continue;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
                             }
                         }
                     }
-                    if (try arithmetic_operations.modulo(RuntimeError, self, &ip)) continue;
+                    _ = try arithmetic_operations.modulo(RuntimeError, self, &ip);
                 },
-                .less => {
+                .divide => {
                     if (self.stack_top >= 2) {
                         const lhs = self.stack[self.stack_top - 2];
                         const rhs = self.stack[self.stack_top - 1];
                         if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() < rhs.asInt());
-                            self.stack_top -= 1;
-                            continue;
+                            const r = rhs.asInt();
+                            if (r != 0) {
+                                const q = @divTrunc(lhs.asInt(), r);
+                                if (q >= Value.min_int and q <= Value.max_int) {
+                                    self.stack[self.stack_top - 2] = Value.fromInt(q);
+                                    self.stack_top -= 1;
+                                    if (fast) {
+                                        ip += 1;
+                                        if (ip < code_len) continue :sw code[ip].op;
+                                    }
+                                    break :blk {};
+                                }
+                            }
                         } else if (lhs.isFloat() and rhs.isFloat()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() < rhs.asFloat());
-                            self.stack_top -= 1;
-                            continue;
+                            const r = rhs.asFloat();
+                            if (r != 0.0) {
+                                self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() / r);
+                                self.stack_top -= 1;
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
+                            }
                         }
                     }
-                    try arithmetic_operations.compare(RuntimeError, self, .less, &ip);
+                    try arithmetic_operations.binary(RuntimeError, self, .divide, &ip);
                 },
-                .less_equal => {
+                .less, .less_equal, .greater, .greater_equal, .equal, .not_equal => |cmp_op| {
                     if (self.stack_top >= 2) {
                         const lhs = self.stack[self.stack_top - 2];
                         const rhs = self.stack[self.stack_top - 1];
                         if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() <= rhs.asInt());
+                            const a = lhs.asInt();
+                            const b = rhs.asInt();
+                            const res = switch (cmp_op) {
+                                .less => a < b,
+                                .less_equal => a <= b,
+                                .greater => a > b,
+                                .greater_equal => a >= b,
+                                .equal => a == b,
+                                .not_equal => a != b,
+                                else => unreachable,
+                            };
+                            self.stack[self.stack_top - 2] = Value.fromBool(res);
                             self.stack_top -= 1;
-                            continue;
-                        } else if (lhs.isFloat() and rhs.isFloat()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() <= rhs.asFloat());
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
+                        } else if (lhs.isFloat() and rhs.isFloat() and cmp_op != .equal and cmp_op != .not_equal) {
+                            const a = lhs.asFloat();
+                            const b = rhs.asFloat();
+                            const res = switch (cmp_op) {
+                                .less => a < b,
+                                .less_equal => a <= b,
+                                .greater => a > b,
+                                .greater_equal => a >= b,
+                                else => unreachable,
+                            };
+                            self.stack[self.stack_top - 2] = Value.fromBool(res);
                             self.stack_top -= 1;
-                            continue;
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
                         }
                     }
-                    try arithmetic_operations.compare(RuntimeError, self, .less_equal, &ip);
-                },
-                .greater => {
-                    if (self.stack_top >= 2) {
-                        const lhs = self.stack[self.stack_top - 2];
-                        const rhs = self.stack[self.stack_top - 1];
-                        if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() > rhs.asInt());
-                            self.stack_top -= 1;
-                            continue;
-                        } else if (lhs.isFloat() and rhs.isFloat()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() > rhs.asFloat());
-                            self.stack_top -= 1;
-                            continue;
-                        }
-                    }
-                    try arithmetic_operations.compare(RuntimeError, self, .greater, &ip);
-                },
-                .greater_equal => {
-                    if (self.stack_top >= 2) {
-                        const lhs = self.stack[self.stack_top - 2];
-                        const rhs = self.stack[self.stack_top - 1];
-                        if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() >= rhs.asInt());
-                            self.stack_top -= 1;
-                            continue;
-                        } else if (lhs.isFloat() and rhs.isFloat()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asFloat() >= rhs.asFloat());
-                            self.stack_top -= 1;
-                            continue;
-                        }
-                    }
-                    try arithmetic_operations.compare(RuntimeError, self, .greater_equal, &ip);
+                    try arithmetic_operations.compare(RuntimeError, self, cmp_op, &ip);
                 },
                 .jump => {
-                    if (instruction.operand > 0 and instruction.operand < @as(i64, @intCast(code_len))) {
-                        ip = @as(usize, @intCast(instruction.operand)) - 1;
-                        continue;
+                    const opnd = code[ip].operand;
+                    if (opnd >= 0 and opnd < @as(i64, @intCast(code_len))) {
+                        const target: usize = @intCast(opnd);
+                        if (fast) {
+                            if (target <= ip) {
+                                if (safepoint_ticks == 0) {
+                                    if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                    safepoint_ticks = 4095;
+                                } else safepoint_ticks -= 1;
+                            }
+                            ip = target;
+                            continue :sw code[ip].op;
+                        }
+                        if (target > 0) {
+                            ip = target - 1;
+                            break :blk {};
+                        }
                     }
-                    try control_flow.jump(RuntimeError, instruction.operand, &ip, code_len);
+                    try control_flow.jump(RuntimeError, opnd, &ip, code_len);
                 },
                 .jump_if_false => {
-                    if (self.stack_top > 0 and instruction.operand > 0 and instruction.operand < @as(i64, @intCast(code_len))) {
+                    const opnd = code[ip].operand;
+                    if (self.stack_top > 0 and opnd > 0 and opnd < @as(i64, @intCast(code_len))) {
                         const cond = self.stack[self.stack_top - 1];
                         self.stack_top -= 1;
-                        if (!cond.truthy()) ip = @as(usize, @intCast(instruction.operand)) - 1;
-                        continue;
+                        if (fast) {
+                            ip = if (!cond.truthy()) @intCast(opnd) else ip + 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                            break :blk {};
+                        }
+                        if (!cond.truthy()) ip = @as(usize, @intCast(opnd)) - 1;
+                        break :blk {};
                     }
-                    try control_flow.jumpIfFalse(RuntimeError, self, instruction.operand, &ip, code_len);
+                    try control_flow.jumpIfFalse(RuntimeError, self, opnd, &ip, code_len);
+                },
+                .for_range_next => {
+                    const info = range_loops[@intCast(code[ip].operand)];
+                    if (try range_operations.rangeStep(RuntimeError, self, info, true)) {
+                        if (fast) {
+                            ip += 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        }
+                    } else {
+                        if (fast) {
+                            ip = info.exit_ip;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        } else {
+                            ip = @as(usize, info.exit_ip) - 1;
+                        }
+                    }
+                },
+                .for_range_back => {
+                    const info = range_loops[@intCast(code[ip].operand)];
+                    const locals = self.frames[self.frame_top].localsSlice();
+                    const cur_v = locals[info.current_slot];
+                    const lim_v = locals[info.limit_slot];
+                    const step_v = locals[info.step_slot];
+                    if (cur_v.isInt() and lim_v.isInt() and step_v.isInt() and locals[info.target_slot].handleKind() != .cell) {
+                        const cur = cur_v.asInt();
+                        const lim = lim_v.asInt();
+                        const inc = step_v.asInt();
+                        if (if (inc >= 0) cur < lim else cur > lim) {
+                            const next = cur + inc;
+                            if (next >= Value.min_int and next <= Value.max_int) {
+                                locals[info.target_slot] = cur_v;
+                                locals[info.current_slot] = Value.fromInt(next);
+                                if (fast) {
+                                    if (safepoint_ticks == 0) {
+                                        if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                        safepoint_ticks = 4095;
+                                    } else safepoint_ticks -= 1;
+                                    ip = info.body_ip;
+                                    continue :sw code[ip].op;
+                                }
+                                ip = @as(usize, info.body_ip) - 1;
+                                break :blk {};
+                            }
+                        } else {
+                            if (fast) {
+                                ip += 1;
+                                if (ip < code_len) continue :sw code[ip].op;
+                            }
+                            break :blk {};
+                        }
+                    }
+                    if (try range_operations.rangeStep(RuntimeError, self, info, false)) {
+                        if (fast) {
+                            ip = info.body_ip;
+                            continue :sw code[ip].op;
+                        }
+                        ip = @as(usize, info.body_ip) - 1;
+                    }
+                },
+                .for_iter_next => {
+                    const info = iter_loops[@intCast(code[ip].operand)];
+                    if (try range_operations.iterStep(RuntimeError, self, info, true)) {
+                        if (fast) {
+                            ip += 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        }
+                    } else {
+                        if (fast) {
+                            ip = info.exit_ip;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        } else {
+                            ip = @as(usize, info.exit_ip) - 1;
+                        }
+                    }
+                },
+                .for_iter_back => {
+                    const info = iter_loops[@intCast(code[ip].operand)];
+                    const locals = self.frames[self.frame_top].localsSlice();
+                    if (locals[info.target_slot].handleKind() != .cell) {
+                        const col = locals[info.collection_slot];
+                        const idx_v = locals[info.index_slot];
+                        if (idx_v.isInt()) {
+                            const idx_i = idx_v.asInt();
+                            if (info.mode == .auto) {
+                                if (value_runtime.arraySlot(col)) |slot| {
+                                    const arr = self.arrays[slot];
+                                    const pos: usize = @intCast(idx_i);
+                                    if (pos < arr.len) {
+                                        locals[info.target_slot] = arr.items[pos];
+                                        locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
+                                        if (fast) {
+                                            if (safepoint_ticks == 0) {
+                                                if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                                safepoint_ticks = 4095;
+                                            } else safepoint_ticks -= 1;
+                                            ip = info.body_ip;
+                                            continue :sw code[ip].op;
+                                        }
+                                        ip = @as(usize, info.body_ip) - 1;
+                                        break :blk {};
+                                    }
+                                    if (fast) {
+                                        ip += 1;
+                                        if (ip < code_len) continue :sw code[ip].op;
+                                    }
+                                    break :blk {};
+                                } else if (col.handleKind() == .string) {
+                                    const bytes = self.strings.items[col.handleIndex().?].bytes;
+                                    const pos: usize = @intCast(idx_i);
+                                    if (pos < bytes.len and bytes[pos] < 0x80) {
+                                        locals[info.target_slot] = Value.fromInt(bytes[pos]);
+                                        locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
+                                        if (fast) {
+                                            if (safepoint_ticks == 0) {
+                                                if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                                safepoint_ticks = 4095;
+                                            } else safepoint_ticks -= 1;
+                                            ip = info.body_ip;
+                                            continue :sw code[ip].op;
+                                        }
+                                        ip = @as(usize, info.body_ip) - 1;
+                                        break :blk {};
+                                    }
+                                }
+                            }
+                            if (col.handleKind() == .dictionary) {
+                                const d = self.dicts[col.handleIndex().?];
+                                var pos: usize = @intCast(idx_i);
+                                const occ = d.occupied;
+                                while (pos < occ.len and !occ[pos]) : (pos += 1) {}
+                                if (pos < occ.len) {
+                                    locals[info.target_slot] = if (info.mode == .dict_values) d.values[pos] else d.keys[pos];
+                                    locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
+                                    if (fast) {
+                                        if (safepoint_ticks == 0) {
+                                            if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                            safepoint_ticks = 4095;
+                                        } else safepoint_ticks -= 1;
+                                        ip = info.body_ip;
+                                        continue :sw code[ip].op;
+                                    }
+                                    ip = @as(usize, info.body_ip) - 1;
+                                    break :blk {};
+                                }
+                                if (fast) {
+                                    ip += 1;
+                                    if (ip < code_len) continue :sw code[ip].op;
+                                }
+                                break :blk {};
+                            }
+                        }
+                    }
+                    if (try range_operations.iterStep(RuntimeError, self, info, false)) {
+                        if (fast) {
+                            ip = info.body_ip;
+                            continue :sw code[ip].op;
+                        }
+                        ip = @as(usize, info.body_ip) - 1;
+                    }
                 },
                 .host_call => {
+                    const opnd = code[ip].operand;
                     if (is_freestanding) {
-                        @import("wasm_host_calls.zig").invoke(self, instruction.operand) catch |err| break :blk err;
-                    } else if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) {
+                        @import("wasm_host_calls.zig").invoke(self, opnd) catch |err| break :blk err;
+                    } else if (@import("host_calls.zig").invoke(self, opnd, ip, next_ip) catch |err| break :blk err) {
                         return .{ .suspended = Value.nil() };
                     }
-                    if (self.collector.external_bytes >= self.collector.byte_threshold) {
-                        const before_gc = self.collector.collections;
-                        try object_storage.refreshRoots(self);
-                        self.collector.safepoint() catch return error.OutOfMemory;
-                        if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
-                    }
+                    if (self.collector.external_bytes >= self.collector.byte_threshold) try runGcSafepoint(self);
                 },
                 .halt => {
                     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];
@@ -331,62 +581,44 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .suspend_point => {
                     if (machine) |state| {
                         const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];
-                        state.yieldValue(ip, @intCast(@max(instruction.operand, 0)), value) catch |err| return machineError(err);
+                        state.yieldValue(ip, @intCast(@max(code[ip].operand, 0)), value) catch |err| return machineError(err);
                         if (next_ip) |resume_ip| resume_ip.* = ip + 1;
                         return .{ .suspended = value };
                     }
                 },
                 .make_float => {
-                    if (instruction.operand >= 0 and instruction.operand < @as(i64, @intCast(floats.len)) and self.stack_top < self.stack.len) {
-                        self.stack[self.stack_top] = Value.fromFloat(floats[@intCast(instruction.operand)]);
+                    const opnd = code[ip].operand;
+                    if (opnd >= 0 and opnd < @as(i64, @intCast(floats.len)) and self.stack_top < self.stack.len) {
+                        self.stack[self.stack_top] = Value.fromFloat(floats[@intCast(opnd)]);
                         self.stack_top += 1;
-                        continue;
+                        if (fast) {
+                            ip += 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                        }
+                        break :blk {};
                     }
-                    if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(floats.len))) return error.InvalidInstruction;
-                    try state_helpers.push(self, Value.fromFloat(floats[@intCast(instruction.operand)]));
+                    if (opnd < 0 or opnd >= @as(i64, @intCast(floats.len))) return error.InvalidInstruction;
+                    try state_helpers.push(self, Value.fromFloat(floats[@intCast(opnd)]));
                 },
                 .true_value => try state_helpers.push(self, Value.fromBool(true)),
                 .false_value => try state_helpers.push(self, Value.fromBool(false)),
                 .none_value => try state_helpers.push(self, Value.nil()),
-                .make_string => try string_construction.string(RuntimeError, self, instruction.operand, chunk.strings.items),
-                .make_exception => {
-                    if (self.stack_top == 0) return error.StackUnderflow;
-                    const name_value = self.stack[self.stack_top - 1];
-                    const name = self.stringSlice(name_value) orelse return error.TypeGuardFailed;
-                    const slot = object_storage.newException(self, name) catch return error.OutOfMemory;
-                    self.stack_top -= 1;
-                    try state_helpers.push(self, Value.fromHandle(.exception, slot) catch return error.InvalidInstruction);
-                },
-                .make_format => try string_construction.format(RuntimeError, self, instruction.operand, chunk.formats.items),
+                .make_string => try string_construction.string(RuntimeError, self, code[ip].operand, chunk.strings.items),
+                .make_exception => try construction.exception(RuntimeError, self),
+                .make_format => try string_construction.format(RuntimeError, self, code[ip].operand, chunk.formats.items),
                 .make_function => {
-                    if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
-                    try state_helpers.push(self, try makeHandle(.function, @intCast(instruction.operand)));
+                    const opnd = code[ip].operand;
+                    if (opnd < 0 or opnd >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
+                    try state_helpers.push(self, try makeHandle(.function, @intCast(opnd)));
                 },
-                .make_instance => try construction.instance(RuntimeError, self, instruction.operand, chunk.classes.items.len),
-                .get_property => try collection_access.getProperty(RuntimeError, self, instruction.operand),
-                .set_property => try collection_access.setProperty(RuntimeError, self, instruction.operand),
-                .load_local_ref => try frame_access.loadLocalRef(RuntimeError, self, instruction.operand),
-                .load_capture => try frame_access.loadCapture(RuntimeError, self, instruction.operand),
-                .load_capture_ref => try frame_access.loadCaptureRef(RuntimeError, self, instruction.operand),
-                .store_capture => try frame_access.storeCapture(RuntimeError, self, instruction.operand),
-                .make_closure => {
-                    if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
-                    const function_index: usize = @intCast(instruction.operand);
-                    const count = chunk.functions.items[function_index].capture_count;
-                    if (self.stack_top < count) return error.StackUnderflow;
-                    const slot = try object_storage.newClosure(self, function_index, count);
-                    for (0..count) |capture| {
-                        const value = self.stack[self.stack_top - count + capture];
-                        if (value.handleKind() == .cell) {
-                            self.closures[slot].captures[capture] = value;
-                        } else {
-                            const cell = try object_storage.newCell(self, value);
-                            self.closures[slot].captures[capture] = try makeHandle(.cell, cell);
-                        }
-                    }
-                    self.stack_top -= count;
-                    try state_helpers.push(self, try makeHandle(.closure, slot));
-                },
+                .make_instance => try construction.instance(RuntimeError, self, code[ip].operand, chunk.classes.items.len),
+                .get_property => try collection_access.getProperty(RuntimeError, self, code[ip].operand),
+                .set_property => try collection_access.setProperty(RuntimeError, self, code[ip].operand),
+                .load_local_ref => try frame_access.loadLocalRef(RuntimeError, self, code[ip].operand),
+                .load_capture => try frame_access.loadCapture(RuntimeError, self, code[ip].operand),
+                .load_capture_ref => try frame_access.loadCaptureRef(RuntimeError, self, code[ip].operand),
+                .store_capture => try frame_access.storeCapture(RuntimeError, self, code[ip].operand),
+                .make_closure => try construction.closure(RuntimeError, self, code[ip].operand, chunk.functions.items),
                 .box_dynamic => {},
                 .unbox_integer, .guard_integer => try stack_operations.guardInteger(RuntimeError, self),
                 .sleep => {
@@ -400,8 +632,9 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 },
                 .spawn => {
                     if (is_freestanding) return error.InvalidInstruction;
-                    if (instruction.operand < 0) return error.InvalidInstruction;
-                    const arity: usize = @intCast(instruction.operand);
+                    const opnd = code[ip].operand;
+                    if (opnd < 0) return error.InvalidInstruction;
+                    const arity: usize = @intCast(opnd);
                     if (self.stack_top < arity + 1) return error.StackUnderflow;
                     const callee = self.stack[self.stack_top - arity - 1];
                     const future = @import("tasks.zig").spawnCallable(self, chunk, callee, self.stack[self.stack_top - arity .. self.stack_top]) catch |err| break :blk err;
@@ -412,18 +645,18 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (is_freestanding) return error.InvalidInstruction;
                     if (task_suspension.wait(self, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
                 },
-                .make_array, .make_tuple, .make_set => {
-                    try construction.collection(RuntimeError, self, instruction.operand, instruction.op == .make_tuple, instruction.op == .make_set);
+                .make_array, .make_tuple, .make_set => |col_op| {
+                    try construction.collection(RuntimeError, self, code[ip].operand, col_op == .make_tuple, col_op == .make_set);
                 },
-                .make_dict => try construction.dictionary(RuntimeError, self, instruction.operand),
+                .make_dict => try construction.dictionary(RuntimeError, self, code[ip].operand),
                 .index => try collection_access.index(RuntimeError, self),
                 .slice => try slicing.slice(RuntimeError, self),
                 .store_index => try collection_mutation.storeIndex(RuntimeError, self),
                 .length => try value_operations.length(RuntimeError, self),
                 .iterable => try value_operations.iterable(RuntimeError, self),
                 .type_query => try value_operations.typeQuery(RuntimeError, self),
-                .string_lower, .string_upper, .string_strip => {
-                    const operation: string_operations.Transform = if (instruction.op == .string_lower) .lower else if (instruction.op == .string_upper) .upper else .strip;
+                .string_lower, .string_upper, .string_strip => |str_op| {
+                    const operation: string_operations.Transform = if (str_op == .string_lower) .lower else if (str_op == .string_upper) .upper else .strip;
                     try string_operations.transform(RuntimeError, self, operation);
                 },
                 .string_find => try string_operations.find(RuntimeError, self),
@@ -435,181 +668,29 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .remove_collection => try collection_mutation.remove(RuntimeError, self),
                 .contains_collection => try collection_mutation.contains(RuntimeError, self),
                 .clear_collection => try collection_mutation.clear(RuntimeError, self),
-                .pop_collection => try collection_mutation.pop(RuntimeError, self, instruction.operand),
+                .pop_collection => try collection_mutation.pop(RuntimeError, self, code[ip].operand),
                 .count_collection => try collection_mutation.count(RuntimeError, self),
-                .reverse_collection, .sort_collection => {
-                    try collection_mutation.reverseOrSort(RuntimeError, self, instruction.op == .reverse_collection);
-                },
-                .dict_get, .dict_contains => {
-                    if (self.stack_top < 2) return error.StackUnderflow;
-                    const key = self.stack[self.stack_top - 1];
-                    const handle = self.stack[self.stack_top - 2];
-                    if (instruction.op == .dict_get and handle.handleKind() == .instance) {
-                        const inst_slot = handle.handleIndex() orelse return error.InvalidInstruction;
-                        if (inst_slot < self.instance_count) {
-                            if (bytecode.lookupMethod(chunk.classes.items, chunk.methods.items, self.instances[inst_slot].class_index, "get")) |m_fn| {
-                                const fn_info = chunk.functions.items[m_fn];
-                                if (fn_info.kwargs_index != null and fn_info.fixed_count == 1) {
-                                    const empty_kw = try object_storage.newDict(self);
-                                    try state_helpers.push(self, Value.fromHandle(.dictionary, empty_kw) catch return error.InvalidInstruction);
-                                }
-                                try doCall(self, .call_method, chunk, @intCast(m_fn), &ip);
-                                continue;
-                            }
-                        }
-                    }
-                    const slot = dictSlot(handle) orelse return error.InvalidInstruction;
-                    if (slot >= self.dict_count) return error.InvalidInstruction;
-                    const result = collections.get(self.dicts[slot], key);
-                    self.stack[self.stack_top - 2] = if (instruction.op == .dict_contains) Value.fromBool(result != null) else result orelse Value.nil();
-                    self.stack_top -= 1;
-                },
+                .reverse_collection, .sort_collection => |rs_op| try collection_mutation.reverseOrSort(RuntimeError, self, rs_op == .reverse_collection),
+                .dict_get, .dict_contains => |dict_op| try collection_access.dictGetOrContains(RuntimeError, self, chunk, dict_op == .dict_contains, &ip),
                 .dict_put => try collection_mutation.dictPut(RuntimeError, self),
                 .dict_remove => try collection_mutation.dictRemove(RuntimeError, self),
-                .dict_keys, .dict_values, .dict_items => try collection_views.dictView(RuntimeError, self, instruction.op),
-                .set_union, .set_intersection, .set_difference => {
-                    try collection_mutation.setOperation(RuntimeError, self, instruction.op == .set_union, instruction.op == .set_intersection);
-                },
-                .range_condition => {
-                    if (self.stack_top >= 3) {
-                        const step_v = self.stack[self.stack_top - 1];
-                        const lim_v = self.stack[self.stack_top - 2];
-                        const cur_v = self.stack[self.stack_top - 3];
-                        if (step_v.isInt() and lim_v.isInt() and cur_v.isInt()) {
-                            const sv = step_v.asInt();
-                            self.stack[self.stack_top - 3] = Value.fromBool(if (sv < 0) cur_v.asInt() > lim_v.asInt() else cur_v.asInt() < lim_v.asInt());
-                            self.stack_top -= 2;
-                            continue;
-                        }
-                    }
-                    try range_operations.condition(RuntimeError, self);
-                },
-                .range_step => {
-                    if (instruction.operand >= 0) {
-                        const enc: u64 = @intCast(instruction.operand);
-                        const cur_slot: usize = @intCast(enc >> 32);
-                        const step_slot: usize = @intCast(enc & 0xffffffff);
-                        const locals = self.frames[self.frame_top].localsSlice();
-                        if (cur_slot < locals.len and step_slot < locals.len) {
-                            const cur_v = locals[cur_slot];
-                            const step_v = locals[step_slot];
-                            if (cur_v.isInt() and step_v.isInt()) {
-                                const next_v = cur_v.asInt() + step_v.asInt();
-                                if (next_v >= Value.min_int and next_v <= Value.max_int) {
-                                    locals[cur_slot] = Value.fromInt(next_v);
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                    try range_operations.step(RuntimeError, self, instruction.operand);
-                },
+                .dict_keys, .dict_values, .dict_items => |dv_op| try collection_views.dictView(RuntimeError, self, dv_op),
+                .set_union, .set_intersection, .set_difference => |set_op| try collection_mutation.setOperation(RuntimeError, self, set_op == .set_union, set_op == .set_intersection),
+                .range_condition => try range_operations.condition(RuntimeError, self),
+                .range_step => try range_operations.step(RuntimeError, self, code[ip].operand),
                 .dup => try stack_operations.duplicate(RuntimeError, self),
                 .guard_float => try stack_operations.guardFloat(RuntimeError, self),
                 .guard_boolean => try stack_operations.guardBoolean(RuntimeError, self),
                 .guard_string => try stack_operations.guardString(RuntimeError, self),
-                .raise_value => try exceptions.raiseValue(RuntimeError, self, &ip, chunk.code.items.len),
+                .raise_value => try exceptions.raiseValue(RuntimeError, self, &ip, code_len),
                 .exception_match => try exceptions.matchType(self, chunk),
-                .print => {
-                    if (self.stack_top == 0) return error.StackUnderflow;
-                    const value = self.stack[self.stack_top - 1];
-                    self.stack_top -= 1;
-                    var tmp: [64]u8 = undefined;
-                    var owned_buf: std.ArrayListUnmanaged(u8) = .empty;
-                    defer owned_buf.deinit(self.allocator);
-                    const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
-                        const slot = value.handleIndex().?;
-                        if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                        break :blk_s self.strings.items[slot].bytes;
-                    } else if (value.isInt())
-                        std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
-                    else if (value.isBool())
-                        (if (value.asBool()) "true" else "false")
-                    else if (value.isFloat())
-                        std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
-                    else if (value.isNil())
-                        "none"
-                    else blk_f: {
-                        try @import("conversions.zig").formatValueInto(self, &owned_buf, value, 0);
-                        break :blk_f owned_buf.items;
-                    };
-                    if (self.output_buffer != null or self.output_hook != null) {
-                        if (self.output_hook) |hook| {
-                            hook(slice);
-                            hook("\n");
-                        }
-                        if (self.output_buffer) |buf| {
-                            buf.appendSlice(self.allocator, slice) catch return error.OutOfMemory;
-                            buf.append(self.allocator, '\n') catch return error.OutOfMemory;
-                        }
-                    } else if (!is_freestanding) {
-                        if (self.host_io) |io| {
-                            var stdout_file = std.Io.File.stdout();
-                            var out_buf: [512]u8 = undefined;
-                            var w = stdout_file.writer(io, &out_buf);
-                            w.interface.writeAll(slice) catch {};
-                            w.interface.writeByte('\n') catch {};
-                            w.interface.flush() catch {};
-                        } else {
-                            std.debug.print("{s}\n", .{slice});
-                        }
-                    }
-                    self.pub_printed = true;
-                },
-                .divide => {
-                    if (self.stack_top >= 2) {
-                        const lhs = self.stack[self.stack_top - 2];
-                        const rhs = self.stack[self.stack_top - 1];
-                        if (lhs.isInt() and rhs.isInt()) {
-                            const r = rhs.asInt();
-                            if (r != 0) {
-                                const q = @divTrunc(lhs.asInt(), r);
-                                if (q >= Value.min_int and q <= Value.max_int) {
-                                    self.stack[self.stack_top - 2] = Value.fromInt(q);
-                                    self.stack_top -= 1;
-                                    continue;
-                                }
-                            }
-                        } else if (lhs.isFloat() and rhs.isFloat()) {
-                            const r = rhs.asFloat();
-                            if (r != 0.0) {
-                                self.stack[self.stack_top - 2] = Value.fromFloat(lhs.asFloat() / r);
-                                self.stack_top -= 1;
-                                continue;
-                            }
-                        }
-                    }
-                    try arithmetic_operations.binary(RuntimeError, self, .divide, &ip);
-                },
+                .print => try @import("conversions.zig").printTop(self, is_freestanding),
                 .negate => try stack_operations.negate(RuntimeError, self),
                 .not => try stack_operations.logicalNot(RuntimeError, self),
-                .equal => {
-                    if (self.stack_top >= 2) {
-                        const lhs = self.stack[self.stack_top - 2];
-                        const rhs = self.stack[self.stack_top - 1];
-                        if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() == rhs.asInt());
-                            self.stack_top -= 1;
-                            continue;
-                        }
-                    }
-                    try arithmetic_operations.compare(RuntimeError, self, .equal, &ip);
-                },
-                .not_equal => {
-                    if (self.stack_top >= 2) {
-                        const lhs = self.stack[self.stack_top - 2];
-                        const rhs = self.stack[self.stack_top - 1];
-                        if (lhs.isInt() and rhs.isInt()) {
-                            self.stack[self.stack_top - 2] = Value.fromBool(lhs.asInt() != rhs.asInt());
-                            self.stack_top -= 1;
-                            continue;
-                        }
-                    }
-                    try arithmetic_operations.compare(RuntimeError, self, .not_equal, &ip);
-                },
                 .call => {
-                    if (!has_hooks and instruction.operand >= 0) {
-                        const fn_idx: usize = @intCast(instruction.operand);
+                    const opnd = code[ip].operand;
+                    if (fast and opnd >= 0) {
+                        const fn_idx: usize = @intCast(opnd);
                         if (fn_idx < chunk.functions.items.len and self.frame_top + 1 < self.frames.len) {
                             const function = chunk.functions.items[fn_idx];
                             if (self.stack_top >= function.arity and function.arity <= @import("frames.zig").inline_local_capacity and function.entry > 0) {
@@ -635,15 +716,19 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                                     self.trace[self.trace_count] = .{ .function = function.name, .instruction = function.entry };
                                     self.trace_count += 1;
                                 }
-                                ip = function.entry - 1;
-                                continue;
+                                if (safepoint_ticks == 0) {
+                                    if (self.collector.shouldCollect()) try runGcSafepoint(self);
+                                    safepoint_ticks = 4095;
+                                } else safepoint_ticks -= 1;
+                                ip = function.entry;
+                                continue :sw code[ip].op;
                             }
                         }
                     }
-                    try doCall(self, .call, chunk, instruction.operand, &ip);
+                    try doCall(self, .call, chunk, opnd, &ip);
                 },
                 .return_value => {
-                    if (!has_hooks and self.frame_top > 0 and self.stack_top > 0) {
+                    if (fast and self.frame_top > 0 and self.stack_top > 0) {
                         const frame = &self.frames[self.frame_top];
                         if (frame.heap_locals.len == 0) {
                             const ret_val = self.stack[self.stack_top - 1];
@@ -658,8 +743,9 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             }
                             self.stack_top = old_base + 1;
                             self.stack[old_base] = ret_val;
-                            ip = return_ip;
-                            continue;
+                            ip = return_ip + 1;
+                            if (ip < code_len) continue :sw code[ip].op;
+                            break :blk {};
                         }
                     }
                     if (try control_flow.returnValue(RuntimeError, self, &ip)) |value| {
@@ -667,12 +753,12 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                         return .{ .completed = value };
                     }
                 },
-                .logic_and, .logic_or => try arithmetic_operations.compare(RuntimeError, self, instruction.op, &ip),
-                .try_begin => try exceptions.begin(RuntimeError, self, instruction.operand, code_len),
+                .logic_and, .logic_or => |logic_op| try arithmetic_operations.compare(RuntimeError, self, logic_op, &ip),
+                .try_begin => try exceptions.begin(RuntimeError, self, code[ip].operand, code_len),
                 .try_end => exceptions.end(self),
-                .call_method => try doCall(self, .call_method, chunk, instruction.operand, &ip),
-                .call_super => try doCall(self, .call_super, chunk, instruction.operand, &ip),
-                .call_value => try doCall(self, .call_value, chunk, instruction.operand, &ip),
+                .call_method => try doCall(self, .call_method, chunk, code[ip].operand, &ip),
+                .call_super => try doCall(self, .call_super, chunk, code[ip].operand, &ip),
+                .call_value => try doCall(self, .call_value, chunk, code[ip].operand, &ip),
             }
             break :blk {};
         };

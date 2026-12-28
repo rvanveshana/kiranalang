@@ -22,6 +22,16 @@ pub const Optimizer = struct {
             if (function.entry >= count) return error.InvalidInstruction;
             targets[function.entry] = true;
         }
+        for (chunk.range_loops.items) |loop_info| {
+            if (loop_info.body_ip >= count or loop_info.exit_ip >= count) return error.InvalidJump;
+            targets[loop_info.body_ip] = true;
+            targets[loop_info.exit_ip] = true;
+        }
+        for (chunk.iter_loops.items) |loop_info| {
+            if (loop_info.body_ip >= count or loop_info.exit_ip >= count) return error.InvalidJump;
+            targets[loop_info.body_ip] = true;
+            targets[loop_info.exit_ip] = true;
+        }
         var stats = OptimizationStats{};
         var read: usize = 0;
         var write: usize = 0;
@@ -37,6 +47,13 @@ pub const Optimizer = struct {
                 read += 2;
                 stats.removed_pops += 1;
                 continue;
+            }
+            if (read + 1 < count and !targets[read + 1] and a.op == .store_local and
+                chunk.code.items[read + 1].op == .pop)
+            {
+                replacement = .{ .op = .store_local_pop, .operand = a.operand };
+                consumed = 2;
+                stats.removed_pops += 1;
             }
             if (read + 2 < count and !targets[read + 1] and !targets[read + 2] and
                 a.op == .constant and chunk.code.items[read + 1].op == .constant)
@@ -73,6 +90,14 @@ pub const Optimizer = struct {
             else => {},
         };
         for (chunk.functions.items) |*function| function.entry = relocation[function.entry];
+        for (chunk.range_loops.items) |*loop_info| {
+            loop_info.body_ip = @intCast(relocation[loop_info.body_ip]);
+            loop_info.exit_ip = @intCast(relocation[loop_info.exit_ip]);
+        }
+        for (chunk.iter_loops.items) |*loop_info| {
+            loop_info.body_ip = @intCast(relocation[loop_info.body_ip]);
+            loop_info.exit_ip = @intCast(relocation[loop_info.exit_ip]);
+        }
         return stats;
     }
 };

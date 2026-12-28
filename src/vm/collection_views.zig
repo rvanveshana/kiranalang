@@ -9,6 +9,7 @@ pub fn dictView(comptime Error: type, self: anytype, operation: bytecode.OpCode)
     const dict_slot = value_runtime.dictSlot(handle) orelse return error.InvalidInstruction;
     if (dict_slot >= self.dict_count) return error.InvalidInstruction;
     const array_slot = try object_storage.newArray(self);
+    try self.arrays[array_slot].ensureUnusedCapacity(self.dicts[dict_slot].len);
     for (0..self.dicts[dict_slot].capacity()) |index| if (self.dicts[dict_slot].occupied[index]) {
         if (operation == .dict_keys) {
             try collections.append(self.arrays[array_slot], self.dicts[dict_slot].keys[index]);

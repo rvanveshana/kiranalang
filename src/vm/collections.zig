@@ -15,7 +15,7 @@ pub const Array = struct {
         self.* = .{ .allocator = self.allocator };
     }
 
-    fn ensureUnusedCapacity(self: *Array, additional: usize) !void {
+    pub fn ensureUnusedCapacity(self: *Array, additional: usize) !void {
         const required = std.math.add(usize, self.len, additional) catch return error.OutOfMemory;
         if (required <= self.items.len) return;
         var next = @max(self.items.len, 8);
@@ -67,12 +67,13 @@ pub const Dict = struct {
 };
 
 fn hash(key: Value, capacity: usize) usize {
-    return @intCast(key.hash() % capacity);
+    return @intCast(key.hash() & (capacity - 1));
 }
 
 fn insertRaw(keys: []Value, values: []Value, occupied: []bool, key: Value, value: Value) void {
+    const mask = keys.len - 1;
     var index = hash(key, keys.len);
-    while (occupied[index]) : (index = (index + 1) % keys.len) {}
+    while (occupied[index]) : (index = (index + 1) & mask) {}
     keys[index] = key;
     values[index] = value;
     occupied[index] = true;
@@ -80,11 +81,12 @@ fn insertRaw(keys: []Value, values: []Value, occupied: []bool, key: Value, value
 
 pub fn get(dict: *const Dict, key: Value) ?Value {
     if (dict.keys.len == 0) return null;
+    const mask = dict.keys.len - 1;
     var index = hash(key, dict.keys.len);
     for (0..dict.keys.len) |_| {
         if (!dict.occupied[index]) return null;
         if (Value.eql(dict.keys[index], key)) return dict.values[index];
-        index = (index + 1) % dict.keys.len;
+        index = (index + 1) & mask;
     }
     return null;
 }
@@ -132,8 +134,9 @@ pub fn sort(array: *Array) void {
 }
 pub fn put(dict: *Dict, key: Value, value: Value) !void {
     if (dict.keys.len != 0) {
+        const mask = dict.keys.len - 1;
         var index = hash(key, dict.keys.len);
-        while (dict.occupied[index]) : (index = (index + 1) % dict.keys.len) {
+        while (dict.occupied[index]) : (index = (index + 1) & mask) {
             if (Value.eql(dict.keys[index], key)) {
                 dict.values[index] = value;
                 return;
@@ -146,6 +149,7 @@ pub fn put(dict: *Dict, key: Value, value: Value) !void {
 }
 pub fn remove(dict: *Dict, key: Value) !Value {
     if (dict.keys.len == 0) return error.MissingKey;
+    const mask = dict.keys.len - 1;
     var index = hash(key, dict.keys.len);
     for (0..dict.keys.len) |_| {
         if (!dict.occupied[index]) return error.MissingKey;
@@ -153,17 +157,17 @@ pub fn remove(dict: *Dict, key: Value) !Value {
             const value = dict.values[index];
             dict.occupied[index] = false;
             dict.len -= 1;
-            var next = (index + 1) % dict.keys.len;
+            var next = (index + 1) & mask;
             while (dict.occupied[next]) {
                 const moved_key = dict.keys[next];
                 const moved_value = dict.values[next];
                 dict.occupied[next] = false;
                 insertRaw(dict.keys, dict.values, dict.occupied, moved_key, moved_value);
-                next = (next + 1) % dict.keys.len;
+                next = (next + 1) & mask;
             }
             return value;
         }
-        index = (index + 1) % dict.keys.len;
+        index = (index + 1) & mask;
     }
     return error.MissingKey;
 }

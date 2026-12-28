@@ -3,7 +3,7 @@ const std = @import("std");
 pub fn width(first: u8) ?usize {
     return if (first < 0x80) 1 else if (first & 0xE0 == 0xC0) 2 else if (first & 0xF0 == 0xE0) 3 else if (first & 0xF8 == 0xF0) 4 else null;
 }
-fn codepoint(text: []const u8, start: usize) ?struct { value: i64, width: usize } {
+pub fn codepoint(text: []const u8, start: usize) ?struct { value: i64, width: usize } {
     if (start >= text.len) return null;
     const byte_width = width(text[start]) orelse return null;
     if (start + byte_width > text.len) return null;
