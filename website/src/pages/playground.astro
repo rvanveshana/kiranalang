@@ -7,6 +7,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA" />
+  <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
   <title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title>
   <meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution." />
   <style is:global>
@@ -16,7 +17,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100dvh; display: flex; flex-direction: column; }
     header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .75rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--border); }
     .brand { display: flex; align-items: center; gap: .65rem; font-weight: 700; font-size: 1.1rem; flex-wrap: wrap; }
-    .brand a { color: var(--text); text-decoration: none; }
+    .brand a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: .5rem; }
+    .brand-logo { width: 26px; height: 26px; display: block; border-radius: 6px; }
     .brand span { color: var(--accent); }
     .nav-link { font-size: .85rem; color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 6px; padding: .3rem .65rem; white-space: nowrap; }
     .nav-link:hover { color: var(--text); border-color: var(--accent); }
@@ -113,7 +115,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <body>
   <header>
     <div class="brand">
-      <a href={`${base}/`}>☀ <span>KiranaLang</span> Playground</a>
+      <a href={`${base}/`}><img class="brand-logo" src={`${base}/favicon.svg`} alt="KiranaLang" /><span>KiranaLang</span> Playground</a>
       <a class="nav-link" href={`${base}/getting-started/quickstart/`}>← Docs</a>
     </div>
     <div class="controls">

@@ -4,11 +4,39 @@
   "description": "Full KiranaLang IDE support for Desktop and VS Code for the Web: custom .krn file icon, syntax highlighting, profile-isolated autocomplete & hover, native formatter, direct ProcessExecution runner (no Python venv conflict), multi-file LSP diagnostics, CodeLens Run/Test/Debug, snippets, and WASM execution.",
   "version": "0.5.0",
   "publisher": "rvanveshana",
+  "author": {
+    "name": "Ravikirana Byadarahalli",
+    "url": "https://rvanveshana.com/"
+  },
   "license": "MIT",
+  "icon": "icons/kirana-icon.png",
+  "galleryBanner": {
+    "color": "#0f172a",
+    "theme": "dark"
+  },
+  "homepage": "https://rvanveshana.github.io/kiranalang/",
   "repository": {
     "type": "git",
     "url": "https://github.com/rvanveshana/kiranalang"
   },
+  "bugs": {
+    "url": "https://github.com/rvanveshana/kiranalang/issues"
+  },
+  "sponsor": {
+    "url": "https://rvanveshana.com/"
+  },
+  "keywords": [
+    "kirana",
+    "kiranalang",
+    "kannada",
+    "kanglish",
+    "programming language",
+    "lsp",
+    "debugger",
+    "dap",
+    "formatter",
+    "wasm"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
