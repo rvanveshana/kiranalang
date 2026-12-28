@@ -10,7 +10,10 @@ const IS_WIN = process.platform === 'win32';
 const EXE_EXT = IS_WIN ? '.exe' : '';
 
 function kiranaHomeDir() {
-  return path.join(os.homedir(), '.kirana');
+  if (IS_WIN) {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'kirana');
+  }
+  return path.join(os.homedir(), '.local', 'kirana');
 }
 
 function versionsDir() {
@@ -18,7 +21,7 @@ function versionsDir() {
 }
 
 function defaultBinDir() {
-  return path.join(kiranaHomeDir(), 'bin');
+  return kiranaHomeDir();
 }
 
 function normalizeTag(ver) {
@@ -89,19 +92,18 @@ function listInstalledVersions() {
     }
   }
 
-  // 2. Default global install under ~/.kirana/bin/
-  add('global (~/.kirana/bin)', path.join(defaultBinDir(), `kirana${EXE_EXT}`), 'global');
+  // 2. Default global install (%LOCALAPPDATA%\kirana or ~/.local/kirana)
+  add(IS_WIN ? 'global (%LOCALAPPDATA%\\kirana)' : 'global (~/.local/kirana)', path.join(defaultBinDir(), `kirana${EXE_EXT}`), 'global');
 
   return results;
 }
 
-// Resolve active KiranaLang toolchain for a project:
-// 1) kirana.json "kiranaVersion" -> ~/.kirana/versions/<tag>/kirana
-// 2) workspace-local .kirana/bin/kirana
-// 3) explicit VS Code setting kirana.cliPath
-// 4) ~/.kirana/bin/kirana
-// 5) system PATH (`kirana`)
-// 6) repo-local zig-out/bin/kirana
+// Resolve active KiranaLang toolchain for a project (installs live in LocalAppData, never inside projects):
+// 1) kirana.json "kiranaVersion" -> <LocalData>/kirana/versions/<tag>/kirana
+// 2) explicit VS Code setting kirana.cliPath (e.g. full executable path)
+// 3) system PATH (`kirana`)
+// 4) default LocalData install (%LOCALAPPDATA%\kirana or ~/.local/kirana)
+// 5) repo-local zig-out/bin/kirana
 async function resolveToolchain(projectRoot) {
   const cfg = vscode.workspace.getConfiguration('kirana');
   const configuredCli = (cfg.get('cliPath', '') || '').trim();
@@ -117,13 +119,7 @@ async function resolveToolchain(projectRoot) {
     candidates.push({ cliPath: pinnedPath, lspPath: candidateLspForCli(pinnedPath), source: `kirana.json (${tag})`, pinnedTag: tag });
   }
 
-  // 2. Project-local .kirana/bin
-  if (projectRoot) {
-    const localBin = path.join(projectRoot, '.kirana', 'bin', `kirana${EXE_EXT}`);
-    candidates.push({ cliPath: localBin, lspPath: candidateLspForCli(localBin), source: 'project (.kirana/bin)' });
-  }
-
-  // 3. Explicit VS Code setting (if customized away from default 'kirana')
+  // 2. Explicit VS Code setting (full executable path or custom binary)
   if (configuredCli && configuredCli !== 'kirana' && configuredCli !== 'kirana.exe') {
     candidates.push({
       cliPath: configuredCli,
@@ -132,14 +128,14 @@ async function resolveToolchain(projectRoot) {
     });
   }
 
-  // 4. Default ~/.kirana/bin installation
-  const homeBin = path.join(defaultBinDir(), `kirana${EXE_EXT}`);
-  candidates.push({ cliPath: homeBin, lspPath: candidateLspForCli(homeBin), source: '~/.kirana/bin' });
-
-  // 5. System PATH
+  // 3. System PATH
   candidates.push({ cliPath: `kirana${EXE_EXT}`, lspPath: `kirana-lsp${EXE_EXT}`, source: 'PATH' });
 
-  // 6. Local repo build
+  // 4. Default LocalData installation (%LOCALAPPDATA%\kirana or ~/.local/kirana)
+  const homeBin = path.join(defaultBinDir(), `kirana${EXE_EXT}`);
+  candidates.push({ cliPath: homeBin, lspPath: candidateLspForCli(homeBin), source: IS_WIN ? '%LOCALAPPDATA%\\kirana' : '~/.local/kirana' });
+
+  // 5. Local repo build
   if (projectRoot) {
     const devBin = path.join(projectRoot, 'zig-out', 'bin', `kirana${EXE_EXT}`);
     candidates.push({ cliPath: devBin, lspPath: candidateLspForCli(devBin), source: 'zig-out/bin' });
@@ -251,7 +247,7 @@ async function installReleaseVersion(tag, alsoSetGlobal = false) {
       progress.report({ message: `Downloading ${assetSpec.name}…` });
       await downloadFile(url, tmpArchive);
 
-      progress.report({ message: `Extracting to ~/.kirana/versions/${normTag}…` });
+      progress.report({ message: `Extracting to ${targetDir}…` });
       fs.mkdirSync(targetDir, { recursive: true });
       if (assetSpec.ext === 'zip') {
         await execFileAsync('powershell', [
@@ -269,7 +265,7 @@ async function installReleaseVersion(tag, alsoSetGlobal = false) {
       try { fs.unlinkSync(tmpArchive); } catch (_) {}
 
       if (alsoSetGlobal) {
-        progress.report({ message: 'Updating ~/.kirana/bin…' });
+        progress.report({ message: `Updating ${defaultBinDir()}…` });
         const gDir = defaultBinDir();
         fs.mkdirSync(gDir, { recursive: true });
         for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
