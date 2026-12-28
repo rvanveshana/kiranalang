@@ -157,7 +157,7 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
         .set_property => {
             if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.strings.items.len))) return error.InvalidInstruction;
             required = 2;
-            delta = -1;
+            delta = -2;
         },
         .add, .subtract, .multiply, .divide, .modulo, .equal, .not_equal, .less, .less_equal, .greater, .greater_equal, .logic_and, .logic_or, .index, .string_find, .string_split, .string_join, .contains_collection, .dict_get, .dict_remove, .dict_contains, .set_union, .set_intersection, .set_difference => {
             required = 2;

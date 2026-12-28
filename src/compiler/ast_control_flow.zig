@@ -1,5 +1,6 @@
 const std = @import("std");
 const bytecode = @import("kirana_bytecode");
+const config = @import("kirana_config");
 const ast = @import("kirana_ast");
 const ast_helpers = @import("kirana_ast_helpers");
 const helpers = @import("helpers.zig");
@@ -17,7 +18,7 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
             const range_call = module.expressions.items[iterable].kind.call;
             if (@as(usize, range_call.callee) < module.expressions.items.len and module.expressions.items[range_call.callee].kind == .name) {
                 const range_name = module.expressions.items[range_call.callee].kind.name;
-                const is_range = std.mem.eql(u8, range_name, if ((module.statements.items[statement_index.*].language orelse self.language) == .kn) "shreni" else "range") or std.mem.eql(u8, range_name, "range") or std.mem.eql(u8, range_name, "ಶ್ರೇಣಿ");
+                const is_range = config.isCoreBuiltinAny(range_name, .range);
                 if (is_range and range_call.arg_count >= 1 and range_call.arg_count <= 3) {
                     const current_name = try generatedName(self, "__ast_range_current_{d}", .{names.items.len});
                     const limit_name = try generatedName(self, "__ast_range_limit_{d}", .{names.items.len});
@@ -50,7 +51,8 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                     try chunk.emit(.{ .op = .pop });
                     const break_first = break_targets.items.len;
                     const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
-                    try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first });
+                    const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+                    try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
                     try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
                     _ = loops.pop();
                     const increment_start = chunk.code.items.len;
@@ -99,7 +101,8 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
             try chunk.emit(.{ .op = .pop });
             const break_first = break_targets.items.len;
             const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
-            try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first });
+            const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+            try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .finalizers_first = fin_first });
             try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
             _ = loops.pop();
             const increment_start = chunk.code.items.len;
@@ -138,7 +141,8 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
         try chunk.emit(.{ .op = .pop });
         const break_first = break_targets.items.len;
         const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
-        try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first });
+        const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+        try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
         try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
         _ = loops.pop();
         const increment_start = chunk.code.items.len;
@@ -175,7 +179,8 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
         const exit_jump = chunk.code.items.len;
         try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
         const break_first = break_targets.items.len;
-        try loops.append(self.allocator, .{ .continue_target = loop_start, .breaks_first = break_first });
+        const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+        try loops.append(self.allocator, .{ .continue_target = loop_start, .breaks_first = break_first, .finalizers_first = fin_first });
         try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
         _ = loops.pop();
         try chunk.emit(.{ .op = .jump, .operand = @intCast(loop_start) });

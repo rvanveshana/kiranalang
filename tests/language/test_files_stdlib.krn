@@ -1,0 +1,169 @@
+# kirana: language=en
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kirana.files import open, File
+from kirana.files import read_text, write_text, append_text, read_lines, write_lines, copy_file
+from kirana.files import exists, is_file, is_dir, file_size, remove, rename, mkdir, list_dir, cwd, abs_path
+from kirana.files import path_join, basename, dirname, extension, stem, env_get
+
+suite = TestSuite("FilesAndContextManagers")
+
+tmp_root = env_get("TEMP")
+if tmp_root == none:
+    tmp_root = env_get("TMPDIR")
+if tmp_root == none:
+    tmp_root = "/tmp"
+base_dir = path_join(tmp_root, "kirana_test_files_tmp")
+mkdir(base_dir)
+
+def test_with_open_write_and_read():
+    p = path_join(base_dir, "notes.txt")
+    if exists(p):
+        remove(p)
+
+    handle_ref = none
+    with open(p, "w") as f:
+        handle_ref = f
+        assert_true(not f.closed)
+        f.writeline("first line")
+        f.writeline("second line")
+        f.writelines(["third line\n", "fourth line\n"])
+        f.flush()
+
+    assert_true(handle_ref.closed)
+    assert_true(exists(p))
+    assert_true(is_file(p))
+    assert_true(not is_dir(p))
+    assert_true(file_size(p) > 20)
+
+    # Default mode is "r" (1 argument)
+    with open(p) as f:
+        assert_eq(f.readline(), "first line\n")
+        assert_eq(f.readline(), "second line\n")
+        rest = f.read()
+        assert_eq(rest, "third line\nfourth line\n")
+        assert_true(f.tell() == file_size(p))
+        f.seek(0)
+        assert_eq(f.tell(), 0)
+        assert_eq(f.read_n(5), "first")
+
+    # Append mode
+    with open(p, "a") as f:
+        f.write("fifth line\n")
+
+    lines = read_lines(p)
+    assert_eq(lines.length(), 5)
+    assert_eq(lines[0], "first line\n")
+    assert_eq(lines[4], "fifth line\n")
+
+    # Exclusive create ("x") fails if file already exists
+    exclusive_failed = false
+    try:
+        with open(p, "x") as f:
+            f.write("should not succeed")
+    except IoError:
+        exclusive_failed = true
+    assert_true(exclusive_failed)
+
+    remove(p)
+    assert_true(not exists(p))
+
+def test_with_closes_on_exception_and_return():
+    p = path_join(base_dir, "early.txt")
+    write_text(p, "hello\nworld\n")
+
+    def read_first_and_return(path: str):
+        with open(path, "r") as f:
+            first = f.readline()
+            return [first, f]
+
+    pair = read_first_and_return(p)
+    assert_eq(pair[0], "hello\n")
+    assert_true(pair[1].closed)
+
+    leaked = none
+    caught = false
+    try:
+        with open(p, "r") as f:
+            leaked = f
+            raise "intentional error"
+    except:
+        caught = true
+    assert_true(caught)
+    assert_true(leaked.closed)
+
+    remove(p)
+
+class ManagedSession:
+    public def init(log):
+        self.log = log
+        self.active = false
+
+    public def enter():
+        self.active = true
+        self.log.append("enter")
+        return self
+
+    public def exit():
+        self.active = false
+        self.log.append("exit")
+
+def test_custom_context_manager():
+    events = []
+    with ManagedSession(events) as s:
+        assert_true(s.active)
+        events.append("body")
+    assert_eq(str(events), "[enter, body, exit]")
+
+    # Custom context manager runs exit() even on exception
+    events2 = []
+    caught = false
+    try:
+        with ManagedSession(events2) as s2:
+            events2.append("before-raise")
+            raise "boom"
+    except:
+        caught = true
+    assert_true(caught)
+    assert_eq(str(events2), "[enter, before-raise, exit]")
+
+    # Plain non-manager values still work with `with`
+    with {"host": "localhost", "port": 8080} as cfg:
+        assert_eq(cfg["host"], "localhost")
+        assert_eq(cfg["port"], 8080)
+
+def test_filesystem_and_path_helpers():
+    a = path_join(base_dir, "alpha.txt")
+    b = path_join(base_dir, "beta.txt")
+    c = path_join(base_dir, "gamma.txt")
+    write_text(a, "one")
+    append_text(a, "-two")
+    assert_eq(read_text(a), "one-two")
+
+    copy_file(a, b)
+    assert_eq(read_text(b), "one-two")
+
+    rename(b, c)
+    assert_true(not exists(b))
+    assert_true(exists(c))
+
+    entries = list_dir(base_dir)
+    assert_true(entries.length() >= 2)
+    assert_true(is_dir(base_dir))
+    assert_true(cwd().length() > 0)
+    assert_true(abs_path(a).length() >= a.length())
+
+    assert_eq(basename("/tmp/demo/report.tar.gz"), "report.tar.gz")
+    assert_eq(dirname("/tmp/demo/report.tar.gz"), "/tmp/demo")
+    assert_eq(extension("report.tar.gz"), ".gz")
+    assert_eq(stem("report.tar.gz"), "report.tar")
+    assert_eq(extension("README"), "")
+    assert_eq(stem("README"), "README")
+
+    remove(a)
+    remove(c)
+
+suite.test("with open write/read/seek/append/exclusive", test_with_open_write_and_read)
+suite.test("with auto-closes on exception and early return", test_with_closes_on_exception_and_return)
+suite.test("custom context manager and plain values", test_custom_context_manager)
+suite.test("filesystem and path helpers", test_filesystem_and_path_helpers)
+suite.finish()

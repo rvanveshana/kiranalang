@@ -69,10 +69,20 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
         .conv_tuple => try @import("conversions.zig").toTuple(vm, args[0]),
         .conv_set => try @import("conversions.zig").toSet(vm, args[0]),
         .range_list => try @import("conversions.zig").rangeList(vm, args[0], args[1], args[2]),
+        .has_method => hasMethod(vm, args[0], try text(vm, args[1])),
         else => return error.IoError,
     };
     vm.stack_top -= count;
     try state.push(vm, result);
+}
+
+fn hasMethod(vm: anytype, target: Value, name: []const u8) Value {
+    if (target.handleKind() != .instance) return Value.fromBool(false);
+    const slot = target.handleIndex() orelse return Value.fromBool(false);
+    if (slot >= vm.instance_count) return Value.fromBool(false);
+    const chunk = vm.active_chunk orelse return Value.fromBool(false);
+    const class_index = vm.instances[slot].class_index;
+    return Value.fromBool(@import("kirana_bytecode").lookupMethod(chunk.classes.items, chunk.methods.items, class_index, name) != null);
 }
 
 fn fnMetaDict(vm: anytype, target: Value) Error!Value {

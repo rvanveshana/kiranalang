@@ -133,10 +133,12 @@ const Emitter = struct {
 
     fn zigType(name: ?[]const u8) []const u8 {
         const n = name orelse return "i64";
-        if (std.mem.eql(u8, n, "float") or std.mem.eql(u8, n, "dashamsha") or std.mem.eql(u8, n, "ದಶಾಂಶ")) return "f64";
-        if (std.mem.eql(u8, n, "bool") or std.mem.eql(u8, n, "tarka") or std.mem.eql(u8, n, "ತರ್ಕ")) return "bool";
-        if (std.mem.eql(u8, n, "str") or std.mem.eql(u8, n, "string") or std.mem.eql(u8, n, "padya") or std.mem.eql(u8, n, "ಪಠ್ಯ")) return "[]const u8";
-        return "i64";
+        return switch (config.resolveTypeTag(n) orelse .integer) {
+            .float => "f64",
+            .boolean => "bool",
+            .string => "[]const u8",
+            else => "i64",
+        };
     }
 
     fn emitClass(self: *Emitter, c: anytype) AotError!void {
@@ -377,7 +379,7 @@ const Emitter = struct {
                     const call = iter_expr.kind.call;
                     const callee = self.module.expressions.items[call.callee];
                     if (callee.kind != .name) return error.UnsupportedAotConstruct;
-                    if (!std.mem.eql(u8, callee.kind.name, "range") and !std.mem.eql(u8, callee.kind.name, "shreni") and !std.mem.eql(u8, callee.kind.name, "ಶ್ರೇಣಿ")) return error.UnsupportedAotConstruct;
+                    if (!config.isCoreBuiltinAny(callee.kind.name, .range)) return error.UnsupportedAotConstruct;
                     if (call.arg_count == 0 or call.arg_count > 3) return error.UnsupportedAotConstruct;
                     const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
                     try self.write("{\n");
@@ -616,13 +618,13 @@ const Emitter = struct {
                         try self.write("kiranaWallMs()");
                         return;
                     }
-                    if (std.mem.eql(u8, n, "sleep") or std.mem.eql(u8, n, "malagu") or std.mem.eql(u8, n, "ಮಲಗು")) {
+                    if (config.isCoreBuiltinAny(n, .sleep)) {
                         try self.write("kiranaSleepMs(");
                         if (call.arg_count == 1) try self.emitExpr(self.module.call_args.items[call.first_arg], super_base) else try self.write("0");
                         try self.write(")");
                         return;
                     }
-                    if (std.mem.eql(u8, n, "print") or std.mem.eql(u8, n, "mudrisu") or std.mem.eql(u8, n, "ಮುದ್ರಿಸು")) {
+                    if (config.isCoreBuiltinAny(n, .print)) {
                         if (call.arg_count == 1) {
                             const arg0 = self.module.expressions.items[self.module.call_args.items[call.first_arg]];
                             if (arg0.kind == .formatted_string) {
