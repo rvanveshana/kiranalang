@@ -29,7 +29,10 @@ code --install-extension kiranalang-vscode.vsix
 ### Desktop VS Code Features
 
 - **Custom `.krn` File Icon & Auto-Indentation**: Displays the KiranaLang sun-ray SVG icon for `.krn` files and automatically indents 4 spaces after `:` blocks.
-- **Direct Process Execution (No Shell / Python `.venv` Conflicts)**: Runs `kirana run`, `kirana test`, `kirana check`, and `kirana debug` directly via VS Code `ProcessExecution` tasks—avoiding shell activation conflicts (such as Python `.venv` hijacking PowerShell terminals).
+- **Native Graphical Debugger (DAP)**: Click in the gutter to set red-dot breakpoints on any `.krn` line and press `F5` (or click `🐞 Debug`) to launch VS Code's native debugging toolbar:
+  - **Continue (`F5`)**, **Step Over (`F10`)** line-by-line, **Step Into (`F11`)**, **Step Out (`Shift+F11`)**, and **Stop (`Shift+F5`)**
+  - **Variables**, **Call Stack**, **Hover variable inspection**, and live streaming **Debug Console** output (powered by `kirana dap`)
+- **Direct Process Execution (No Shell / Python `.venv` Conflicts)**: Runs `kirana run`, `kirana test`, and `kirana check` directly via VS Code `ProcessExecution` tasks—avoiding shell activation conflicts (such as Python `.venv` hijacking PowerShell terminals).
 - **Status Bar Controls & CodeLens**:
   - Inline CodeLens (`▶ Run`, `🐞 Debug`, `✨ Format`, and `🧪 Run Tests` on test files)
   - Status bar buttons for **▶ Run Kirana**, active **KiranaLang Version (`v0.5.0`)**, and one-click **Language Profile (`en` / `kn` / `knu`)** switching

@@ -762,7 +762,47 @@ function activate(context) {
     vscode.commands.registerCommand('kirana.runProject', () => executeKiranaTask('run', true)),
     vscode.commands.registerCommand('kirana.testFile', () => executeKiranaTask('test', false)),
     vscode.commands.registerCommand('kirana.checkFile', () => executeKiranaTask('check', false)),
-    vscode.commands.registerCommand('kirana.debugFile', () => executeKiranaTask('debug', false)),
+    vscode.commands.registerCommand('kirana.debugFile', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== 'kirana') {
+        vscode.window.showWarningMessage('KiranaLang: Open a .krn file to debug.');
+        return;
+      }
+      if (editor.document.isUntitled) {
+        vscode.window.showWarningMessage('KiranaLang: Save the .krn file before debugging.');
+        return;
+      }
+      if (editor.document.isDirty) await editor.document.save();
+      const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
+      await vscode.debug.startDebugging(folder, {
+        type: 'kirana',
+        name: `Debug ${path.basename(editor.document.fileName)}`,
+        request: 'launch',
+        program: editor.document.fileName,
+        stopOnEntry: true,
+      });
+    }),
+    vscode.debug.registerDebugAdapterDescriptorFactory('kirana', {
+      async createDebugAdapterDescriptor() {
+        const cli = await getCliPath();
+        return new vscode.DebugAdapterExecutable(cli, ['dap']);
+      },
+    }),
+    vscode.debug.registerDebugConfigurationProvider('kirana', {
+      resolveDebugConfiguration(_folder, config) {
+        if (!config.type && !config.request && !config.name) {
+          const editor = vscode.window.activeTextEditor;
+          if (editor && editor.document.languageId === 'kirana') {
+            config.type = 'kirana';
+            config.name = 'Debug KiranaLang File';
+            config.request = 'launch';
+            config.program = '${file}';
+            config.stopOnEntry = true;
+          }
+        }
+        return config;
+      },
+    }),
     vscode.commands.registerCommand('kirana.formatFile', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor || editor.document.languageId !== 'kirana') {
