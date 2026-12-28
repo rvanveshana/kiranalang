@@ -80,6 +80,21 @@
         "icon": "$(globe)"
       },
       {
+        "command": "kirana.manageToolchain",
+        "title": "KiranaLang: Select / Manage Version for Project",
+        "icon": "$(versions)"
+      },
+      {
+        "command": "kirana.installVersion",
+        "title": "KiranaLang: Install Specific Version",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "kirana.updateToolchain",
+        "title": "KiranaLang: Update to Latest Version",
+        "icon": "$(sync)"
+      },
+      {
         "command": "kirana.restartLsp",
         "title": "KiranaLang: Restart Language Server"
       }

@@ -4,11 +4,14 @@ const path = require('path');
 const { execFile } = require('child_process');
 const vscode = require('vscode');
 const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
+const toolchain = require('./toolchain');
 
 let client;
 let outputChannel;
 let profileStatusBar;
 let runStatusBar;
+let versionStatusBar;
+let activeToolchain = null;
 
 const STDLIB_MODULES = [
   { label: 'kirana.time', detail: 'Clocks, sleep_ms/sleep_s, deadlines, UTC calendar, ISO-8601, format_duration' },
@@ -285,8 +288,52 @@ function findProjectRoot(filePath) {
   return folder ? folder.uri.fsPath : path.dirname(filePath);
 }
 
-function getCliPath() {
-  return vscode.workspace.getConfiguration('kirana').get('cliPath', 'kirana');
+function getActiveProjectRoot() {
+  const editor = vscode.window.activeTextEditor;
+  if (editor && editor.document.uri.scheme === 'file') {
+    return findProjectRoot(editor.document.fileName);
+  }
+  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || null;
+}
+
+async function refreshToolchain(promptIfMissing = false) {
+  const root = getActiveProjectRoot();
+  activeToolchain = await toolchain.resolveToolchain(root);
+  updateStatusBar(vscode.window.activeTextEditor);
+
+  if (promptIfMissing && !activeToolchain.installed) {
+    if (activeToolchain.pinnedTag) {
+      const action = await vscode.window.showWarningMessage(
+        `This project pins KiranaLang ${activeToolchain.pinnedTag} in kirana.json, which is not installed yet.`,
+        `Install ${activeToolchain.pinnedTag}`,
+        'Choose Another Version'
+      );
+      if (action === `Install ${activeToolchain.pinnedTag}`) {
+        await installAndActivateVersion(activeToolchain.pinnedTag, false);
+      } else if (action === 'Choose Another Version') {
+        await manageToolchainCommand();
+      }
+    } else {
+      const action = await vscode.window.showWarningMessage(
+        'KiranaLang CLI was not found on your system.',
+        'Install Latest KiranaLang',
+        'Select Existing Binary'
+      );
+      if (action === 'Install Latest KiranaLang') {
+        await updateToLatestCommand();
+      } else if (action === 'Select Existing Binary') {
+        await selectCustomBinaryCommand();
+      }
+    }
+  }
+  return activeToolchain;
+}
+
+async function getCliPath() {
+  if (!activeToolchain || !activeToolchain.installed) {
+    await refreshToolchain(false);
+  }
+  return activeToolchain?.cliPath || vscode.workspace.getConfiguration('kirana').get('cliPath', 'kirana');
 }
 
 // Run kirana directly via ProcessExecution (never hijacked by Python .venv shell activation!)
@@ -308,7 +355,11 @@ async function executeKiranaTask(subcommand, useProjectEntry = false) {
   const cwd = filePath
     ? findProjectRoot(filePath)
     : (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || process.cwd());
-  const cli = getCliPath();
+  const cli = await getCliPath();
+  if (!activeToolchain || !activeToolchain.installed) {
+    await refreshToolchain(true);
+    if (!activeToolchain || !activeToolchain.installed) return;
+  }
   const args = useProjectEntry ? [subcommand] : [subcommand, filePath];
   const label = useProjectEntry
     ? `kirana ${subcommand} (project)`
@@ -334,9 +385,9 @@ async function executeKiranaTask(subcommand, useProjectEntry = false) {
 }
 
 // Native DocumentFormattingEditProvider powered by `kirana fmt` (supports Shift+Alt+F & Format on Save)
-function formatDocumentWithCli(document) {
+async function formatDocumentWithCli(document) {
+  const cli = await getCliPath();
   return new Promise((resolve) => {
-    const cli = getCliPath();
     const tmpFile = path.join(os.tmpdir(), `kirana-fmt-${Date.now()}-${Math.random().toString(36).slice(2)}.krn`);
     try {
       fs.writeFileSync(tmpFile, document.getText(), 'utf8');
@@ -471,16 +522,27 @@ class KiranaCodeLensProvider {
 }
 
 function updateStatusBar(editor) {
-  if (!profileStatusBar || !runStatusBar) return;
+  if (!profileStatusBar || !runStatusBar || !versionStatusBar) return;
   if (editor && editor.document.languageId === 'kirana') {
     const prof = detectProfile(editor.document);
     const label = prof === 'knu' ? 'knu (ಕನ್ನಡ)' : prof === 'kn' ? 'kn (Kanglish)' : 'en (English)';
     profileStatusBar.text = `$(globe) Kirana: ${label}`;
     profileStatusBar.show();
     runStatusBar.show();
+    if (activeToolchain && activeToolchain.installed) {
+      versionStatusBar.text = `$(rocket) Kirana v${activeToolchain.version.replace(/^v/i, '')}`;
+      versionStatusBar.tooltip = `KiranaLang ${activeToolchain.version} (${activeToolchain.source})\n${activeToolchain.cliPath}\nClick to switch, install, or update version`;
+      versionStatusBar.backgroundColor = undefined;
+    } else {
+      versionStatusBar.text = '$(warning) Install KiranaLang';
+      versionStatusBar.tooltip = 'KiranaLang CLI not detected — click to install or select version';
+      versionStatusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    }
+    versionStatusBar.show();
   } else {
     profileStatusBar.hide();
     runStatusBar.hide();
+    versionStatusBar.hide();
   }
 }
 
@@ -511,9 +573,129 @@ async function switchLanguageProfile() {
   updateStatusBar(editor);
 }
 
+async function installAndActivateVersion(tag, alsoSetGlobal) {
+  try {
+    const installed = await toolchain.installReleaseVersion(tag, alsoSetGlobal);
+    const root = getActiveProjectRoot();
+    await toolchain.pinProjectVersion(root, installed.tag, installed.cliPath, installed.lspPath);
+    await refreshToolchain(false);
+    await restartLspClient();
+    vscode.window.showInformationMessage(`KiranaLang ${installed.tag} installed and activated for this workspace.`);
+  } catch (err) {
+    vscode.window.showErrorMessage(`KiranaLang install failed: ${err?.message || err}`);
+  }
+}
+
+async function installVersionCommand() {
+  try {
+    const releases = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'KiranaLang: Fetching releases…' },
+      () => toolchain.fetchReleases()
+    );
+    if (!releases.length) {
+      vscode.window.showWarningMessage('No GitHub releases found for KiranaLang.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(
+      releases.map((r, i) => ({
+        label: r.tag,
+        description: i === 0 ? 'Latest release' : (r.prerelease ? 'Pre-release' : 'Release'),
+        detail: r.name,
+      })),
+      { placeHolder: 'Select a KiranaLang version to install into ~/.kirana/versions/' }
+    );
+    if (!picked) return;
+    await installAndActivateVersion(picked.label, false);
+  } catch (err) {
+    vscode.window.showErrorMessage(`Failed to fetch KiranaLang releases: ${err?.message || err}`);
+  }
+}
+
+async function updateToLatestCommand() {
+  try {
+    const releases = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'KiranaLang: Checking latest release…' },
+      () => toolchain.fetchReleases()
+    );
+    if (!releases.length) {
+      vscode.window.showWarningMessage('No GitHub releases found for KiranaLang.');
+      return;
+    }
+    const latest = releases[0].tag;
+    await installAndActivateVersion(latest, true);
+  } catch (err) {
+    vscode.window.showErrorMessage(`KiranaLang update failed: ${err?.message || err}`);
+  }
+}
+
+async function selectCustomBinaryCommand() {
+  const picked = await vscode.window.showOpenDialog({
+    canSelectMany: false,
+    openLabel: 'Select kirana executable',
+    filters: process.platform === 'win32' ? { Executable: ['exe'] } : undefined,
+  });
+  if (!picked || !picked[0]) return;
+  const cliPath = picked[0].fsPath;
+  const root = getActiveProjectRoot();
+  const lspSibling = path.join(path.dirname(cliPath), process.platform === 'win32' ? 'kirana-lsp.exe' : 'kirana-lsp');
+  await toolchain.pinProjectVersion(root, null, cliPath, fs.existsSync(lspSibling) ? lspSibling : 'kirana-lsp');
+  await refreshToolchain(false);
+  await restartLspClient();
+  vscode.window.showInformationMessage(`KiranaLang binary set to ${cliPath}`);
+}
+
+async function manageToolchainCommand() {
+  const installedList = toolchain.listInstalledVersions();
+  const items = [
+    { label: '$(cloud-download) Update to Latest KiranaLang Release', action: 'update', description: 'Download & set as global + project version' },
+    { label: '$(versions) Install Specific Version (Per-Project)…', action: 'install', description: 'Pick any release tag (v0.5, v0.4, …)' },
+    { label: '$(folder-opened) Browse for Local kirana Binary…', action: 'browse', description: 'Use a custom executable path' },
+  ];
+  for (const inst of installedList) {
+    items.push({
+      label: `$(check) Use ${inst.label}`,
+      action: 'use',
+      description: inst.source,
+      detail: inst.cliPath,
+      installed: inst,
+    });
+  }
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: activeToolchain?.installed
+      ? `Active: KiranaLang ${activeToolchain.version} (${activeToolchain.source})`
+      : 'KiranaLang not installed — choose an action',
+  });
+  if (!picked) return;
+  if (picked.action === 'update') return updateToLatestCommand();
+  if (picked.action === 'install') return installVersionCommand();
+  if (picked.action === 'browse') return selectCustomBinaryCommand();
+  if (picked.action === 'use' && picked.installed) {
+    const root = getActiveProjectRoot();
+    const tag = picked.installed.source === 'managed' ? picked.installed.label : null;
+    await toolchain.pinProjectVersion(root, tag, picked.installed.cliPath, picked.installed.lspPath);
+    await refreshToolchain(false);
+    await restartLspClient();
+    vscode.window.showInformationMessage(`Switched project to KiranaLang ${picked.installed.label}.`);
+  }
+}
+
+let savedContext;
+
+async function restartLspClient() {
+  if (client) {
+    await client.stop().catch(() => {});
+    client = undefined;
+  }
+  if (savedContext) {
+    await startClient(savedContext);
+  }
+}
+
 async function startClient(context) {
-  const cfg = vscode.workspace.getConfiguration('kirana');
-  const lspPath = cfg.get('lspPath', 'kirana-lsp');
+  if (!activeToolchain) {
+    await refreshToolchain(false);
+  }
+  const lspPath = activeToolchain?.lspPath || vscode.workspace.getConfiguration('kirana').get('lspPath', 'kirana-lsp');
 
   const serverOptions = {
     run: { command: lspPath, transport: TransportKind.stdio },
@@ -535,6 +717,7 @@ async function startClient(context) {
 }
 
 function activate(context) {
+  savedContext = context;
   outputChannel = vscode.window.createOutputChannel('KiranaLang');
   context.subscriptions.push(outputChannel);
 
@@ -542,18 +725,24 @@ function activate(context) {
   profileStatusBar.command = 'kirana.switchProfile';
   profileStatusBar.tooltip = 'Click to switch KiranaLang language profile (en / kn / knu)';
 
-  runStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
+  versionStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 101);
+  versionStatusBar.command = 'kirana.manageToolchain';
+
+  runStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 102);
   runStatusBar.text = '$(play) Run Kirana';
   runStatusBar.command = 'kirana.runFile';
   runStatusBar.tooltip = 'Run active KiranaLang file (Ctrl+Alt+R)';
 
-  context.subscriptions.push(profileStatusBar, runStatusBar);
+  context.subscriptions.push(profileStatusBar, versionStatusBar, runStatusBar);
   updateStatusBar(vscode.window.activeTextEditor);
 
-  startClient(context);
+  refreshToolchain(true).then(() => startClient(context));
 
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor((ed) => updateStatusBar(ed)),
+    vscode.window.onDidChangeActiveTextEditor((ed) => {
+      updateStatusBar(ed);
+      if (ed && ed.document.languageId === 'kirana') refreshToolchain(false);
+    }),
     vscode.workspace.onDidChangeTextDocument((e) => {
       if (vscode.window.activeTextEditor && e.document === vscode.window.activeTextEditor.document) {
         updateStatusBar(vscode.window.activeTextEditor);
@@ -583,12 +772,12 @@ function activate(context) {
       await vscode.commands.executeCommand('editor.action.formatDocument');
     }),
     vscode.commands.registerCommand('kirana.switchProfile', switchLanguageProfile),
+    vscode.commands.registerCommand('kirana.manageToolchain', manageToolchainCommand),
+    vscode.commands.registerCommand('kirana.installVersion', installVersionCommand),
+    vscode.commands.registerCommand('kirana.updateToolchain', updateToLatestCommand),
     vscode.commands.registerCommand('kirana.restartLsp', async () => {
-      if (client) {
-        await client.stop().catch(() => {});
-        client = undefined;
-      }
-      await startClient(context);
+      await refreshToolchain(false);
+      await restartLspClient();
       vscode.window.showInformationMessage('KiranaLang Language Server restarted.');
     })
   );
