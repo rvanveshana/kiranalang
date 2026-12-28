@@ -52,8 +52,8 @@ jobs:
           version: 0.17.1
       - name: Build CLI and LSP binaries
         run: |
-          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
-          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
       - name: Build WebAssembly module
         if: matrix.target_name == 'linux-x86_64'
         run: zig build wasm
@@ -112,8 +112,8 @@ jobs:
           version: 0.17.1
       - name: Build CLI and LSP binaries
         run: |
-          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
-          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }}
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
       - name: Package release archive (macOS)
         shell: bash
         run: |

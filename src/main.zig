@@ -17,7 +17,7 @@ const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
 const aot_zig = @import("compiler/aot_zig.zig");
 const project_mod = @import("modules/project.zig");
-const version = "0.2.0-dev";
+const version = @import("build_options").version;
 const sample =
     "def calculate(a: int, b: int):\n" ++
     "    try:\n" ++

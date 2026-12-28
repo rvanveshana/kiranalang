@@ -57,9 +57,9 @@ pub fn main(init: std.process.Init) !void {
             defer out.deinit(allocator);
             try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
             try appendJsonId(&out, allocator, id_val);
-            try out.appendSlice(allocator,
-                \\,"result":{"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"definitionProvider":true,"referencesProvider":true,"documentSymbolProvider":true,"signatureHelpProvider":{"triggerCharacters":["(",","]},"documentFormattingProvider":true},"serverInfo":{"name":"kirana-lsp","version":"0.3.0"}}}
-            );
+            try out.appendSlice(allocator, ",\"result\":{\"capabilities\":{\"textDocumentSync\":1,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"hoverProvider\":true,\"definitionProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},\"documentFormattingProvider\":true},\"serverInfo\":{\"name\":\"kirana-lsp\",\"version\":\"");
+            try out.appendSlice(allocator, @import("build_options").version);
+            try out.appendSlice(allocator, "\"}}}");
             try writeMessage(&writer.interface, out.items);
         } else if (std.mem.eql(u8, method, "initialized") or std.mem.eql(u8, method, "$/cancelRequest")) {
             // Notifications requiring no response.

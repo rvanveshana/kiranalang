@@ -6,9 +6,48 @@ const language = @import("build/modules_language.zig");
 const artifacts_tests = @import("build/artifacts_tests.zig");
 const test_step = @import("build/test_step.zig");
 
+fn normalizeSemver(allocator: std.mem.Allocator, raw: []const u8) []const u8 {
+    const trimmed = std.mem.trim(u8, raw, " \t\r\n");
+    const no_v = if (std.mem.startsWith(u8, trimmed, "v") or std.mem.startsWith(u8, trimmed, "V")) trimmed[1..] else trimmed;
+    if (no_v.len == 0) return "0.0.0-dev";
+    const dash = std.mem.indexOfScalar(u8, no_v, '-');
+    const core_ver = if (dash) |idx| no_v[0..idx] else no_v;
+    const suffix = if (dash) |idx| no_v[idx..] else "";
+    var dots: usize = 0;
+    var all_digits_or_dots = core_ver.len > 0;
+    for (core_ver) |ch| {
+        if (ch == '.') dots += 1 else if (!std.ascii.isDigit(ch)) all_digits_or_dots = false;
+    }
+    if (all_digits_or_dots and dots == 1) {
+        return std.fmt.allocPrint(allocator, "{s}.0{s}", .{ core_ver, suffix }) catch no_v;
+    }
+    if (all_digits_or_dots and dots == 0) {
+        return std.fmt.allocPrint(allocator, "{s}.0.0{s}", .{ core_ver, suffix }) catch no_v;
+    }
+    return allocator.dupe(u8, no_v) catch no_v;
+}
+
+fn resolveVersion(b: *std.Build) []const u8 {
+    if (b.option([]const u8, "version", "KiranaLang release version (e.g. v0.5.0 or 0.5.0)")) |opt| {
+        return normalizeSemver(b.allocator, opt);
+    }
+    var code: u8 = 0;
+    const git_out = b.runAllowFail(&.{ "git", "describe", "--tags", "--match", "v*" }, &code, .ignore) catch return "0.0.0-dev";
+    const trimmed = std.mem.trim(u8, git_out, " \t\r\n");
+    if (trimmed.len == 0) return "0.0.0-dev";
+    // On an exact tag (no `-N-gHASH` suffix), return normalized 3-digit semver; otherwise `<tag>-dev`
+    if (std.mem.indexOfScalar(u8, trimmed, '-')) |dash| {
+        const base = normalizeSemver(b.allocator, trimmed[0..dash]);
+        return std.fmt.allocPrint(b.allocator, "{s}-dev", .{base}) catch base;
+    }
+    return normalizeSemver(b.allocator, trimmed);
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const build_options = b.addOptions();
+    build_options.addOption([]const u8, "version", resolveVersion(b));
     const core_modules = core.add(b, target, optimize);
     const runtime_modules = runtime.add(b, target, optimize, core_modules);
     const compiler_modules = compiler.add(b, target, optimize, core_modules, runtime_modules);
@@ -16,6 +55,7 @@ pub fn build(b: *std.Build) void {
     compiler_modules.pipeline.addImport("kirana_parser", language_modules.parser);
 
     const root_module = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
+    root_module.addOptions("build_options", build_options);
     language.addRootImports(root_module, core_modules, runtime_modules, compiler_modules, language_modules);
 
     const exe = b.addExecutable(.{ .name = "kirana", .root_module = root_module });
@@ -25,6 +65,7 @@ pub fn build(b: *std.Build) void {
 
     // Standalone Language Server binary (`zig build lsp` -> zig-out/bin/kirana-lsp)
     const lsp_module = b.createModule(.{ .root_source_file = b.path("src/lsp_main.zig"), .target = target, .optimize = optimize });
+    lsp_module.addOptions("build_options", build_options);
     language.addRootImports(lsp_module, core_modules, runtime_modules, compiler_modules, language_modules);
     const lsp_exe = b.addExecutable(.{ .name = "kirana-lsp", .root_module = lsp_module });
     const install_lsp = b.addInstallArtifact(lsp_exe, .{});
