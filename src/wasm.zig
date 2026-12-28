@@ -18,6 +18,13 @@ const Analyzer = @import("kirana_semantic").Analyzer;
 const Compiler = @import("kirana_compiler").Compiler;
 const Vm = @import("kirana_vm").Vm;
 
+extern "env" fn kirana_js_write(ptr: [*]const u8, len: usize) void;
+
+fn wasmStreamWrite(bytes: []const u8) void {
+    if (bytes.len == 0) return;
+    kirana_js_write(bytes.ptr, bytes.len);
+}
+
 var wasm_input_buffer: [256 * 1024]u8 = undefined;
 var wasm_output_buffer: [256 * 1024]u8 = undefined;
 var wasm_output_len: usize = 0;
@@ -459,6 +466,7 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
     var captured: std.ArrayListUnmanaged(u8) = .empty;
     defer captured.deinit(allocator);
     vm.output_buffer = &captured;
+    vm.output_hook = wasmStreamWrite;
     const result = vm.runValue(&chunk) catch |err| {
         const Loc = @TypeOf(chunk.current_location);
         const loc: Loc = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 1, .line = 1, .column = 1 };

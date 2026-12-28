@@ -490,7 +490,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (self.stack_top == 0) return error.StackUnderflow;
                     const value = self.stack[self.stack_top - 1];
                     self.stack_top -= 1;
-                    if (self.output_buffer) |buf| {
+                    if (self.output_buffer != null or self.output_hook != null) {
                         var tmp: [64]u8 = undefined;
                         const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
                             const slot = value.handleIndex().?;
@@ -504,8 +504,14 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
                         else
                             (if (value.handleKind()) |kind| @tagName(kind) else "none");
-                        buf.appendSlice(self.allocator, slice) catch return error.OutOfMemory;
-                        buf.append(self.allocator, '\n') catch return error.OutOfMemory;
+                        if (self.output_hook) |hook| {
+                            hook(slice);
+                            hook("\n");
+                        }
+                        if (self.output_buffer) |buf| {
+                            buf.appendSlice(self.allocator, slice) catch return error.OutOfMemory;
+                            buf.append(self.allocator, '\n') catch return error.OutOfMemory;
+                        }
                     } else if (!is_freestanding) {
                         var tmp: [64]u8 = undefined;
                         const slice: []const u8 = if (value.handleKind() == .string) blk_s: {

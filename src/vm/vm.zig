@@ -75,6 +75,7 @@ pub const Vm = struct {
     frame_top: usize = 0,
     pub_printed: bool = false,
     output_buffer: ?*std.ArrayListUnmanaged(u8) = null,
+    output_hook: ?*const fn ([]const u8) void = null,
     arrays: []*heap.ManagedArray = &.{},
     array_count: usize = 0,
     free_arrays: std.ArrayListUnmanaged(usize) = .empty,
