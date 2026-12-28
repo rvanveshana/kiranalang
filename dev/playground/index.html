@@ -1,16 +1,22 @@
-<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, and autocomplete."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.SZ4ePtNB.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/dev/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/dev/getting-started/quickstart/">← Back to Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="runBtn" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> </div> </header> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Editor (Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Live diagnostics)</span><span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span></div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> </section> <section class="card astro-5wq3ak55"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Program Output</span><span id="timing" class="astro-5wq3ak55"></span></div> <pre id="output" class="astro-5wq3ak55">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Client-Side WebAssembly Runtime + KiranaLang CodeMirror 6 Highlighter</footer> <script type="module">const wasmBase = "/kiranalang/dev";
+<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, and autocomplete."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.CIyrPVBo.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/dev/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/dev/getting-started/quickstart/">← Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" aria-label="Example preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="conversions" class="astro-5wq3ak55">Data Conversions &amp; Comments</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="runBtn" type="button" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> </div> </header> <nav class="mobile-switcher astro-5wq3ak55" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active astro-5wq3ak55">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab astro-5wq3ak55">▸ Output <span id="outputDot" class="status-dot astro-5wq3ak55"></span></button> </nav> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55" id="editorCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Editor <span class="desktop-hint astro-5wq3ak55">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Live diagnostics)</span></span> <span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span> </div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> <div class="mobile-keys astro-5wq3ak55" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key astro-5wq3ak55" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key astro-5wq3ak55" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert=":">:</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="()">()</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="[]">[]</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="{}"></button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden astro-5wq3ak55" id="outputCard"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Program Output</span><span id="timing" class="astro-5wq3ak55"></span></div> <pre id="output" class="astro-5wq3ak55">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Client-Side WebAssembly Runtime + KiranaLang CodeMirror 6 Highlighter</footer> <script type="module">const wasmBase = "/kiranalang/dev";
 
     const PRESETS = {
       en_oop: {
         profile: "en",
         files: {
-          "main.krn": `class Animal:\n    public def init(name: string):\n        self.name = name\n    public def speak():\n        return self.name + " says hello"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " (Woof)"\n\ndog = Dog("Kirana")\nprint(dog.speak())\n`
+          "main.krn": `# kirana: language=en\nclass Animal:\n    public def init(name: string):\n        self.name = name\n    public def speak():\n        return self.name + " says hello"\n\nclass Dog(Animal):\n    public def speak():\n        return super.speak() + " (Woof)"\n\ndog = Dog("Kirana")  # inline comment\nprint(dog.speak())\n`
+        }
+      },
+      conversions: {
+        profile: "en",
+        files: {
+          "main.krn": `# kirana: language=en\n# Built-in data conversions & range()\nnums = list(range(1, 6))          # [1, 2, 3, 4, 5]\ntup = tuple(nums)                 # (1, 2, 3, 4, 5)\nback = list(tup)                  # list from tuple\nunique = set([1, 2, 2, 3, 3, 3])  # {1, 2, 3}\n\nprint(f"nums = {str(nums)}")\nprint(f"back = {str(back)}")\nprint(f"unique count = {unique.length()}")\nprint(f"int('42') + 8 = {int('42') + 8}")\nprint(f"float('3.5') * 2 = {float('3.5') * 2}")\nprint(f"bool([]) = {bool([])}, bool([1]) = {bool([1])}")\n`
         }
       },
       multifile: {
         profile: "en",
         files: {
-          "main.krn": `# Multi-file project — edit utils/math_extra.krn in the second tab!\nfrom utils.math_extra import clamp, factorial\nfrom kirana.json import encode\n\nresult = {\n    "clamped": clamp(150, 0, 100),\n    "fact6": factorial(6)\n}\nprint(encode(result))\n`,
+          "main.krn": `# kirana: language=en\n# Multi-file project — edit utils/math_extra.krn in the second tab!\nfrom utils.math_extra import clamp, factorial\nfrom kirana.json import encode\n\nresult = {\n    "clamped": clamp(150, 0, 100),\n    "fact6": factorial(6)\n}\nprint(encode(result))\n`,
           "utils/math_extra.krn": `# kirana: language=en\ndef clamp(value: int, low: int, high: int) -> int:\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value\n\ndef factorial(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n`
         }
       },
@@ -40,7 +46,7 @@
       }
     };
 
-    // KiranaLang keywords, types, builtins, and atoms across all 3 profiles
+    // KiranaLang syntax sets across all 3 profiles (used by highlighter)
     const KIRANA_KEYWORDS = new Set([
       "if","elif","else","while","for","break","continue","pass","def","fn","function",
       "async","spawn","await","wait","return","yield","try","except","finally","raise",
@@ -60,8 +66,8 @@
     const KIRANA_ATOMS = new Set(["true","false","none","houdu","sullu","shunya","ಸರಿ","ಸುಳ್ಳು","ಶೂನ್ಯ"]);
     const KIRANA_TYPES = new Set([
       "int","integer","float","bool","boolean","str","string","any","dynamic","list","dict","set","tuple",
-      "sankhye","dashamsha","tarka","padya","dinamika",
-      "ಸಂಖ್ಯೆ","ದಶಾಂಶ","ತರ್ಕ","ಪಠ್ಯ"
+      "sankhye","dashamsha","tarka","padya","patti","gumpu","dinamika",
+      "ಸಂಖ್ಯೆ","ದಶಾಂಶ","ತರ್ಕ","ಪಠ್ಯ","ಪಟ್ಟಿ","ಗುಂಪು"
     ]);
     const KIRANA_BUILTINS = new Set([
       "print","type","sleep","range","self","super","tanna","guru","ತನ್ನ",
@@ -69,60 +75,7 @@
       "ಮುದ್ರಿಸು","ವಿಧ","ಮಲಗು","ಶ್ರೇಣಿ"
     ]);
 
-    const COMPLETIONS = [
-      { label: "def", type: "keyword", detail: "define function" },
-      { label: "fn", type: "keyword", detail: "define function" },
-      { label: "class", type: "keyword", detail: "define class" },
-      { label: "public", type: "keyword", detail: "public visibility" },
-      { label: "private", type: "keyword", detail: "private visibility" },
-      { label: "protected", type: "keyword", detail: "protected visibility" },
-      { label: "internal", type: "keyword", detail: "internal visibility" },
-      { label: "return", type: "keyword" }, { label: "yield", type: "keyword" },
-      { label: "if", type: "keyword" }, { label: "elif", type: "keyword" }, { label: "else", type: "keyword" },
-      { label: "for", type: "keyword" }, { label: "in", type: "keyword" }, { label: "while", type: "keyword" },
-      { label: "break", type: "keyword" }, { label: "continue", type: "keyword" }, { label: "pass", type: "keyword" },
-      { label: "try", type: "keyword" }, { label: "except", type: "keyword" }, { label: "finally", type: "keyword" },
-      { label: "raise", type: "keyword" }, { label: "with", type: "keyword" }, { label: "as", type: "keyword" },
-      { label: "global", type: "keyword" },
-      { label: "async", type: "keyword", detail: "spawn concurrent task" },
-      { label: "await", type: "keyword", detail: "await task result" },
-      { label: "import", type: "keyword" }, { label: "from", type: "keyword" },
-      { label: "true", type: "constant" }, { label: "false", type: "constant" }, { label: "none", type: "constant" },
-      { label: "print", type: "function", detail: "print(value)" },
-      { label: "type", type: "function", detail: "type(value)" },
-      { label: "sleep", type: "function", detail: "sleep(ms)" },
-      { label: "range", type: "function", detail: "range(start, stop, step)" },
-      { label: "self", type: "variable", detail: "current instance (tanna / ತನ್ನ)" },
-      { label: "super", type: "variable", detail: "parent class (guru)" },
-      // Kanglish
-      { label: "kriya", type: "keyword", detail: "def (Kanglish)" },
-      { label: "roopa", type: "keyword", detail: "class (Kanglish)" },
-      { label: "saarva", type: "keyword", detail: "public (Kanglish)" },
-      { label: "swanta", type: "keyword", detail: "private (Kanglish)" },
-      { label: "vansha", type: "keyword", detail: "protected (Kanglish)" },
-      { label: "olage", type: "keyword", detail: "internal (Kanglish)" },
-      { label: "kodu", type: "keyword", detail: "return (Kanglish)" },
-      { label: "adre", type: "keyword", detail: "if (Kanglish)" },
-      { label: "inadre", type: "keyword", detail: "elif (Kanglish)" },
-      { label: "illa", type: "keyword", detail: "else (Kanglish)" },
-      { label: "prati", type: "keyword", detail: "for (Kanglish)" },
-      { label: "alli", type: "keyword", detail: "in (Kanglish)" },
-      { label: "vargu", type: "keyword", detail: "while (Kanglish)" },
-      { label: "mudrisu", type: "function", detail: "print (Kanglish)" },
-      { label: "tanna", type: "variable", detail: "self (Kanglish)" },
-      // Kannada Unicode
-      { label: "ಕ್ರಿಯೆ", type: "keyword", detail: "def (Kannada)" },
-      { label: "ರೂಪ", type: "keyword", detail: "class (Kannada)" },
-      { label: "ಸಾರ್ವ", type: "keyword", detail: "public (Kannada)" },
-      { label: "ಸ್ವಂತ", type: "keyword", detail: "private (Kannada)" },
-      { label: "ಕೊಡು", type: "keyword", detail: "return (Kannada)" },
-      { label: "ಆದರೆ", type: "keyword", detail: "if (Kannada)" },
-      { label: "ಇಲ್ಲದಿದ್ದರೆ", type: "keyword", detail: "elif (Kannada)" },
-      { label: "ಇಲ್ಲ", type: "keyword", detail: "else (Kannada)" },
-      { label: "ಪ್ರತಿ", type: "keyword", detail: "for (Kannada)" },
-      { label: "ತನ್ನ", type: "variable", detail: "self (Kannada)" },
-      { label: "ಮುದ್ರಿಸು", type: "function", detail: "print (Kannada)" },
-      // All 12 stdlib modules
+    const STDLIB_MODULES = [
       { label: "kirana.math", type: "namespace" },
       { label: "kirana.collections", type: "namespace" },
       { label: "kirana.json", type: "namespace" },
@@ -137,33 +90,234 @@
       { label: "kirana.inspect", type: "namespace" },
     ];
 
-    const MEMBER_COMPLETIONS = [
-      { label: "length", type: "method", detail: "length()" },
-      { label: "append", type: "method", detail: "list.append(item)" },
-      { label: "insert", type: "method", detail: "list.insert(index, item)" },
-      { label: "remove", type: "method", detail: "list.remove(item)" },
-      { label: "contains", type: "method", detail: "contains(item)" },
-      { label: "clear", type: "method", detail: "clear()" },
-      { label: "pop", type: "method", detail: "pop() / dict.pop(key)" },
-      { label: "count", type: "method", detail: "list.count()" },
-      { label: "sort", type: "method", detail: "list.sort()" },
-      { label: "reverse", type: "method", detail: "list.reverse()" },
-      { label: "get", type: "method", detail: "dict.get(key)" },
-      { label: "update", type: "method", detail: "dict.update(key, val)" },
-      { label: "keys", type: "method", detail: "dict.keys()" },
-      { label: "values", type: "method", detail: "dict.values()" },
-      { label: "items", type: "method", detail: "dict.items()" },
-      { label: "union", type: "method", detail: "set.union(other)" },
-      { label: "intersection", type: "method", detail: "set.intersection(other)" },
-      { label: "difference", type: "method", detail: "set.difference(other)" },
-      { label: "upper", type: "method", detail: "str.upper()" },
-      { label: "lower", type: "method", detail: "str.lower()" },
-      { label: "strip", type: "method", detail: "str.strip()" },
-      { label: "find", type: "method", detail: "str.find(sub)" },
-      { label: "replace", type: "method", detail: "str.replace(old, new)" },
-      { label: "split", type: "method", detail: "str.split(sep)" },
-      { label: "join", type: "method", detail: "str.join(list)" },
-    ];
+    // Strictly isolated completions per language profile (never mixed!)
+    const COMPLETIONS_BY_PROFILE = {
+      en: [
+        { label: "def", type: "keyword", detail: "define function" },
+        { label: "fn", type: "keyword", detail: "define function" },
+        { label: "class", type: "keyword", detail: "define class" },
+        { label: "public", type: "keyword", detail: "public visibility" },
+        { label: "private", type: "keyword", detail: "private visibility" },
+        { label: "protected", type: "keyword", detail: "protected visibility" },
+        { label: "internal", type: "keyword", detail: "internal visibility" },
+        { label: "return", type: "keyword" }, { label: "yield", type: "keyword" },
+        { label: "if", type: "keyword" }, { label: "elif", type: "keyword" }, { label: "else", type: "keyword" },
+        { label: "for", type: "keyword" }, { label: "in", type: "keyword" }, { label: "while", type: "keyword" },
+        { label: "break", type: "keyword" }, { label: "continue", type: "keyword" }, { label: "pass", type: "keyword" },
+        { label: "try", type: "keyword" }, { label: "except", type: "keyword" }, { label: "finally", type: "keyword" },
+        { label: "raise", type: "keyword" }, { label: "with", type: "keyword" }, { label: "as", type: "keyword" },
+        { label: "and", type: "keyword" }, { label: "or", type: "keyword" }, { label: "not", type: "keyword" },
+        { label: "is", type: "keyword" }, { label: "global", type: "keyword" },
+        { label: "async", type: "keyword", detail: "spawn concurrent task" },
+        { label: "await", type: "keyword", detail: "await task result" },
+        { label: "import", type: "keyword" }, { label: "from", type: "keyword" },
+        { label: "true", type: "constant" }, { label: "false", type: "constant" }, { label: "none", type: "constant" },
+        { label: "int", type: "function", detail: "int(x) — convert to integer" },
+        { label: "float", type: "function", detail: "float(x) — convert to float" },
+        { label: "str", type: "function", detail: "str(x) — convert to string" },
+        { label: "string", type: "type", detail: "string type" },
+        { label: "bool", type: "function", detail: "bool(x) — convert to boolean" },
+        { label: "list", type: "function", detail: "list(iterable) — convert to list" },
+        { label: "tuple", type: "function", detail: "tuple(iterable) — convert to tuple" },
+        { label: "set", type: "function", detail: "set(iterable) — convert to set" },
+        { label: "dict", type: "type", detail: "dictionary type" },
+        { label: "any", type: "type", detail: "dynamic type" },
+        { label: "print", type: "function", detail: "print(value)" },
+        { label: "type", type: "function", detail: "type(value)" },
+        { label: "sleep", type: "function", detail: "sleep(ms)" },
+        { label: "range", type: "function", detail: "range(stop) / range(start, stop, step)" },
+        { label: "self", type: "variable", detail: "current instance" },
+        { label: "super", type: "variable", detail: "parent class" },
+        ...STDLIB_MODULES,
+      ],
+      kn: [
+        { label: "kriya", type: "keyword", detail: "define function" },
+        { label: "roopa", type: "keyword", detail: "define class" },
+        { label: "saarva", type: "keyword", detail: "public visibility" },
+        { label: "swanta", type: "keyword", detail: "private visibility" },
+        { label: "vansha", type: "keyword", detail: "protected visibility" },
+        { label: "olage", type: "keyword", detail: "internal visibility" },
+        { label: "kodu", type: "keyword", detail: "return" },
+        { label: "taru", type: "keyword", detail: "yield" },
+        { label: "adre", type: "keyword", detail: "if" },
+        { label: "inadre", type: "keyword", detail: "elif" },
+        { label: "illa", type: "keyword", detail: "else" },
+        { label: "prati", type: "keyword", detail: "for" },
+        { label: "alli", type: "keyword", detail: "in" },
+        { label: "vargu", type: "keyword", detail: "while" },
+        { label: "nillu", type: "keyword", detail: "break" },
+        { label: "munde", type: "keyword", detail: "continue" },
+        { label: "bidu", type: "keyword", detail: "pass" },
+        { label: "nodu", type: "keyword", detail: "try" },
+        { label: "tappu", type: "keyword", detail: "except" },
+        { label: "kone", type: "keyword", detail: "finally" },
+        { label: "yese", type: "keyword", detail: "raise" },
+        { label: "jote", type: "keyword", detail: "with" },
+        { label: "aagi", type: "keyword", detail: "as" },
+        { label: "mattu", type: "keyword", detail: "and" },
+        { label: "athva", type: "keyword", detail: "or" },
+        { label: "alla", type: "keyword", detail: "not" },
+        { label: "ide", type: "keyword", detail: "is" },
+        { label: "ella", type: "keyword", detail: "global" },
+        { label: "asama", type: "keyword", detail: "async" },
+        { label: "horabidu", type: "keyword", detail: "spawn" },
+        { label: "kaayu", type: "keyword", detail: "await" },
+        { label: "tago", type: "keyword", detail: "import" },
+        { label: "inda", type: "keyword", detail: "from" },
+        { label: "houdu", type: "constant", detail: "true" },
+        { label: "sullu", type: "constant", detail: "false" },
+        { label: "shunya", type: "constant", detail: "none" },
+        { label: "sankhye", type: "function", detail: "sankhye(x) — int" },
+        { label: "dashamsha", type: "function", detail: "dashamsha(x) — float" },
+        { label: "padya", type: "function", detail: "padya(x) — str" },
+        { label: "tarka", type: "function", detail: "tarka(x) — bool" },
+        { label: "patti", type: "function", detail: "patti(iterable) — list" },
+        { label: "gumpu", type: "function", detail: "gumpu(iterable) — set" },
+        { label: "tuple", type: "function", detail: "tuple(iterable)" },
+        { label: "dinamika", type: "type", detail: "any" },
+        { label: "mudrisu", type: "function", detail: "mudrisu(value)" },
+        { label: "vidha", type: "function", detail: "vidha(value)" },
+        { label: "malagu", type: "function", detail: "malagu(ms)" },
+        { label: "shreni", type: "function", detail: "shreni(start, stop, step)" },
+        { label: "tanna", type: "variable", detail: "current instance" },
+        { label: "guru", type: "variable", detail: "parent class" },
+        ...STDLIB_MODULES,
+      ],
+      knu: [
+        { label: "ಕ್ರಿಯೆ", type: "keyword", detail: "define function" },
+        { label: "ರೂಪ", type: "keyword", detail: "define class" },
+        { label: "ಸಾರ್ವ", type: "keyword", detail: "public visibility" },
+        { label: "ಸ್ವಂತ", type: "keyword", detail: "private visibility" },
+        { label: "ವಂಶ", type: "keyword", detail: "protected visibility" },
+        { label: "ಒಳಗೆ", type: "keyword", detail: "internal visibility" },
+        { label: "ಕೊಡು", type: "keyword", detail: "return" },
+        { label: "ತರು", type: "keyword", detail: "yield" },
+        { label: "ಆದರೆ", type: "keyword", detail: "if" },
+        { label: "ಇಲ್ಲದಿದ್ದರೆ", type: "keyword", detail: "elif" },
+        { label: "ಇಲ್ಲ", type: "keyword", detail: "else" },
+        { label: "ಪ್ರತಿ", type: "keyword", detail: "for" },
+        { label: "ಅಲ್ಲಿ", type: "keyword", detail: "in" },
+        { label: "ವರೆಗೆ", type: "keyword", detail: "while" },
+        { label: "ನಿಲ್ಲು", type: "keyword", detail: "break" },
+        { label: "ಮುಂದೆ", type: "keyword", detail: "continue" },
+        { label: "ಬಿಡು", type: "keyword", detail: "pass" },
+        { label: "ನೋಡು", type: "keyword", detail: "try" },
+        { label: "ತಪ್ಪು", type: "keyword", detail: "except" },
+        { label: "ಕೊನೆ", type: "keyword", detail: "finally" },
+        { label: "ಎಸೆ", type: "keyword", detail: "raise" },
+        { label: "ಜೊತೆ", type: "keyword", detail: "with" },
+        { label: "ಆಗಿ", type: "keyword", detail: "as" },
+        { label: "ಮತ್ತು", type: "keyword", detail: "and" },
+        { label: "ಅಥವಾ", type: "keyword", detail: "or" },
+        { label: "ಅಲ್ಲ", type: "keyword", detail: "not" },
+        { label: "ಇದೆ", type: "keyword", detail: "is" },
+        { label: "ಎಲ್ಲ", type: "keyword", detail: "global" },
+        { label: "ಅಸಮ", type: "keyword", detail: "async" },
+        { label: "ಹೊರಬಿಡು", type: "keyword", detail: "spawn" },
+        { label: "ಕಾಯು", type: "keyword", detail: "await" },
+        { label: "ತಗೋ", type: "keyword", detail: "import" },
+        { label: "ಇಂದ", type: "keyword", detail: "from" },
+        { label: "ಸರಿ", type: "constant", detail: "true" },
+        { label: "ಸುಳ್ಳು", type: "constant", detail: "false" },
+        { label: "ಶೂನ್ಯ", type: "constant", detail: "none" },
+        { label: "ಸಂಖ್ಯೆ", type: "function", detail: "ಸಂಖ್ಯೆ(x) — int" },
+        { label: "ದಶಾಂಶ", type: "function", detail: "ದಶಾಂಶ(x) — float" },
+        { label: "ಪಠ್ಯ", type: "function", detail: "ಪಠ್ಯ(x) — str" },
+        { label: "ತರ್ಕ", type: "function", detail: "ತರ್ಕ(x) — bool" },
+        { label: "ಪಟ್ಟಿ", type: "function", detail: "ಪಟ್ಟಿ(iterable) — list" },
+        { label: "ಗುಂಪು", type: "function", detail: "ಗುಂಪು(iterable) — set" },
+        { label: "ಮುದ್ರಿಸು", type: "function", detail: "ಮುದ್ರಿಸು(value)" },
+        { label: "ವಿಧ", type: "function", detail: "ವಿಧ(value)" },
+        { label: "ಮಲಗು", type: "function", detail: "ಮಲಗು(ms)" },
+        { label: "ಶ್ರೇಣಿ", type: "function", detail: "ಶ್ರೇಣಿ(start, stop, step)" },
+        { label: "ತನ್ನ", type: "variable", detail: "current instance" },
+        ...STDLIB_MODULES,
+      ],
+    };
+
+    const MEMBER_COMPLETIONS_BY_PROFILE = {
+      en: [
+        { label: "length", type: "method", detail: "length()" },
+        { label: "append", type: "method", detail: "list.append(item)" },
+        { label: "insert", type: "method", detail: "list.insert(index, item)" },
+        { label: "remove", type: "method", detail: "list.remove(item)" },
+        { label: "contains", type: "method", detail: "contains(item)" },
+        { label: "clear", type: "method", detail: "clear()" },
+        { label: "pop", type: "method", detail: "pop() / dict.pop(key)" },
+        { label: "count", type: "method", detail: "list.count()" },
+        { label: "sort", type: "method", detail: "list.sort()" },
+        { label: "reverse", type: "method", detail: "list.reverse()" },
+        { label: "get", type: "method", detail: "dict.get(key)" },
+        { label: "update", type: "method", detail: "dict.update(key, val)" },
+        { label: "keys", type: "method", detail: "dict.keys()" },
+        { label: "values", type: "method", detail: "dict.values()" },
+        { label: "items", type: "method", detail: "dict.items()" },
+        { label: "union", type: "method", detail: "set.union(other)" },
+        { label: "intersection", type: "method", detail: "set.intersection(other)" },
+        { label: "difference", type: "method", detail: "set.difference(other)" },
+        { label: "upper", type: "method", detail: "str.upper()" },
+        { label: "lower", type: "method", detail: "str.lower()" },
+        { label: "strip", type: "method", detail: "str.strip()" },
+        { label: "find", type: "method", detail: "str.find(sub)" },
+        { label: "replace", type: "method", detail: "str.replace(old, new)" },
+        { label: "split", type: "method", detail: "str.split(sep)" },
+        { label: "join", type: "method", detail: "str.join(list)" },
+      ],
+      kn: [
+        { label: "gatra", type: "method", detail: "length()" },
+        { label: "serisu", type: "method", detail: "append(item)" },
+        { label: "haku", type: "method", detail: "insert(index, item)" },
+        { label: "tegi", type: "method", detail: "remove(item)" },
+        { label: "olagide", type: "method", detail: "contains(item)" },
+        { label: "khaali", type: "method", detail: "clear()" },
+        { label: "kithu", type: "method", detail: "pop()" },
+        { label: "enisu", type: "method", detail: "count()" },
+        { label: "jodisu", type: "method", detail: "sort()" },
+        { label: "ultha", type: "method", detail: "reverse()" },
+        { label: "tago", type: "method", detail: "dict.get(key)" },
+        { label: "badala", type: "method", detail: "dict.update(key, val)" },
+        { label: "kili", type: "method", detail: "dict.keys()" },
+        { label: "bele", type: "method", detail: "dict.values()" },
+        { label: "jodi", type: "method", detail: "dict.items()" },
+        { label: "koodu", type: "method", detail: "set.union(other)" },
+        { label: "ondu", type: "method", detail: "set.intersection(other)" },
+        { label: "bere", type: "method", detail: "set.difference(other)" },
+        { label: "doddu", type: "method", detail: "str.upper()" },
+        { label: "chikku", type: "method", detail: "str.lower()" },
+        { label: "kadi", type: "method", detail: "str.strip()" },
+        { label: "huduk", type: "method", detail: "str.find(sub)" },
+        { label: "badla", type: "method", detail: "str.replace(old, new)" },
+        { label: "ode", type: "method", detail: "str.split(sep)" },
+        { label: "jote", type: "method", detail: "str.join(list)" },
+      ],
+      knu: [
+        { label: "ಗಾತ್ರ", type: "method", detail: "length()" },
+        { label: "ಸೇರಿಸು", type: "method", detail: "append(item)" },
+        { label: "ಹಾಕು", type: "method", detail: "insert(index, item)" },
+        { label: "ತೆಗೆ", type: "method", detail: "remove(item)" },
+        { label: "ಒಳಗಿದೆ", type: "method", detail: "contains(item)" },
+        { label: "ಖಾಲಿ", type: "method", detail: "clear()" },
+        { label: "ಕಿತ್ತು", type: "method", detail: "pop()" },
+        { label: "ಎಣಿಸು", type: "method", detail: "count()" },
+        { label: "ಜೋಡಿಸು", type: "method", detail: "sort()" },
+        { label: "ಉಲ್ಟಾ", type: "method", detail: "reverse()" },
+        { label: "ತಗೋ", type: "method", detail: "dict.get(key)" },
+        { label: "ನವೀಕರಿಸು", type: "method", detail: "dict.update(key, val)" },
+        { label: "ಕೀಲಿ", type: "method", detail: "dict.keys()" },
+        { label: "ಬೆಲೆ", type: "method", detail: "dict.values()" },
+        { label: "ಜೋಡಿ", type: "method", detail: "dict.items()" },
+        { label: "ಕೂಡು", type: "method", detail: "set.union(other)" },
+        { label: "ಒಂದು", type: "method", detail: "set.intersection(other)" },
+        { label: "ಬೇರೆ", type: "method", detail: "set.difference(other)" },
+        { label: "ದೊಡ್ಡದು", type: "method", detail: "str.upper()" },
+        { label: "ಚಿಕ್ಕದು", type: "method", detail: "str.lower()" },
+        { label: "ಕಡಿ", type: "method", detail: "str.strip()" },
+        { label: "ಹುಡುಕು", type: "method", detail: "str.find(sub)" },
+        { label: "ಬದಲಿಸು", type: "method", detail: "str.replace(old, new)" },
+        { label: "ಒಡೆ", type: "method", detail: "str.split(sep)" },
+        { label: "ಜೊತೆ", type: "method", detail: "str.join(list)" },
+      ],
+    };
 
     let wasm = null;
     let cmView = null;
@@ -182,6 +336,21 @@
     const output = document.getElementById("output");
     const timing = document.getElementById("timing");
     const status = document.getElementById("wasmStatus");
+    const editorCard = document.getElementById("editorCard");
+    const outputCard = document.getElementById("outputCard");
+    const tabEditor = document.getElementById("tabEditor");
+    const tabOutput = document.getElementById("tabOutput");
+    const outputDot = document.getElementById("outputDot");
+
+    function setMobileView(view) {
+      const showOutput = view === "output";
+      editorCard.classList.toggle("mobile-hidden", showOutput);
+      outputCard.classList.toggle("mobile-hidden", !showOutput);
+      tabEditor.classList.toggle("active", !showOutput);
+      tabOutput.classList.toggle("active", showOutput);
+    }
+    tabEditor.addEventListener("click", () => setMobileView("editor"));
+    tabOutput.addEventListener("click", () => setMobileView("output"));
 
     function getCode() {
       return cmView ? cmView.state.doc.toString() : fallback.value;
@@ -195,6 +364,40 @@
     }
     function saveActiveFile() {
       projectFiles[activeFile] = getCode();
+    }
+
+    // Detect active profile strictly from line-1 `# kirana: language=en|kn|knu` header or dropdown
+    function getActiveProfile(docText) {
+      const firstLine = (docText || "").split(/\r?\n/, 1)[0] || "";
+      const m = firstLine.match(/^\s*#\s*kirana\s*:\s*language\s*=\s*(en|kn|knu)\b/i);
+      if (m) return m[1].toLowerCase();
+      return profile.value || "en";
+    }
+
+    // Strip trailing `# comment` outside strings to check whether a line opens a block (`:`)
+    function stripInlineComment(line) {
+      let quote = null;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+          if (ch === "\\") { i++; continue; }
+          if (ch === quote) quote = null;
+        } else {
+          if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === "#") return line.slice(0, i);
+        }
+      }
+      return line;
+    }
+
+    function computeNextLineIndent(lineBeforeCursor) {
+      const leading = (lineBeforeCursor.match(/^([ \t]*)/) || ["", ""])[1];
+      const baseIndent = leading.replace(/\t/g, "    ");
+      const code = stripInlineComment(lineBeforeCursor).trimEnd();
+      if (code.endsWith(":") || code.endsWith("(") || code.endsWith("[") || code.endsWith("{")) {
+        return baseIndent + "    ";
+      }
+      return baseIndent;
     }
 
     function renderFileTabs() {
@@ -235,8 +438,9 @@
           return;
         }
         saveActiveFile();
+        const activeProf = profile.value || "en";
         if (!projectFiles[clean]) {
-          projectFiles[clean] = `# kirana: language=en\ndef greet(name: str) -> str:\n    return f"Hello, {name}!"\n`;
+          projectFiles[clean] = `# kirana: language=${activeProf}\n`;
         }
         activeFile = clean;
         setCode(projectFiles[activeFile]);
@@ -262,6 +466,7 @@
       profile.value = p.profile;
       setCode(projectFiles[activeFile]);
       renderFileTabs();
+      setMobileView("editor");
       scheduleLiveLint();
     }
 
@@ -355,7 +560,8 @@
       const encoded = new TextEncoder().encode(sourceText);
       const ptr = wasm.kirana_wasm_buffer();
       new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
-      const profileId = profile.value === "knu" ? 2 : profile.value === "kn" ? 1 : 0;
+      const activeProf = getActiveProfile(sourceText);
+      const profileId = activeProf === "knu" ? 2 : activeProf === "kn" ? 1 : 0;
       wasm.kirana_check(ptr, encoded.length, profileId);
       const diags = readWasmDiagnostics();
       applyEditorDiagnostics(diags);
@@ -366,15 +572,50 @@
       lintTimer = setTimeout(runLiveCheck, 220);
     }
 
+    // Mobile quick-key bar handler
+    document.getElementById("mobileKeys").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action], button[data-insert]");
+      if (!btn) return;
+      if (cmView) {
+        const { from, to } = cmView.state.selection.main;
+        if (btn.dataset.action === "indent") {
+          cmView.dispatch({ changes: { from, to, insert: "    " }, selection: { anchor: from + 4 } });
+        } else if (btn.dataset.action === "dedent") {
+          const line = cmView.state.doc.lineAt(from);
+          const rm = line.text.startsWith("    ") ? 4 : line.text.startsWith("\t") ? 1 : 0;
+          if (rm > 0) cmView.dispatch({ changes: { from: line.from, to: line.from + rm, insert: "" } });
+        } else if (btn.dataset.insert) {
+          const txt = btn.dataset.insert;
+          const cursorOffset = (txt.length === 2 && (txt === "()" || txt === "[]" || txt === "{}" || txt === '""')) ? 1 : txt.length;
+          cmView.dispatch({ changes: { from, to, insert: txt }, selection: { anchor: from + cursorOffset } });
+        }
+        cmView.focus();
+      }
+    });
+
+    // Fallback textarea auto-indent on Enter
+    fallback.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const start = fallback.selectionStart;
+        const end = fallback.selectionEnd;
+        const val = fallback.value;
+        const lineStart = val.lastIndexOf("\n", start - 1) + 1;
+        const indent = computeNextLineIndent(val.slice(lineStart, start));
+        fallback.value = val.slice(0, start) + "\n" + indent + val.slice(end);
+        fallback.selectionStart = fallback.selectionEnd = start + 1 + indent.length;
+      }
+    });
+
     async function initCodeMirror(initialCode) {
       try {
         const [
           { EditorView, basicSetup },
           { keymap, Decoration },
-          { StateField, StateEffect },
+          { StateField, StateEffect, Prec },
           { indentWithTab },
           { indentUnit, StreamLanguage },
-          { autocompletion },
+          { autocompletion, acceptCompletion },
           { linter, setDiagnostics },
           { oneDark },
         ] = await Promise.all([
@@ -390,8 +631,13 @@
 
         // Dedicated KiranaLang StreamLanguage (English, Kanglish, Kannada Unicode)
         const kiranaLang = StreamLanguage.define({
-          startState: () => ({ strDelim: null, afterDefOrClass: false }),
+          startState: () => ({ strDelim: null, afterDefOrClass: false, lastIndent: 0, shouldIndentNext: false }),
           token(stream, state) {
+            if (stream.sol()) {
+              state.lastIndent = stream.indentation();
+              const rest = stripInlineComment(stream.string).trimEnd();
+              state.shouldIndentNext = rest.endsWith(":");
+            }
             if (state.strDelim) {
               const d = state.strDelim;
               while (!stream.eol()) {
@@ -430,8 +676,27 @@
             }
             stream.next();
             return null;
+          },
+          indent(state) {
+            return state.lastIndent + (state.shouldIndentNext ? 4 : 0);
           }
         });
+
+        // Smart Enter key handler: accepts open completion first, else preserves indentation & indents +4 spaces after `:` or opening brackets
+        const kiranaEnter = (view) => {
+          if (acceptCompletion(view)) return true;
+          const { state } = view;
+          const range = state.selection.main;
+          const line = state.doc.lineAt(range.from);
+          const beforeCursor = line.text.slice(0, range.from - line.from);
+          const nextIndent = computeNextLineIndent(beforeCursor);
+          view.dispatch({
+            changes: { from: range.from, to: range.to, insert: "\n" + nextIndent },
+            selection: { anchor: range.from + 1 + nextIndent.length },
+            scrollIntoView: true,
+          });
+          return true;
+        };
 
         setErrorLinesEffect = StateEffect.define();
         setDiagnosticsFn = setDiagnostics;
@@ -455,15 +720,21 @@
           provide: (f) => EditorView.decorations.from(f),
         });
 
+        // Profile-isolated autocomplete: only suggests keywords/methods for the active profile (en, kn, or knu)
         const kiranaComplete = (ctx) => {
+          const docText = ctx.state.doc.toString();
+          const activeProf = getActiveProfile(docText);
+          const profileCompletions = COMPLETIONS_BY_PROFILE[activeProf] || COMPLETIONS_BY_PROFILE.en;
+          const profileMembers = MEMBER_COMPLETIONS_BY_PROFILE[activeProf] || MEMBER_COMPLETIONS_BY_PROFILE.en;
+          const { syms, methods } = extractBufferSymbols(docText);
+
           const dotMatch = ctx.matchBefore(/\.[\w\u0C80-\u0CFF]*$/);
-          const { syms, methods } = extractBufferSymbols(ctx.state.doc.toString());
           if (dotMatch) {
-            return { from: dotMatch.from + 1, options: [...methods, ...MEMBER_COMPLETIONS] };
+            return { from: dotMatch.from + 1, options: [...methods, ...profileMembers] };
           }
           const word = ctx.matchBefore(/[\w\u0C80-\u0CFF]+/);
           if (!word || (word.from === word.to && !ctx.explicit)) return null;
-          return { from: word.from, options: [...syms, ...COMPLETIONS] };
+          return { from: word.from, options: [...syms, ...profileCompletions] };
         };
 
         host.innerHTML = "";
@@ -480,10 +751,11 @@
             EditorView.updateListener.of((u) => {
               if (u.docChanged) scheduleLiveLint();
             }),
-            keymap.of([
-              indentWithTab,
-              { key: "Mod-Enter", run: () => { runCode(); return true; } },
-            ]),
+            Prec.high(keymap.of([
+              { key: "Enter", run: kiranaEnter },
+              { key: "Mod-Enter", run: () => { runCode(true); return true; } },
+            ])),
+            keymap.of([indentWithTab]),
           ],
           parent: host,
         });
@@ -512,7 +784,13 @@
     await initCodeMirror(projectFiles[activeFile]);
 
     preset.addEventListener("change", () => loadPreset(preset.value));
-    profile.addEventListener("change", () => scheduleLiveLint());
+    profile.addEventListener("change", () => {
+      // If line 1 is a `# kirana: language=...` header, update it so dropdown & header stay in sync
+      const cur = getCode();
+      const updated = cur.replace(/^(\s*#\s*kirana\s*:\s*language\s*=\s*)(en|kn|knu)\b/i, `$1${profile.value}`);
+      if (updated !== cur) setCode(updated);
+      scheduleLiveLint();
+    });
 
     async function initWasm() {
       for (const url of [`${wasmBase}/kirana-playground.wasm`, "./kirana-playground.wasm", "../kirana-playground.wasm"]) {
@@ -522,9 +800,9 @@
           const bytes = await res.arrayBuffer();
           const mod = await WebAssembly.instantiate(bytes, {});
           wasm = mod.instance.exports;
-          status.textContent = "WASM VM Ready (" + Math.round(bytes.byteLength / 1024) + " KB)";
+          status.textContent = "WASM Ready (" + Math.round(bytes.byteLength / 1024) + " KB)";
           status.className = "ok";
-          runCode();
+          runCode(false);
           return;
         } catch (_) {}
       }
@@ -532,7 +810,7 @@
       status.className = "err";
     }
 
-    function runCode() {
+    function runCode(switchToOutputOnMobile = true) {
       if (!wasm) {
         output.className = "err";
         output.textContent = "WASM VM not loaded yet.";
@@ -545,7 +823,8 @@
       const ptr = wasm.kirana_wasm_buffer();
       new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
       const t0 = performance.now();
-      const profileId = profile.value === "knu" ? 2 : profile.value === "kn" ? 1 : 0;
+      const activeProf = getActiveProfile(entryText);
+      const profileId = activeProf === "knu" ? 2 : activeProf === "kn" ? 1 : 0;
       const instructions = wasm.kirana_run(ptr, encoded.length, profileId);
       const dt = (performance.now() - t0).toFixed(2);
       const outPtr = wasm.kirana_output_ptr();
@@ -555,16 +834,21 @@
       applyEditorDiagnostics(diags);
       if (instructions >= 0) {
         output.className = "ok";
+        outputDot.className = "status-dot ok";
         timing.textContent = `${dt} ms · ${instructions} ops`;
         output.textContent = text || "(program exited with no output)";
       } else {
         output.className = "err";
+        outputDot.className = "status-dot err";
         timing.textContent = `${dt} ms · error`;
         output.textContent = text || "Execution failed.";
       }
+      if (switchToOutputOnMobile && window.innerWidth <= 900) {
+        setMobileView("output");
+      }
     }
 
-    document.getElementById("runBtn").addEventListener("click", runCode);
+    document.getElementById("runBtn").addEventListener("click", () => runCode(true));
     document.getElementById("shareBtn").addEventListener("click", () => {
       saveActiveFile();
       const payload = Object.keys(projectFiles).length > 1
