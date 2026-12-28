@@ -56,8 +56,8 @@ try {
     $unknown = Write-Fixture 'unknown.krn' "print(missing)`n"
     $missing = Write-Fixture 'missing.krn' "# kirana: language=kn`ninda absent tago x`nmudrisu(36)`n"
     foreach ($mode in @('check', 'run', 'trace', 'bytecode')) {
-        Assert-Result (Invoke-Kirana @($mode, $unknown)) 1 'InvalidName' "Unresolved name / $mode"
-        Assert-Result (Invoke-Kirana @($mode, $missing)) 1 'FileNotFound' "Missing dependency / $mode"
+        Assert-Result (Invoke-Kirana @($mode, $unknown)) 1 'NameError' "Unresolved name / $mode"
+        Assert-Result (Invoke-Kirana @($mode, $missing)) 1 'ModuleNotFoundError' "Missing dependency / $mode"
     }
     $overflow = Write-Fixture 'overflow.krn' "# kirana: language=en`nprint(140737488355328 - 1)`n"
     foreach ($mode in @('run', 'trace')) {
@@ -74,13 +74,13 @@ try {
     [void](Write-Fixture 'math.krn' "# kirana: language=en`ndef fail():`n    return 1 / 0`n")
     $importer = Write-Fixture 'importer.krn' "# kirana: language=kn`ninda math tago fail`nfail()`n"
     foreach ($mode in @('run', 'trace')) {
-        Assert-Result (Invoke-Kirana @($mode, $importer)) 1 'math.krn:3:' "Imported fault source / $mode"
+        Assert-Result (Invoke-Kirana @($mode, $importer)) 1 'math.krn", line 3' "Imported fault source / $mode"
     }
 
     $libraryErrors = @(
         @{ Name = 'abs-boundary'; Import = 'kirana.math'; Call = 'abs(0 - 140737488355327 - 1)'; Error = 'OverflowError' },
         @{ Name = 'gcd-boundary'; Import = 'kirana.math'; Call = 'gcd(0 - 140737488355327 - 1, 1)'; Error = 'OverflowError' },
-        @{ Name = 'gcd-type'; Import = 'kirana.math'; Call = 'gcd(1.5, 2)'; Error = 'TypeMismatch' },
+        @{ Name = 'gcd-type'; Import = 'kirana.math'; Call = 'gcd(1.5, 2)'; Error = 'TypeError' },
         @{ Name = 'clamp-bounds'; Import = 'kirana.math'; Call = 'clamp(5, 10, 0)'; Error = 'lower bound exceeds upper bound' },
         @{ Name = 'sum-overflow'; Import = 'kirana.collections'; Call = 'sum([140737488355327, 1])'; Error = 'OverflowError' },
         @{ Name = 'sum-type'; Import = 'kirana.collections'; Call = 'sum([1, [2]])'; Error = 'TypeError' }
