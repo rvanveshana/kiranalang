@@ -50,6 +50,11 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'KiranaLang',
+      logo: {
+        src: './src/assets/kirana-logo.svg',
+        alt: 'KiranaLang',
+      },
+      favicon: '/favicon.svg',
       description:
         'Official user documentation for KiranaLang: language guide, language reference, complete standard library API, native AOT builds, HTTP/TLS runtime, and tooling.',
       expressiveCode: {

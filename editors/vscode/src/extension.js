@@ -809,7 +809,12 @@ function activate(context) {
         vscode.window.showWarningMessage('KiranaLang: Open a .krn file to format.');
         return;
       }
-      await vscode.commands.executeCommand('editor.action.formatDocument');
+      const edits = await formatDocumentWithCli(editor.document);
+      if (edits.length > 0) {
+        const wsEdit = new vscode.WorkspaceEdit();
+        wsEdit.set(editor.document.uri, edits);
+        await vscode.workspace.applyEdit(wsEdit);
+      }
     }),
     vscode.commands.registerCommand('kirana.switchProfile', switchLanguageProfile),
     vscode.commands.registerCommand('kirana.manageToolchain', manageToolchainCommand),

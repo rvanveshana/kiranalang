@@ -481,29 +481,21 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
                     const frame_idx = @min(vref, vm.frame_top);
                     const frame = &vm.frames[frame_idx];
                     const locals = frame.localsConstSlice();
-                    const fn_info: ?bytecode.FunctionInfo = if (frame.function_index) |fi| (if (fi < chunk.functions.items.len) chunk.functions.items[fi] else null) else null;
-                    const has_recv = frame.owner_class != null;
+                    var emitted: usize = 0;
                     for (locals, 0..) |val, slot| {
-                        if (slot > 0) try body.append(allocator, ',');
-                        var name_buf: [64]u8 = undefined;
-                        var vname: []const u8 = std.fmt.bufPrint(&name_buf, "${d}", .{slot}) catch "$0";
-                        if (has_recv and slot == 0) {
-                            vname = "self";
-                        } else if (fn_info) |fi| {
-                            const p_idx = if (has_recv) slot - 1 else slot;
-                            if (p_idx < fi.arity and p_idx < fi.param_names.len and fi.param_names[p_idx].len > 0) {
-                                vname = fi.param_names[p_idx];
-                            }
-                        }
+                        const raw_name = resolveLocalName(chunk, frame, slot) orelse continue;
+                        if (isInternalTempName(raw_name)) continue;
+                        if (emitted > 0) try body.append(allocator, ',');
                         var val_buf: [160]u8 = undefined;
                         const vstr = formatVal(vm, val, &val_buf);
                         try body.appendSlice(allocator, "{\"name\":\"");
-                        try appendEscaped(&body, allocator, vname);
+                        try appendEscaped(&body, allocator, raw_name);
                         try body.appendSlice(allocator, "\",\"value\":\"");
                         try appendEscaped(&body, allocator, vstr);
                         try body.appendSlice(allocator, "\",\"type\":\"");
                         try appendEscaped(&body, allocator, valTypeName(val));
                         try body.appendSlice(allocator, "\",\"variablesReference\":0}");
+                        emitted += 1;
                     }
                 }
             }
@@ -516,15 +508,9 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
                 if (session.chunk) |*chunk| {
                     const frame = &vm.frames[vm.frame_top];
                     const locals = frame.localsConstSlice();
-                    const fn_info: ?bytecode.FunctionInfo = if (frame.function_index) |fi| (if (fi < chunk.functions.items.len) chunk.functions.items[fi] else null) else null;
-                    const has_recv = frame.owner_class != null;
                     for (locals, 0..) |val, slot| {
-                        var name_buf: [64]u8 = undefined;
-                        var vname: []const u8 = std.fmt.bufPrint(&name_buf, "${d}", .{slot}) catch "";
-                        if (has_recv and slot == 0) vname = "self" else if (fn_info) |fi| {
-                            const p_idx = if (has_recv) slot - 1 else slot;
-                            if (p_idx < fi.arity and p_idx < fi.param_names.len and fi.param_names[p_idx].len > 0) vname = fi.param_names[p_idx];
-                        }
+                        const vname = resolveLocalName(chunk, frame, slot) orelse continue;
+                        if (isInternalTempName(vname)) continue;
                         if (std.mem.eql(u8, vname, expr)) {
                             found_val = val;
                             break;
@@ -574,6 +560,32 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
             try sendResponse(allocator, &writer, req_seq, command, true, "{}", null);
         }
     }
+}
+
+fn resolveLocalName(chunk: *const bytecode.Chunk, frame: anytype, slot: usize) ?[]const u8 {
+    if (frame.function_index) |fi| {
+        if (fi < chunk.functions.items.len) {
+            const info = chunk.functions.items[fi];
+            if (slot < info.local_names.len and info.local_names[slot].len > 0) {
+                const raw = cleanFnName(info.local_names[slot]);
+                if (std.mem.eql(u8, raw, config.canonical_receiver_name)) return "self";
+                return raw;
+            }
+            const has_recv = frame.owner_class != null;
+            if (has_recv and slot == 0) return "self";
+            const p_idx = if (has_recv) slot - 1 else slot;
+            if (p_idx < info.arity and p_idx < info.param_names.len and info.param_names[p_idx].len > 0) {
+                return cleanFnName(info.param_names[p_idx]);
+            }
+        }
+    } else if (slot < chunk.top_level_locals.items.len and chunk.top_level_locals.items[slot].len > 0) {
+        return cleanFnName(chunk.top_level_locals.items[slot]);
+    }
+    return null;
+}
+
+fn isInternalTempName(name: []const u8) bool {
+    return std.mem.startsWith(u8, name, "__") or std.mem.startsWith(u8, name, "$");
 }
 
 fn appendStackFrame(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, id: usize, name: []const u8, source_path: []const u8, line: usize, col: usize) !void {
