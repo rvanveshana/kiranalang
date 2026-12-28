@@ -1,13 +1,15 @@
 # kirana: language=en
-# Standard library & HTTP serverless/client validation test suite.
+# Comprehensive stdlib, HTTP (real loopback client/server + Session),
+# TCP/UDP sockets (kirana.net), and temporary list GC churn test suite.
 
 from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
 from kirana.math import abs, clamp, gcd, pow_int
 from kirana.collections import sum, sum_from, all, any
 from kirana.json import encode, decode
-from kirana.http import req_method, req_path, respond_json, get
+from kirana.http import current_request, json_response, text_response, request, get, post, patch, delete, Session
+from kirana.net import tcp_listen, tcp_connect, udp_bind
 
-suite = TestSuite("StdlibAndHttp")
+suite = TestSuite("StdlibHttpAndNet")
 
 def test_math():
     assert_eq(abs(-42), 42)
@@ -23,22 +25,148 @@ def test_collections():
 
 def test_json_roundtrip():
     payload = {"lang": "KiranaLang", "fast": true, "score": 100}
-    encoded = encode(payload)
-    decoded = decode(encoded)
+    decoded = decode(encode(payload))
     assert_eq(decoded.get("lang"), "KiranaLang")
     assert_eq(decoded.get("score"), 100)
 
 def bad_url():
-    return get("ftp://invalid-scheme", 1000)
+    return get("ftp://invalid-scheme", timeout=1000)
 
-def test_http_serverless_and_validation():
-    assert_eq(req_method(), "GET")
-    assert_eq(req_path(), "/")
-    respond_json(200, {"ok": true})
+def test_http_server_context_and_validation():
+    req = current_request()
+    assert_eq(req.method, "GET")
+    assert_eq(req.path, "/")
+    json_response(200, {"ok": true}).send()
+    text_response(200, "ok").send()
     assert_raises(bad_url)
+
+# Real loopback TCP echo server + client (`with` auto-closes sockets)
+def tcp_echo_server(listener_handle: int):
+    client_sock = __kirana_net_tcp_accept(listener_handle)
+    line = __kirana_net_tcp_readline(client_sock)
+    __kirana_net_tcp_write(client_sock, "ECHO:" + line)
+    __kirana_net_tcp_close(client_sock)
+
+def test_tcp_and_udp_sockets():
+    with tcp_listen("127.0.0.1", 0) as listener:
+        assert_true(listener.port > 0)
+        srv = async tcp_echo_server(listener.handle)
+        with tcp_connect("127.0.0.1", listener.port) as sock:
+            sock.write_line("hello kirana")
+            reply = sock.read_line()
+            assert_eq(reply, "ECHO:hello kirana\n")
+        await srv
+
+    with udp_bind("127.0.0.1", 0) as rx:
+        with udp_bind("127.0.0.1", 0) as tx:
+            sent = tx.send_to("127.0.0.1", rx.port, "ping-udp")
+            assert_eq(sent, 8)
+            pkt = rx.recv_from(1024)
+            assert_eq(pkt["data"], "ping-udp")
+            assert_eq(pkt["host"], "127.0.0.1")
+            assert_eq(pkt["port"], tx.port)
+
+# Minimal real HTTP/1.1 loopback test server handling N requests
+def mini_http_server(listener_handle: int, req_count: int):
+    for idx in range(req_count):
+        csock = __kirana_net_tcp_accept(listener_handle)
+        req_line = __kirana_net_tcp_readline(csock).strip()
+        parts = req_line.split(" ")
+        method = parts[0]
+        target = parts[1]
+        content_len = 0
+        auth_hdr = ""
+        custom_hdr = ""
+        while true:
+            hline = __kirana_net_tcp_readline(csock).strip()
+            if hline.length() == 0:
+                break
+            colon = hline.find(":")
+            if colon > 0:
+                k = hline[0:colon].strip().lower()
+                v = hline[colon + 1 : hline.length()].strip()
+                if k == "content-length":
+                    content_len = int(v)
+                elif k == "authorization":
+                    auth_hdr = v
+                elif k == "x-app":
+                    custom_hdr = v
+        body_in = ""
+        if content_len > 0:
+            body_in = __kirana_net_tcp_read(csock, content_len)
+        status = "200 OK"
+        if target == "/not-found":
+            status = "404 Not Found"
+        payload = encode({"method": method, "target": target, "body": body_in, "auth": auth_hdr, "app": custom_hdr})
+        resp = "HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nX-Server: kirana-test\r\nContent-Length: " + str(payload.length()) + "\r\nConnection: close\r\n\r\n" + payload
+        __kirana_net_tcp_write(csock, resp)
+        __kirana_net_tcp_close(csock)
+
+def test_http_client_requests_and_session():
+    with tcp_listen("127.0.0.1", 0) as listener:
+        base = "http://127.0.0.1:" + str(listener.port)
+        srv = async mini_http_server(listener.handle, 5)
+
+        # 1. GET with query params & custom header
+        r1 = get(base + "/items", params={"role": "admin", "q": "a b"}, headers={"X-App": "cli"})
+        assert_eq(r1.status, 200)
+        assert_true(r1.ok)
+        assert_eq(r1.header("X-Server"), "kirana-test")
+        d1 = r1.json()
+        assert_eq(d1["method"], "GET")
+        assert_eq(d1["app"], "cli")
+        assert_true(d1["target"].find("role=admin") >= 0)
+        assert_true(d1["target"].find("q=a%20b") >= 0)
+
+        # 2. POST with automatic JSON body + Bearer token
+        r2 = post(base + "/users", json={"name": "Asha"}, bearer="tok-xyz")
+        assert_eq(r2.status, 200)
+        d2 = r2.json()
+        assert_eq(d2["method"], "POST")
+        assert_eq(d2["auth"], "Bearer tok-xyz")
+        assert_eq(decode(d2["body"])["name"], "Asha")
+
+        # 3. String HTTP method via request("PATCH", ...)
+        r3 = request("PATCH", base + "/users/1", body="updated-state")
+        assert_eq(r3.json()["method"], "PATCH")
+        assert_eq(r3.json()["body"], "updated-state")
+
+        # 4. Session with base_url & shared headers + `with` cleanup
+        sess_ref = none
+        with Session(base_url=base, headers={"X-App": "sess-hdr"}) as api:
+            sess_ref = api
+            r4 = api.delete("/users/1")
+            assert_eq(r4.status, 200)
+            assert_eq(r4.json()["method"], "DELETE")
+            assert_eq(r4.json()["app"], "sess-hdr")
+
+            # 5. 404 + raise_for_status()
+            r5 = api.get("/not-found")
+            assert_eq(r5.status, 404)
+            assert_true(not r5.ok)
+            raised_404 = false
+            try:
+                r5.raise_for_status()
+            except:
+                raised_404 = true
+            assert_true(raised_404)
+
+        assert_true(sess_ref.closed)
+        await srv
+
+def test_temporary_list_gc_churn():
+    # Exercises byte-pressure GC & memory reuse under temporary list allocation churn
+    last_len = 0
+    for i in range(400):
+        xs = list(range(1000))
+        last_len = xs.length()
+    assert_eq(last_len, 1000)
 
 suite.test("kirana.math", test_math)
 suite.test("kirana.collections", test_collections)
 suite.test("kirana.json roundtrip", test_json_roundtrip)
-suite.test("kirana.http serverless & URL validation", test_http_serverless_and_validation)
+suite.test("kirana.http server context & validation", test_http_server_context_and_validation)
+suite.test("kirana.net TCP and UDP sockets", test_tcp_and_udp_sockets)
+suite.test("kirana.http client, params, JSON, bearer, Session", test_http_client_requests_and_session)
+suite.test("GC temporary list churn", test_temporary_list_gc_churn)
 suite.finish()

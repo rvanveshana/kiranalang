@@ -3,16 +3,15 @@
 # Serve locally: `kirana serve examples/12_web_serverless_http.krn --port 8080`
 # Serverless CGI: `kirana cgi examples/12_web_serverless_http.krn`
 
-from kirana.http import req_method, req_path, respond_json
+from kirana.http import current_request, json_response
 
-method = req_method()
-path = req_path()
+req = current_request()
 
-if path == "/health":
-    respond_json(200, {"status": "ok", "runtime": "KiranaLang"})
-elif path == "/":
-    respond_json(200, {"message": "Welcome to KiranaLang Web API", "method": method})
+if req.path == "/health":
+    json_response(200, {"status": "ok", "runtime": "KiranaLang"}).send()
+elif req.path == "/":
+    json_response(200, {"message": "Welcome to KiranaLang Web API", "method": req.method}).send()
 else:
-    respond_json(404, {"error": "Not Found", "path": path})
+    json_response(404, {"error": "Not Found", "path": req.path}).send()
 
 print("12_web_serverless_http: PASS")

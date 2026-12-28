@@ -203,21 +203,73 @@ pub fn statusText(code: u16) []const u8 {
     };
 }
 
+const max_http_sessions: usize = 64;
+const HttpSessionSlot = struct {
+    in_use: bool = false,
+    client: *std.http.Client = undefined,
+    allocator: std.mem.Allocator = undefined,
+};
+var session_slots: [max_http_sessions]HttpSessionSlot = @splat(.{});
+var session_lock: std.atomic.Value(bool) = .init(false);
+
+fn acquireSessions() void {
+    while (session_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+}
+fn releaseSessions() void {
+    session_lock.store(false, .release);
+}
+
+pub fn sessionOpen(vm: anytype) Error!Value {
+    const io = try io_runtime.runtime(vm);
+    const alloc = std.heap.smp_allocator;
+    const client = alloc.create(std.http.Client) catch return error.OutOfMemory;
+    client.* = .{ .allocator = alloc, .io = io };
+    acquireSessions();
+    defer releaseSessions();
+    for (&session_slots, 0..) |*slot, i| {
+        if (!slot.in_use) {
+            slot.* = .{ .in_use = true, .client = client, .allocator = alloc };
+            return Value.fromInt(@intCast(i + 1));
+        }
+    }
+    client.deinit();
+    alloc.destroy(client);
+    return error.IoError;
+}
+
+pub fn sessionClose(session_val: Value) Error!Value {
+    if (!session_val.isInt()) return error.TypeGuardFailed;
+    const raw = session_val.asInt();
+    if (raw <= 0 or raw > @as(i64, @intCast(max_http_sessions))) return Value.nil();
+    const idx: usize = @intCast(raw - 1);
+    acquireSessions();
+    if (!session_slots[idx].in_use) {
+        releaseSessions();
+        return Value.nil();
+    }
+    const client = session_slots[idx].client;
+    const alloc = session_slots[idx].allocator;
+    session_slots[idx].in_use = false;
+    releaseSessions();
+    client.deinit();
+    alloc.destroy(client);
+    return Value.nil();
+}
+
 fn parseHttpMethod(method: []const u8) ?std.http.Method {
-    if (std.mem.eql(u8, method, "GET")) return .GET;
-    if (std.mem.eql(u8, method, "POST")) return .POST;
-    if (std.mem.eql(u8, method, "PUT")) return .PUT;
-    if (std.mem.eql(u8, method, "DELETE")) return .DELETE;
-    if (std.mem.eql(u8, method, "PATCH")) return .PATCH;
-    if (std.mem.eql(u8, method, "HEAD")) return .HEAD;
-    if (std.mem.eql(u8, method, "OPTIONS")) return .OPTIONS;
+    if (std.ascii.eqlIgnoreCase(method, "GET")) return .GET;
+    if (std.ascii.eqlIgnoreCase(method, "POST")) return .POST;
+    if (std.ascii.eqlIgnoreCase(method, "PUT")) return .PUT;
+    if (std.ascii.eqlIgnoreCase(method, "DELETE")) return .DELETE;
+    if (std.ascii.eqlIgnoreCase(method, "PATCH")) return .PATCH;
+    if (std.ascii.eqlIgnoreCase(method, "HEAD")) return .HEAD;
+    if (std.ascii.eqlIgnoreCase(method, "OPTIONS")) return .OPTIONS;
     return null;
 }
 
-/// HTTP/1.1 & HTTPS/TLS client with custom headers, redirects, decompression,
-/// and bounded response size.
-/// Returns dict: {"status": int, "ok": bool, "body": str, "url": str, "headers": dict}
-pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []const u8, headers_val: ?Value, timeout_ms: i64) Error!Value {
+/// Unified HTTP/1.1 & HTTPS/TLS client (`session_id == 0` for one-shot, `> 0` for keep-alive Session).
+/// Returns dict: {"status": int, "ok": bool, "text": str, "url": str, "headers": dict}
+pub fn clientSend(vm: anytype, session_id: i64, method: []const u8, url: []const u8, body: []const u8, headers_val: ?Value, timeout_ms: i64) Error!Value {
     const http_method = parseHttpMethod(method) orelse return error.TypeGuardFailed;
     if (timeout_ms <= 0 or timeout_ms > 300_000) return error.TypeGuardFailed;
     if (std.mem.indexOfAny(u8, url, "\r\n ") != null) return error.IoError;
@@ -241,13 +293,31 @@ pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []c
         }
     }
 
-    var client: std.http.Client = .{ .allocator = vm.allocator, .io = io };
-    defer client.deinit();
+    var owned_client: ?std.http.Client = null;
+    defer if (owned_client) |*c| c.deinit();
+    var client_ptr: *std.http.Client = undefined;
+    var use_keep_alive = false;
+
+    if (session_id > 0) {
+        if (session_id > @as(i64, @intCast(max_http_sessions))) return error.IoError;
+        acquireSessions();
+        const slot = &session_slots[@intCast(session_id - 1)];
+        if (!slot.in_use) {
+            releaseSessions();
+            return error.IoError;
+        }
+        client_ptr = slot.client;
+        use_keep_alive = true;
+        releaseSessions();
+    } else {
+        owned_client = .{ .allocator = vm.allocator, .io = io };
+        client_ptr = &owned_client.?;
+    }
 
     const uri = std.Uri.parse(url) catch return error.IoError;
-    var req = client.request(http_method, uri, .{
+    var req = client_ptr.request(http_method, uri, .{
         .extra_headers = extra_headers.items,
-        .keep_alive = false,
+        .keep_alive = use_keep_alive,
     }) catch return error.IoError;
     defer req.deinit();
 
@@ -289,16 +359,19 @@ pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []c
         };
     }
 
-    var transfer_buf: [4096]u8 = undefined;
-    var decompress_buf: [std.compress.flate.max_window_len]u8 = undefined;
-    var decompress: std.http.Decompress = undefined;
-    const reader = switch (response.head.content_encoding) {
-        .identity => response.reader(&transfer_buf),
-        .gzip, .deflate => response.readerDecompressing(&transfer_buf, &decompress, &decompress_buf),
-        else => response.reader(&transfer_buf),
-    };
-    const resp_body = reader.allocRemaining(vm.allocator, .limited(8 * 1024 * 1024)) catch return error.IoError;
-    defer vm.allocator.free(resp_body);
+    var resp_body: []u8 = &.{};
+    defer if (resp_body.len > 0) vm.allocator.free(resp_body);
+    if (http_method != .HEAD) {
+        var transfer_buf: [4096]u8 = undefined;
+        var decompress_buf: [std.compress.flate.max_window_len]u8 = undefined;
+        var decompress: std.http.Decompress = undefined;
+        const reader = switch (response.head.content_encoding) {
+            .identity => response.reader(&transfer_buf),
+            .gzip, .deflate => response.readerDecompressing(&transfer_buf, &decompress, &decompress_buf),
+            else => response.reader(&transfer_buf),
+        };
+        resp_body = reader.allocRemaining(vm.allocator, .limited(8 * 1024 * 1024)) catch return error.IoError;
+    }
 
     const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
     errdefer transaction.rollback(vm);
@@ -311,7 +384,7 @@ pub fn clientRequest(vm: anytype, method: []const u8, url: []const u8, body: []c
     const slot = try storage.newDict(vm);
     try collections.put(vm.dicts[slot], try state.internString(vm, "status"), Value.fromInt(status));
     try collections.put(vm.dicts[slot], try state.internString(vm, "ok"), Value.fromBool(status >= 200 and status < 300));
-    try collections.put(vm.dicts[slot], try state.internString(vm, "body"), try state.internString(vm, resp_body));
+    try collections.put(vm.dicts[slot], try state.internString(vm, "text"), try state.internString(vm, resp_body));
     try collections.put(vm.dicts[slot], try state.internString(vm, "url"), try state.internString(vm, url));
     try collections.put(vm.dicts[slot], try state.internString(vm, "headers"), Value.fromHandle(.dictionary, hdr_slot) catch return error.InvalidInstruction);
     return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;

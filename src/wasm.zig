@@ -50,7 +50,56 @@ var wasm_output_buffer: [256 * 1024]u8 = undefined;
 var wasm_output_len: usize = 0;
 var wasm_diag_buffer: [64 * 1024]u8 = undefined;
 var wasm_diag_len: usize = 0;
-var wasm_arena_buffer: [8 * 1024 * 1024]u8 = undefined;
+var wasm_diag_scratch: [32 * 1024]u8 = undefined;
+
+/// Freeing WASM allocator with a 64 MiB live-bytes cap so GC-freed memory is
+/// genuinely reused while runaway infinite allocations still fail gracefully.
+const BoundedWasmAllocator = struct {
+    child: std.mem.Allocator = std.heap.wasm_allocator,
+    live_bytes: usize = 0,
+    max_bytes: usize = 64 * 1024 * 1024,
+
+    fn allocator(self: *BoundedWasmAllocator) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &vtable };
+    }
+
+    const vtable = std.mem.Allocator.VTable{
+        .alloc = alloc,
+        .resize = resize,
+        .remap = remap,
+        .free = free,
+    };
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *BoundedWasmAllocator = @ptrCast(@alignCast(ctx));
+        if (self.live_bytes +| len > self.max_bytes) return null;
+        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.live_bytes += len;
+        return ptr;
+    }
+
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *BoundedWasmAllocator = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len and self.live_bytes +| (new_len - memory.len) > self.max_bytes) return false;
+        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+        if (new_len >= memory.len) self.live_bytes += new_len - memory.len else self.live_bytes -|= memory.len - new_len;
+        return true;
+    }
+
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *BoundedWasmAllocator = @ptrCast(@alignCast(ctx));
+        if (new_len > memory.len and self.live_bytes +| (new_len - memory.len) > self.max_bytes) return null;
+        const ptr = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+        if (new_len >= memory.len) self.live_bytes += new_len - memory.len else self.live_bytes -|= memory.len - new_len;
+        return ptr;
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *BoundedWasmAllocator = @ptrCast(@alignCast(ctx));
+        self.child.rawFree(memory, alignment, ret_addr);
+        self.live_bytes -|= memory.len;
+    }
+};
 
 // Virtual multi-file project storage (up to 32 files, 512 KB total)
 const max_vfs_files = 32;
@@ -354,8 +403,10 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
     wasm_output_len = 0;
     wasm_diag_len = 0;
     writeDiagJson("[]");
-    var fba = std.heap.FixedBufferAllocator.init(wasm_arena_buffer[0..]);
-    const allocator = fba.allocator();
+    var bounded = BoundedWasmAllocator{};
+    const allocator = bounded.allocator();
+    var diag_fba = std.heap.FixedBufferAllocator.init(&wasm_diag_scratch);
+    const diag_alloc = diag_fba.allocator();
     const source = ptr[0..len];
     const selected: config.SourceLanguage = switch (profile_id) {
         1 => .kn,
@@ -494,26 +545,26 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         const err_col = @max(loc.column, 1);
         const err_width = @max(loc.end_offset -| loc.start_offset, 1);
         var out: std.ArrayListUnmanaged(u8) = .empty;
-        defer out.deinit(allocator);
+        defer out.deinit(diag_alloc);
         const info = friendlyRuntimeError(err);
-        out.appendSlice(allocator, "Traceback (most recent call last):\n") catch {};
+        out.appendSlice(diag_alloc, "Traceback (most recent call last):\n") catch {};
         if (vm.trace_count == 0) {
-            appendOut(&out, allocator, "  File \"main.krn\", line {d}, in <module>\n", .{err_line});
+            appendOut(&out, diag_alloc, "  File \"main.krn\", line {d}, in <module>\n", .{err_line});
             if (lineAt(source, err_line)) |raw| {
                 const lead = std.mem.indexOfNone(u8, raw, " \t") orelse 0;
                 const trimmed = std.mem.trim(u8, raw, " \t\r");
                 if (trimmed.len > 0) {
-                    appendOut(&out, allocator, "    {s}\n", .{trimmed});
+                    appendOut(&out, diag_alloc, "    {s}\n", .{trimmed});
                     const rel = if (err_col - 1 >= lead) err_col - 1 - lead else 0;
                     const pad = @min(rel, trimmed.len);
                     const width = @max(@min(err_width, @max(trimmed.len -| pad, 1)), 1);
-                    out.appendSlice(allocator, "    ") catch {};
+                    out.appendSlice(diag_alloc, "    ") catch {};
                     var i: usize = 0;
-                    while (i < pad) : (i += 1) out.append(allocator, ' ') catch {};
-                    out.append(allocator, '^') catch {};
+                    while (i < pad) : (i += 1) out.append(diag_alloc, ' ') catch {};
+                    out.append(diag_alloc, '^') catch {};
                     var w: usize = 1;
-                    while (w < width) : (w += 1) out.append(allocator, '~') catch {};
-                    out.append(allocator, '\n') catch {};
+                    while (w < width) : (w += 1) out.append(diag_alloc, '~') catch {};
+                    out.append(diag_alloc, '\n') catch {};
                 }
             }
         } else {
@@ -522,30 +573,30 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
                 const f = vm.trace[idx];
                 const fl = if (f.instruction < chunk.source_map.items.len) chunk.source_map.items[f.instruction] else loc;
                 const fl_line = @max(fl.line, 1);
-                appendOut(&out, allocator, "  File \"main.krn\", line {d}, in {s}\n", .{ fl_line, cleanFunctionName(f.function) });
+                appendOut(&out, diag_alloc, "  File \"main.krn\", line {d}, in {s}\n", .{ fl_line, cleanFunctionName(f.function) });
                 if (lineAt(source, fl_line)) |raw| {
                     const lead = std.mem.indexOfNone(u8, raw, " \t") orelse 0;
                     const trimmed = std.mem.trim(u8, raw, " \t\r");
                     if (trimmed.len > 0) {
-                        appendOut(&out, allocator, "    {s}\n", .{trimmed});
+                        appendOut(&out, diag_alloc, "    {s}\n", .{trimmed});
                         if (idx + 1 == vm.trace_count and fl.column > 0) {
                             const rel = if (fl.column - 1 >= lead) fl.column - 1 - lead else 0;
                             const pad = @min(rel, trimmed.len);
                             const span_w = @max(fl.end_offset -| fl.start_offset, 1);
                             const width = @max(@min(span_w, @max(trimmed.len -| pad, 1)), 1);
-                            out.appendSlice(allocator, "    ") catch {};
+                            out.appendSlice(diag_alloc, "    ") catch {};
                             var i: usize = 0;
-                            while (i < pad) : (i += 1) out.append(allocator, ' ') catch {};
-                            out.append(allocator, '^') catch {};
+                            while (i < pad) : (i += 1) out.append(diag_alloc, ' ') catch {};
+                            out.append(diag_alloc, '^') catch {};
                             var w: usize = 1;
-                            while (w < width) : (w += 1) out.append(allocator, '~') catch {};
-                            out.append(allocator, '\n') catch {};
+                            while (w < width) : (w += 1) out.append(diag_alloc, '~') catch {};
+                            out.append(diag_alloc, '\n') catch {};
                         }
                     }
                 }
             }
         }
-        appendOut(&out, allocator, "{s}\n  hint: {s}\n", .{ info.msg, info.note });
+        appendOut(&out, diag_alloc, "{s}\n  hint: {s}\n", .{ info.msg, info.note });
         writeOutput(out.items);
         const single = [_]DiagItem{.{
             .file = "main.krn",
@@ -556,7 +607,7 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
             .column = err_col,
             .end_column = err_col + err_width,
         }};
-        emitDiagJsonList(allocator, &single);
+        emitDiagJsonList(diag_alloc, &single);
         return -9;
     };
     if (!vm.pub_printed) {

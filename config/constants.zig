@@ -51,12 +51,13 @@ pub const HostBuiltin = enum(u8) {
     task_wait_timeout,
     channel_send_timeout,
     channel_recv_timeout,
-    http_request,
+    http_send,
+    http_session_open,
+    http_session_close,
     http_request_method,
     http_request_path,
     http_request_body,
     http_respond,
-    http_request_headers,
     http_req_headers,
     http_req_query,
     http_set_header,
@@ -139,6 +140,20 @@ pub const HostBuiltin = enum(u8) {
     file_listdir,
     file_cwd,
     file_abs_path,
+    net_tcp_connect,
+    net_tcp_listen,
+    net_tcp_accept,
+    net_tcp_read,
+    net_tcp_readline,
+    net_tcp_write,
+    net_tcp_close,
+    net_listener_port,
+    net_listener_close,
+    net_udp_bind,
+    net_udp_port,
+    net_udp_send_to,
+    net_udp_recv_from,
+    net_udp_close,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -168,12 +183,13 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_wait_for", .arguments = 2 },
     .{ .name = "__kirana_send_for", .arguments = 3 },
     .{ .name = "__kirana_receive_for", .arguments = 2 },
-    .{ .name = "__kirana_http_request", .arguments = 4, .blocking = true },
+    .{ .name = "__kirana_http_send", .arguments = 6, .blocking = true },
+    .{ .name = "__kirana_http_session_open", .arguments = 0 },
+    .{ .name = "__kirana_http_session_close", .arguments = 1 },
     .{ .name = "__kirana_http_method", .arguments = 0 },
     .{ .name = "__kirana_http_path", .arguments = 0 },
     .{ .name = "__kirana_http_body", .arguments = 0 },
     .{ .name = "__kirana_http_respond", .arguments = 2 },
-    .{ .name = "__kirana_http_request_headers", .arguments = 5, .blocking = true },
     .{ .name = "__kirana_http_req_headers", .arguments = 0 },
     .{ .name = "__kirana_http_req_query", .arguments = 0 },
     .{ .name = "__kirana_http_set_header", .arguments = 2 },
@@ -256,6 +272,20 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_file_listdir", .arguments = 1 },
     .{ .name = "__kirana_file_cwd", .arguments = 0 },
     .{ .name = "__kirana_file_abs_path", .arguments = 1 },
+    .{ .name = "__kirana_net_tcp_connect", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_net_tcp_listen", .arguments = 2 },
+    .{ .name = "__kirana_net_tcp_accept", .arguments = 1, .blocking = true },
+    .{ .name = "__kirana_net_tcp_read", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_net_tcp_readline", .arguments = 1, .blocking = true },
+    .{ .name = "__kirana_net_tcp_write", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_net_tcp_close", .arguments = 1 },
+    .{ .name = "__kirana_net_listener_port", .arguments = 1 },
+    .{ .name = "__kirana_net_listener_close", .arguments = 1 },
+    .{ .name = "__kirana_net_udp_bind", .arguments = 2 },
+    .{ .name = "__kirana_net_udp_port", .arguments = 1 },
+    .{ .name = "__kirana_net_udp_send_to", .arguments = 4, .blocking = true },
+    .{ .name = "__kirana_net_udp_recv_from", .arguments = 2, .blocking = true },
+    .{ .name = "__kirana_net_udp_close", .arguments = 1 },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
@@ -283,12 +313,13 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_wait_for", .task_wait_timeout },
     .{ "__kirana_send_for", .channel_send_timeout },
     .{ "__kirana_receive_for", .channel_recv_timeout },
-    .{ "__kirana_http_request", .http_request },
+    .{ "__kirana_http_send", .http_send },
+    .{ "__kirana_http_session_open", .http_session_open },
+    .{ "__kirana_http_session_close", .http_session_close },
     .{ "__kirana_http_method", .http_request_method },
     .{ "__kirana_http_path", .http_request_path },
     .{ "__kirana_http_body", .http_request_body },
     .{ "__kirana_http_respond", .http_respond },
-    .{ "__kirana_http_request_headers", .http_request_headers },
     .{ "__kirana_http_req_headers", .http_req_headers },
     .{ "__kirana_http_req_query", .http_req_query },
     .{ "__kirana_http_set_header", .http_set_header },
@@ -371,6 +402,20 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_file_listdir", .file_listdir },
     .{ "__kirana_file_cwd", .file_cwd },
     .{ "__kirana_file_abs_path", .file_abs_path },
+    .{ "__kirana_net_tcp_connect", .net_tcp_connect },
+    .{ "__kirana_net_tcp_listen", .net_tcp_listen },
+    .{ "__kirana_net_tcp_accept", .net_tcp_accept },
+    .{ "__kirana_net_tcp_read", .net_tcp_read },
+    .{ "__kirana_net_tcp_readline", .net_tcp_readline },
+    .{ "__kirana_net_tcp_write", .net_tcp_write },
+    .{ "__kirana_net_tcp_close", .net_tcp_close },
+    .{ "__kirana_net_listener_port", .net_listener_port },
+    .{ "__kirana_net_listener_close", .net_listener_close },
+    .{ "__kirana_net_udp_bind", .net_udp_bind },
+    .{ "__kirana_net_udp_port", .net_udp_port },
+    .{ "__kirana_net_udp_send_to", .net_udp_send_to },
+    .{ "__kirana_net_udp_recv_from", .net_udp_recv_from },
+    .{ "__kirana_net_udp_close", .net_udp_close },
 });
 
 pub fn hostBuiltin(name: []const u8) ?HostBuiltin {
@@ -472,6 +517,35 @@ pub fn isBuiltinName(name: []const u8) bool {
     const legacy = [_][]const u8{ "add", "sub", "mul", "div", "mod", "__kirana_exception" };
     for (legacy) |entry| if (std.mem.eql(u8, name, entry)) return true;
     return false;
+}
+
+pub fn conversionItemsFor(language: SourceLanguage) []const [2][]const u8 {
+    return switch (language) {
+        .en => &[_][2][]const u8{
+            .{ "int", "int(x) -> int" },           .{ "float", "float(x) -> float" },
+            .{ "str", "str(x) -> str" },           .{ "bool", "bool(x) -> bool" },
+            .{ "list", "list(iter) -> list" },     .{ "tuple", "tuple(iter) -> tuple" },
+            .{ "set", "set(iter) -> set" },        .{ "self", "current class instance" },
+            .{ "super", "parent class receiver" },
+        },
+        .kn => &[_][2][]const u8{
+            .{ "sankhye", "sankhye(x) -> int" },  .{ "dashamsha", "dashamsha(x) -> float" },
+            .{ "padya", "padya(x) -> str" },      .{ "tarka", "tarka(x) -> bool" },
+            .{ "patti", "patti(iter) -> list" },  .{ "tuple", "tuple(iter) -> tuple" },
+            .{ "gumpu", "gumpu(iter) -> set" },   .{ "tanna", "current class instance" },
+            .{ "guru", "parent class receiver" },
+        },
+        .knu => &[_][2][]const u8{
+            .{ "ಸಂಖ್ಯೆ", "ಸಂಖ್ಯೆ(x) -> int" },
+            .{ "ದಶಾಂಶ", "ದಶಾಂಶ(x) -> float" },
+            .{ "ಪಠ್ಯ", "ಪಠ್ಯ(x) -> str" },
+            .{ "ತರ್ಕ", "ತರ್ಕ(x) -> bool" },
+            .{ "ಪಟ್ಟಿ", "ಪಟ್ಟಿ(iter) -> list" },
+            .{ "tuple", "tuple(iter) -> tuple" },
+            .{ "ಗುಂಪು", "ಗುಂಪು(iter) -> set" },
+            .{ "ತನ್ನ", "current class instance" },
+        },
+    };
 }
 
 pub fn isBuiltinOrReceiver(name: []const u8) bool {

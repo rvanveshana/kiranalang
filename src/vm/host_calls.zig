@@ -157,15 +157,18 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
             return state.internString(vm, value);
         },
-        .http_request => {
+        .http_send => {
             if (@import("builtin").os.tag == .freestanding) return error.IoError;
-            if (!args[3].isInt()) return error.TypeGuardFailed;
-            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), null, args[3].asInt());
+            if (!args[0].isInt() or !args[5].isInt()) return error.TypeGuardFailed;
+            return @import("http_runtime.zig").clientSend(vm, args[0].asInt(), try text(vm, args[1]), try text(vm, args[2]), try text(vm, args[3]), args[4], args[5].asInt());
         },
-        .http_request_headers => {
+        .http_session_open => {
             if (@import("builtin").os.tag == .freestanding) return error.IoError;
-            if (!args[4].isInt()) return error.TypeGuardFailed;
-            return @import("http_runtime.zig").clientRequest(vm, try text(vm, args[0]), try text(vm, args[1]), try text(vm, args[2]), args[3], args[4].asInt());
+            return @import("http_runtime.zig").sessionOpen(vm);
+        },
+        .http_session_close => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
+            return @import("http_runtime.zig").sessionClose(args[0]);
         },
         .http_request_method => return state.internString(vm, vm.http_method),
         .http_request_path => return state.internString(vm, vm.http_path),
@@ -305,6 +308,20 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .file_listdir => return @import("file_runtime.zig").listDir(vm, args[0]),
         .file_cwd => return @import("file_runtime.zig").cwd(vm),
         .file_abs_path => return @import("file_runtime.zig").absPath(vm, args[0]),
+        .net_tcp_connect => return @import("net_runtime.zig").tcpConnect(vm, args[0], args[1]),
+        .net_tcp_listen => return @import("net_runtime.zig").tcpListen(vm, args[0], args[1]),
+        .net_tcp_accept => return @import("net_runtime.zig").tcpAccept(vm, args[0]),
+        .net_tcp_read => return @import("net_runtime.zig").tcpRead(vm, args[0], args[1]),
+        .net_tcp_readline => return @import("net_runtime.zig").tcpReadLine(vm, args[0]),
+        .net_tcp_write => return @import("net_runtime.zig").tcpWrite(vm, args[0], args[1]),
+        .net_tcp_close => return @import("net_runtime.zig").tcpClose(vm, args[0]),
+        .net_listener_port => return @import("net_runtime.zig").listenerPort(args[0]),
+        .net_listener_close => return @import("net_runtime.zig").listenerClose(vm, args[0]),
+        .net_udp_bind => return @import("net_runtime.zig").udpBind(vm, args[0], args[1]),
+        .net_udp_port => return @import("net_runtime.zig").udpPort(args[0]),
+        .net_udp_send_to => return @import("net_runtime.zig").udpSendTo(vm, args[0], args[1], args[2], args[3]),
+        .net_udp_recv_from => return @import("net_runtime.zig").udpRecvFrom(vm, args[0], args[1]),
+        .net_udp_close => return @import("net_runtime.zig").udpClose(vm, args[0]),
     }
 }
 

@@ -170,6 +170,7 @@ pub fn toList(vm: anytype, val: Value) Error!Value {
     try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
     for (items.items) |item| try collections.append(vm.arrays[slot], item);
+    vm.collector.recordBytes(items.items.len * @sizeOf(Value));
     return Value.fromHandle(.array, slot) catch return error.InvalidInstruction;
 }
 
@@ -179,6 +180,7 @@ pub fn toTuple(vm: anytype, val: Value) Error!Value {
     try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
     for (items.items) |item| try collections.append(vm.arrays[slot], item);
+    vm.collector.recordBytes(items.items.len * @sizeOf(Value));
     return Value.fromHandle(.tuple, slot) catch return error.InvalidInstruction;
 }
 
@@ -188,6 +190,7 @@ pub fn toSet(vm: anytype, val: Value) Error!Value {
     try collectIterable(vm, val, &items);
     const slot = try storage.newArray(vm);
     for (items.items) |item| try collections.appendUnique(vm.arrays[slot], item);
+    vm.collector.recordBytes(vm.arrays[slot].len * @sizeOf(Value));
     return Value.fromHandle(.set, slot) catch return error.InvalidInstruction;
 }
 
@@ -206,5 +209,6 @@ pub fn rangeList(vm: anytype, start_val: Value, stop_val: Value, step_val: Value
         cur += step;
         count += 1;
     }
+    vm.collector.recordBytes(count * @sizeOf(Value));
     return Value.fromHandle(.array, slot) catch return error.InvalidInstruction;
 }
