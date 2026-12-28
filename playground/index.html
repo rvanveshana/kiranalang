@@ -1,4 +1,6 @@
-<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, and autocomplete."><link rel="stylesheet" href="/kiranalang/_astro/playground.CIyrPVBo.css"><script type="module" src="/kiranalang/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/getting-started/quickstart/">← Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" aria-label="Example preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="conversions" class="astro-5wq3ak55">Data Conversions &amp; Comments</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="runBtn" type="button" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> </div> </header> <nav class="mobile-switcher astro-5wq3ak55" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active astro-5wq3ak55">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab astro-5wq3ak55">▸ Output <span id="outputDot" class="status-dot astro-5wq3ak55"></span></button> </nav> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55" id="editorCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Editor <span class="desktop-hint astro-5wq3ak55">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Live diagnostics)</span></span> <span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span> </div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> <div class="mobile-keys astro-5wq3ak55" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key astro-5wq3ak55" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key astro-5wq3ak55" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert=":">:</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="()">()</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="[]">[]</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="{}"></button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden astro-5wq3ak55" id="outputCard"> <div class="card-head astro-5wq3ak55"><span class="astro-5wq3ak55">Program Output</span><span id="timing" class="astro-5wq3ak55"></span></div> <pre id="output" class="astro-5wq3ak55">Click "▶ Run in Browser" (or press Ctrl+Enter / Cmd+Enter) to execute KiranaLang right inside WebAssembly.</pre> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Client-Side WebAssembly Runtime + KiranaLang CodeMirror 6 Highlighter</footer> <script type="module">const wasmBase = "/kiranalang";
+<!DOCTYPE html><html lang="en" class="astro-5wq3ak55"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution."><link rel="stylesheet" href="/kiranalang/_astro/playground.Dtglk5o5.css"><script type="module" src="/kiranalang/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-5wq3ak55"> <header class="astro-5wq3ak55"> <div class="brand astro-5wq3ak55"> <a href="/kiranalang/" class="astro-5wq3ak55">☀ <span class="astro-5wq3ak55">KiranaLang</span> Playground</a> <a class="nav-link astro-5wq3ak55" href="/kiranalang/getting-started/quickstart/">← Docs</a> </div> <div class="controls astro-5wq3ak55"> <select id="preset" aria-label="Example preset" class="astro-5wq3ak55"> <option value="en_oop" class="astro-5wq3ak55">English (Classes &amp; OOP)</option> <option value="conversions" class="astro-5wq3ak55">Data Conversions &amp; Comments</option> <option value="multifile" class="astro-5wq3ak55">Multi-File Project (Imports)</option> <option value="kn_unicode" class="astro-5wq3ak55">Kannada Unicode (knu)</option> <option value="kanglish" class="astro-5wq3ak55">Kanglish (kn)</option> <option value="fib" class="astro-5wq3ak55">Recursive Fibonacci (fib(20))</option> <option value="traceback" class="astro-5wq3ak55">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile" class="astro-5wq3ak55"> <option value="en" class="astro-5wq3ak55">Profile: English (en)</option> <option value="kn" class="astro-5wq3ak55">Profile: Kanglish (kn)</option> <option value="knu" class="astro-5wq3ak55">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL" class="astro-5wq3ak55">🔗 Share</button> <button id="resetBtn" type="button" title="Reset code to selected preset" class="astro-5wq3ak55">↺ Reset</button> <button id="runBtn" type="button" class="primary astro-5wq3ak55">▶ Run in Browser (WASM)</button> <button id="stopBtn" type="button" class="danger astro-5wq3ak55">■ Stop Execution</button> </div> </header> <nav class="mobile-switcher astro-5wq3ak55" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active astro-5wq3ak55">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab astro-5wq3ak55">▸ Output <span id="outputDot" class="status-dot astro-5wq3ak55"></span></button> </nav> <main class="astro-5wq3ak55"> <section class="card astro-5wq3ak55" id="editorCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Editor <span class="desktop-hint astro-5wq3ak55">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Auto-saved)</span></span> <span class="head-meta astro-5wq3ak55"> <span id="saveState" class="save-badge astro-5wq3ak55"></span> <span id="wasmStatus" class="astro-5wq3ak55">Loading WASM VM…</span> </span> </div> <div class="file-tabs astro-5wq3ak55" id="fileTabs"></div> <div id="editorHost" class="astro-5wq3ak55"><textarea id="fallbackEditor" class="fallback astro-5wq3ak55" spellcheck="false"></textarea></div> <div class="mobile-keys astro-5wq3ak55" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key astro-5wq3ak55" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key astro-5wq3ak55" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert=":">:</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="()">()</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="[]">[]</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="{}"></button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key astro-5wq3ak55" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden astro-5wq3ak55" id="outputCard"> <div class="card-head astro-5wq3ak55"> <span class="astro-5wq3ak55">Program Output</span> <span id="timing" class="astro-5wq3ak55"></span> </div> <div class="exec-status-bar astro-5wq3ak55"> <span id="execPill" class="status-pill loading astro-5wq3ak55"><span class="spinner astro-5wq3ak55"></span><span id="execPillText" class="astro-5wq3ak55">Loading WASM VM…</span></span> <button id="clearOutBtn" type="button" class="clear-btn astro-5wq3ak55">Clear</button> </div> <pre id="output" class="astro-5wq3ak55">Loading KiranaLang WebAssembly runtime in a background worker…</pre> <details class="exec-log astro-5wq3ak55" open> <summary class="astro-5wq3ak55"><span class="astro-5wq3ak55">Live Execution Log</span><span id="logCount" class="astro-5wq3ak55">0 events</span></summary> <div class="log-list astro-5wq3ak55" id="logList"></div> </details> </section> </main> <footer class="astro-5wq3ak55">KiranaLang by <strong class="astro-5wq3ak55">Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank" class="astro-5wq3ak55">RV Anveshana</a> · Non-Blocking Web Worker WASM Runtime + Auto-Saved Workspace</footer> <script type="module">const wasmBase = "/kiranalang";
+
+    const STORAGE_KEY = "kiranalang_playground_v1";
 
     const PRESETS = {
       en_oop: {
@@ -319,11 +321,112 @@
       ],
     };
 
-    let wasm = null;
+    // Inline Web Worker source so WASM compilation & execution never block the UI thread
+    const WORKER_SRC = `
+      let wasm = null;
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+
+      function syncVfs(files) {
+        if (!wasm || !wasm.kirana_vfs_clear) return;
+        wasm.kirana_vfs_clear();
+        for (const [name, content] of Object.entries(files || {})) {
+          if (name === "main.krn") continue;
+          const nameBytes = enc.encode(name);
+          const bodyBytes = enc.encode(content || "");
+          const namePtr = wasm.kirana_vfs_name_buffer();
+          const bodyPtr = wasm.kirana_wasm_buffer();
+          new Uint8Array(wasm.memory.buffer, namePtr, nameBytes.length).set(nameBytes);
+          new Uint8Array(wasm.memory.buffer, bodyPtr, bodyBytes.length).set(bodyBytes);
+          wasm.kirana_vfs_set(namePtr, nameBytes.length, bodyPtr, bodyBytes.length);
+        }
+      }
+
+      function readDiagnostics() {
+        if (!wasm || !wasm.kirana_diag_ptr) return [];
+        const ptr = wasm.kirana_diag_ptr();
+        const len = wasm.kirana_diag_len();
+        if (!len) return [];
+        try {
+          return JSON.parse(dec.decode(new Uint8Array(wasm.memory.buffer, ptr, len)));
+        } catch (_) {
+          return [];
+        }
+      }
+
+      self.onmessage = async (e) => {
+        const msg = e.data;
+        if (msg.type === "init") {
+          for (const url of msg.urls) {
+            try {
+              const res = await fetch(url);
+              if (!res.ok) continue;
+              const bytes = await res.arrayBuffer();
+              const mod = await WebAssembly.instantiate(bytes, {});
+              wasm = mod.instance.exports;
+              self.postMessage({ type: "ready", sizeKB: Math.round(bytes.byteLength / 1024), url });
+              return;
+            } catch (_) {}
+          }
+          self.postMessage({ type: "init_error", error: "WASM binary not found" });
+          return;
+        }
+        if (!wasm) {
+          self.postMessage({ type: "error", id: msg.id, error: "WASM VM not initialized yet." });
+          return;
+        }
+        if (msg.type === "check") {
+          try {
+            syncVfs(msg.files);
+            const encoded = enc.encode(msg.source || "");
+            const ptr = wasm.kirana_wasm_buffer();
+            new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
+            wasm.kirana_check(ptr, encoded.length, msg.profileId);
+            self.postMessage({ type: "checked", id: msg.id, diags: readDiagnostics() });
+          } catch (err) {
+            self.postMessage({ type: "checked", id: msg.id, diags: [] });
+          }
+          return;
+        }
+        if (msg.type === "run") {
+          try {
+            const fileCount = Object.keys(msg.files || {}).length;
+            self.postMessage({ type: "stage", id: msg.id, text: "Syncing " + fileCount + " file(s) & compiling…" });
+            syncVfs(msg.files);
+            const entryText = (msg.files && msg.files["main.krn"] !== undefined) ? msg.files["main.krn"] : (msg.source || "");
+            const encoded = enc.encode(entryText);
+            const ptr = wasm.kirana_wasm_buffer();
+            new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
+            self.postMessage({ type: "stage", id: msg.id, text: "Executing main.krn in WASM VM…" });
+            const t0 = performance.now();
+            const instructions = wasm.kirana_run(ptr, encoded.length, msg.profileId);
+            const dt = (performance.now() - t0).toFixed(2);
+            const outPtr = wasm.kirana_output_ptr();
+            const outLen = wasm.kirana_output_len();
+            const text = dec.decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
+            const diags = readDiagnostics();
+            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, instructions, dt, output: text, diags });
+          } catch (err) {
+            self.postMessage({ type: "result", id: msg.id, ok: false, instructions: -1, dt: "0.00", output: String(err), diags: [] });
+          }
+        }
+      };
+    `;
+
+    let worker = null;
+    let workerReady = false;
+    let isRunning = false;
+    let runSeq = 0;
+    let activeRunId = 0;
+    let elapsedTimer = null;
+    let runStartTime = 0;
+
     let cmView = null;
     let setErrorLinesEffect = null;
     let setDiagnosticsFn = null;
     let lintTimer = null;
+    let saveTimer = null;
+    let logCount = 0;
 
     let projectFiles = { "main.krn": PRESETS.en_oop.files["main.krn"] };
     let activeFile = "main.krn";
@@ -336,11 +439,63 @@
     const output = document.getElementById("output");
     const timing = document.getElementById("timing");
     const status = document.getElementById("wasmStatus");
+    const saveState = document.getElementById("saveState");
     const editorCard = document.getElementById("editorCard");
     const outputCard = document.getElementById("outputCard");
     const tabEditor = document.getElementById("tabEditor");
     const tabOutput = document.getElementById("tabOutput");
     const outputDot = document.getElementById("outputDot");
+    const runBtn = document.getElementById("runBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const clearOutBtn = document.getElementById("clearOutBtn");
+    const execPill = document.getElementById("execPill");
+    const execPillText = document.getElementById("execPillText");
+    const logList = document.getElementById("logList");
+    const logCountEl = document.getElementById("logCount");
+
+    function appendLog(msg, level = "info") {
+      const now = new Date();
+      const ts = now.toTimeString().slice(0, 8);
+      const row = document.createElement("div");
+      row.className = "log-entry " + level;
+      row.innerHTML = `<span class="log-time">[${ts}]</span><span class="log-msg"></span>`;
+      row.querySelector(".log-msg").textContent = msg;
+      logList.appendChild(row);
+      logCount += 1;
+      if (logList.children.length > 60) logList.removeChild(logList.firstChild);
+      logCountEl.textContent = `${logCount} event${logCount === 1 ? "" : "s"}`;
+      logList.scrollTop = logList.scrollHeight;
+    }
+
+    function setExecStatus(state, text) {
+      execPill.className = "status-pill " + state;
+      execPillText.textContent = text;
+      if (state === "running") {
+        outputDot.className = "status-dot running";
+      } else if (state === "ok") {
+        outputDot.className = "status-dot ok";
+      } else if (state === "err") {
+        outputDot.className = "status-dot err";
+      }
+    }
+
+    function setRunningUI(running) {
+      isRunning = running;
+      runBtn.disabled = running || !workerReady;
+      stopBtn.classList.toggle("visible", running);
+      if (running) {
+        runStartTime = performance.now();
+        clearInterval(elapsedTimer);
+        elapsedTimer = setInterval(() => {
+          const secs = ((performance.now() - runStartTime) / 1000).toFixed(1);
+          execPillText.textContent = `Running… (${secs}s)`;
+        }, 100);
+      } else {
+        clearInterval(elapsedTimer);
+        elapsedTimer = null;
+      }
+    }
 
     function setMobileView(view) {
       const showOutput = view === "output";
@@ -366,6 +521,46 @@
       projectFiles[activeFile] = getCode();
     }
 
+    // Persist workspace to localStorage so code survives page refreshes
+    function persistWorkspaceNow() {
+      saveActiveFile();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          files: projectFiles,
+          activeFile,
+          profile: profile.value,
+          preset: preset.value,
+          updatedAt: Date.now(),
+        }));
+        saveState.textContent = "✓ Saved";
+      } catch (_) {
+        saveState.textContent = "";
+      }
+    }
+    function schedulePersist() {
+      saveState.textContent = "Saving…";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(persistWorkspaceNow, 300);
+    }
+
+    function loadPersistedWorkspace() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (!data || !data.files || typeof data.files !== "object" || Object.keys(data.files).length === 0) return false;
+        projectFiles = data.files;
+        activeFile = projectFiles[data.activeFile] !== undefined ? data.activeFile : (projectFiles["main.krn"] !== undefined ? "main.krn" : Object.keys(projectFiles)[0]);
+        if (data.profile) profile.value = data.profile;
+        if (data.preset && PRESETS[data.preset]) preset.value = data.preset;
+        saveState.textContent = "✓ Restored";
+        appendLog(`Restored ${Object.keys(projectFiles).length} saved file(s) from browser storage`, "info");
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
     // Detect active profile strictly from line-1 `# kirana: language=en|kn|knu` header or dropdown
     function getActiveProfile(docText) {
       const firstLine = (docText || "").split(/\r?\n/, 1)[0] || "";
@@ -374,7 +569,6 @@
       return profile.value || "en";
     }
 
-    // Strip trailing `# comment` outside strings to check whether a line opens a block (`:`)
     function stripInlineComment(line) {
       let quote = null;
       for (let i = 0; i < line.length; i++) {
@@ -419,6 +613,7 @@
             if (activeFile === name) activeFile = "main.krn";
             setCode(projectFiles[activeFile] || "");
             renderFileTabs();
+            persistWorkspaceNow();
             scheduleLiveLint();
           };
           tab.appendChild(close);
@@ -445,6 +640,7 @@
         activeFile = clean;
         setCode(projectFiles[activeFile]);
         renderFileTabs();
+        persistWorkspaceNow();
         scheduleLiveLint();
       };
       fileTabsEl.appendChild(addBtn);
@@ -456,6 +652,7 @@
       activeFile = name;
       setCode(projectFiles[activeFile] || "");
       renderFileTabs();
+      persistWorkspaceNow();
       scheduleLiveLint();
     }
 
@@ -467,6 +664,8 @@
       setCode(projectFiles[activeFile]);
       renderFileTabs();
       setMobileView("editor");
+      persistWorkspaceNow();
+      appendLog(`Loaded preset: ${key} (${p.profile})`, "info");
       scheduleLiveLint();
     }
 
@@ -498,41 +697,12 @@
       return { syms, methods };
     }
 
-    function syncVfsToWasm() {
-      if (!wasm || !wasm.kirana_vfs_clear) return;
-      wasm.kirana_vfs_clear();
-      const enc = new TextEncoder();
-      for (const [name, content] of Object.entries(projectFiles)) {
-        if (name === "main.krn") continue;
-        const nameBytes = enc.encode(name);
-        const bodyBytes = enc.encode(content);
-        const namePtr = wasm.kirana_vfs_name_buffer();
-        const bodyPtr = wasm.kirana_wasm_buffer();
-        new Uint8Array(wasm.memory.buffer, namePtr, nameBytes.length).set(nameBytes);
-        new Uint8Array(wasm.memory.buffer, bodyPtr, bodyBytes.length).set(bodyBytes);
-        wasm.kirana_vfs_set(namePtr, nameBytes.length, bodyPtr, bodyBytes.length);
-      }
-    }
-
-    function readWasmDiagnostics() {
-      if (!wasm || !wasm.kirana_diag_ptr) return [];
-      const ptr = wasm.kirana_diag_ptr();
-      const len = wasm.kirana_diag_len();
-      if (!len) return [];
-      try {
-        const json = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, ptr, len));
-        return JSON.parse(json);
-      } catch (_) {
-        return [];
-      }
-    }
-
     function applyEditorDiagnostics(diags) {
       if (!cmView || !setDiagnosticsFn || !setErrorLinesEffect) return;
       const doc = cmView.state.doc;
       const cmDiags = [];
       const errorLines = [];
-      for (const d of diags) {
+      for (const d of diags || []) {
         if (d.file && d.file !== activeFile && !(activeFile === "main.krn" && d.file === "main.krn")) continue;
         const lineNo = Math.min(Math.max(d.line || 1, 1), doc.lines);
         const lineObj = doc.line(lineNo);
@@ -546,30 +716,153 @@
           to: to > from ? to : Math.min(from + 1, doc.length),
           severity: "error",
           source: d.code || "kirana",
-          message: d.note ? `${d.message}\nNote: ${d.note}` : d.message,
+          message: d.note ? `${d.message}\nHint: ${d.note}` : d.message,
         });
       }
       cmView.dispatch(setDiagnosticsFn(cmView.state, cmDiags), { effects: setErrorLinesEffect.of(errorLines) });
     }
 
     function runLiveCheck() {
-      if (!wasm || !wasm.kirana_check) return;
+      if (!worker || !workerReady || isRunning) return;
       saveActiveFile();
-      syncVfsToWasm();
       const sourceText = projectFiles[activeFile] || "";
-      const encoded = new TextEncoder().encode(sourceText);
-      const ptr = wasm.kirana_wasm_buffer();
-      new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
       const activeProf = getActiveProfile(sourceText);
       const profileId = activeProf === "knu" ? 2 : activeProf === "kn" ? 1 : 0;
-      wasm.kirana_check(ptr, encoded.length, profileId);
-      const diags = readWasmDiagnostics();
-      applyEditorDiagnostics(diags);
+      worker.postMessage({ type: "check", id: ++runSeq, files: { ...projectFiles }, source: sourceText, profileId });
     }
 
     function scheduleLiveLint() {
       clearTimeout(lintTimer);
-      lintTimer = setTimeout(runLiveCheck, 220);
+      lintTimer = setTimeout(runLiveCheck, 260);
+    }
+
+    // Spawn (or respawn) the background WASM Web Worker
+    function spawnWasmWorker(autoRunAfterReady = false) {
+      if (worker) {
+        try { worker.terminate(); } catch (_) {}
+      }
+      workerReady = false;
+      runBtn.disabled = true;
+      status.textContent = "Loading WASM VM…";
+      status.className = "";
+      setExecStatus("loading", "Loading WASM VM…");
+
+      const blob = new Blob([WORKER_SRC], { type: "application/javascript" });
+      const blobUrl = URL.createObjectURL(blob);
+      worker = new Worker(blobUrl);
+      URL.revokeObjectURL(blobUrl);
+
+      const wasmUrls = [
+        new URL(`${wasmBase}/kirana-playground.wasm`, location.href).href,
+        new URL("./kirana-playground.wasm", location.href).href,
+        new URL("../kirana-playground.wasm", location.href).href,
+      ];
+
+      worker.onmessage = (e) => {
+        const msg = e.data;
+        if (msg.type === "ready") {
+          workerReady = true;
+          runBtn.disabled = false;
+          status.textContent = `WASM Ready (${msg.sizeKB} KB)`;
+          status.className = "ok";
+          setExecStatus("idle", "Ready");
+          appendLog(`WASM VM ready in background worker (${msg.sizeKB} KB)`, "ok");
+          if (autoRunAfterReady) {
+            runCode(false);
+          } else {
+            scheduleLiveLint();
+          }
+          return;
+        }
+        if (msg.type === "init_error") {
+          status.textContent = "WASM binary not found";
+          status.className = "err";
+          setExecStatus("err", "WASM failed to load");
+          output.className = "err";
+          output.textContent = msg.error;
+          appendLog(msg.error, "err");
+          return;
+        }
+        if (msg.type === "checked") {
+          applyEditorDiagnostics(msg.diags);
+          return;
+        }
+        if (msg.type === "stage" && msg.id === activeRunId) {
+          appendLog(msg.text, "run");
+          return;
+        }
+        if (msg.type === "result" && msg.id === activeRunId) {
+          setRunningUI(false);
+          applyEditorDiagnostics(msg.diags);
+          if (msg.ok) {
+            output.className = "ok";
+            timing.textContent = `${msg.dt} ms · ${msg.instructions} ops`;
+            output.textContent = msg.output || "(program exited with no output)";
+            setExecStatus("ok", `Completed in ${msg.dt} ms`);
+            appendLog(`✓ Completed in ${msg.dt} ms (${msg.instructions} ops)`, "ok");
+          } else {
+            output.className = "err";
+            timing.textContent = `${msg.dt} ms · error`;
+            output.textContent = msg.output || "Execution failed.";
+            setExecStatus("err", `Failed (${msg.dt} ms)`);
+            appendLog(`✗ Execution failed after ${msg.dt} ms`, "err");
+          }
+        }
+      };
+
+      worker.onerror = (err) => {
+        setRunningUI(false);
+        setExecStatus("err", "Worker error");
+        appendLog(`Worker error: ${err.message || err}`, "err");
+      };
+
+      appendLog("Starting background WASM worker…", "info");
+      worker.postMessage({ type: "init", urls: wasmUrls });
+    }
+
+    function runCode(switchToOutputOnMobile = true) {
+      if (!worker || !workerReady) {
+        output.className = "err";
+        output.textContent = "WASM VM is still loading…";
+        return;
+      }
+      if (isRunning) return;
+      persistWorkspaceNow();
+      const entryText = projectFiles["main.krn"] ?? getCode();
+      const activeProf = getActiveProfile(entryText);
+      const profileId = activeProf === "knu" ? 2 : activeProf === "kn" ? 1 : 0;
+
+      activeRunId = ++runSeq;
+      setRunningUI(true);
+      setExecStatus("running", "Running… (0.0s)");
+      timing.textContent = "running…";
+      output.className = "";
+      output.textContent = "Running main.krn in WebAssembly worker…";
+      appendLog(`▶ Run started (profile=${activeProf}, files=${Object.keys(projectFiles).length})`, "run");
+
+      if (switchToOutputOnMobile && window.innerWidth <= 900) {
+        setMobileView("output");
+      }
+
+      worker.postMessage({
+        type: "run",
+        id: activeRunId,
+        files: { ...projectFiles },
+        source: entryText,
+        profileId,
+      });
+    }
+
+    function stopExecution() {
+      if (!isRunning) return;
+      activeRunId = ++runSeq;
+      setRunningUI(false);
+      setExecStatus("stopped", "Stopped by user");
+      timing.textContent = "stopped";
+      output.className = "err";
+      output.textContent = "Execution stopped by user. Restarting WASM VM…";
+      appendLog("■ Execution terminated by user — respawning WASM worker…", "err");
+      spawnWasmWorker(false);
     }
 
     // Mobile quick-key bar handler
@@ -593,7 +886,8 @@
       }
     });
 
-    // Fallback textarea auto-indent on Enter
+    // Fallback textarea auto-indent & persistence
+    fallback.addEventListener("input", () => { schedulePersist(); scheduleLiveLint(); });
     fallback.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -604,6 +898,7 @@
         const indent = computeNextLineIndent(val.slice(lineStart, start));
         fallback.value = val.slice(0, start) + "\n" + indent + val.slice(end);
         fallback.selectionStart = fallback.selectionEnd = start + 1 + indent.length;
+        schedulePersist();
       }
     });
 
@@ -629,7 +924,6 @@
           import("https://esm.sh/@codemirror/theme-one-dark@6"),
         ]);
 
-        // Dedicated KiranaLang StreamLanguage (English, Kanglish, Kannada Unicode)
         const kiranaLang = StreamLanguage.define({
           startState: () => ({ strDelim: null, afterDefOrClass: false, lastIndent: 0, shouldIndentNext: false }),
           token(stream, state) {
@@ -682,7 +976,6 @@
           }
         });
 
-        // Smart Enter key handler: accepts open completion first, else preserves indentation & indents +4 spaces after `:` or opening brackets
         const kiranaEnter = (view) => {
           if (acceptCompletion(view)) return true;
           const { state } = view;
@@ -720,7 +1013,6 @@
           provide: (f) => EditorView.decorations.from(f),
         });
 
-        // Profile-isolated autocomplete: only suggests keywords/methods for the active profile (en, kn, or knu)
         const kiranaComplete = (ctx) => {
           const docText = ctx.state.doc.toString();
           const activeProf = getActiveProfile(docText);
@@ -749,7 +1041,10 @@
             linter(null),
             autocompletion({ override: [kiranaComplete] }),
             EditorView.updateListener.of((u) => {
-              if (u.docChanged) scheduleLiveLint();
+              if (u.docChanged) {
+                schedulePersist();
+                scheduleLiveLint();
+              }
             }),
             Prec.high(keymap.of([
               { key: "Enter", run: kiranaEnter },
@@ -764,6 +1059,8 @@
       }
     }
 
+    // Boot state priority: 1. Share URL (#code=...) -> 2. localStorage -> 3. Default preset
+    let bootedFromHash = false;
     if (location.hash.startsWith("#code=")) {
       try {
         const payload = JSON.parse(decodeURIComponent(escape(atob(location.hash.slice(6)))));
@@ -775,8 +1072,11 @@
           activeFile = "main.krn";
         }
         profile.value = payload.profile || "en";
+        bootedFromHash = true;
+        appendLog("Loaded shared project from URL link", "info");
       } catch (_) {}
-    } else {
+    }
+    if (!bootedFromHash && !loadPersistedWorkspace()) {
       profile.value = PRESETS.en_oop.profile;
     }
 
@@ -785,72 +1085,32 @@
 
     preset.addEventListener("change", () => loadPreset(preset.value));
     profile.addEventListener("change", () => {
-      // If line 1 is a `# kirana: language=...` header, update it so dropdown & header stay in sync
       const cur = getCode();
       const updated = cur.replace(/^(\s*#\s*kirana\s*:\s*language\s*=\s*)(en|kn|knu)\b/i, `$1${profile.value}`);
       if (updated !== cur) setCode(updated);
+      persistWorkspaceNow();
       scheduleLiveLint();
     });
-
-    async function initWasm() {
-      for (const url of [`${wasmBase}/kirana-playground.wasm`, "./kirana-playground.wasm", "../kirana-playground.wasm"]) {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const bytes = await res.arrayBuffer();
-          const mod = await WebAssembly.instantiate(bytes, {});
-          wasm = mod.instance.exports;
-          status.textContent = "WASM Ready (" + Math.round(bytes.byteLength / 1024) + " KB)";
-          status.className = "ok";
-          runCode(false);
-          return;
-        } catch (_) {}
+    runBtn.addEventListener("click", () => runCode(true));
+    stopBtn.addEventListener("click", stopExecution);
+    resetBtn.addEventListener("click", () => {
+      if (confirm("Reset editor to the selected preset? Your unsaved edits will be replaced.")) {
+        localStorage.removeItem(STORAGE_KEY);
+        history.replaceState(null, "", location.pathname);
+        loadPreset(preset.value);
       }
-      status.textContent = "WASM binary not found";
-      status.className = "err";
-    }
-
-    function runCode(switchToOutputOnMobile = true) {
-      if (!wasm) {
-        output.className = "err";
-        output.textContent = "WASM VM not loaded yet.";
-        return;
-      }
-      saveActiveFile();
-      syncVfsToWasm();
-      const entryText = projectFiles["main.krn"] ?? getCode();
-      const encoded = new TextEncoder().encode(entryText);
-      const ptr = wasm.kirana_wasm_buffer();
-      new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
-      const t0 = performance.now();
-      const activeProf = getActiveProfile(entryText);
-      const profileId = activeProf === "knu" ? 2 : activeProf === "kn" ? 1 : 0;
-      const instructions = wasm.kirana_run(ptr, encoded.length, profileId);
-      const dt = (performance.now() - t0).toFixed(2);
-      const outPtr = wasm.kirana_output_ptr();
-      const outLen = wasm.kirana_output_len();
-      const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
-      const diags = readWasmDiagnostics();
-      applyEditorDiagnostics(diags);
-      if (instructions >= 0) {
-        output.className = "ok";
-        outputDot.className = "status-dot ok";
-        timing.textContent = `${dt} ms · ${instructions} ops`;
-        output.textContent = text || "(program exited with no output)";
-      } else {
-        output.className = "err";
-        outputDot.className = "status-dot err";
-        timing.textContent = `${dt} ms · error`;
-        output.textContent = text || "Execution failed.";
-      }
-      if (switchToOutputOnMobile && window.innerWidth <= 900) {
-        setMobileView("output");
-      }
-    }
-
-    document.getElementById("runBtn").addEventListener("click", () => runCode(true));
+    });
+    clearOutBtn.addEventListener("click", () => {
+      output.className = "";
+      output.textContent = "";
+      timing.textContent = "";
+      logList.innerHTML = "";
+      logCount = 0;
+      logCountEl.textContent = "0 events";
+      if (!isRunning && workerReady) setExecStatus("idle", "Ready");
+    });
     document.getElementById("shareBtn").addEventListener("click", () => {
-      saveActiveFile();
+      persistWorkspaceNow();
       const payload = Object.keys(projectFiles).length > 1
         ? { profile: profile.value, files: projectFiles }
         : { profile: profile.value, code: projectFiles["main.krn"] };
@@ -864,5 +1124,7 @@
       }).catch(() => {});
     });
 
-    initWasm();
+    window.addEventListener("beforeunload", persistWorkspaceNow);
+
+    spawnWasmWorker(true);
   </script> </body> </html>
