@@ -35,19 +35,19 @@ All benchmarks compare identical algorithms across KiranaLang, Python 3.13, Node
 
 ### Cold-Start & Short-Lived Workloads (Includes OS Process Startup)
 
-Because KiranaLang ships as a single native executable with minimal startup overhead, short-lived scripts and CLI/CGI invocations start fast (~32–58 ms on Windows x86_64):
+Because KiranaLang ships as a single native executable with minimal startup overhead, short-lived scripts and CLI/CGI invocations start fast (~30–65 ms on Windows x86_64):
 
 | Workload | Output | KiranaLang Runtime | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | 58.64 ms | 75.38 ms | 116.40 ms | 36.63 ms |
-| Integer Loop (`loop_sum`) | `2999997` | 123.40 ms | 292.11 ms | 100.84 ms | 42.29 ms |
-| Recursion (`fib_recursive`) | `317811` | 116.63 ms | 135.59 ms | 102.62 ms | 36.91 ms |
-| Collections (`collections_work`) | `50000` | **32.67 ms** | 62.03 ms | 97.45 ms | 36.25 ms |
-| Dictionaries (`dict_work`) | `25010000` | 36.79 ms | 61.28 ms | 111.72 ms | 35.60 ms |
-| Strings (`strings_work`) | `85000` | **37.66 ms** | 62.56 ms | 103.82 ms | 40.35 ms |
-| JSON Encode/Decode (`json_work`) | `2083000` | 45.12 ms | 117.49 ms | 111.27 ms | 42.33 ms |
-| OOP Dispatch (`oop_work`) | `400000000` | 50.03 ms | 67.27 ms | 110.46 ms | 38.54 ms |
-| Async/Await (`async_work`) | `120400` | **43.13 ms** | 378.96 ms | 118.09 ms | 44.32 ms |
+| Cold Startup (`startup`) | `ok` | 61.34 ms | 75.99 ms | 115.14 ms | 40.52 ms |
+| Integer Loop (`loop_sum`) | `2999997` | 168.41 ms | 317.00 ms | 121.55 ms | 35.22 ms |
+| Recursion (`fib_recursive`) | `317811` | 125.13 ms | 159.88 ms | 112.85 ms | 33.91 ms |
+| Collections (`collections_work`) | `50000` | **30.20 ms** | 51.79 ms | 107.67 ms | 32.94 ms |
+| Strings (`strings_work`) | `85000` | **36.48 ms** | 69.23 ms | 124.33 ms | 44.55 ms |
+| Dictionaries (`dict_work`) | `25010000` | 43.31 ms | 72.44 ms | 107.00 ms | 41.37 ms |
+| JSON Encode/Decode (`json_work`) | `2083000` | 52.38 ms | 116.63 ms | 124.18 ms | 39.98 ms |
+| OOP Dispatch (`oop_work`) | `400000000` | 65.27 ms | 101.27 ms | 117.92 ms | 36.12 ms |
+| Async/Await (`async_work`) | `120400` | **47.64 ms** | 502.46 ms | 101.90 ms | 34.60 ms |
 
 ### Sustained In-Process Workloads (Excludes OS Startup)
 
@@ -55,13 +55,13 @@ Measured inside each process using monotonic clocks (median of 3 runs):
 
 | Workload | Output | KiranaLang Runtime | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Integer Loop (`cpu_loop`, 10M) | `29999994` | 1172 ms | **15 ms** | 2321 ms | 29 ms | 26 ms |
-| Recursion (`cpu_fib(32)`) | `2178309` | 976 ms | **7 ms** | 629 ms | 36 ms | 13 ms |
-| Float Arithmetic (`cpu_float`, 5M) | `11` | 475 ms | **18 ms** | 1084 ms | 16 ms | 12 ms |
-| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 487 ms | 7 ms | 2 ms |
-| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 78 ms | **< 1 ms** | 42 ms | 7 ms | < 1 ms |
-| Dict Churn (`dict_churn`, 50k) | `3749925000` | 18 ms | **5 ms** | 23 ms | 8 ms | 2 ms |
-| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | 16 ms | **2 ms** | 12 ms | 2 ms | 5 ms |
+| Integer Loop (`cpu_loop`, 10M) | `29999994` | 980 ms | **11 ms** | 1652 ms | 56 ms | 30 ms |
+| Recursion (`cpu_fib(32)`) | `2178309` | 939 ms | **7 ms** | 431 ms | 62 ms | 18 ms |
+| Float Arithmetic (`cpu_float`, 5M) | `11` | 586 ms | **14 ms** | 1449 ms | 17 ms | 13 ms |
+| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 514 ms | 11 ms | 3 ms |
+| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 109 ms | **< 1 ms** | 55 ms | 13 ms | < 1 ms |
+| Dict Churn (`dict_churn`, 50k) | `3749925000` | 25 ms | **6 ms** | 22 ms | 11 ms | 3 ms |
+| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | 20 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
 
 ### Performance Tips
 
