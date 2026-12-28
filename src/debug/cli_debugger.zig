@@ -81,16 +81,21 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
                 };
                 _ = stdin_reader.interface.takeByte() catch {};
                 const cmd = std.mem.trim(u8, maybe_line, " \t\r\n");
-                if (cmd.len == 0 or std.mem.eql(u8, cmd, "s") or std.mem.eql(u8, cmd, "step")) {
+                const cur_loc = if (ip < chunk.source_map.items.len) chunk.source_map.items[ip] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
+                if (cmd.len == 0 or std.mem.eql(u8, cmd, "n") or std.mem.eql(u8, cmd, "next")) {
+                    debugger.beginLineStep(.over, vm.frame_top, ip, cur_loc.line, cur_loc.source_id);
+                    vm.resumable_ip = ip;
+                    break;
+                } else if (std.mem.eql(u8, cmd, "s") or std.mem.eql(u8, cmd, "step")) {
+                    debugger.beginLineStep(.into, vm.frame_top, ip, cur_loc.line, cur_loc.source_id);
+                    vm.resumable_ip = ip;
+                    break;
+                } else if (std.mem.eql(u8, cmd, "si")) {
                     debugger.beginStep(.into, vm.frame_top, ip);
                     vm.resumable_ip = ip;
                     break;
-                } else if (std.mem.eql(u8, cmd, "n") or std.mem.eql(u8, cmd, "next")) {
-                    debugger.beginStep(.over, vm.frame_top, ip);
-                    vm.resumable_ip = ip;
-                    break;
                 } else if (std.mem.eql(u8, cmd, "o") or std.mem.eql(u8, cmd, "out")) {
-                    debugger.beginStep(.out, vm.frame_top, ip);
+                    debugger.beginLineStep(.out, vm.frame_top, ip, cur_loc.line, cur_loc.source_id);
                     vm.resumable_ip = ip;
                     break;
                 } else if (std.mem.eql(u8, cmd, "c") or std.mem.eql(u8, cmd, "continue")) {

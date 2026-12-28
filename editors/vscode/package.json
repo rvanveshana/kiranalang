@@ -13,10 +13,53 @@
     "vscode": "^1.85.0"
   },
   "categories": ["Programming Languages", "Formatters", "Linters", "Snippets"],
-  "activationEvents": ["onLanguage:kirana"],
+  "activationEvents": ["onLanguage:kirana", "onDebug:kirana"],
   "main": "./src/extension.js",
   "browser": "./src/webExtension.js",
   "contributes": {
+    "breakpoints": [
+      {
+        "language": "kirana"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "kirana",
+        "label": "KiranaLang",
+        "languages": ["kirana"],
+        "configurationAttributes": {
+          "launch": {
+            "required": ["program"],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "Path to the .krn file to debug",
+                "default": "${file}"
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Pause automatically on the first executable line",
+                "default": true
+              },
+              "lang": {
+                "type": "string",
+                "enum": ["en", "kn", "knu"],
+                "description": "Optional language profile override"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "kirana",
+            "request": "launch",
+            "name": "Debug Current KiranaLang File",
+            "program": "${file}",
+            "stopOnEntry": true
+          }
+        ]
+      }
+    ],
     "languages": [
       {
         "id": "kirana",

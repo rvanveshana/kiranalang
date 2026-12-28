@@ -37,7 +37,7 @@ fn writeStdout(io: std.Io, comptime fmt: []const u8, args: anytype) void {
 }
 
 fn isCommand(arg: []const u8) bool {
-    return std.mem.eql(u8, arg, "check") or std.mem.eql(u8, arg, "run") or std.mem.eql(u8, arg, "build") or std.mem.eql(u8, arg, "test") or std.mem.eql(u8, arg, "debug") or std.mem.eql(u8, arg, "serve") or std.mem.eql(u8, arg, "cgi") or std.mem.eql(u8, arg, "trace") or std.mem.eql(u8, arg, "tokens") or std.mem.eql(u8, arg, "bytecode") or std.mem.eql(u8, arg, "fmt") or std.mem.eql(u8, arg, "fmt-check");
+    return std.mem.eql(u8, arg, "check") or std.mem.eql(u8, arg, "run") or std.mem.eql(u8, arg, "build") or std.mem.eql(u8, arg, "test") or std.mem.eql(u8, arg, "debug") or std.mem.eql(u8, arg, "dap") or std.mem.eql(u8, arg, "serve") or std.mem.eql(u8, arg, "cgi") or std.mem.eql(u8, arg, "trace") or std.mem.eql(u8, arg, "tokens") or std.mem.eql(u8, arg, "bytecode") or std.mem.eql(u8, arg, "fmt") or std.mem.eql(u8, arg, "fmt-check");
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -143,6 +143,10 @@ pub fn main(init: std.process.Init) !void {
         } else if (path == null) {
             path = argument;
         }
+    }
+    if (mode != null and std.mem.eql(u8, mode.?, "dap")) {
+        try @import("debug/dap_server.zig").run(std.heap.smp_allocator, init.io, init.minimal.environ);
+        return;
     }
     var project_cfg = project_mod.discover(collector.allocator(), init.io, path);
     defer if (project_cfg) |*pc| pc.deinit();

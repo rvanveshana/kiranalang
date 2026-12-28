@@ -17,6 +17,8 @@ pub const Debugger = struct {
     step_mode: StepMode = .none,
     step_depth: usize = 0,
     step_instruction: usize = 0,
+    step_line: ?usize = null,
+    step_source_id: ?u32 = null,
     paused: bool = false,
     paused_instruction: ?usize = null,
     skip_breakpoint_once: ?usize = null,
@@ -59,20 +61,34 @@ pub const Debugger = struct {
         return false;
     }
 
+    pub fn clearBreakpoints(self: *Debugger) void {
+        self.breakpoints.clearRetainingCapacity();
+    }
     pub fn onInstruction(self: *Debugger, instruction: usize, depth: usize) bool {
+        return self.onInstructionAt(instruction, depth, 0, 0);
+    }
+    pub fn onInstructionAt(self: *Debugger, instruction: usize, depth: usize, cur_line: usize, cur_source_id: u32) bool {
         const skip_bp = self.skip_breakpoint_once != null and self.skip_breakpoint_once.? == instruction;
         self.skip_breakpoint_once = null;
         var stop = if (skip_bp) self.paused else self.shouldStop(instruction);
-        if (!stop and instruction != self.step_instruction) stop = switch (self.step_mode) {
-            .none => false,
-            .into => true,
-            .over => depth <= self.step_depth,
-            .out => depth < self.step_depth,
-        };
+        if (!stop and instruction != self.step_instruction) {
+            const line_changed = if (self.step_line) |sl|
+                (cur_line != 0 and (cur_line != sl or (self.step_source_id != null and cur_source_id != self.step_source_id.?)))
+            else
+                true;
+            stop = switch (self.step_mode) {
+                .none => false,
+                .into => line_changed or depth != self.step_depth,
+                .over => depth <= self.step_depth and (line_changed or depth < self.step_depth),
+                .out => depth < self.step_depth,
+            };
+        }
         if (stop) {
             self.paused = true;
             self.paused_instruction = instruction;
             self.step_mode = .none;
+            self.step_line = null;
+            self.step_source_id = null;
         }
         return stop;
     }
@@ -85,6 +101,16 @@ pub const Debugger = struct {
         if (candidate) |instruction| return self.addBreakpoint(instruction);
         return error.NoExecutableLocation;
     }
+    pub fn addSourceBreakpointInFile(self: *Debugger, chunk: *const bytecode.Chunk, source_id: u32, line: usize) !usize {
+        var candidate: ?usize = null;
+        for (chunk.source_map.items, 0..) |location_value, instruction| {
+            if (location_value.source_id != source_id) continue;
+            if (location_value.line == line) return self.addBreakpoint(instruction);
+            if (location_value.line > line and candidate == null) candidate = instruction;
+        }
+        if (candidate) |instruction| return self.addBreakpoint(instruction);
+        return self.addSourceBreakpoint(chunk, line);
+    }
     pub fn requestPause(self: *Debugger) void {
         self.paused = true;
     }
@@ -93,6 +119,8 @@ pub const Debugger = struct {
         self.paused = false;
         self.paused_instruction = null;
         self.step_mode = .none;
+        self.step_line = null;
+        self.step_source_id = null;
     }
     pub fn step(self: *Debugger, mode: StepMode) void {
         self.beginStep(mode, 0, 0);
@@ -104,6 +132,13 @@ pub const Debugger = struct {
         self.step_mode = mode;
         self.step_depth = depth;
         self.step_instruction = instruction;
+        self.step_line = null;
+        self.step_source_id = null;
+    }
+    pub fn beginLineStep(self: *Debugger, mode: StepMode, depth: usize, instruction: usize, line: usize, source_id: u32) void {
+        self.beginStep(mode, depth, instruction);
+        self.step_line = if (line > 0) line else null;
+        self.step_source_id = source_id;
     }
     pub fn setExceptionBreakpoints(self: *Debugger, on_throw: bool, on_unhandled: bool) void {
         self.break_on_throw = on_throw;

@@ -95,7 +95,8 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 try object_storage.refreshRoots(self);
                 self.collector.safepoint() catch return error.OutOfMemory;
                 if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
-                if (debugger.onInstruction(ip, self.frame_top)) return error.DebuggerPaused;
+                const dbg_loc = if (ip < chunk.source_map.items.len) chunk.source_map.items[ip] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
+                if (debugger.onInstructionAt(ip, self.frame_top, dbg_loc.line, dbg_loc.source_id)) return error.DebuggerPaused;
             }
             self.fault_ip = ip;
             if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;

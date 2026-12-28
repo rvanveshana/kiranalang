@@ -5,6 +5,10 @@
 const std = @import("std");
 const ast = @import("kirana_ast");
 const config = @import("kirana_config");
+const aot_helpers = @import("aot_helpers.zig");
+const isRootExportFunction = aot_helpers.isRootExportFunction;
+const unprefix = aot_helpers.unprefix;
+const isBuiltinStdlibWrapper = aot_helpers.isBuiltinStdlibWrapper;
 
 pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
 pub const BuildKind = enum { executable, wasm, shared };
@@ -35,14 +39,19 @@ pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, k
         \\
     );
 
-    // Emit top-level functions first
+    // Emit top-level functions first (skipping dead non-root stdlib helpers)
+    var reachable = try aot_helpers.collectReachableFunctions(allocator, module);
+    defer reachable.deinit();
     var emitter = Emitter{ .allocator = allocator, .module = module, .out = &out };
     var idx: usize = 0;
     while (idx < module.statements.items.len) {
         const stmt = module.statements.items[idx];
         switch (stmt.kind) {
             .function => |f| {
-                if (!isBuiltinStdlibWrapper(f.name)) try emitter.emitFunction(f);
+                if (!isBuiltinStdlibWrapper(f.name) and (isRootExportFunction(f.name) or reachable.contains(f.name))) {
+                    const saved = out.items.len;
+                    emitter.emitFunction(f) catch |err| if (err == error.UnsupportedAotConstruct and !isRootExportFunction(f.name)) out.shrinkRetainingCapacity(saved) else return err;
+                }
                 idx = @max(idx + 1, f.body_first + f.body_count);
             },
             .class_decl => |c| {
@@ -759,33 +768,6 @@ const Emitter = struct {
         return false;
     }
 };
-
-fn isRootExportFunction(raw_name: []const u8) bool {
-    return !std.mem.startsWith(u8, raw_name, "@m") or std.mem.startsWith(u8, raw_name, "@m0:");
-}
-
-fn unprefix(name: []const u8) []const u8 {
-    if (std.mem.startsWith(u8, name, "@m")) {
-        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
-    }
-    return name;
-}
-
-fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
-    if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
-    const n = unprefix(raw_name);
-    const wrappers = [_][]const u8{
-        "monotonic_ms", "wall_ms",        "sleep_ms",    "alloc",         "bytes_alloc",
-        "from_string",  "to_string",      "length",      "dtype",         "get",
-        "set",          "fill",           "slice",       "concat",        "sum",
-        "dot",          "set_i64_str",    "get_i64_str", "encode",        "decode",
-        "run_cmd",      "exec",           "start",       "write",         "write_line",
-        "read_line",    "read_available", "read_until",  "read_err_line", "read_err_available",
-        "close_stdin",  "is_alive",       "kill",        "join",
-    };
-    for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
-    return false;
-}
 
 fn nextStmt(stmt: ast.Stmt, idx: usize) usize {
     return switch (stmt.kind) {
