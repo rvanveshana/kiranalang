@@ -126,8 +126,35 @@ def test_loop_closure_capture():
         acc = acc + get_i()
     assert_eq(acc, 10)
 
+def sum_tail(n: int, acc: int) -> int:
+    if n <= 0:
+        return acc
+    return sum_tail(n - 1, acc + n)
+
+def test_while_and_tail_recursion():
+    i = 0
+    total = 0
+    while i < 20:
+        i = i + 1
+        if i % 2 == 0:
+            continue
+        if i > 15:
+            break
+        total = total + i
+    assert_eq(total, 64)
+
+    # False-on-entry while loop
+    hit = 0
+    while false:
+        hit = 1
+    assert_eq(hit, 0)
+
+    # Deep tail recursion (100,000 depth) runs in O(1) stack frames without CallStackOverflow
+    assert_eq(sum_tail(100000, 0), 5000050000)
+
 suite.test("range loops (1/2/3 args, empty, break, continue)", test_range_loops)
 suite.test("list, tuple, and set loops", test_sequence_loops)
 suite.test("dict, dict.keys(), dict.values(), str, and int loops", test_dict_and_string_loops)
 suite.test("loop target captured by closure", test_loop_closure_capture)
+suite.test("while loops (break/continue/empty) and deep tail recursion", test_while_and_tail_recursion)
 suite.finish()

@@ -20,6 +20,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     const optimizer = b.createModule(.{ .root_source_file = b.path("src/optimizer/optimizer.zig"), .target = target, .optimize = optimize });
     optimizer.addImport("kirana_bytecode", modules.bytecode);
     optimizer.addImport("kirana_vm_value", modules.vm_value);
+    optimizer.addImport("kirana_types", modules.types);
     const semantic = b.createModule(.{ .root_source_file = b.path("src/semantic/analyzer.zig"), .target = target, .optimize = optimize });
     semantic.addImport("kirana_lexer", modules.lexer);
     semantic.addImport("kirana_ast", modules.ast);

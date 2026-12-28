@@ -94,19 +94,26 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
             chunk.code.items[end_jump].operand = @intCast(chunk.code.items.len);
         } else chunk.code.items[false_jump].operand = @intCast(chunk.code.items.len);
     } else if (std.mem.eql(u8, control.keyword, "while")) {
-        const loop_start = chunk.code.items.len;
         const condition = control.condition orelse return error.InvalidExpression;
-        try self.compileAstExpression(chunk, module, condition, names);
-        const exit_jump = chunk.code.items.len;
-        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+        const entry_jump = chunk.code.items.len;
+        try chunk.emit(.{ .op = .jump, .operand = 0 });
+        const body_ip = chunk.code.items.len;
         const break_first = break_targets.items.len;
+        const continue_first = if (self.ast_state.continue_targets) |targets| targets.items.len else 0;
         const fin_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
-        try loops.append(self.allocator, .{ .continue_target = loop_start, .breaks_first = break_first, .finalizers_first = fin_first });
+        try loops.append(self.allocator, .{ .continue_target = std.math.maxInt(usize), .breaks_first = break_first, .continues_first = continue_first, .finalizers_first = fin_first });
         try self.compileAstStatements(chunk, module, control.body_first, control.body_count, names, true, loops, break_targets);
         _ = loops.pop();
-        try chunk.emit(.{ .op = .jump, .operand = @intCast(loop_start) });
-        chunk.code.items[exit_jump].operand = @intCast(chunk.code.items.len);
-        for (break_targets.items[break_first..]) |target| chunk.code.items[target].operand = @intCast(chunk.code.items.len);
+        const cond_ip = chunk.code.items.len;
+        chunk.code.items[entry_jump].operand = @intCast(cond_ip);
+        if (self.ast_state.continue_targets) |targets| {
+            for (targets.items[continue_first..]) |target_jump| chunk.code.items[target_jump].operand = @intCast(cond_ip);
+            targets.shrinkRetainingCapacity(continue_first);
+        }
+        try self.compileAstExpression(chunk, module, condition, names);
+        try chunk.emit(.{ .op = .jump_if_true, .operand = @intCast(body_ip) });
+        const exit_ip = chunk.code.items.len;
+        for (break_targets.items[break_first..]) |target| chunk.code.items[target].operand = @intCast(exit_ip);
         break_targets.shrinkRetainingCapacity(break_first);
     } else return error.UnsupportedOperator;
     statement_index.* = @max(statement_index.* + 1, control.body_first + control.body_count);

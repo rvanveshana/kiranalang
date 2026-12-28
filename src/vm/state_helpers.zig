@@ -167,3 +167,32 @@ pub fn deinit(self: anytype) void {
     clearHttpResponse(self);
     self.http_response_headers.deinit(self.allocator);
 }
+
+pub fn runGcSafepoint(self: anytype) errors.RuntimeError!void {
+    const object_storage = @import("object_storage.zig");
+    const before_gc = self.collector.collections;
+    try object_storage.refreshRoots(self);
+    self.collector.safepoint() catch return error.OutOfMemory;
+    if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
+}
+
+pub fn rebuildTraceFromFrames(self: anytype, chunk: *const @import("kirana_bytecode").Chunk, fault_ip: usize) void {
+    if (self.frame_top == 0) {
+        self.trace_count = 0;
+        return;
+    }
+    var count: usize = 0;
+    if (count < self.trace.len) {
+        self.trace[count] = .{ .function = "<module>", .instruction = self.frames[1].return_ip };
+        count += 1;
+    }
+    var f: usize = 1;
+    while (f <= self.frame_top and count < self.trace.len) : (f += 1) {
+        const fn_idx = self.frames[f].function_index orelse 0;
+        const name = if (fn_idx < chunk.functions.items.len) chunk.functions.items[fn_idx].name else "<fn>";
+        const instr = if (f < self.frame_top) self.frames[f + 1].return_ip else fault_ip;
+        self.trace[count] = .{ .function = name, .instruction = instr };
+        count += 1;
+    }
+    self.trace_count = count;
+}

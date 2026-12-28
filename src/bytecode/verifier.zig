@@ -53,6 +53,11 @@ fn verifyFrame(chunk: anytype, first: usize, initial_locals: usize, captures: us
     };
     for (chunk.code.items[first..end]) |instruction| switch (instruction.op) {
         .load_local, .load_local_ref => if (instruction.operand < 0 or instruction.operand >= locals) return error.InvalidLocal,
+        .add_local_int => {
+            if (instruction.operand < 0) return error.InvalidLocal;
+            const slot: usize = @intCast(instruction.operand >> 8);
+            if (slot >= locals) return error.InvalidLocal;
+        },
         .load_capture, .load_capture_ref, .store_capture => if (instruction.operand < 0 or instruction.operand >= captures) return error.InvalidLocal,
         .for_range_next, .for_range_back => {
             const info = chunk.range_loops.items[@intCast(instruction.operand)];
@@ -87,7 +92,7 @@ fn verifyControlFlow(chunk: anytype, allocator: std.mem.Allocator) VerifyError!v
         const next_depth = try stackAfter(chunk, instruction, state.depth);
         switch (instruction.op) {
             .jump => try appendState(chunk, allocator, &work, instruction.operand, next_depth),
-            .jump_if_false => {
+            .jump_if_false, .jump_if_true, .jump_if_lt, .jump_if_le, .jump_if_gt, .jump_if_ge, .jump_if_not_lt, .jump_if_not_le, .jump_if_not_gt, .jump_if_not_ge => {
                 try appendState(chunk, allocator, &work, instruction.operand, next_depth);
                 if (state.instruction + 1 < chunk.code.items.len) work.append(allocator, .{ .instruction = state.instruction + 1, .depth = next_depth }) catch return error.OutOfMemory;
             },
@@ -115,7 +120,7 @@ fn verifyControlFlow(chunk: anytype, allocator: std.mem.Allocator) VerifyError!v
                 try appendState(chunk, allocator, &work, instruction.operand, next_depth + 1);
                 if (state.instruction + 1 < chunk.code.items.len) work.append(allocator, .{ .instruction = state.instruction + 1, .depth = next_depth }) catch return error.OutOfMemory;
             },
-            .return_value, .halt, .raise_value => {},
+            .return_value, .halt, .raise_value, .tail_call => {},
             else => if (state.instruction + 1 < chunk.code.items.len) work.append(allocator, .{ .instruction = state.instruction + 1, .depth = next_depth }) catch return error.OutOfMemory,
         }
     }
@@ -193,6 +198,9 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             required = 1;
             delta = -1;
         },
+        .add_local_int => {
+            if (instruction.operand < 0) return error.InvalidLocal;
+        },
         .make_closure => {
             if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidInstruction;
             required = @intCast(chunk.functions.items[@intCast(instruction.operand)].capture_count);
@@ -240,16 +248,20 @@ fn stackAfter(chunk: anytype, instruction: anytype, depth: isize) VerifyError!is
             required = @as(isize, @intCast(instruction.operand)) * 2;
             delta = 1 - required;
         },
-        .jump_if_false => {
+        .jump_if_false, .jump_if_true => {
             required = 1;
             delta = -1;
+        },
+        .jump_if_lt, .jump_if_le, .jump_if_gt, .jump_if_ge, .jump_if_not_lt, .jump_if_not_le, .jump_if_not_gt, .jump_if_not_ge => {
+            required = 2;
+            delta = -2;
         },
         .raise_value => required = 1,
         .exception_match => {
             required = 2;
             delta = -1;
         },
-        .call => {
+        .call, .tail_call => {
             if (instruction.operand < 0 or instruction.operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidInstruction;
             required = @intCast(chunk.functions.items[@intCast(instruction.operand)].arity);
             delta = 1 - required;

@@ -118,3 +118,55 @@ pub fn iterStep(comptime Error: type, self: anytype, info: bytecode.IterLoopInfo
     }
     return error.InvalidInstruction;
 }
+
+pub fn addLocalIntSlow(comptime Error: type, self: anytype, operand: i64, ip: *usize) Error!void {
+    if (operand < 0) return error.InvalidLocal;
+    const slot: usize = @intCast(operand >> 8);
+    const delta: i8 = @bitCast(@as(u8, @truncate(@as(u64, @intCast(operand)))));
+    try @import("frame_access.zig").loadLocal(Error, self, @intCast(slot));
+    try @import("state_helpers.zig").push(self, Value.fromInt(delta));
+    try @import("arithmetic_operations.zig").binary(Error, self, .add, ip);
+    try @import("frame_access.zig").storeLocal(Error, self, @intCast(slot));
+    self.stack_top -= 1;
+}
+
+pub fn compareBranchSlow(comptime Error: type, self: anytype, op: bytecode.OpCode, target_opnd: i64, ip: *usize, code_len: usize) Error!void {
+    const cmp_op: bytecode.OpCode = switch (op) {
+        .jump_if_lt, .jump_if_not_lt => .less,
+        .jump_if_le, .jump_if_not_le => .less_equal,
+        .jump_if_gt, .jump_if_not_gt => .greater,
+        .jump_if_ge, .jump_if_not_ge => .greater_equal,
+        else => return error.InvalidInstruction,
+    };
+    const jump_on_true = switch (op) {
+        .jump_if_lt, .jump_if_le, .jump_if_gt, .jump_if_ge => true,
+        else => false,
+    };
+    try @import("arithmetic_operations.zig").compare(Error, self, cmp_op, ip);
+    if (self.stack_top == 0) return error.StackUnderflow;
+    const cond = self.stack[self.stack_top - 1].truthy();
+    self.stack_top -= 1;
+    if (cond == jump_on_true) {
+        try @import("control_flow.zig").jump(Error, target_opnd, ip, code_len);
+    }
+}
+
+pub fn tailCallSlow(comptime Error: type, self: anytype, chunk: *const bytecode.Chunk, operand: i64, ip: *usize) Error!void {
+    if (operand < 0 or operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
+    const fn_idx: usize = @intCast(operand);
+    const function = &chunk.functions.items[fn_idx];
+    if (self.stack_top < function.arity or function.entry == 0) return error.StackUnderflow;
+    if (self.frame_top == 0) return @import("call_runtime.zig").invoke(self, .call, chunk, operand, ip);
+    const arg_base = self.stack_top - function.arity;
+    const frame = &self.frames[self.frame_top];
+    try frame.ensureLocals(self.allocator, function.arity);
+    const locals = frame.localsSlice();
+    for (0..function.arity) |i| locals[i] = self.stack[arg_base + i];
+    frame.local_count = function.arity;
+    frame.captures = &.{};
+    frame.owner_class = null;
+    frame.function_index = fn_idx;
+    self.stack_top = frame.base;
+    if (self.trace_count > 0) self.trace[self.trace_count - 1] = .{ .function = function.name, .instruction = function.entry };
+    ip.* = function.entry - 1;
+}
