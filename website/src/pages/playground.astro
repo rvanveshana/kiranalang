@@ -44,7 +44,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .mobile-key:active { border-color: var(--accent); color: var(--accent); }
 
     main { flex: 1; display: grid; grid-template-columns: 1.3fr .7fr; gap: 1rem; padding: 1rem 1.25rem; max-width: 1600px; width: 100%; margin: 0 auto; min-height: 0; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; min-height: 540px; min-width: 0; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; height: clamp(500px, calc(100dvh - 135px), 780px); min-width: 0; }
     .card-head { padding: .55rem .9rem; border-bottom: 1px solid var(--border); font-size: .84rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
     .head-meta { display: inline-flex; align-items: center; gap: .6rem; }
     .save-badge { font-size: .75rem; color: var(--muted); opacity: .85; }
@@ -56,7 +56,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .file-tab .close-tab:hover { opacity: 1; color: var(--err); }
     .add-file-btn { flex-shrink: 0; white-space: nowrap; padding: .28rem .6rem; min-height: 34px; font-size: .8rem; border-radius: 6px; border: 1px dashed var(--border); color: var(--muted); background: transparent; }
     .add-file-btn:hover { border-color: var(--accent); color: var(--accent); }
-    #editorHost { flex: 1; display: flex; flex-direction: column; overflow: auto; min-width: 0; }
+    #editorHost { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; min-width: 0; }
     #editorHost .cm-editor { flex: 1; height: 100%; font-size: .95rem; background: transparent; color: var(--text); }
     #editorHost .cm-gutters { background: #162033; color: #64748b; border-right: 1px solid var(--border); }
     #editorHost .cm-activeLine { background: rgba(245, 158, 11, 0.08); }
@@ -83,7 +83,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     .clear-btn { padding: .2rem .55rem; min-height: 26px; font-size: .76rem; color: var(--muted); border-radius: 6px; }
     .clear-btn:hover { color: var(--text); border-color: var(--accent); }
 
-    pre#output { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; flex: 1; overflow: auto; }
+    pre#output { margin: 0; padding: 1rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; flex: 1; min-height: 0; overflow: auto; }
     .ok { color: var(--ok); }
     .err { color: var(--err); }
 
@@ -100,7 +100,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       .mobile-switcher { display: flex; }
       .mobile-keys { display: flex; }
       main { grid-template-columns: 1fr; padding: .5rem; gap: 0; flex: 1; }
-      .card { min-height: 60dvh; border-radius: 10px; }
+      .card { height: calc(100dvh - 210px); min-height: 360px; max-height: 75dvh; border-radius: 10px; }
       .card-head { font-size: .78rem; padding: .45rem .7rem; }
       .desktop-hint { display: none; }
       #editorCard.mobile-hidden, #outputCard.mobile-hidden { display: none; }
@@ -166,7 +166,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <section class="card mobile-hidden" id="outputCard">
       <div class="card-head">
         <span>Program Output</span>
-        <span id="timing"></span>
+        <span id="bufferInfo"></span>
       </div>
       <div class="exec-status-bar">
         <span id="execPill" class="status-pill loading"><span class="spinner"></span><span id="execPillText">Loading WASM VM…</span></span>
@@ -499,13 +499,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     };
 
     // Inline Web Worker source so WASM compilation & execution never block the UI thread
-    // and `print(...)` streams live to the Output pane as each line executes.
+    // and `print(...)` streams live (batched to avoid flooding the UI on huge loops).
     const WORKER_SRC = `
       let wasm = null;
       let currentRunId = 0;
       let streamedAny = false;
+      let pendingOut = "";
+      let lastFlush = 0;
+      const FLUSH_INTERVAL_MS = 40;
+      const FLUSH_CHUNK_CHARS = 8192;
       const enc = new TextEncoder();
       const dec = new TextDecoder();
+
+      function flushStdout(force) {
+        if (!pendingOut || currentRunId === 0) return;
+        const now = performance.now();
+        if (force || !streamedAny || pendingOut.length >= FLUSH_CHUNK_CHARS || (now - lastFlush) >= FLUSH_INTERVAL_MS) {
+          streamedAny = true;
+          const chunk = pendingOut;
+          pendingOut = "";
+          lastFlush = now;
+          self.postMessage({ type: "stdout", id: currentRunId, chunk });
+        }
+      }
 
       function syncVfs(files) {
         if (!wasm || !wasm.kirana_vfs_clear) return;
@@ -541,9 +557,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
             env: {
               kirana_js_write(ptr, len) {
                 if (!wasm || len === 0 || currentRunId === 0) return;
-                streamedAny = true;
-                const chunk = dec.decode(new Uint8Array(wasm.memory.buffer, ptr, len));
-                self.postMessage({ type: "stdout", id: currentRunId, chunk });
+                pendingOut += dec.decode(new Uint8Array(wasm.memory.buffer, ptr, len));
+                flushStdout(false);
               }
             }
           };
@@ -583,36 +598,40 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           try {
             currentRunId = msg.id;
             streamedAny = false;
+            pendingOut = "";
+            lastFlush = 0;
             syncVfs(msg.files);
             const entryText = (msg.files && msg.files["main.krn"] !== undefined) ? msg.files["main.krn"] : (msg.source || "");
             const encoded = enc.encode(entryText);
             const ptr = wasm.kirana_wasm_buffer();
             new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
-            const t0 = performance.now();
             const instructions = wasm.kirana_run(ptr, encoded.length, msg.profileId);
-            const dt = (performance.now() - t0).toFixed(2);
+            flushStdout(true);
             const outPtr = wasm.kirana_output_ptr();
             const outLen = wasm.kirana_output_len();
             const text = dec.decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
             const diags = readDiagnostics();
             const wasStreamed = streamedAny;
             currentRunId = 0;
-            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, instructions, dt, output: text, streamed: wasStreamed, diags });
+            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, output: text, streamed: wasStreamed, diags });
           } catch (err) {
+            flushStdout(true);
             currentRunId = 0;
-            self.postMessage({ type: "result", id: msg.id, ok: false, instructions: -1, dt: "0.00", output: String(err), streamed: false, diags: [] });
+            self.postMessage({ type: "result", id: msg.id, ok: false, output: String(err), streamed: streamedAny, diags: [] });
           }
         }
       };
     `;
+
+    const MAX_OUTPUT_CHARS = 128 * 1024; // 128 KB rolling tail buffer
+    let outputBuffer = "";
+    let outputTrimmed = false;
 
     let worker = null;
     let workerReady = false;
     let isRunning = false;
     let runSeq = 0;
     let activeRunId = 0;
-    let elapsedTimer = null;
-    let runStartTime = 0;
 
     let cmView = null;
     let setErrorLinesEffect = null;
@@ -629,7 +648,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     const preset = document.getElementById("preset");
     const profile = document.getElementById("profile");
     const output = document.getElementById("output");
-    const timing = document.getElementById("timing");
+    const bufferInfo = document.getElementById("bufferInfo");
     const status = document.getElementById("wasmStatus");
     const saveState = document.getElementById("saveState");
     const editorCard = document.getElementById("editorCard");
@@ -656,21 +675,35 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       }
     }
 
+    function appendOutputChunk(chunk, cssClass) {
+      const nearBottom = (output.scrollHeight - output.scrollTop - output.clientHeight) < 36;
+      outputBuffer += chunk;
+      if (outputBuffer.length > MAX_OUTPUT_CHARS) {
+        const cut = outputBuffer.length - MAX_OUTPUT_CHARS;
+        const nl = outputBuffer.indexOf("\n", cut);
+        outputBuffer = nl !== -1 ? outputBuffer.slice(nl + 1) : outputBuffer.slice(cut);
+        outputTrimmed = true;
+      }
+      if (cssClass) output.className = cssClass;
+      output.textContent = outputTrimmed
+        ? `… (older output trimmed — showing latest 128 KB) …\n${outputBuffer}`
+        : outputBuffer;
+      bufferInfo.textContent = outputTrimmed ? "rolling 128 KB buffer" : "";
+      if (nearBottom) output.scrollTop = output.scrollHeight;
+    }
+
+    function resetOutputBuffer() {
+      outputBuffer = "";
+      outputTrimmed = false;
+      bufferInfo.textContent = "";
+      output.className = "";
+      output.textContent = "";
+    }
+
     function setRunningUI(running) {
       isRunning = running;
       runBtn.disabled = running || !workerReady;
       stopBtn.classList.toggle("visible", running);
-      if (running) {
-        runStartTime = performance.now();
-        clearInterval(elapsedTimer);
-        elapsedTimer = setInterval(() => {
-          const secs = ((performance.now() - runStartTime) / 1000).toFixed(1);
-          execPillText.textContent = `Running… (${secs}s)`;
-        }, 100);
-      } else {
-        clearInterval(elapsedTimer);
-        elapsedTimer = null;
-      }
     }
 
     function setMobileView(view) {
@@ -960,32 +993,29 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
           return;
         }
         if (msg.type === "stdout" && msg.id === activeRunId) {
-          output.className = "ok";
-          output.textContent += msg.chunk;
-          output.scrollTop = output.scrollHeight;
+          appendOutputChunk(msg.chunk, "ok");
           return;
         }
         if (msg.type === "result" && msg.id === activeRunId) {
           setRunningUI(false);
           applyEditorDiagnostics(msg.diags);
           if (msg.ok) {
-            output.className = "ok";
-            timing.textContent = `${msg.dt} ms · ${msg.instructions} ops`;
             if (!msg.streamed) {
-              output.textContent = msg.output || "(program exited with no output)";
+              appendOutputChunk(msg.output || "(program exited with no output)", "ok");
             }
-            setExecStatus("ok", `Completed in ${msg.dt} ms`);
+            setExecStatus("ok", "Completed");
           } else {
-            output.className = "err";
-            timing.textContent = `${msg.dt} ms · error`;
-            output.textContent = msg.output || "Execution failed.";
-            setExecStatus("err", `Failed (${msg.dt} ms)`);
+            if (msg.output) {
+              appendOutputChunk((outputBuffer ? "\n" : "") + msg.output, "err");
+            } else if (!outputBuffer) {
+              appendOutputChunk("Execution failed.", "err");
+            }
+            setExecStatus("err", "Failed");
           }
-          output.scrollTop = output.scrollHeight;
         }
       };
 
-      worker.onerror = (err) => {
+      worker.onerror = () => {
         setRunningUI(false);
         setExecStatus("err", "Worker error");
       };
@@ -1007,10 +1037,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
       activeRunId = ++runSeq;
       setRunningUI(true);
-      setExecStatus("running", "Running… (0.0s)");
-      timing.textContent = "running…";
-      output.className = "";
-      output.textContent = "";
+      setExecStatus("running", "Running…");
+      resetOutputBuffer();
 
       if (switchToOutputOnMobile && window.innerWidth <= 900) {
         setMobileView("output");
@@ -1029,14 +1057,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       if (!isRunning) return;
       activeRunId = ++runSeq;
       setRunningUI(false);
-      setExecStatus("stopped", "Stopped by user");
-      timing.textContent = "stopped";
-      if (!output.textContent) {
-        output.className = "err";
-        output.textContent = "Execution stopped by user.";
-      } else {
-        output.textContent += "\n[Execution stopped by user]\n";
-      }
+      setExecStatus("stopped", "Stopped");
+      appendOutputChunk((outputBuffer ? "\n" : "") + "[Execution stopped by user]\n", "err");
       spawnWasmWorker(false);
     }
 
@@ -1275,9 +1297,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       }
     });
     clearOutBtn.addEventListener("click", () => {
-      output.className = "";
-      output.textContent = "";
-      timing.textContent = "";
+      resetOutputBuffer();
       if (!isRunning && workerReady) setExecStatus("idle", "Ready");
     });
     document.getElementById("shareBtn").addEventListener("click", () => {
