@@ -14,25 +14,45 @@ description: Full KiranaLang IDE support for Desktop VS Code, VS Code for the We
 - **Find All References**: Locate all usages of a symbol across open workspace files (`Shift+F12`).
 - **Document Symbols & Outline**: Populates the editor Outline and Breadcrumbs with all classes and functions.
 - **Signature Help**: Live parameter and type hints as you type `func(` or `,`.
-- **Profile-Aware Completions**: Context-aware completions for English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) keywords, all 12 `kirana.*` standard library modules, local symbols, and dot-triggered (`.`) built-in methods.
-- **Hover Documentation**: Instant hover docs for keywords, core built-ins, built-in methods, `self`/`tanna`/`ತನ್ನ`, `super`/`guru`, and local `def`/`class` symbols.
-- **Document Formatting**: Formats `.krn` files using KiranaLang's canonical formatter.
+- **Profile-Isolated Completions**: Completions strictly match the active language profile (`en`, `kn`, or `knu`)—covering keywords, built-in conversions (`int`, `float`, `str`, `bool`, `list`, `tuple`, `set`, `range`), all 12 `kirana.*` standard library modules, dot-triggered (`.`) methods, and local symbols without cross-profile mixing.
+- **Hover Documentation**: Instant hover docs for keywords, core built-ins, conversions, built-in methods, `kirana.*` modules, and local `def`/`class` symbols.
+- **Native Document Formatting**: Formats `.krn` files in-place via `Shift+Alt+F` or **Format on Save**.
 
 ## VS Code Extension (Desktop & Web)
 
-The KiranaLang VS Code extension supports both **Desktop VS Code** and **VS Code for the Web** (`vscode.dev` / `github.dev`):
+Download `kiranalang-vscode.vsix` directly from [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) and install with:
 
-- **Desktop VS Code**: Connects automatically to `kirana-lsp`, discovers `kirana.json` project roots, and provides one-click **Run** (`Ctrl+Alt+R`), **Run Project**, **Run Tests**, **Debug**, and inline **CodeLens** (`▶ Run`, `🐞 Debug`, `🧪 Run Tests`) above `.krn` files.
-- **VS Code for the Web (`vscode.dev`)**: Runs KiranaLang's WebAssembly runtime directly in the browser with multi-file workspace diagnostics, CodeLens, and **▶ Run in Browser (WASM)** output — zero local install required.
-- **Syntax Highlighting & Snippets**: Dedicated TextMate grammar and snippets for English, Kanglish, and Kannada Unicode (`def`, `class`, `suite`, `http`, `kriya`, `ಕ್ರಿಯೆ`).
+```bash
+code --install-extension kiranalang-vscode.vsix
+```
+
+### Desktop VS Code Features
+
+- **Custom `.krn` File Icon & Auto-Indentation**: Displays the KiranaLang sun-ray SVG icon for `.krn` files and automatically indents 4 spaces after `:` blocks.
+- **Direct Process Execution (No Shell / Python `.venv` Conflicts)**: Runs `kirana run`, `kirana test`, `kirana check`, and `kirana debug` directly via VS Code `ProcessExecution` tasks—avoiding shell activation conflicts (such as Python `.venv` hijacking PowerShell terminals).
+- **Status Bar Controls & CodeLens**:
+  - Inline CodeLens (`▶ Run`, `🐞 Debug`, `✨ Format`, and `🧪 Run Tests` on test files)
+  - Status bar buttons for **▶ Run Kirana**, active **KiranaLang Version (`v0.5.0`)**, and one-click **Language Profile (`en` / `kn` / `knu`)** switching
+- **Toolchain Detection, Per-Project Versions & In-Editor Install/Update**:
+  - KiranaLang binaries are installed in your user local data directory (`%LOCALAPPDATA%\kirana` on Windows, `~/.local/kirana` on Linux/macOS)—never inside your project folder (while project libraries remain isolated in `.kirana/deps` and `.kirana/dev_deps`).
+  - Automatic detection priority:
+    1. Project-pinned `"kiranaVersion"` in `kirana.json` (stored under `%LOCALAPPDATA%\kirana\versions\<tag>\` or `~/.local/kirana/versions/<tag>/`)
+    2. Explicit `kirana.cliPath` setting (full path to any `kirana` executable)
+    3. System `PATH` (`kirana`)
+    4. Default local data installation (`%LOCALAPPDATA%\kirana` or `~/.local/kirana`)
+  - Click the version badge in the status bar (or run **KiranaLang: Select / Manage Version for Project**) to switch versions per project, browse for a custom executable path, install any release tag, or update to the latest release in one click.
+
+### VS Code for the Web (`vscode.dev`)
+
+Runs KiranaLang's WebAssembly runtime directly in the browser with multi-file workspace diagnostics, CodeLens, and **▶ Run in Browser (WASM)** output—zero local install required.
 
 ### Extension Settings
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `kirana.lspPath` | `kirana-lsp` | Path or executable name for `kirana-lsp` |
-| `kirana.cliPath` | `kirana` | Path or executable name for `kirana` |
-| `kirana.enableCodeLens` | `true` | Show inline Run / Test / Debug CodeLens actions |
+| `kirana.cliPath` | `kirana` | Executable name on `PATH` or full path to a specific `kirana` binary (e.g. `C:\Users\you\AppData\Local\kirana\versions\v0.5.0\kirana.exe`) |
+| `kirana.lspPath` | `kirana-lsp` | Executable name on `PATH` or full path to `kirana-lsp` |
+| `kirana.enableCodeLens` | `true` | Show inline Run / Debug / Format / Test CodeLens actions |
 | `kirana.wasmUrl` | Official WASM URL | WebAssembly runtime URL used in VS Code for the Web |
 
 ## Neovim, Helix, and Other Editors

@@ -1,11 +1,286 @@
 # kirana: language=en
-# kirana.time — monotonic & wall-clock time utilities.
+# kirana.time — monotonic & wall-clock timestamps, sleeping, deadlines,
+# UTC calendar decomposition, ISO-8601 formatting/parsing, and duration helpers.
 
-def monotonic_ms():
+MS_PER_SECOND = 1000
+MS_PER_MINUTE = 60000
+MS_PER_HOUR = 3600000
+MS_PER_DAY = 86400000
+
+def _floor_div(a: int, b: int) -> int:
+    q = a / b
+    r = a % b
+    if r != 0 and ((r < 0) != (b < 0)):
+        return q - 1
+    return q
+
+def _floor_mod(a: int, b: int) -> int:
+    return a - _floor_div(a, b) * b
+
+def _pad2(n: int) -> str:
+    if n < 10:
+        return "0" + str(n)
+    return str(n)
+
+def _pad3(n: int) -> str:
+    if n < 10:
+        return "00" + str(n)
+    if n < 100:
+        return "0" + str(n)
+    return str(n)
+
+def _pad4(n: int) -> str:
+    if n < 0:
+        return "-" + _pad4(0 - n)
+    if n < 10:
+        return "000" + str(n)
+    if n < 100:
+        return "00" + str(n)
+    if n < 1000:
+        return "0" + str(n)
+    return str(n)
+
+def _weekday_name(wd: int) -> str:
+    names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    return names[wd]
+
+# --- Core Clocks & Timestamps ---
+
+def monotonic_ms() -> int:
     return __kirana_monotonic()
 
-def wall_ms():
+def monotonic_s() -> float:
+    return __kirana_monotonic() / 1000.0
+
+def wall_ms() -> int:
     return __kirana_wall_time()
+
+def now_ms() -> int:
+    return __kirana_wall_time()
+
+def now() -> float:
+    return __kirana_wall_time() / 1000.0
+
+def unix() -> int:
+    return _floor_div(__kirana_wall_time(), 1000)
+
+# --- Sleeping & Delays ---
 
 def sleep_ms(ms: int):
     return sleep(ms)
+
+def sleep_s(seconds):
+    ms = int(seconds * 1000.0)
+    if ms < 0:
+        raise "sleep duration must be non-negative"
+    return sleep(ms)
+
+# --- Elapsed Measurement & Deadlines ---
+
+def elapsed_ms(start_ms: int) -> int:
+    return __kirana_monotonic() - start_ms
+
+def elapsed_s(start_ms: int) -> float:
+    return (__kirana_monotonic() - start_ms) / 1000.0
+
+def deadline_ms(timeout_ms: int) -> int:
+    return __kirana_monotonic() + timeout_ms
+
+def is_expired(deadline: int) -> bool:
+    return __kirana_monotonic() >= deadline
+
+def remaining_ms(deadline: int) -> int:
+    rem = deadline - __kirana_monotonic()
+    if rem < 0:
+        return 0
+    return rem
+
+def diff_ms(end_ms: int, start_ms: int) -> int:
+    return end_ms - start_ms
+
+# --- Timestamp Arithmetic ---
+
+def add_seconds(epoch_ms: int, seconds: int) -> int:
+    return epoch_ms + seconds * 1000
+
+def add_minutes(epoch_ms: int, minutes: int) -> int:
+    return epoch_ms + minutes * 60000
+
+def add_hours(epoch_ms: int, hours: int) -> int:
+    return epoch_ms + hours * 3600000
+
+def add_days(epoch_ms: int, days: int) -> int:
+    return epoch_ms + days * 86400000
+
+# --- Calendar Utilities (Proleptic Gregorian UTC) ---
+
+def is_leap_year(year: int) -> bool:
+    if year % 400 == 0:
+        return true
+    if year % 100 == 0:
+        return false
+    return year % 4 == 0
+
+def days_in_month(year: int, month: int) -> int:
+    if month < 1 or month > 12:
+        raise "month must be between 1 and 12"
+    if month == 2:
+        if is_leap_year(year):
+            return 29
+        return 28
+    if month == 4 or month == 6 or month == 9 or month == 11:
+        return 30
+    return 31
+
+def _days_from_civil(year: int, month: int, day: int) -> int:
+    y = year
+    if month <= 2:
+        y = y - 1
+    era = _floor_div(y, 400)
+    yoe = y - era * 400
+    mp = month - 3
+    if month <= 2:
+        mp = month + 9
+    doy = (153 * mp + 2) / 5 + day - 1
+    doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    return era * 146097 + doe - 719468
+
+def _yearday(year: int, month: int, day: int) -> int:
+    offsets = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+    yd = offsets[month - 1] + day
+    if month > 2 and is_leap_year(year):
+        yd = yd + 1
+    return yd
+
+def utc_from_ms(epoch_ms: int) -> dict:
+    total_sec = _floor_div(epoch_ms, 1000)
+    ms = _floor_mod(epoch_ms, 1000)
+    days = _floor_div(total_sec, 86400)
+    sec_of_day = _floor_mod(total_sec, 86400)
+
+    hour = sec_of_day / 3600
+    minute = (sec_of_day % 3600) / 60
+    second = sec_of_day % 60
+
+    # Howard Hinnant's civil_from_days algorithm (exact for all proleptic Gregorian dates)
+    z = days + 719468
+    era = _floor_div(z, 146097)
+    doe = z - era * 146097
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    mp = (5 * doy + 2) / 153
+    day = doy - (153 * mp + 2) / 5 + 1
+    month = mp + 3
+    if mp >= 10:
+        month = mp - 9
+    if month <= 2:
+        y = y + 1
+
+    # 1970-01-01 was Thursday (3 in 0=Mon..6=Sun)
+    weekday = _floor_mod(days + 3, 7)
+
+    return {
+        "year": y,
+        "month": month,
+        "day": day,
+        "hour": hour,
+        "minute": minute,
+        "second": second,
+        "ms": ms,
+        "weekday": weekday,
+        "weekday_name": _weekday_name(weekday),
+        "yearday": _yearday(y, month, day)
+    }
+
+def utc_now() -> dict:
+    return utc_from_ms(__kirana_wall_time())
+
+def date_to_ms(year: int, month: int, day: int) -> int:
+    if month < 1 or month > 12:
+        raise "month must be between 1 and 12"
+    if day < 1 or day > days_in_month(year, month):
+        raise "day out of range for month"
+    return _days_from_civil(year, month, day) * 86400000
+
+def datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, second: int) -> int:
+    if hour < 0 or hour > 23 or minute < 0 or minute > 59 or second < 0 or second > 59:
+        raise "time component out of range"
+    base = date_to_ms(year, month, day)
+    return base + (hour * 3600 + minute * 60 + second) * 1000
+
+# --- ISO-8601 Formatting & Parsing ---
+
+def format_date(epoch_ms: int) -> str:
+    dt = utc_from_ms(epoch_ms)
+    return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}"
+
+def format_time(epoch_ms: int) -> str:
+    dt = utc_from_ms(epoch_ms)
+    return f"{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}"
+
+def format_iso(epoch_ms: int) -> str:
+    dt = utc_from_ms(epoch_ms)
+    return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}T{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}.{_pad3(dt['ms'])}Z"
+
+def iso_now() -> str:
+    return format_iso(__kirana_wall_time())
+
+def parse_iso(text: str) -> int:
+    s = text.strip()
+    n = s.length()
+    if n < 10:
+        raise "invalid ISO-8601 date string"
+    year = int(s[0:4])
+    month = int(s[5:7])
+    day = int(s[8:10])
+    if n == 10:
+        return date_to_ms(year, month, day)
+    if n < 19:
+        raise "invalid ISO-8601 datetime string"
+    hour = int(s[11:13])
+    minute = int(s[14:16])
+    second = int(s[17:19])
+    ms = 0
+    if n > 19 and s[19:20] == ".":
+        frac = s[20:n]
+        if frac.length() > 0 and frac[frac.length() - 1 : frac.length()] == "Z":
+            frac = frac[0 : frac.length() - 1]
+        if frac.length() == 1:
+            ms = int(frac) * 100
+        elif frac.length() == 2:
+            ms = int(frac) * 10
+        elif frac.length() >= 3:
+            ms = int(frac[0:3])
+    return datetime_to_ms(year, month, day, hour, minute, second) + ms
+
+# --- Human-Readable Duration Formatting ---
+
+def format_duration(ms: int) -> str:
+    if ms < 0:
+        return "-" + format_duration(0 - ms)
+    if ms < 1000:
+        return f"{ms}ms"
+    total_sec = ms / 1000
+    rem_ms = ms % 1000
+    if total_sec < 60:
+        if rem_ms == 0:
+            return f"{total_sec}s"
+        tenths = rem_ms / 10
+        if tenths < 10:
+            return f"{total_sec}.0{tenths}s"
+        return f"{total_sec}.{tenths}s"
+    days = total_sec / 86400
+    hours = (total_sec % 86400) / 3600
+    minutes = (total_sec % 3600) / 60
+    seconds = total_sec % 60
+    parts = []
+    if days > 0:
+        parts.append(f"{days}d")
+    if hours > 0:
+        parts.append(f"{hours}h")
+    if minutes > 0:
+        parts.append(f"{minutes}m")
+    if seconds > 0 or parts.length() == 0:
+        parts.append(f"{seconds}s")
+    return " ".join(parts)

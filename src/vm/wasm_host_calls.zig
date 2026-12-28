@@ -21,6 +21,8 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
     const id: config.HostBuiltin = @fromBackingInt(@intCast(index));
     const args = vm.stack[vm.stack_top - count .. vm.stack_top];
     const result: Value = switch (id) {
+        .clock_mono => Value.tryFromInt(if (vm.mono_ms_hook) |h| h() else 0) catch return error.IntegerOutOfRange,
+        .clock_wall => Value.tryFromInt(if (vm.wall_ms_hook) |h| h() else 0) catch return error.IntegerOutOfRange,
         .json_encode => try @import("json_runtime.zig").encode(vm, args[0]),
         .json_decode => try @import("json_runtime.zig").decode(vm, try text(vm, args[0])),
         .assert_equal => blk: {

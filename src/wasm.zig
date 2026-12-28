@@ -19,10 +19,30 @@ const Compiler = @import("kirana_compiler").Compiler;
 const Vm = @import("kirana_vm").Vm;
 
 extern "env" fn kirana_js_write(ptr: [*]const u8, len: usize) void;
+extern "env" fn kirana_js_sleep(ms: u32) void;
+extern "env" fn kirana_js_mono_ms() f64;
+extern "env" fn kirana_js_wall_ms() f64;
 
 fn wasmStreamWrite(bytes: []const u8) void {
     if (bytes.len == 0) return;
     kirana_js_write(bytes.ptr, bytes.len);
+}
+
+fn wasmSleepMs(ms: u64) void {
+    var remaining = ms;
+    while (remaining > 0) {
+        const chunk: u32 = @intCast(@min(remaining, std.math.maxInt(u32)));
+        kirana_js_sleep(chunk);
+        remaining -= chunk;
+    }
+}
+
+fn wasmMonoMs() i64 {
+    return @intFromFloat(kirana_js_mono_ms());
+}
+
+fn wasmWallMs() i64 {
+    return @intFromFloat(kirana_js_wall_ms());
 }
 
 var wasm_input_buffer: [256 * 1024]u8 = undefined;
@@ -464,6 +484,9 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
     };
     defer vm.deinit();
     vm.output_hook = wasmStreamWrite;
+    vm.sleep_hook = wasmSleepMs;
+    vm.mono_ms_hook = wasmMonoMs;
+    vm.wall_ms_hook = wasmWallMs;
     const result = vm.runValue(&chunk) catch |err| {
         const Loc = @TypeOf(chunk.current_location);
         const loc: Loc = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else .{ .start_offset = 0, .end_offset = 1, .line = 1, .column = 1 };

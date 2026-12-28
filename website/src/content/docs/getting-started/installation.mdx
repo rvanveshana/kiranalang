@@ -63,9 +63,28 @@ Prebuilt archives are also published on [GitHub Releases](https://github.com/rva
 | :--- | :--- | :--- |
 | Linux | x86_64 | `kirana-linux-x86_64.tar.gz` |
 | Linux | ARM64 | `kirana-linux-aarch64.tar.gz` |
-| macOS | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
-| macOS | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
+| macOS (optional) | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
+| macOS (optional) | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
 | Windows | x86_64 | `kirana-windows-x86_64.zip` |
+| VS Code Extension | Desktop & Web | `kiranalang-vscode.vsix` |
+
+## Per-Project Versions (Local Data Storage)
+
+KiranaLang binaries are always stored in your user local data directory—never inside project folders—while project libraries stay isolated in `.kirana/deps` and `.kirana/dev_deps`:
+
+- **Windows**: `%LOCALAPPDATA%\kirana` (and versioned installs under `%LOCALAPPDATA%\kirana\versions\<tag>\`)
+- **Linux / macOS**: `~/.local/kirana` (and versioned installs under `~/.local/kirana/versions/<tag>/`)
+
+You can use the default `kirana` on your `PATH`, point a project to any full executable path via VS Code's `kirana.cliPath` setting, or pin a release tag in `kirana.json`:
+
+```json
+{
+  "name": "my-app",
+  "version": "0.1.0",
+  "entry": "src/main.krn",
+  "kiranaVersion": "v0.5.0"
+}
+```
 
 Each archive contains:
 - `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, debugger, and HTTP/CGI server

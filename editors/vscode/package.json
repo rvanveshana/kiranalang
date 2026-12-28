@@ -1,8 +1,8 @@
 {
   "name": "kiranalang",
   "displayName": "KiranaLang (English, Kannada & Kanglish)",
-  "description": "Full KiranaLang IDE support for Desktop and VS Code for the Web: syntax highlighting, multi-file LSP diagnostics, Go to Definition, References, Outline, Signature Help, CodeLens Run/Test/Debug, snippets, and WASM browser execution.",
-  "version": "0.3.0",
+  "description": "Full KiranaLang IDE support for Desktop and VS Code for the Web: custom .krn file icon, syntax highlighting, profile-isolated autocomplete & hover, native formatter, direct ProcessExecution runner (no Python venv conflict), multi-file LSP diagnostics, CodeLens Run/Test/Debug, snippets, and WASM execution.",
+  "version": "0.5.0",
   "publisher": "rvanveshana",
   "license": "MIT",
   "repository": {
@@ -22,7 +22,12 @@
         "id": "kirana",
         "aliases": ["KiranaLang", "kirana", "ಕಿರಣ"],
         "extensions": [".krn"],
-        "configuration": "./language-configuration.json"
+        "firstLine": "^#\\s*kirana\\s*:\\s*language\\s*=",
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/kirana-file.svg",
+          "dark": "./icons/kirana-file.svg"
+        }
       }
     ],
     "grammars": [
@@ -55,13 +60,39 @@
         "icon": "$(beaker)"
       },
       {
+        "command": "kirana.checkFile",
+        "title": "KiranaLang: Check Current File",
+        "icon": "$(check)"
+      },
+      {
         "command": "kirana.debugFile",
         "title": "KiranaLang: Debug Current File",
         "icon": "$(debug-alt)"
       },
       {
         "command": "kirana.formatFile",
-        "title": "KiranaLang: Format Current File"
+        "title": "KiranaLang: Format Current File",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "kirana.switchProfile",
+        "title": "KiranaLang: Switch Language Profile (en / kn / knu)",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "kirana.manageToolchain",
+        "title": "KiranaLang: Select / Manage Version for Project",
+        "icon": "$(versions)"
+      },
+      {
+        "command": "kirana.installVersion",
+        "title": "KiranaLang: Install Specific Version",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "kirana.updateToolchain",
+        "title": "KiranaLang: Update to Latest Version",
+        "icon": "$(sync)"
       },
       {
         "command": "kirana.restartLsp",
@@ -74,6 +105,12 @@
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
         "when": "editorLangId == kirana"
+      },
+      {
+        "command": "kirana.formatFile",
+        "key": "shift+alt+f",
+        "mac": "shift+option+f",
+        "when": "editorLangId == kirana"
       }
     ],
     "menus": {
@@ -81,17 +118,39 @@
         {
           "when": "resourceLangId == kirana",
           "command": "kirana.runFile",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
           "when": "resourceLangId == kirana",
           "command": "kirana.testFile",
-          "group": "navigation"
+          "group": "navigation@2"
+        },
+        {
+          "when": "resourceLangId == kirana",
+          "command": "kirana.formatFile",
+          "group": "navigation@3"
         },
         {
           "when": "resourceLangId == kirana",
           "command": "kirana.debugFile",
-          "group": "navigation"
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "when": "editorLangId == kirana",
+          "command": "kirana.runFile",
+          "group": "1_modification@1"
+        },
+        {
+          "when": "editorLangId == kirana",
+          "command": "kirana.formatFile",
+          "group": "1_modification@2"
+        },
+        {
+          "when": "editorLangId == kirana",
+          "command": "kirana.switchProfile",
+          "group": "1_modification@3"
         }
       ]
     },
@@ -111,7 +170,7 @@
         "kirana.enableCodeLens": {
           "type": "boolean",
           "default": true,
-          "description": "Show inline Run / Test / Debug CodeLens actions at the top of .krn files."
+          "description": "Show inline Run / Test / Debug / Format CodeLens actions at the top of .krn files."
         },
         "kirana.wasmUrl": {
           "type": "string",
