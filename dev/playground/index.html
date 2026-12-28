@@ -376,12 +376,31 @@
       self.onmessage = async (e) => {
         const msg = e.data;
         if (msg.type === "init") {
+          const sleepArr = (typeof SharedArrayBuffer !== "undefined" && typeof Atomics !== "undefined")
+            ? new Int32Array(new SharedArrayBuffer(4))
+            : null;
           const imports = {
             env: {
               kirana_js_write(ptr, len) {
                 if (!wasm || len === 0 || currentRunId === 0) return;
                 pendingOut += dec.decode(new Uint8Array(wasm.memory.buffer, ptr, len));
                 flushStdout(false);
+              },
+              kirana_js_sleep(ms) {
+                flushStdout(true);
+                if (ms <= 0) return;
+                if (sleepArr) {
+                  Atomics.wait(sleepArr, 0, 0, ms);
+                } else {
+                  const end = performance.now() + ms;
+                  while (performance.now() < end) {}
+                }
+              },
+              kirana_js_mono_ms() {
+                return Math.floor(performance.now());
+              },
+              kirana_js_wall_ms() {
+                return Date.now();
               }
             }
           };
