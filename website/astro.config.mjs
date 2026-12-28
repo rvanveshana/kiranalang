@@ -123,6 +123,7 @@ export default defineConfig({
             { label: 'kirana.tasks', slug: 'stdlib/tasks' },
             { label: 'kirana.testing', slug: 'stdlib/testing' },
             { label: 'kirana.http', slug: 'stdlib/http' },
+            { label: 'kirana.net', slug: 'stdlib/net' },
             { label: 'kirana.process', slug: 'stdlib/process' },
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },

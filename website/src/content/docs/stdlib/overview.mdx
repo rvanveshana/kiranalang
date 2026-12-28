@@ -5,7 +5,7 @@ description: Complete directory of all 12 KiranaLang standard library modules, i
 
 ## Overview
 
-KiranaLang ships **12 standard library modules** under the `kirana.*` namespace. Every module has its own dedicated API page with signatures, parameter types, return values, error conditions, and runnable examples.
+KiranaLang ships **13 standard library modules** under the `kirana.*` namespace. Every module has its own dedicated API page with signatures, parameter types, return values, error conditions, and runnable examples.
 
 ## Module Directory
 
@@ -18,7 +18,8 @@ KiranaLang ships **12 standard library modules** under the `kirana.*` namespace.
 | [`kirana.json`](../json/) | Data | Strict RFC 8259 JSON `encode` and `decode` | Yes | Yes |
 | [`kirana.tasks`](../tasks/) | Concurrency | Multi-core `cpu_count`, cancellation, `channel`, `shared_int`, `shared_dict` | Yes | Partial* |
 | [`kirana.testing`](../testing/) | Testing | Assertions (`assert_eq`, `assert_raises`, ...) and `TestSuite` runner | Yes | Yes |
-| [`kirana.http`](../http/) | Web & Network | HTTP/1.1 & HTTPS/TLS client, concurrent `kirana serve`, and `kirana cgi` helpers | Yes | No |
+| [`kirana.http`](../http/) | Web & Network | Python `requests`-style HTTP/1.1 & HTTPS/TLS client (`get`, `post`, `request`, `Session`, `Response`) and `current_request()` server API | Yes | No |
+| [`kirana.net`](../net/) | Sockets | Thin TCP (`tcp_connect`, `tcp_listen`) & UDP (`udp_bind`) sockets with `with` cleanup | Yes | No |
 | [`kirana.process`](../process/) | OS Processes | `run_cmd`, `exec`, interactive `start`/`write_line`/`read_line` with timeouts | Yes | No |
 | [`kirana.buffers`](../buffers/) | Binary & Math | Contiguous unboxed buffers (`u8`, `i32`, `i64`, `f32`, `f64`), `sum`, `dot`, 64-bit ints | Yes | Yes |
 | [`kirana.ffi`](../ffi/) | Native Interop | Dynamic C-ABI shared library loader (`.so`, `.dylib`, `.dll`) | Yes | No |

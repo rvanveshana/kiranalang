@@ -1,0 +1,98 @@
+---
+title: kirana.net
+description: Complete API reference for kirana.net — thin, high-performance TCP and UDP sockets with automatic `with` context manager cleanup.
+---
+
+## Overview
+
+`kirana.net` provides low-level TCP and UDP networking primitives with zero overhead and full `with` context manager cleanup. Use `kirana.net` to build custom network services, database drivers, WebSockets, RPC protocols, or high-level HTTP libraries without bloating the core language.
+
+```kirana
+from kirana.net import tcp_connect, tcp_listen, udp_bind
+```
+
+---
+
+## API Reference
+
+### Entry Functions
+
+| Function | Parameters | Returns | Description |
+| :--- | :--- | :--- | :--- |
+| `tcp_connect(host: str, port: int)` | `host: str`, `port: int` (`1..65535`) | `TcpSocket` | Opens a TCP connection to `host:port` (IPv4, IPv6, or DNS hostname) |
+| `tcp_listen(host: str, port: int = 0)` | `host: str`, `port: int` (`0..65535`) | `TcpListener` | Binds and listens for incoming TCP connections (`port=0` picks an OS ephemeral port) |
+| `udp_bind(host: str, port: int = 0)` | `host: str`, `port: int` (`0..65535`) | `UdpSocket` | Binds a UDP datagram socket (`port=0` picks an OS ephemeral port) |
+
+### `TcpSocket` Class (`with`-compatible)
+
+| Member | Signature | Description |
+| :--- | :--- | :--- |
+| `sock.closed` | `bool` | `false` while open, `true` after closing |
+| `sock.read(max_bytes: int = 4096)` | `-> str` | Reads up to `max_bytes` UTF-8 bytes (`""` on EOF) |
+| `sock.read_line()` | `-> str` | Reads through the next `\n` (`""` on EOF) |
+| `sock.write(data: str)` | `-> int` | Writes `data` and returns bytes written |
+| `sock.write_line(data: str)` | `-> int` | Writes `data + "\n"` and returns bytes written |
+| `sock.close()` | `-> none` | Closes the TCP socket (idempotent; auto-called on `with` exit) |
+
+### `TcpListener` Class (`with`-compatible)
+
+| Member | Signature | Description |
+| :--- | :--- | :--- |
+| `listener.host` | `str` | Bound interface address |
+| `listener.port` | `int` | Actual bound port (including OS-assigned port when `port=0`) |
+| `listener.closed` | `bool` | `false` while listening, `true` once closed |
+| `listener.accept()` | `-> TcpSocket` | Accepts the next incoming TCP connection |
+| `listener.close()` | `-> none` | Stops listening and closes the socket |
+
+### `UdpSocket` Class (`with`-compatible)
+
+| Member | Signature | Description |
+| :--- | :--- | :--- |
+| `udp.host` | `str` | Bound address |
+| `udp.port` | `int` | Actual bound port |
+| `udp.closed` | `bool` | `false` while open, `true` once closed |
+| `udp.send_to(host: str, port: int, data: str)` | `-> int` | Sends a UDP datagram to `host:port` |
+| `udp.recv_from(max_bytes: int = 4096)` | `-> dict` | Receives a datagram: `{"data": str, "host": str, "port": int}` |
+| `udp.close()` | `-> none` | Closes the UDP socket |
+
+---
+
+## Runnable Examples
+
+### 1. TCP Echo Client & Server
+
+```kirana
+from kirana.net import tcp_listen, tcp_connect
+
+def echo_client(port: int):
+    with tcp_connect("127.0.0.1", port) as sock:
+        sock.write_line("Hello over TCP!")
+        print(sock.read_line().strip())
+
+with tcp_listen("127.0.0.1", 0) as server:
+    print(f"Listening on port {server.port}")
+    client_task = async echo_client(server.port)
+
+    with server.accept() as conn:
+        line = conn.read_line()
+        conn.write("ECHO: " + line)
+
+    await client_task
+```
+
+### 2. UDP Ping-Pong
+
+```kirana
+from kirana.net import udp_bind
+
+with udp_bind("127.0.0.1", 0) as receiver:
+    with udp_bind("127.0.0.1", 0) as sender:
+        sender.send_to("127.0.0.1", receiver.port, "hello udp")
+        pkt = receiver.recv_from(1024)
+        print(f"Got '{pkt['data']}' from {pkt['host']}:{pkt['port']}")
+```
+
+## Platform Support
+
+- Supported on Linux, macOS, and Windows; blocking reads/writes/accepts automatically offload to background worker threads inside `async` tasks.
+- Unavailable in the browser WASM playground (`IoError`).

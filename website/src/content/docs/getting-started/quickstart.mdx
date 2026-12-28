@@ -109,13 +109,14 @@ print(encode(payload))
 Save the following as `server.krn`:
 
 ```kirana
-from kirana.http import req_method, req_path, req_query, respond_json
+from kirana.http import current_request, json_response
 
-respond_json(200, {
-    "method": req_method(),
-    "path": req_path(),
-    "query": req_query()
-})
+req = current_request()
+json_response(200, {
+    "method": req.method,
+    "path": req.path,
+    "query": req.query
+}).send()
 ```
 
 Start the built-in concurrent HTTP/1.1 server:
