@@ -17,7 +17,7 @@ hero:
       icon: laptop
 ---
 
-import { Card, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import { LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Language Overview
 
@@ -95,16 +95,24 @@ KiranaLang is designed around a clear goal: **keep the language readable and con
 ## Documentation Sections
 
 <CardGrid>
-  <Card title="Getting Started" icon="right-arrow">
-    Install KiranaLang on Linux, macOS, or Windows, run your first program, and explore English, Kannada Unicode, and Kanglish profiles.
-  </Card>
-  <Card title="Language Guide" icon="open-book">
-    In-depth guides for variables and types, control flow, functions and closures, strings and collections, classes, decorators, error handling, multi-threading, and project structure.
-  </Card>
-  <Card title="Language Reference" icon="document">
-    Formal specifications for lexical structure, operator precedence, built-in functions and methods, value and memory semantics, module resolution, and the C99 FFI ABI.
-  </Card>
-  <Card title="Standard Library & Tooling" icon="setting">
-    Dedicated API reference for all 12 `kirana.*` modules (`math`, `collections`, `json`, `files`, `time`, `tasks`, `testing`, `http`, `process`, `buffers`, `ffi`, `inspect`), plus CLI, debugger, LSP, AOT builds, and WASM playground.
-  </Card>
+  <LinkCard
+    title="Getting Started"
+    href="./getting-started/installation/"
+    description="Install KiranaLang on Linux, macOS, or Windows, run your first program, and explore English, Kannada Unicode, and Kanglish profiles."
+  />
+  <LinkCard
+    title="Language Guide"
+    href="./guide/variables-and-types/"
+    description="In-depth guides for variables and types, control flow, functions and closures, strings and collections, classes, decorators, error handling, multi-threading, and project structure."
+  />
+  <LinkCard
+    title="Language Reference"
+    href="./reference/lexical-structure/"
+    description="Formal specifications for lexical structure, operator precedence, built-in functions and methods, value and memory semantics, module resolution, and the C99 FFI ABI."
+  />
+  <LinkCard
+    title="Standard Library & Tooling"
+    href="./stdlib/overview/"
+    description="Dedicated API reference for all 12 kirana.* modules (math, collections, json, files, time, tasks, testing, http, process, buffers, ffi, inspect), plus CLI, debugger, LSP, AOT builds, and WASM playground."
+  />
 </CardGrid>
