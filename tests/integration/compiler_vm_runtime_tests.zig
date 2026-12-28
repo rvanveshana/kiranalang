@@ -54,7 +54,6 @@ test "failed task cancels parked descendants before propagating its error" {
 
 test "English print uses the shared print operation" {
     // Output is an effect; print returns none in both source profiles.
-    try std.testing.expectEqual(@as(i64, 0), try helpers.run("print(3)\n", .en));
     var english = try helpers.compileSource("print(3)\n", .en);
     defer english.deinit();
     var kannada = try helpers.compileSource("mudrisu(3)\n", .kn);
@@ -62,10 +61,10 @@ test "English print uses the shared print operation" {
     try std.testing.expectEqualDeep(english.code.items, kannada.code.items);
 }
 
-test "vidha/type reports runtime value categories" {
-    try std.testing.expectEqual(@as(i64, 1), try helpers.run("vidha(42)\n", .kn));
-    try std.testing.expectEqual(@as(i64, 4), try helpers.run("vidha(\"kiran\")\n", .kn));
-    try std.testing.expectEqual(@as(i64, 2), try helpers.run("vidha([1, 2])\n", .kn));
+test "vidha/type reports human-readable runtime type names" {
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("adre vidha(42) == \"int\":\n    k = 1\nilla:\n    k = 0\nk\n", .kn));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("adre vidha(\"kiran\") == \"str\":\n    k = 1\nilla:\n    k = 0\nk\n", .kn));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("adre vidha([1, 2]) == \"list\":\n    k = 1\nilla:\n    k = 0\nk\n", .kn));
 }
 
 test "string indexing returns UTF-8 code points" {

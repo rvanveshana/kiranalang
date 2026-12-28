@@ -175,7 +175,12 @@ fn Context(comptime Analyzer: type) type {
                     const expected = try self.annotation(scope, value.annotation);
                     if (value.array_type) {
                         try self.analyzer.validateTypedArray(self.module, value.value, value.annotation orelse "dynamic");
-                    } else if (!types.assignable(actual, expected)) return error.TypeMismatch;
+                    } else {
+                        if (!types.assignable(actual, expected)) return error.TypeMismatch;
+                        if (value.annotation) |ann| {
+                            try self.validateGenericAnnotation(scope, value.value, ann);
+                        }
+                    }
                     if (value.target) |target| {
                         _ = try self.expression(scope, target);
                     } else {
@@ -256,6 +261,103 @@ fn Context(comptime Analyzer: type) type {
                     break :blk types.fromName("function");
                 },
             };
+        }
+
+        fn validateGenericAnnotation(self: *Self, scope: symbols.ScopeId, value_id: ast.ExprId, ann: []const u8) Error!void {
+            const trimmed = std.mem.trim(u8, ann, " \t");
+            const open = std.mem.indexOfScalar(u8, trimmed, '[') orelse return;
+            const close = std.mem.lastIndexOfScalar(u8, trimmed, ']') orelse return;
+            if (close <= open + 1) return;
+            const base = std.mem.trim(u8, trimmed[0..open], " \t");
+            const inner = std.mem.trim(u8, trimmed[open + 1 .. close], " \t");
+            if (value_id >= self.module.expressions.items.len) return;
+            const rhs = self.module.expressions.items[value_id];
+
+            const base_tag = config.resolveTypeTag(base);
+            if (base_tag == .list or std.mem.eql(u8, base, "array")) {
+                const elem_expected = try self.annotation(scope, inner);
+                switch (rhs.kind) {
+                    .array => |arr| {
+                        for (self.module.collection_items.items[arr.first .. arr.first + arr.count]) |el_id| {
+                            const el_ty = try self.expression(scope, el_id);
+                            if (!types.assignable(el_ty, elem_expected)) {
+                                self.analyzer.last_span = self.module.expressions.items[el_id].span;
+                                return error.TypeMismatch;
+                            }
+                        }
+                    },
+                    .integer, .float, .string, .boolean, .none, .tuple, .set, .map => {
+                        self.analyzer.last_span = rhs.span;
+                        return error.TypeMismatch;
+                    },
+                    else => {},
+                }
+            } else if (base_tag == .set) {
+                const elem_expected = try self.annotation(scope, inner);
+                switch (rhs.kind) {
+                    .set => |s| {
+                        for (self.module.collection_items.items[s.first .. s.first + s.count]) |el_id| {
+                            const el_ty = try self.expression(scope, el_id);
+                            if (!types.assignable(el_ty, elem_expected)) {
+                                self.analyzer.last_span = self.module.expressions.items[el_id].span;
+                                return error.TypeMismatch;
+                            }
+                        }
+                    },
+                    .integer, .float, .string, .boolean, .none, .array, .tuple, .map => {
+                        self.analyzer.last_span = rhs.span;
+                        return error.TypeMismatch;
+                    },
+                    else => {},
+                }
+            } else if (base_tag == .tuple) {
+                const elem_expected = try self.annotation(scope, inner);
+                switch (rhs.kind) {
+                    .tuple => |t| {
+                        for (self.module.collection_items.items[t.first .. t.first + t.count]) |el_id| {
+                            const el_ty = try self.expression(scope, el_id);
+                            if (!types.assignable(el_ty, elem_expected)) {
+                                self.analyzer.last_span = self.module.expressions.items[el_id].span;
+                                return error.TypeMismatch;
+                            }
+                        }
+                    },
+                    .integer, .float, .string, .boolean, .none, .array, .set, .map => {
+                        self.analyzer.last_span = rhs.span;
+                        return error.TypeMismatch;
+                    },
+                    else => {},
+                }
+            } else if (std.mem.eql(u8, base, "dict")) {
+                if (std.mem.indexOfScalar(u8, inner, ',')) |comma| {
+                    const key_expected = try self.annotation(scope, std.mem.trim(u8, inner[0..comma], " \t"));
+                    const val_expected = try self.annotation(scope, std.mem.trim(u8, inner[comma + 1 ..], " \t"));
+                    switch (rhs.kind) {
+                        .map => |m| {
+                            var i: usize = 0;
+                            while (i < m.count) : (i += 1) {
+                                const k_id = self.module.collection_items.items[m.first + i * 2];
+                                const v_id = self.module.collection_items.items[m.first + i * 2 + 1];
+                                const k_ty = try self.expression(scope, k_id);
+                                if (!types.assignable(k_ty, key_expected)) {
+                                    self.analyzer.last_span = self.module.expressions.items[k_id].span;
+                                    return error.TypeMismatch;
+                                }
+                                const v_ty = try self.expression(scope, v_id);
+                                if (!types.assignable(v_ty, val_expected)) {
+                                    self.analyzer.last_span = self.module.expressions.items[v_id].span;
+                                    return error.TypeMismatch;
+                                }
+                            }
+                        },
+                        .integer, .float, .string, .boolean, .none, .array, .tuple, .set => {
+                            self.analyzer.last_span = rhs.span;
+                            return error.TypeMismatch;
+                        },
+                        else => {},
+                    }
+                }
+            }
         }
     };
 }

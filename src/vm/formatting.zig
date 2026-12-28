@@ -81,7 +81,7 @@ pub fn appendValue(output: *std.ArrayListUnmanaged(u8), allocator: std.mem.Alloc
         const text = vm.stringSlice(value) orelse return error.InvalidInstruction;
         rendered.appendSlice(allocator, text) catch return error.OutOfMemory;
     } else {
-        rendered.appendSlice(allocator, "<value>") catch return error.OutOfMemory;
+        try @import("conversions.zig").formatValueInto(vm, &rendered, value, 0);
     }
     const padding = if (width > rendered.items.len) width - rendered.items.len else 0;
     if (alignment == '<') {

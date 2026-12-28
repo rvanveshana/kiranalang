@@ -1,46 +1,220 @@
 # kirana: language=en
-# kirana.http — HTTP/1.1 & HTTPS/TLS client (custom headers, timeouts, structured responses)
-# and web server request/response helpers (headers, query params, JSON content-type).
+# kirana.http — Pythonic HTTP/1.1 & HTTPS/TLS client (`request`, `get`, `post`, `put`,
+# `patch`, `delete`, `head`, `options`, `Session`, `Response`) and structured server
+# `Request` / `Response` helpers for `kirana serve` and `kirana cgi`.
 
-def request(method: string, url: string, body: string, timeout_ms: int = 5000):
-    return __kirana_http_request(method, url, body, timeout_ms)
+def _encode_query_part(val) -> str:
+    s = str(val)
+    s = s.replace("%", "%25")
+    s = s.replace(" ", "%20")
+    s = s.replace("&", "%26")
+    s = s.replace("=", "%3D")
+    s = s.replace("+", "%2B")
+    s = s.replace("#", "%23")
+    s = s.replace("?", "%3F")
+    return s
 
-def request_with_headers(method: string, url: string, body: string, headers, timeout_ms: int = 5000):
-    return __kirana_http_request_headers(method, url, body, headers, timeout_ms)
+def _build_url(url: str, params) -> str:
+    if params is none:
+        return url
+    pairs = []
+    for item in params.items():
+        pairs.append(_encode_query_part(item[0]) + "=" + _encode_query_part(item[1]))
+    if pairs.length() == 0:
+        return url
+    sep = "&"
+    if url.find("?") < 0:
+        sep = "?"
+    return url + sep + "&".join(pairs)
 
-def get(url: string, timeout_ms: int = 5000):
-    return __kirana_http_request("GET", url, "", timeout_ms)
+def _merge_headers(base_headers, extra_headers, has_json: bool, bearer):
+    out = {}
+    if base_headers != none:
+        for item in base_headers.items():
+            out[str(item[0])] = str(item[1])
+    if extra_headers != none:
+        for item in extra_headers.items():
+            out[str(item[0])] = str(item[1])
+    if has_json:
+        has_ct = false
+        for k in out.keys():
+            if str(k).lower() == "content-type":
+                has_ct = true
+        if not has_ct:
+            out["Content-Type"] = "application/json"
+    if bearer != none:
+        out["Authorization"] = "Bearer " + str(bearer)
+    return out
 
-def post(url: string, body: string, timeout_ms: int = 5000):
-    return __kirana_http_request("POST", url, body, timeout_ms)
+class Response:
+    public def init(status: int, text: str, headers, url: str):
+        self.status = status
+        self.ok = status >= 200 and status < 300
+        self.text = text
+        self.headers = headers
+        self.url = url
 
-def put(url: string, body: string, timeout_ms: int = 5000):
-    return __kirana_http_request("PUT", url, body, timeout_ms)
+    public def json():
+        return __kirana_json_decode(self.text)
 
-def delete(url: string, timeout_ms: int = 5000):
-    return __kirana_http_request("DELETE", url, "", timeout_ms)
+    public def header(name: str):
+        if self.headers is none:
+            return none
+        val = self.headers.get(name.lower())
+        if val != none:
+            return val
+        return self.headers.get(name)
 
-# Built-in / serverless HTTP request & response context
-def req_method():
-    return __kirana_http_method()
+    public def raise_for_status():
+        if self.status >= 400:
+            raise f"HTTP {self.status} error for {self.url}"
+        return self
 
-def req_path():
-    return __kirana_http_path()
+    public def send():
+        if self.headers != none:
+            for item in self.headers.items():
+                __kirana_http_set_header(str(item[0]), str(item[1]))
+        return __kirana_http_respond(self.status, self.text)
 
-def req_body():
-    return __kirana_http_body()
+class Request:
+    public def init(method: str, raw_path: str, headers, query, text: str):
+        self.method = method
+        self.raw_path = raw_path
+        q = raw_path.find("?")
+        if q >= 0:
+            self.path = raw_path[0:q]
+        else:
+            self.path = raw_path
+        self.headers = headers
+        self.query = query
+        self.text = text
 
-def req_headers():
-    return __kirana_http_req_headers()
+    public def json():
+        return __kirana_json_decode(self.text)
 
-def req_query():
-    return __kirana_http_req_query()
+    public def header(name: str):
+        if self.headers is none:
+            return none
+        return self.headers.get(name.lower())
 
-def set_header(name: string, value: string):
-    return __kirana_http_set_header(name, value)
+    public def param(name: str):
+        if self.query is none:
+            return none
+        return self.query.get(name)
 
-def respond(status: int, body: string):
-    return __kirana_http_respond(status, body)
+def current_request() -> Request:
+    return Request(
+        __kirana_http_method(),
+        __kirana_http_path(),
+        __kirana_http_req_headers(),
+        __kirana_http_req_query(),
+        __kirana_http_body()
+    )
 
-def respond_json(status: int, data):
-    return __kirana_http_respond_json(status, __kirana_json_encode(data))
+def text_response(status: int, text: str, **opts) -> Response:
+    hdrs = opts.get("headers")
+    if hdrs is none:
+        hdrs = {}
+    hdrs["Content-Type"] = "text/plain; charset=utf-8"
+    return Response(status, text, hdrs, "")
+
+def json_response(status: int, data, **opts) -> Response:
+    hdrs = opts.get("headers")
+    if hdrs is none:
+        hdrs = {}
+    hdrs["Content-Type"] = "application/json; charset=utf-8"
+    return Response(status, __kirana_json_encode(data), hdrs, "")
+
+def _dispatch(session_id: int, method: str, url: str, base_headers, default_timeout: int, opts) -> Response:
+    full_url = _build_url(url, opts.get("params"))
+    payload = ""
+    has_json = false
+    if opts.contains("json") and opts.get("json") != none:
+        payload = __kirana_json_encode(opts.get("json"))
+        has_json = true
+    elif opts.contains("body") and opts.get("body") != none:
+        payload = str(opts.get("body"))
+    hdrs = _merge_headers(base_headers, opts.get("headers"), has_json, opts.get("bearer"))
+    timeout = opts.get("timeout")
+    if timeout is none:
+        timeout = default_timeout
+    raw = __kirana_http_send(session_id, method, full_url, payload, hdrs, timeout)
+    return Response(raw["status"], raw["text"], raw["headers"], raw["url"])
+
+def request(method: str, url: str, **opts) -> Response:
+    return _dispatch(0, method, url, none, 5000, opts)
+
+def get(url: str, **opts) -> Response:
+    return _dispatch(0, "GET", url, none, 5000, opts)
+
+def post(url: str, **opts) -> Response:
+    return _dispatch(0, "POST", url, none, 5000, opts)
+
+def put(url: str, **opts) -> Response:
+    return _dispatch(0, "PUT", url, none, 5000, opts)
+
+def patch(url: str, **opts) -> Response:
+    return _dispatch(0, "PATCH", url, none, 5000, opts)
+
+def delete(url: str, **opts) -> Response:
+    return _dispatch(0, "DELETE", url, none, 5000, opts)
+
+def head(url: str, **opts) -> Response:
+    return _dispatch(0, "HEAD", url, none, 5000, opts)
+
+def options(url: str, **opts) -> Response:
+    return _dispatch(0, "OPTIONS", url, none, 5000, opts)
+
+class HttpSession:
+    public def init(base_url: str, headers, timeout: int):
+        self.handle = __kirana_http_session_open()
+        self.closed = false
+        self.base_url = base_url
+        self.headers = headers
+        self.timeout = timeout
+
+    public def enter():
+        return self
+
+    public def exit():
+        self.close()
+
+    private def _resolve(path_or_url: str) -> str:
+        if path_or_url.find("http://") == 0 or path_or_url.find("https://") == 0:
+            return path_or_url
+        return self.base_url + path_or_url
+
+    public def request(method: str, path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, method, self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def get(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "GET", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def post(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "POST", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def put(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "PUT", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def patch(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "PATCH", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def delete(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "DELETE", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def head(path_or_url: str, **opts) -> Response:
+        return _dispatch(self.handle, "HEAD", self._resolve(path_or_url), self.headers, self.timeout, opts)
+
+    public def close():
+        if not self.closed:
+            __kirana_http_session_close(self.handle)
+            self.closed = true
+
+def Session(**opts) -> HttpSession:
+    base = opts.get("base_url")
+    if base is none:
+        base = ""
+    t = opts.get("timeout")
+    if t is none:
+        t = 5000
+    return HttpSession(str(base), opts.get("headers"), t)

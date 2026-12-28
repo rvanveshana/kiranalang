@@ -18,6 +18,8 @@ pub const Collector = struct {
     /// objects allocated with create/createTraced are independently swept.
     arena: std.heap.ArenaAllocator,
     bytes_allocated: usize = 0,
+    external_bytes: usize = 0,
+    byte_threshold: usize = 2 * 1024 * 1024,
     allocations: usize = 0,
     live_allocations: usize = 0,
     collections: usize = 0,
@@ -66,7 +68,6 @@ pub const Collector = struct {
     /// runtime values whose payload owns auxiliary storage (for example UTF-8
     /// strings) so sweep releases both the object and its payload.
     pub fn createManaged(self: *Collector, comptime T: type, comptime destroy_fn: *const fn (std.mem.Allocator, *T) void) !*T {
-        try self.safepoint();
         const VTable = struct {
             fn trace(_: *Collector, _: *anyopaque) anyerror!void {}
             fn destroy(memory: std.mem.Allocator, object: *anyopaque) void {
@@ -160,8 +161,16 @@ pub const Collector = struct {
         self.roots.clearRetainingCapacity();
     }
 
+    pub fn recordBytes(self: *Collector, bytes: usize) void {
+        self.external_bytes = self.external_bytes +| bytes;
+    }
+
+    pub fn shouldCollect(self: *const Collector) bool {
+        return self.stress or self.live_allocations >= self.collection_threshold or self.external_bytes >= self.byte_threshold;
+    }
+
     pub fn safepoint(self: *Collector) !void {
-        if (self.stress or self.live_allocations >= self.collection_threshold) try self.collect();
+        if (self.shouldCollect()) try self.collect();
     }
 
     pub fn writeBarrier(self: *Collector, parent: *anyopaque, child: *anyopaque) !void {
@@ -219,6 +228,7 @@ pub const Collector = struct {
             self.live_allocations -= 1;
             self.removeAllocation(index);
         }
+        self.external_bytes = 0;
         self.collection_threshold = @max(self.collection_floor, std.math.mul(usize, self.live_allocations, 2) catch std.math.maxInt(usize));
     }
 };

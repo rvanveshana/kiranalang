@@ -79,7 +79,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
     const code_len = code.len;
     const floats = chunk.floats.items;
     const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
-    var safepoint_ticks: u16 = 4095;
+    var safepoint_ticks: u16 = 1023;
     var quantum: usize = 0;
     while (ip < code_len) : (ip += 1) {
         errdefer {
@@ -102,13 +102,13 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
             if (self.trace_count > 0) self.trace[self.trace_count - 1].instruction = ip;
             self.metrics.record();
         } else if (safepoint_ticks == 0) {
-            if (self.collector.stress or self.collector.live_allocations >= self.collector.collection_threshold) {
+            if (self.collector.shouldCollect()) {
                 const before_gc = self.collector.collections;
                 try object_storage.refreshRoots(self);
                 self.collector.safepoint() catch return error.OutOfMemory;
                 if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
             }
-            safepoint_ticks = 4095;
+            safepoint_ticks = 1023;
         } else {
             safepoint_ticks -= 1;
         }
@@ -316,6 +316,12 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     } else if (@import("host_calls.zig").invoke(self, instruction.operand, ip, next_ip) catch |err| break :blk err) {
                         return .{ .suspended = Value.nil() };
                     }
+                    if (self.collector.external_bytes >= self.collector.byte_threshold) {
+                        const before_gc = self.collector.collections;
+                        try object_storage.refreshRoots(self);
+                        self.collector.safepoint() catch return error.OutOfMemory;
+                        if (self.collector.collections != before_gc) try object_storage.sweepDeadSlots(self);
+                    }
                 },
                 .halt => {
                     const value = if (self.stack_top == 0) Value.nil() else self.stack[self.stack_top - 1];
@@ -438,10 +444,24 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (self.stack_top < 2) return error.StackUnderflow;
                     const key = self.stack[self.stack_top - 1];
                     const handle = self.stack[self.stack_top - 2];
+                    if (instruction.op == .dict_get and handle.handleKind() == .instance) {
+                        const inst_slot = handle.handleIndex() orelse return error.InvalidInstruction;
+                        if (inst_slot < self.instance_count) {
+                            if (bytecode.lookupMethod(chunk.classes.items, chunk.methods.items, self.instances[inst_slot].class_index, "get")) |m_fn| {
+                                const fn_info = chunk.functions.items[m_fn];
+                                if (fn_info.kwargs_index != null and fn_info.fixed_count == 1) {
+                                    const empty_kw = try object_storage.newDict(self);
+                                    try state_helpers.push(self, Value.fromHandle(.dictionary, empty_kw) catch return error.InvalidInstruction);
+                                }
+                                try doCall(self, .call_method, chunk, @intCast(m_fn), &ip);
+                                continue;
+                            }
+                        }
+                    }
                     const slot = dictSlot(handle) orelse return error.InvalidInstruction;
                     if (slot >= self.dict_count) return error.InvalidInstruction;
                     const result = collections.get(self.dicts[slot], key);
-                    self.stack[self.stack_top - 2] = if (instruction.op == .dict_contains) Value.fromBool(result != null) else result orelse return error.InvalidInstruction;
+                    self.stack[self.stack_top - 2] = if (instruction.op == .dict_contains) Value.fromBool(result != null) else result orelse Value.nil();
                     self.stack_top -= 1;
                 },
                 .dict_put => try collection_mutation.dictPut(RuntimeError, self),
@@ -494,20 +514,26 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (self.stack_top == 0) return error.StackUnderflow;
                     const value = self.stack[self.stack_top - 1];
                     self.stack_top -= 1;
+                    var tmp: [64]u8 = undefined;
+                    var owned_buf: std.ArrayListUnmanaged(u8) = .empty;
+                    defer owned_buf.deinit(self.allocator);
+                    const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
+                        const slot = value.handleIndex().?;
+                        if (slot >= self.strings.items.len) return error.InvalidInstruction;
+                        break :blk_s self.strings.items[slot].bytes;
+                    } else if (value.isInt())
+                        std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
+                    else if (value.isBool())
+                        (if (value.asBool()) "true" else "false")
+                    else if (value.isFloat())
+                        std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
+                    else if (value.isNil())
+                        "none"
+                    else blk_f: {
+                        try @import("conversions.zig").formatValueInto(self, &owned_buf, value, 0);
+                        break :blk_f owned_buf.items;
+                    };
                     if (self.output_buffer != null or self.output_hook != null) {
-                        var tmp: [64]u8 = undefined;
-                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
-                            const slot = value.handleIndex().?;
-                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                            break :blk_s self.strings.items[slot].bytes;
-                        } else if (value.isInt())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
-                        else if (value.isBool())
-                            (if (value.asBool()) "true" else "false")
-                        else if (value.isFloat())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
-                        else
-                            (if (value.handleKind()) |kind| @tagName(kind) else "none");
                         if (self.output_hook) |hook| {
                             hook(slice);
                             hook("\n");
@@ -517,19 +543,6 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             buf.append(self.allocator, '\n') catch return error.OutOfMemory;
                         }
                     } else if (!is_freestanding) {
-                        var tmp: [64]u8 = undefined;
-                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
-                            const slot = value.handleIndex().?;
-                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                            break :blk_s self.strings.items[slot].bytes;
-                        } else if (value.isInt())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
-                        else if (value.isBool())
-                            (if (value.asBool()) "true" else "false")
-                        else if (value.isFloat())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
-                        else
-                            std.fmt.bufPrint(&tmp, "<{s}>", .{if (value.handleKind()) |kind| @tagName(kind) else "none"}) catch "<none>";
                         if (self.host_io) |io| {
                             var stdout_file = std.Io.File.stdout();
                             var out_buf: [512]u8 = undefined;

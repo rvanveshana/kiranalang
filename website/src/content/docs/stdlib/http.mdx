@@ -1,111 +1,171 @@
 ---
 title: kirana.http
-description: Complete API reference for kirana.http — HTTP/1.1 & HTTPS/TLS client, concurrent multi-worker HTTP server (kirana serve), and serverless CGI mode (kirana cgi).
+description: Complete API reference for kirana.http — Python requests-style HTTP/1.1 & HTTPS/TLS client (get, post, request, Session, Response) and structured server Request/Response objects for kirana serve and kirana cgi.
 ---
 
 ## Overview
 
-`kirana.http` provides two complete HTTP surfaces in one module:
-
-1. **HTTP/1.1 & HTTPS/TLS Client** — outbound requests with native TLS, custom headers, timeouts, automatic gzip/deflate decompression, and structured response dictionaries.
-2. **Server & CGI Request/Response Helpers** — request inspection and response builders for `kirana serve` (concurrent multi-worker HTTP server) and `kirana cgi` (serverless CGI execution).
+`kirana.http` provides an ergonomic, Python `requests`-style HTTP/1.1 and HTTPS/TLS client alongside clean `Request` and `Response` classes for `kirana serve` and `kirana cgi`.
 
 ```kirana
-from kirana.http import get, post, request_with_headers, req_method, req_path, req_headers, req_query, set_header, respond, respond_json
+from kirana.http import get, post, request, Session, current_request, json_response, text_response
 ```
 
 ---
 
-## 1. HTTP/HTTPS Client API
+## Client API
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `request(method: string, url: string, body: string, timeout_ms: int = 5000)` | `method`, `url`, `body`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends an HTTP or HTTPS request |
-| `request_with_headers(method: string, url: string, body: string, headers, timeout_ms: int = 5000)` | `method`, `url`, `body`, `headers: dict \| none`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends a request with custom request headers |
-| `get(url: string, timeout_ms: int = 5000)` | `url`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends a `GET` request with an empty body |
-| `post(url: string, body: string, timeout_ms: int = 5000)` | `url`, `body`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends a `POST` request with `body` |
-| `put(url: string, body: string, timeout_ms: int = 5000)` | `url`, `body`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends a `PUT` request with `body` |
-| `delete(url: string, timeout_ms: int = 5000)` | `url`, `timeout_ms` | `dict` | `TypeError`, `IoError` | Sends a `DELETE` request with an empty body |
+All client helpers accept optional keyword arguments (`**opts`) and return a `Response` object:
 
-### Client Behavior & Limits
+| Function | Summary |
+| :--- | :--- |
+| `request(method: str, url: str, **opts) -> Response` | Sends an HTTP request with any method string (`"GET"`, `"POST"`, `"PUT"`, `"PATCH"`, `"DELETE"`, `"HEAD"`, `"OPTIONS"`) |
+| `get(url: str, **opts) -> Response` | HTTP `GET` request |
+| `post(url: str, **opts) -> Response` | HTTP `POST` request |
+| `put(url: str, **opts) -> Response` | HTTP `PUT` request |
+| `patch(url: str, **opts) -> Response` | HTTP `PATCH` request |
+| `delete(url: str, **opts) -> Response` | HTTP `DELETE` request |
+| `head(url: str, **opts) -> Response` | HTTP `HEAD` request (response `.text` is empty) |
+| `options(url: str, **opts) -> Response` | HTTP `OPTIONS` request |
 
-- **Supported methods**: `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`. Any other method raises `TypeError`.
-- **Schemes**: `http://` (default port `80`) and `https://` (default port `443`, native TLS).
-- **Timeout bounds**: `timeout_ms` must satisfy `1 <= timeout_ms <= 300000` (`TypeError` otherwise).
-- **Compression**: `identity`, `gzip`, and `deflate` response bodies are decompressed automatically.
-- **Response size limit**: Maximum response body is **8 MiB** (`IoError` if exceeded).
-- **Async offloading**: Calling client functions inside `async` tasks automatically offloads network I/O to worker threads.
+### Supported Keyword Options (`**opts`)
 
-### Response Dictionary Schema
-
-| Key | Type | Description |
+| Option | Type | Description |
 | :--- | :--- | :--- |
-| `"status"` | `int` | HTTP status code (e.g. `200`, `404`) |
-| `"ok"` | `bool` | `true` when `200 <= status < 300` |
-| `"body"` | `string` | Decompressed response body |
-| `"url"` | `string` | Request URL |
-| `"headers"` | `dict[str, str]` | Response headers with lowercased header names |
+| `params` | `dict` | Query parameters automatically percent-encoded and appended to the URL |
+| `headers` | `dict[str, str]` | Custom HTTP request headers |
+| `json` | any JSON value | Automatically JSON-encodes payload and sets `Content-Type: application/json` |
+| `body` | `str` | Raw UTF-8 request body (ignored if `json` is provided) |
+| `bearer` | `str` | Shortcut that sets `Authorization: Bearer <token>` |
+| `timeout` | `int` | Request timeout in milliseconds (default `5000`, max `300000`) |
 
 ---
 
-## 2. Server & CGI API
+## `Response` Class
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `req_method()` | none | `string` | — | HTTP method (defaults to `"GET"` outside server/CGI) |
-| `req_path()` | none | `string` | — | Raw request target including query string (defaults to `"/"`) |
-| `req_body()` | none | `string` | — | Request body string (max **4 MiB** in server/CGI) |
-| `req_headers()` | none | `dict[str, str]` | `IoError` | Parsed request headers with lowercased names |
-| `req_query()` | none | `dict[str, str]` | `IoError` | URL-decoded query string parameters (`+` and `%XX` decoded) |
-| `set_header(name: string, value: string)` | `name`, `value` | `none` | `IoError` | Adds a response header (setting `Content-Type` overrides default); rejects CR/LF or `:` in `name` |
-| `respond(status: int, body: string)` | `status`, `body` | `none` | `TypeError` | Sets HTTP status (`100..599`) and text body (default `text/plain; charset=utf-8`) |
-| `respond_json(status: int, data)` | `status`, `data` | `none` | `TypeError`, `JsonError` | JSON-encodes `data`, sets `Content-Type: application/json; charset=utf-8`, and sets status (`100..599`) |
+| Member | Type / Signature | Description |
+| :--- | :--- | :--- |
+| `res.status` | `int` | HTTP status code (e.g. `200`, `201`, `404`) |
+| `res.ok` | `bool` | `true` when `200 <= status < 300` |
+| `res.text` | `str` | Response body as UTF-8 text (gzip/deflate decompressed automatically) |
+| `res.headers` | `dict[str, str]` | Response headers (lowercase keys) |
+| `res.url` | `str` | Final requested URL |
+| `res.json()` | `-> any` | Decodes `res.text` as JSON via `kirana.json` |
+| `res.header(name: str)` | `-> str \| none` | Case-insensitive header lookup |
+| `res.raise_for_status()` | `-> Response` | Returns `self` on 2xx/3xx; raises an error on 4xx/5xx |
+| `res.send()` | `-> none` | Sends this `Response` inside a `kirana serve` / `kirana cgi` handler |
 
 ---
 
-## 3. Running the Concurrent HTTP Server (`kirana serve`)
+## Persistent Keep-Alive `Session` (`with` Context Manager)
 
-```bash
-kirana serve api.krn --host 127.0.0.1 --port 8080
-```
-
-- The `.krn` module is compiled **once** at startup.
-- Each incoming connection is handled concurrently on a multi-worker pool (queue capacity 1,024) in a fresh isolated execution context so concurrent requests cannot corrupt each other's state.
-- If a handler does not call `respond` or `respond_json`, the module's final return value is sent as `200 OK` (`text/plain; charset=utf-8`).
-
-## 4. Serverless CGI Mode (`kirana cgi`)
-
-```bash
-REQUEST_METHOD=GET PATH_INFO=/items QUERY_STRING="page=2" kirana cgi api.krn
-```
-
-Reads `REQUEST_METHOD`, `PATH_INFO`, `QUERY_STRING`, and `CONTENT_LENGTH` (with request body from `stdin`, up to 4 MiB), executes the module once, and writes CGI `Status:`, `Content-Type:`, custom headers, and body to `stdout`.
-
-## Runnable Example
-
-This handler runs cleanly under `kirana run` (using default request context), `kirana serve`, and `kirana cgi`:
+Use `Session` when making multiple requests to the same API—it reuses TCP/TLS connections (keep-alive), shares a `base_url` and default `headers`, and releases connections automatically when exiting `with`:
 
 ```kirana
-from kirana.http import req_method, req_path, req_headers, req_query, set_header, respond_json
+from kirana.http import Session
 
-method = req_method()
-path = req_path()
-headers = req_headers()
-query = req_query()
+with Session(
+    base_url="https://api.example.com",
+    headers={"X-Client": "kirana-app"},
+    timeout=4000
+) as api:
+    me = api.get("/users/me", bearer="my-secret-token").raise_for_status().json()
+    print(me["name"])
 
-set_header("X-Service", "kirana-api")
-respond_json(200, {
-    "method": method,
-    "path": path,
-    "header_count": headers.length(),
-    "query_count": query.length()
-})
-print(method)
-print(path)
+    created = api.post("/events", json={"type": "login", "user": me["id"]})
+    print(f"Created status: {created.status}")
 ```
 
-## Limits & Platform Support
+`Session` supports `.request(method, path_or_url, **opts)`, `.get(...)`, `.post(...)`, `.put(...)`, `.patch(...)`, `.delete(...)`, `.head(...)`, and `.close()`.
 
+---
+
+## Client Examples
+
+### GET with Query Params, Headers & JSON Parsing
+
+```kirana
+from kirana.http import get
+
+res = get(
+    "https://api.example.com/search",
+    params={"q": "kirana lang", "limit": 5},
+    headers={"Accept": "application/json"},
+    timeout=3000
+)
+
+if res.ok:
+    data = res.json()
+    print(data)
+else:
+    print(f"Request failed with status {res.status}")
+```
+
+### POST JSON, Bearer Auth & Arbitrary String Methods
+
+```kirana
+from kirana.http import post, request
+
+created = post(
+    "https://api.example.com/orders",
+    json={"item": "keyboard", "qty": 2},
+    bearer="tok_live_123"
+)
+created.raise_for_status()
+
+# Pass any HTTP verb as a string
+patched = request(
+    "PATCH",
+    "https://api.example.com/orders/42",
+    json={"status": "shipped"}
+)
+print(patched.status)
+```
+
+---
+
+## Server API (`kirana serve` & `kirana cgi`)
+
+Inside a server or CGI script, call `current_request()` to obtain a structured `Request` object, and send responses with `json_response(...)`, `text_response(...)`, or `Response(...).send()`:
+
+### `Request` Properties & Methods
+
+| Member | Type / Signature | Description |
+| :--- | :--- | :--- |
+| `req.method` | `str` | HTTP verb (`"GET"`, `"POST"`, etc.) |
+| `req.path` | `str` | Path without query string (e.g. `"/users"`) |
+| `req.raw_path` | `str` | Full path including query string (e.g. `"/users?role=admin"`) |
+| `req.headers` | `dict[str, str]` | Request headers (lowercase keys) |
+| `req.query` | `dict[str, str]` | URL-decoded query string parameters |
+| `req.text` | `str` | Raw request body |
+| `req.json()` | `-> any` | Decodes `req.text` as JSON |
+| `req.header(name: str)` | `-> str \| none` | Case-insensitive request header lookup |
+| `req.param(name: str)` | `-> str \| none` | Query parameter lookup |
+
+### Runnable Server Example (`server.krn`)
+
+```kirana
+from kirana.http import current_request, json_response, text_response
+
+req = current_request()
+
+if req.method == "GET" and req.path == "/health":
+    json_response(200, {"status": "ok", "env": req.param("env")}).send()
+elif req.method == "POST" and req.path == "/echo":
+    payload = req.json()
+    json_response(201, {"echo": payload}, headers={"X-Service": "kirana"}).send()
+else:
+    text_response(404, "Not Found").send()
+```
+
+Run with:
+
+```bash
+kirana serve server.krn --host 127.0.0.1 --port 8080
+```
+
+## Platform Support
+
+- Supported on Linux, macOS, and Windows (both `http://` and `https://` TLS, automatic gzip/deflate decompression, non-blocking worker offload inside `async` tasks).
 - Unavailable in the browser WASM playground (`IoError`).
-- The built-in server speaks HTTP/1.1 with `Connection: close` (no HTTP/2, WebSockets, or built-in server-side TLS termination; place behind a reverse proxy such as Nginx or Caddy for production HTTPS).
-- URLs and custom headers containing CR/LF characters are rejected with `IoError` to prevent header injection.
+- For raw TCP/UDP networking or custom protocols (WebSockets, HTTP/2, database drivers), see [`kirana.net`](../net/).

@@ -15,11 +15,13 @@ const builtin_methods = @import("kirana_compiler").builtin_methods;
 const formatter = @import("kirana_formatter");
 const cli_diagnostics = @import("diagnostics/cli.zig");
 const lsp_nav = @import("lsp_navigation.zig");
+const lsp_modules = @import("lsp_modules.zig");
 
 pub const DocumentStore = std.StringHashMapUnmanaged([]u8);
 
 pub fn main(init: std.process.Init) !void {
     const allocator = std.heap.smp_allocator;
+    const lsp_ctx = lsp_modules.Context{ .io = init.io, .environ = init.minimal.environ };
     var docs: DocumentStore = .empty;
     defer {
         var it = docs.iterator();
@@ -57,7 +59,7 @@ pub fn main(init: std.process.Init) !void {
             defer out.deinit(allocator);
             try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
             try appendJsonId(&out, allocator, id_val);
-            try out.appendSlice(allocator, ",\"result\":{\"capabilities\":{\"textDocumentSync\":1,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"hoverProvider\":true,\"definitionProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},\"documentFormattingProvider\":true},\"serverInfo\":{\"name\":\"kirana-lsp\",\"version\":\"");
+            try out.appendSlice(allocator, ",\"result\":{\"capabilities\":{\"textDocumentSync\":1,\"completionProvider\":{\"triggerCharacters\":[\".\",\" \",\",\"]},\"hoverProvider\":true,\"definitionProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},\"documentFormattingProvider\":true},\"serverInfo\":{\"name\":\"kirana-lsp\",\"version\":\"");
             try out.appendSlice(allocator, @import("build_options").version);
             try out.appendSlice(allocator, "\"}}}");
             try writeMessage(&writer.interface, out.items);
@@ -111,19 +113,19 @@ pub fn main(init: std.process.Init) !void {
                 }
             }
         } else if (std.mem.eql(u8, method, "textDocument/completion")) {
-            try handleCompletion(allocator, &writer.interface, &docs, root, id_val);
+            try handleCompletion(allocator, &writer.interface, &docs, lsp_ctx, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/hover")) {
-            try handleHover(allocator, &writer.interface, &docs, root, id_val);
+            try handleHover(allocator, &writer.interface, &docs, lsp_ctx, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/formatting")) {
             try handleFormatting(allocator, &writer.interface, &docs, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/definition")) {
-            try lsp_nav.handleDefinition(@This(), allocator, &writer.interface, &docs, root, id_val);
+            try lsp_nav.handleDefinition(@This(), allocator, &writer.interface, &docs, lsp_ctx, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/documentSymbol")) {
             try lsp_nav.handleDocumentSymbol(@This(), allocator, &writer.interface, &docs, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/references")) {
             try lsp_nav.handleReferences(@This(), allocator, &writer.interface, &docs, root, id_val);
         } else if (std.mem.eql(u8, method, "textDocument/signatureHelp")) {
-            try lsp_nav.handleSignatureHelp(@This(), allocator, &writer.interface, &docs, root, id_val);
+            try lsp_nav.handleSignatureHelp(@This(), allocator, &writer.interface, &docs, lsp_ctx, root, id_val);
         } else if (id_val != null) {
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(allocator);
@@ -167,19 +169,21 @@ fn storeDoc(allocator: std.mem.Allocator, docs: *DocumentStore, uri: []const u8,
     }
 }
 
-fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, lsp_ctx: lsp_modules.Context, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(allocator);
     try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
     try appendJsonId(&out, allocator, id_val);
     try out.appendSlice(allocator, ",\"result\":[");
 
+    var doc_uri: []const u8 = "";
     var doc_text: []const u8 = "";
     var cursor_line: usize = 0;
     var cursor_char: usize = 0;
     if (getObject(root, "params")) |p| {
         if (getObject(p, "textDocument")) |td| {
             if (getString(td, "uri")) |uri| {
+                doc_uri = uri;
                 if (docs.get(uri)) |text| doc_text = text;
             }
         }
@@ -190,57 +194,125 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
     }
 
     const lang = (config.languageFromHeader(doc_text) catch null) orelse config.default_language;
-    const is_dot = isAfterDot(doc_text, cursor_line, cursor_char);
+    const line_text = lineSlice(doc_text, cursor_line);
+    const byte_col = @min(utf16ColToByte(line_text, cursor_char), line_text.len);
+    const line_prefix = line_text[0..byte_col];
     var count: usize = 0;
 
-    if (is_dot) {
-        for (builtin_methods.methods) |m| {
-            const label = switch (lang) {
-                .kn => m.kannada,
-                .knu => m.kannada_unicode,
-                .en => m.english,
-            };
-            const detail = try std.fmt.allocPrint(allocator, "{s} / {s} / {s} ({d} args)", .{ m.english, m.kannada, m.kannada_unicode, m.arguments });
-            defer allocator.free(detail);
-            try appendCompletionItem(&out, allocator, &count, label, 2, detail);
-        }
-    } else {
-        // Dynamically generated from config/constants.zig (single source of truth)
-        for (config.keywordsFor(lang)) |entry| {
-            const detail = try std.fmt.allocPrint(allocator, "keyword ({s})", .{entry[1]});
-            defer allocator.free(detail);
-            try appendCompletionItem(&out, allocator, &count, entry[0], 14, detail);
-        }
-        for (config.core_builtins) |b| {
-            if (lang == .kn) {
-                try appendCompletionItem(&out, allocator, &count, b.kanglish, 3, b.doc);
-                try appendCompletionItem(&out, allocator, &count, b.kannada, 3, b.doc);
-            } else {
-                try appendCompletionItem(&out, allocator, &count, b.english, 3, b.doc);
+    var roots = lsp_modules.collectSearchRoots(allocator, lsp_ctx, doc_uri);
+    defer lsp_modules.freeRoots(allocator, &roots);
+
+    switch (lsp_modules.detectImportContext(line_prefix)) {
+        .module_path => |mp| {
+            var children = lsp_modules.listChildModules(allocator, lsp_ctx, roots.items, mp.parent_pkg);
+            defer {
+                for (children.items) |c| allocator.free(c);
+                children.deinit(allocator);
             }
-        }
-        for (config.receiver_names) |r| {
-            try appendCompletionItem(&out, allocator, &count, r, 6, "current class instance receiver");
-        }
-        for (config.super_names) |s| {
-            try appendCompletionItem(&out, allocator, &count, s, 6, "parent class receiver");
-        }
-        const stdlib_items = [_]struct { label: []const u8, detail: []const u8 }{
-            .{ .label = "kirana.math", .detail = "Checked math helpers (abs, clamp, gcd, pow_int)" },
-            .{ .label = "kirana.collections", .detail = "Collection helpers (sum, sum_from, all, any)" },
-            .{ .label = "kirana.json", .detail = "Strict RFC 8259 JSON encode/decode" },
-            .{ .label = "kirana.files", .detail = "UTF-8 files, paths, and env_get" },
-            .{ .label = "kirana.time", .detail = "Monotonic/wall clocks and sleep_ms" },
-            .{ .label = "kirana.tasks", .detail = "Multi-core tasks, channels, shared_int, shared_dict" },
-            .{ .label = "kirana.testing", .detail = "Assertions and TestSuite runner" },
-            .{ .label = "kirana.http", .detail = "HTTP/HTTPS client, serve, and CGI helpers" },
-            .{ .label = "kirana.process", .detail = "Cross-platform OS process execution & interactive I/O" },
-            .{ .label = "kirana.buffers", .detail = "Contiguous typed buffers (u8, i32, i64, f32, f64)" },
-            .{ .label = "kirana.ffi", .detail = "Dynamic C-ABI shared library FFI" },
-            .{ .label = "kirana.inspect", .detail = "Runtime function reflection (fn_meta)" },
-        };
-        for (stdlib_items) |item| try appendCompletionItem(&out, allocator, &count, item.label, 9, item.detail);
-        try appendDocumentSymbols(&out, allocator, &count, doc_text, lang);
+            for (children.items) |mod_name| {
+                const detail = if (mp.parent_pkg.len > 0)
+                    try std.fmt.allocPrint(allocator, "{s}.{s} module", .{ mp.parent_pkg, mod_name })
+                else
+                    try std.fmt.allocPrint(allocator, "{s} module / package", .{mod_name});
+                defer allocator.free(detail);
+                try appendCompletionItem(&out, allocator, &count, mod_name, 9, detail);
+            }
+        },
+        .import_symbol => |isym| {
+            if (lsp_modules.resolveModuleFile(allocator, lsp_ctx, roots.items, isym.module_path)) |mod_path| {
+                defer allocator.free(mod_path);
+                if (std.Io.Dir.cwd().readFileAlloc(lsp_ctx.io, mod_path, allocator, .limited(2 * 1024 * 1024))) |mod_src| {
+                    defer allocator.free(mod_src);
+                    var exports = lsp_modules.extractModuleExports(allocator, mod_src);
+                    defer lsp_modules.freeExports(allocator, &exports);
+                    for (exports.items) |exp| {
+                        try appendCompletionItem(&out, allocator, &count, exp.name, exp.kind, exp.signature);
+                    }
+                } else |_| {}
+            }
+        },
+        .none => {
+            const is_dot = isAfterDot(doc_text, cursor_line, cursor_char);
+            if (is_dot) {
+                var seen = std.StringHashMap(void).init(allocator);
+                defer seen.deinit();
+                // 1. Public methods from local & imported classes (e.g. File, Response, Session, TestSuite)
+                var members: std.ArrayListUnmanaged(lsp_modules.ClassMember) = .empty;
+                defer lsp_modules.freeClassMembers(allocator, &members);
+                lsp_modules.extractPublicClassMethods(allocator, doc_text, &members);
+                var imp_mods = lsp_modules.collectImportedModuleNames(allocator, doc_text);
+                defer {
+                    for (imp_mods.items) |m| allocator.free(m);
+                    imp_mods.deinit(allocator);
+                }
+                for (imp_mods.items) |mname| {
+                    if (lsp_modules.resolveModuleFile(allocator, lsp_ctx, roots.items, mname)) |mpath| {
+                        defer allocator.free(mpath);
+                        if (std.Io.Dir.cwd().readFileAlloc(lsp_ctx.io, mpath, allocator, .limited(2 * 1024 * 1024))) |msrc| {
+                            defer allocator.free(msrc);
+                            lsp_modules.extractPublicClassMethods(allocator, msrc, &members);
+                        } else |_| {}
+                    }
+                }
+                for (members.items) |cm| {
+                    if (seen.contains(cm.name)) continue;
+                    seen.put(cm.name, {}) catch {};
+                    const detail = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ cm.class_name, cm.signature });
+                    defer allocator.free(detail);
+                    try appendCompletionItem(&out, allocator, &count, cm.name, 2, detail);
+                }
+                // 2. Built-in methods for the active language profile (deduplicated)
+                for (builtin_methods.methods) |m| {
+                    const label = switch (lang) {
+                        .kn => m.kannada,
+                        .knu => m.kannada_unicode,
+                        .en => m.english,
+                    };
+                    if (seen.contains(label)) continue;
+                    seen.put(label, {}) catch {};
+                    const detail = try std.fmt.allocPrint(allocator, "{s}({d} args)", .{ label, m.arguments });
+                    defer allocator.free(detail);
+                    try appendCompletionItem(&out, allocator, &count, label, 2, detail);
+                }
+            } else {
+                // Dynamically generated from config/constants.zig (strictly active language profile)
+                for (config.keywordsFor(lang)) |entry| {
+                    const detail = try std.fmt.allocPrint(allocator, "keyword ({s})", .{entry[1]});
+                    defer allocator.free(detail);
+                    try appendCompletionItem(&out, allocator, &count, entry[0], 14, detail);
+                }
+                for (config.core_builtins) |b| {
+                    const label = switch (lang) {
+                        .en => b.english,
+                        .kn => b.kanglish,
+                        .knu => b.kannada,
+                    };
+                    try appendCompletionItem(&out, allocator, &count, label, 3, b.doc);
+                }
+                for (config.conversionItemsFor(lang)) |ci| try appendCompletionItem(&out, allocator, &count, ci[0], 3, ci[1]);
+
+                // Imported symbols from modules referenced by this file
+                var imp_mods = lsp_modules.collectImportedModuleNames(allocator, doc_text);
+                defer {
+                    for (imp_mods.items) |m| allocator.free(m);
+                    imp_mods.deinit(allocator);
+                }
+                for (imp_mods.items) |mname| {
+                    if (lsp_modules.resolveModuleFile(allocator, lsp_ctx, roots.items, mname)) |mpath| {
+                        defer allocator.free(mpath);
+                        if (std.Io.Dir.cwd().readFileAlloc(lsp_ctx.io, mpath, allocator, .limited(2 * 1024 * 1024))) |msrc| {
+                            defer allocator.free(msrc);
+                            var exports = lsp_modules.extractModuleExports(allocator, msrc);
+                            defer lsp_modules.freeExports(allocator, &exports);
+                            for (exports.items) |exp| {
+                                try appendCompletionItem(&out, allocator, &count, exp.name, exp.kind, exp.signature);
+                            }
+                        } else |_| {}
+                    }
+                }
+                try appendDocumentSymbols(&out, allocator, &count, doc_text, lang);
+            }
+        },
     }
 
     try out.appendSlice(allocator, "]}");
@@ -283,7 +355,7 @@ pub fn extractDeclName(line: []const u8, lang: config.SourceLanguage) ?struct { 
     return if (name.len > 0) .{ .name = name, .is_class = is_class } else null;
 }
 
-fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const DocumentStore, lsp_ctx: lsp_modules.Context, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(allocator);
     try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -300,7 +372,7 @@ fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const Docum
                         const line = getUsize(pos, "line") orelse 0;
                         const ch = getUsize(pos, "character") orelse 0;
                         if (wordAtPosition(text, line, ch)) |word| {
-                            hover_md = try describeSymbol(allocator, text, word);
+                            hover_md = try describeSymbol(allocator, lsp_ctx, uri, text, word);
                         }
                     }
                 }
@@ -320,7 +392,7 @@ fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const Docum
     try writeMessage(writer, out.items);
 }
 
-fn describeSymbol(allocator: std.mem.Allocator, source: []const u8, word: []const u8) !?[]u8 {
+fn describeSymbol(allocator: std.mem.Allocator, lsp_ctx: lsp_modules.Context, doc_uri: []const u8, source: []const u8, word: []const u8) !?[]u8 {
     if (config.keywordCanonicalFor(.en, word)) |canonical| {
         return try std.fmt.allocPrint(allocator, "**Keyword `{s}`** (canonical: `{s}`)", .{ word, canonical });
     }
@@ -353,6 +425,14 @@ fn describeSymbol(allocator: std.mem.Allocator, source: []const u8, word: []cons
                 return try std.fmt.allocPrint(allocator, "```kirana\n{s}\n```", .{line});
             }
         }
+    }
+    if (lsp_modules.findImportedSymbol(allocator, lsp_ctx, doc_uri, source, word)) |imp| {
+        defer {
+            allocator.free(imp.file_path);
+            allocator.free(imp.module_name);
+            allocator.free(imp.signature);
+        }
+        return try std.fmt.allocPrint(allocator, "```kirana\n{s}\n```\n*Imported from `{s}`*", .{ imp.signature, imp.module_name });
     }
     return null;
 }
