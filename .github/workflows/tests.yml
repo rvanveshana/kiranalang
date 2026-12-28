@@ -71,6 +71,7 @@ jobs:
           if ($IsLinux) { zig build wasm --summary all }
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1
+          ./tools/test_aot_differential.ps1
 
   tests-macos:
     name: macos-latest / Debug (Optional)
@@ -94,3 +95,4 @@ jobs:
           zig build lsp --summary all
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1
+          ./tools/test_aot_differential.ps1

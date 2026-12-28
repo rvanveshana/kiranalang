@@ -343,8 +343,17 @@ pub fn main(init: std.process.Init) !void {
         const target_mod = if (linked) |*value| value else &module;
         const is_wasm_target = if (build_target) |t| std.mem.eql(u8, t, "wasm") or std.mem.startsWith(u8, t, "wasm32") else false;
         const build_kind: aot_zig.BuildKind = if (build_shared) .shared else if (is_wasm_target) .wasm else .executable;
-        const zig_src = aot_zig.emitZigForKind(collector.allocator(), target_mod, build_kind) catch |err| {
-            std.debug.print("AOT build error: {s}\n", .{@errorName(err)});
+        var aot_diag = aot_zig.AotDiag{};
+        const zig_src = aot_zig.emitZigDetailed(collector.allocator(), target_mod, build_kind, &aot_diag) catch |err| {
+            if (err == error.UnsupportedAotConstruct and aot_diag.reason.len > 0) {
+                if (aot_diag.line > 0) {
+                    std.debug.print("AOT build error (line {d}): {s}\n  hint: run with `kirana run` for full runtime features, or rewrite using the AOT subset\n", .{ aot_diag.line, aot_diag.reason });
+                } else {
+                    std.debug.print("AOT build error: {s}\n  hint: run with `kirana run` for full runtime features, or rewrite using the AOT subset\n", .{aot_diag.reason});
+                }
+            } else {
+                std.debug.print("AOT build error: {s}\n", .{@errorName(err)});
+            }
             std.process.exit(1);
         };
         const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
@@ -436,7 +445,7 @@ pub fn main(init: std.process.Init) !void {
 }
 fn printHelp(io: std.Io) void {
     writeStdout(io,
-        \\KiranaLang — lightweight trilingual (English, Kannada Unicode & Kanglish) programming language
+        \\KiranaLang - lightweight trilingual (English, Kannada Unicode & Kanglish) programming language
         \\
         \\Usage: kirana <command> [--lang en|kn|knu] [--port N] <file.krn>
         \\

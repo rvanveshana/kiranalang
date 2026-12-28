@@ -21,13 +21,15 @@ See [Building Binaries & Shared Libraries](../building-and-targets/) for cross-c
 
 | Feature | Standard Runtime (`kirana run`) | Native AOT (`kirana build`) |
 | :--- | :---: | :---: |
-| Arithmetic (`+`, `-`, `*`, `/` for `int` & `float`, `%`), comparisons, `and`/`or`/`not` | Yes | Yes |
-| `if` / `elif` / `else`, `while`, `break`, `continue`, `pass` | Yes | Yes |
-| `for x in range(...)` (`shreni` / `ಶ್ರೇಣಿ`, 1–3 args) | Yes | Yes |
-| Functions, recursion, `print`, `print(f"...")` f-strings | Yes | Yes |
-| Classes, `init`, `self`/`tanna`/`ತನ್ನ`, `super`, typed fields (`int`, `float`, `bool`, `str`) | Yes | Yes |
-| Dynamic `list`, `dict`, indexing, `kirana.buffers`, `kirana.json`, `kirana.time`, `kirana.process` | Yes | Yes |
-| `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `async`/`await`, `kirana.ffi` | Yes | No |
+| Arithmetic (`+`, `-`, `*`, `/` for `int` & `float`, `%`), comparisons, `and`/`or`/`not`, `in` | Yes | Yes |
+| `if` / `elif` / `else`, `while`, `break`, `continue`, `pass`, `raise` | Yes | Yes |
+| `for x in range(...)` (`shreni` / `ಶ್ರೇಣಿ`, 1–3 args) & `for x in <list/tuple/set/dict/str>` | Yes | Yes |
+| Functions, recursion, variadic `print(*args)`, `print(f"...")` f-strings, `type(x)` | Yes | Yes |
+| Built-in conversions (`int`, `float`, `str`, `bool`, `list`, `tuple`, `set`, `range`) | Yes | Yes |
+| Classes, `init`, `self`/`tanna`/`ತನ್ನ`, `super`, inherited fields/constructors, typed fields | Yes | Yes |
+| Strings (`.strip`/`.upper`/`.lower`/`.find`/`.replace`/`.split`/`.join`), lists, tuples, sets, dicts, slicing | Yes | Yes |
+| `kirana.buffers`, `kirana.json`, `kirana.time` (`monotonic_ms`, `wall_ms`, `now_ms`, `sleep_ms`), `kirana.process` | Yes | Yes |
+| `try`/`except`/`finally`, `with`, lambdas/closures, decorators, `kirana.http`, `kirana.net`, `async`/`await`, `kirana.ffi` | Yes | No |
 
 ## Performance Benchmarks
 
@@ -35,19 +37,19 @@ All benchmarks compare identical algorithms across KiranaLang, Python 3.13, Node
 
 ### Cold-Start & Short-Lived Workloads (Includes OS Process Startup)
 
-Because KiranaLang ships as a single native executable with minimal startup overhead, short-lived scripts and CLI/CGI invocations start fast (~30–65 ms on Windows x86_64):
+Because KiranaLang ships as a single native executable with minimal startup overhead, short-lived scripts and CLI/CGI invocations start fast (~29–44 ms on Windows x86_64):
 
 | Workload | Output | KiranaLang Runtime | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | 61.34 ms | 75.99 ms | 115.14 ms | 40.52 ms |
-| Integer Loop (`loop_sum`) | `2999997` | 168.41 ms | 317.00 ms | 121.55 ms | 35.22 ms |
-| Recursion (`fib_recursive`) | `317811` | 125.13 ms | 159.88 ms | 112.85 ms | 33.91 ms |
-| Collections (`collections_work`) | `50000` | **30.20 ms** | 51.79 ms | 107.67 ms | 32.94 ms |
-| Strings (`strings_work`) | `85000` | **36.48 ms** | 69.23 ms | 124.33 ms | 44.55 ms |
-| Dictionaries (`dict_work`) | `25010000` | 43.31 ms | 72.44 ms | 107.00 ms | 41.37 ms |
-| JSON Encode/Decode (`json_work`) | `2083000` | 52.38 ms | 116.63 ms | 124.18 ms | 39.98 ms |
-| OOP Dispatch (`oop_work`) | `400000000` | 65.27 ms | 101.27 ms | 117.92 ms | 36.12 ms |
-| Async/Await (`async_work`) | `120400` | **47.64 ms** | 502.46 ms | 101.90 ms | 34.60 ms |
+| Cold Startup (`startup`) | `ok` | **31.29 ms** | 58.19 ms | 98.48 ms | 32.86 ms |
+| Integer Loop (`loop_sum`) | `2999997` | **84.01 ms** | 296.56 ms | 93.30 ms | 31.49 ms |
+| Recursion (`fib_recursive`) | `317811` | **83.12 ms** | 117.59 ms | 97.05 ms | 33.55 ms |
+| Collections (`collections_work`) | `50000` | **29.33 ms** | 56.10 ms | 103.92 ms | 31.33 ms |
+| Strings (`strings_work`) | `85000` | **36.60 ms** | 63.42 ms | 106.07 ms | 33.92 ms |
+| Dictionaries (`dict_work`) | `25010000` | **34.08 ms** | 60.67 ms | 96.80 ms | 36.01 ms |
+| JSON Encode/Decode (`json_work`) | `2083000` | **42.39 ms** | 91.94 ms | 92.88 ms | 46.38 ms |
+| OOP Dispatch (`oop_work`) | `400000000` | **38.88 ms** | 66.23 ms | 99.53 ms | 35.24 ms |
+| Async/Await (`async_work`) | `120400` | **43.82 ms** | 343.25 ms | 89.65 ms | 40.87 ms |
 
 ### Sustained In-Process Workloads (Excludes OS Startup)
 
@@ -55,13 +57,13 @@ Measured inside each process using monotonic clocks (median of 3 runs):
 
 | Workload | Output | KiranaLang Runtime | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Integer Loop (`cpu_loop`, 10M) | `29999994` | **293 ms** | **16 ms** | 1241 ms | 25 ms | 15 ms |
-| Recursion (`cpu_fib(32)`) | `2178309` | **330 ms** | **6 ms** | 395 ms | 47 ms | 10 ms |
-| Float Arithmetic (`cpu_float`, 5M) | `11` | **185 ms** | **11 ms** | 678 ms | 13 ms | 11 ms |
-| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 684 ms | 10 ms | 2 ms |
-| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 59 ms | **< 1 ms** | 43 ms | 9 ms | < 1 ms |
-| Dict Churn (`dict_churn`, 50k) | `3749925000` | **9 ms** | **6 ms** | 16 ms | 8 ms | 3 ms |
-| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **10 ms** | **2 ms** | 12 ms | 2 ms | 7 ms |
+| Integer Loop (`cpu_loop`, 10M) | `29999994` | **464 ms** | **13 ms** | 1585 ms | 27 ms | 12 ms |
+| Recursion (`cpu_fib(32)`) | `2178309` | **361 ms** | **9 ms** | 505 ms | 30 ms | 13 ms |
+| Float Arithmetic (`cpu_float`, 5M) | `11` | **216 ms** | **12 ms** | 766 ms | 17 ms | 14 ms |
+| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 342 ms | 10 ms | 3 ms |
+| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 66 ms | **< 1 ms** | 41 ms | 7 ms | < 1 ms |
+| Dict Churn (`dict_churn`, 50k) | `3749925000` | **10 ms** | **6 ms** | 17 ms | 8 ms | 4 ms |
+| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **10 ms** | **3 ms** | 12 ms | 2 ms | 5 ms |
 
 ### Performance Tips
 

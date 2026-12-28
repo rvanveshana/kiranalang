@@ -16,13 +16,13 @@ pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
     if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
     const n = unprefix(raw_name);
     const wrappers = [_][]const u8{
-        "monotonic_ms", "wall_ms",        "sleep_ms",    "alloc",         "bytes_alloc",
-        "from_string",  "to_string",      "length",      "dtype",         "get",
-        "set",          "fill",           "slice",       "concat",        "sum",
-        "dot",          "set_i64_str",    "get_i64_str", "encode",        "decode",
-        "run_cmd",      "exec",           "start",       "write",         "write_line",
-        "read_line",    "read_available", "read_until",  "read_err_line", "read_err_available",
-        "close_stdin",  "is_alive",       "kill",        "join",
+        "monotonic_ms",       "wall_ms",     "now_ms",         "sleep_ms",    "alloc",
+        "bytes_alloc",        "from_string", "to_string",      "length",      "dtype",
+        "get",                "set",         "fill",           "slice",       "concat",
+        "sum",                "dot",         "set_i64_str",    "get_i64_str", "encode",
+        "decode",             "run_cmd",     "exec",           "start",       "write",
+        "write_line",         "read_line",   "read_available", "read_until",  "read_err_line",
+        "read_err_available", "close_stdin", "is_alive",       "kill",        "join",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;
@@ -81,6 +81,27 @@ pub fn collectReachableFunctions(allocator: std.mem.Allocator, module: *const as
     return reachable;
 }
 
+pub fn bodyUsesName(allocator: std.mem.Allocator, module: *const ast.Module, first: usize, count: usize, name: []const u8, is_receiver: bool) !bool {
+    var refs = std.StringHashMap(void).init(allocator);
+    defer refs.deinit();
+    var i: usize = first;
+    while (i < first + count and i < module.statements.items.len) : (i += 1) {
+        try markStmtRefs(module, module.statements.items[i], &refs);
+    }
+    if (is_receiver) {
+        var it = refs.keyIterator();
+        while (it.next()) |k| {
+            const s = k.*;
+            if (std.mem.eql(u8, s, "tanna") or std.mem.endsWith(u8, s, ":tanna") or
+                std.mem.eql(u8, s, "self") or std.mem.endsWith(u8, s, ":self") or
+                std.mem.eql(u8, s, "ತನ್ನ") or std.mem.endsWith(u8, s, ":ತನ್ನ") or
+                std.mem.eql(u8, s, "super") or std.mem.endsWith(u8, s, ":super")) return true;
+        }
+        return false;
+    }
+    return refs.contains(name);
+}
+
 fn markStmtRefs(module: *const ast.Module, stmt: ast.Stmt, out: *std.StringHashMap(void)) !void {
     switch (stmt.kind) {
         .expression => |eid| try markExprRefs(module, eid, out),
@@ -123,9 +144,31 @@ fn markExprRefs(module: *const ast.Module, id: ast.ExprId, out: *std.StringHashM
                 try markExprRefs(module, item, out);
             }
         },
+        .tuple => |arr| {
+            for (module.collection_items.items[arr.first .. arr.first + arr.count]) |item| {
+                try markExprRefs(module, item, out);
+            }
+        },
+        .set => |arr| {
+            for (module.collection_items.items[arr.first .. arr.first + arr.count]) |item| {
+                try markExprRefs(module, item, out);
+            }
+        },
+        .map => |mp| {
+            for (module.collection_items.items[mp.first .. mp.first + mp.count * 2]) |item| {
+                try markExprRefs(module, item, out);
+            }
+        },
+        .slice => |sl| {
+            try markExprRefs(module, sl.object, out);
+            if (sl.start) |s| try markExprRefs(module, s, out);
+            if (sl.end) |e| try markExprRefs(module, e, out);
+        },
         .formatted_string => |fs| {
-            for (module.call_args.items[fs.first_arg .. fs.first_arg + fs.arg_count]) |arg| {
-                try markExprRefs(module, arg, out);
+            if (fs.first_arg + fs.arg_count <= module.format_args.items.len) {
+                for (module.format_args.items[fs.first_arg .. fs.first_arg + fs.arg_count]) |arg| {
+                    try markExprRefs(module, arg, out);
+                }
             }
         },
         else => {},
