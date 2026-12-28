@@ -1,5 +1,6 @@
 const std = @import("std");
 const config = @import("kirana_config");
+const lsp_modules = @import("lsp_modules.zig");
 
 pub fn findDeclInSource(comptime lsp: type, source: []const u8, target: []const u8) ?struct { line: usize, start_col: usize, end_col: usize, full_line: []const u8 } {
     const lang = (config.languageFromHeader(source) catch null) orelse config.default_language;
@@ -22,7 +23,7 @@ pub fn findDeclInSource(comptime lsp: type, source: []const u8, target: []const 
     return null;
 }
 
-pub fn handleDefinition(comptime lsp: type, allocator: std.mem.Allocator, writer: anytype, docs: *const lsp.DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+pub fn handleDefinition(comptime lsp: type, allocator: std.mem.Allocator, writer: anytype, docs: *const lsp.DocumentStore, lsp_ctx: lsp_modules.Context, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(allocator);
     try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -63,6 +64,22 @@ pub fn handleDefinition(comptime lsp: type, allocator: std.mem.Allocator, writer
                 try lsp.writeMessage(writer, out.items);
                 return;
             }
+        }
+        if (lsp_modules.findImportedSymbol(allocator, lsp_ctx, req_uri, doc_text, target)) |imp| {
+            defer {
+                allocator.free(imp.file_path);
+                allocator.free(imp.module_name);
+                allocator.free(imp.signature);
+            }
+            const target_uri = try lsp_modules.pathToUri(allocator, imp.file_path);
+            defer allocator.free(target_uri);
+            const esc_uri = try lsp.escapeJson(allocator, target_uri);
+            defer allocator.free(esc_uri);
+            const loc = try std.fmt.allocPrint(allocator, ",\"result\":{{\"uri\":\"{s}\",\"range\":{{\"start\":{{\"line\":{d},\"character\":0}},\"end\":{{\"line\":{d},\"character\":{d}}}}}}}}}", .{ esc_uri, imp.line, imp.line, imp.signature.len });
+            defer allocator.free(loc);
+            try out.appendSlice(allocator, loc);
+            try lsp.writeMessage(writer, out.items);
+            return;
         }
     }
     try out.appendSlice(allocator, ",\"result\":null}");
@@ -157,7 +174,7 @@ pub fn handleReferences(comptime lsp: type, allocator: std.mem.Allocator, writer
     try lsp.writeMessage(writer, out.items);
 }
 
-pub fn handleSignatureHelp(comptime lsp: type, allocator: std.mem.Allocator, writer: anytype, docs: *const lsp.DocumentStore, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
+pub fn handleSignatureHelp(comptime lsp: type, allocator: std.mem.Allocator, writer: anytype, docs: *const lsp.DocumentStore, lsp_ctx: lsp_modules.Context, root: std.json.ObjectMap, id_val: ?std.json.Value) !void {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(allocator);
     try out.appendSlice(allocator, "{\"jsonrpc\":\"2.0\",\"id\":");
@@ -213,6 +230,16 @@ pub fn handleSignatureHelp(comptime lsp: type, allocator: std.mem.Allocator, wri
                         found_line = hit.full_line;
                         break;
                     }
+                }
+            }
+            var owned_sig: ?[]u8 = null;
+            defer if (owned_sig) |s| allocator.free(s);
+            if (found_line == null) {
+                if (lsp_modules.findImportedSymbol(allocator, lsp_ctx, req_uri, doc_text, callee)) |imp| {
+                    allocator.free(imp.file_path);
+                    allocator.free(imp.module_name);
+                    owned_sig = imp.signature;
+                    found_line = imp.signature;
                 }
             }
             if (found_line) |sig| {

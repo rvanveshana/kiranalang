@@ -752,12 +752,6 @@ function activate(context) {
     vscode.languages.registerDocumentFormattingEditProvider({ language: 'kirana' }, {
       provideDocumentFormattingEdits: (document) => formatDocumentWithCli(document),
     }),
-    vscode.languages.registerCompletionItemProvider(
-      { language: 'kirana' },
-      new KiranaCompletionProvider(),
-      '.'
-    ),
-    vscode.languages.registerHoverProvider({ language: 'kirana' }, new KiranaHoverProvider()),
     vscode.commands.registerCommand('kirana.runFile', () => executeKiranaTask('run', false)),
     vscode.commands.registerCommand('kirana.runProject', () => executeKiranaTask('run', true)),
     vscode.commands.registerCommand('kirana.testFile', () => executeKiranaTask('test', false)),
