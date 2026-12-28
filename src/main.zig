@@ -208,7 +208,7 @@ pub fn main(init: std.process.Init) !void {
     if (module.diagnostics.items.len != 0) {
         for (module.diagnostics.items) |diagnostic| {
             const token = if (diagnostic.span.first < tokens.len) tokens[diagnostic.span.first] else tokens[tokens.len - 1];
-            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", diagnostic.message, diagnostic.note orelse "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
+            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", cli_diagnostics.parseDiagnosticMessage(diagnostic.message), diagnostic.note orelse "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
     }
@@ -415,10 +415,11 @@ pub fn main(init: std.process.Init) !void {
                 exception_diagnostics.formatRaised(&exception_message_buffer, vm, vm.last_exception)
             else
                 exception_diagnostics.formatMessage(&exception_message_buffer, err);
-            const hint = if (err == error.RaisedException) "handle this exception with try/except (nodu/tappu) or inspect the traceback below" else cli_diagnostics.runtimeErrorHint(err);
-            cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", primary_msg, hint, location);
+            const hint = if (err == error.RaisedException) "handle this exception with try/except (nodu/tappu) or inspect the traceback above" else cli_diagnostics.runtimeErrorHint(err);
             if (diagnostic_format == .human) {
-                cli_diagnostics.printTraceback(&vm, &chunk, &source_manager, managed_source, @backingInt(logger.level) >= @backingInt(cli_diagnostics.LogLevel.debug));
+                cli_diagnostics.printPythonRuntimeError(&vm, &chunk, &source_manager, managed_source, primary_msg, hint, @backingInt(logger.level) >= @backingInt(cli_diagnostics.LogLevel.debug));
+            } else {
+                cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-RUNTIME-001", primary_msg, hint, location);
             }
             std.process.exit(1);
         };

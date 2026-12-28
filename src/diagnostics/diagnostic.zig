@@ -57,8 +57,29 @@ fn digitWidth(n: usize) usize {
     return @max(digits, 2);
 }
 
-/// Produces a Rust/Python-grade source diagnostic with line-numbered context
-/// gutter, multi-character span underline, CRLF-safe excerpts, and notes.
+fn hasPythonErrorPrefix(message: []const u8) bool {
+    const colon = std.mem.indexOfScalar(u8, message, ':') orelse return false;
+    if (colon == 0 or colon > 36) return false;
+    const head = message[0..colon];
+    if (!std.ascii.isUpper(head[0])) return false;
+    for (head) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    }
+    return true;
+}
+
+fn defaultErrorTypeForCode(code: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, code, "KIRANA-LEX") or std.mem.startsWith(u8, code, "KIRANA-PARSE") or std.mem.startsWith(u8, code, "KIRANA-HEADER")) return "SyntaxError";
+    if (std.mem.startsWith(u8, code, "KIRANA-MODULE")) return "ImportError";
+    if (std.mem.startsWith(u8, code, "KIRANA-SEM") or std.mem.startsWith(u8, code, "KIRANA-COMPILE")) return "CompileError";
+    if (std.mem.startsWith(u8, code, "KIRANA-VERIFY")) return "VerificationError";
+    if (std.mem.startsWith(u8, code, "KIRANA-RUNTIME")) return "RuntimeError";
+    return "Error";
+}
+
+/// Produces a Python 3.11+-style source diagnostic with `File "...", line N, column M`,
+/// line-numbered context gutter, multi-character `^~~~` caret underline, rich
+/// `ExceptionType: message` summary, and actionable hint.
 pub fn renderHuman(allocator: std.mem.Allocator, source_name: []const u8, source: []const u8, diagnostic: Diagnostic) ![]u8 {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
@@ -66,18 +87,14 @@ pub fn renderHuman(allocator: std.mem.Allocator, source_name: []const u8, source
     const col = @max(diagnostic.primary.column, 1);
     const gutter = digitWidth(line + 1);
 
-    try appendFmt(&out, allocator, "{s}:{d}:{d}: {s}[{s}]: {s}\n", .{
+    try appendFmt(&out, allocator, "  File \"{s}\", line {d}, column {d}\n", .{
         source_name,
         line,
         col,
-        severityName(diagnostic.severity),
-        diagnostic.code,
-        diagnostic.message,
     });
 
     const excerpt = lineSlice(source, line) orelse "";
     if (source.len > 0) {
-        try appendGutterBlank(&out, allocator, gutter);
         if (line > 1) {
             if (lineSlice(source, line - 1)) |prev| {
                 try appendGutterLine(&out, allocator, gutter, line - 1, prev, false);
@@ -103,9 +120,14 @@ pub fn renderHuman(allocator: std.mem.Allocator, source_name: []const u8, source
         }
     }
 
+    if (hasPythonErrorPrefix(diagnostic.message)) {
+        try appendFmt(&out, allocator, "{s}\n", .{diagnostic.message});
+    } else {
+        try appendFmt(&out, allocator, "{s}: {s}\n", .{ defaultErrorTypeForCode(diagnostic.code), diagnostic.message });
+    }
+
     if (diagnostic.note) |note| {
-        try appendSpaces(&out, allocator, gutter + 2);
-        try appendFmt(&out, allocator, " = note: {s}\n", .{note});
+        try appendFmt(&out, allocator, "  hint: {s}\n", .{note});
     }
     return out.toOwnedSlice(allocator);
 }
@@ -119,11 +141,6 @@ fn appendFmt(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, com
 fn appendSpaces(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, count: usize) !void {
     var i: usize = 0;
     while (i < count) : (i += 1) try out.append(allocator, ' ');
-}
-
-fn appendGutterBlank(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, width: usize) !void {
-    try appendSpaces(out, allocator, width + 2);
-    try out.appendSlice(allocator, " |\n");
 }
 
 fn appendGutterLine(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, width: usize, line_no: usize, text: []const u8, highlight: bool) !void {
@@ -202,21 +219,21 @@ fn escapeJson(allocator: std.mem.Allocator, value: []const u8) ![]u8 {
     return output.toOwnedSlice(allocator);
 }
 
-test "human diagnostics include gutter, context, span underline, and note" {
+test "human diagnostics include Python-style file header, context, span underline, and hint" {
     const diagnostic = Diagnostic{
         .code = "KIRANA-PARSE-001",
         .severity = .err,
-        .message = "expected expression",
+        .message = "SyntaxError: expected expression",
         .primary = .{ .start_offset = 10, .end_offset = 13, .line = 2, .column = 5 },
         .note = "add a value after '='",
     };
     const rendered = try renderHuman(std.testing.allocator, "sample.krn", "a = 1\r\nx = foo\r\nb = 2\r\n", diagnostic);
     defer std.testing.allocator.free(rendered);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "KIRANA-PARSE-001") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "sample.krn:2:5") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "File \"sample.krn\", line 2, column 5") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, ">  2 | x = foo") != null);
     try std.testing.expect(std.mem.indexOf(u8, rendered, "^~~") != null);
-    try std.testing.expect(std.mem.indexOf(u8, rendered, "= note:") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "SyntaxError: expected expression") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "hint: add a value after '='") != null);
 }
 
 test "compact and JSON diagnostics are deterministic and escaped" {

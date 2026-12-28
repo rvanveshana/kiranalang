@@ -105,7 +105,36 @@ except err:
 | `StringTooLongError` | String exceeded the 16 MiB maximum length |
 | `OutOfMemoryError` | Memory allocation failed |
 
-## CLI Diagnostic Code Reference
+## Python-Style Error & Traceback Output
+
+KiranaLang prints clear, Python-style diagnostics with source context, `^~~~` caret underlines, and actionable hints:
+
+```text
+Traceback (most recent call last):
+  File "main.krn", line 8, in <module>
+    print(compute(42))
+  File "main.krn", line 6, in compute
+    return divide(x, 0)
+  File "main.krn", line 3, in divide
+    return a / b
+           ^~~~~
+ZeroDivisionError: division by zero
+  hint: guard the divisor against 0 before dividing
+```
+
+Syntax and compile-time errors show surrounding lines, the highlighted column span, and a concise fix hint:
+
+```text
+  File "main.krn", line 2, column 27
+     1 | def classify(score: int) -> str:
+  >  2 |     if score < 0 or score u > 100:
+       |                           ^
+     3 |         return "invalid"
+SyntaxError: invalid syntax (unexpected token)
+  hint: check for missing operators, commas, parentheses, or a mismatched language profile
+```
+
+## Machine-Readable Diagnostic Codes (`--diagnostic-format json|compact`)
 
 | Code | Phase | Meaning |
 | :--- | :--- | :--- |
