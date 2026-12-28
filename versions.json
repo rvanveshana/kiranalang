@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "label": "v0.5",
+    "base": "/kiranalang/v0.5",
+    "latest": true
+  }
+]
