@@ -50,6 +50,7 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+          use-cache: false
       - name: Build CLI and LSP binaries
         run: |
           zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
@@ -110,6 +111,7 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+          use-cache: false
       - name: Build CLI and LSP binaries
         run: |
           zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
