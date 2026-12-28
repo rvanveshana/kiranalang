@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><link rel="icon" type="image/svg+xml" href="/kiranalang/dev/favicon.svg"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.CQkOs6VB.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body> <header> <div class="brand"> <a href="/kiranalang/dev/"><img class="brand-logo" src="/kiranalang/dev/favicon.svg" alt="KiranaLang"><span>KiranaLang</span> Playground</a> <a class="nav-link" href="/kiranalang/dev/getting-started/quickstart/">← Docs</a> </div> <div class="controls"> <select id="preset" aria-label="Example preset"> <option value="en_oop">English (Classes &amp; OOP)</option> <option value="conversions">Data Conversions &amp; Comments</option> <option value="multifile">Multi-File Project (Imports)</option> <option value="kn_unicode">Kannada Unicode (knu)</option> <option value="kanglish">Kanglish (kn)</option> <option value="fib">Recursive Fibonacci (fib(20))</option> <option value="traceback">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile"> <option value="en">Profile: English (en)</option> <option value="kn">Profile: Kanglish (kn)</option> <option value="knu">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL">🔗 Share</button> <button id="resetBtn" type="button" title="Reset code to selected preset">↺ Reset</button> <button id="runBtn" type="button" class="primary">▶ Run in Browser (WASM)</button> <button id="stopBtn" type="button" class="danger">■ Stop Execution</button> </div> </header> <nav class="mobile-switcher" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab">▸ Output <span id="outputDot" class="status-dot"></span></button> </nav> <main> <section class="card" id="editorCard"> <div class="card-head"> <span>Editor <span class="desktop-hint">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Auto-saved)</span></span> <span class="head-meta"> <span id="saveState" class="save-badge"></span> <span id="wasmStatus">Loading WASM VM…</span> </span> </div> <div class="file-tabs" id="fileTabs"></div> <div id="editorHost"><textarea id="fallbackEditor" class="fallback" spellcheck="false"></textarea></div> <div class="mobile-keys" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key" data-insert=":">:</button> <button type="button" class="mobile-key" data-insert="()">()</button> <button type="button" class="mobile-key" data-insert="[]">[]</button> <button type="button" class="mobile-key" data-insert="{}"></button> <button type="button" class="mobile-key" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden" id="outputCard"> <div class="card-head"> <span>Program Output</span> <span id="bufferInfo"></span> </div> <div class="exec-status-bar"> <span id="execPill" class="status-pill loading"><span class="spinner"></span><span id="execPillText">Loading WASM VM…</span></span> <button id="clearOutBtn" type="button" class="clear-btn">Clear</button> </div> <pre id="output">Loading KiranaLang WebAssembly runtime…</pre> </section> </main> <footer>KiranaLang by <strong>Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank">RV Anveshana</a> · Non-Blocking Web Worker WASM Runtime + Auto-Saved Workspace</footer> <script type="module">const wasmBase = "/kiranalang/dev";
+<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"><link rel="icon" type="image/svg+xml" href="/kiranalang/dev/favicon.svg"><title>KiranaLang Live Playground — Multi-File Editor, Live Diagnostics &amp; WASM</title><meta name="description" content="Run single-file and multi-file KiranaLang projects directly in your browser via WebAssembly with trilingual syntax highlighting, live diagnostics, persistence, and non-blocking execution."><link rel="stylesheet" href="/kiranalang/dev/_astro/playground.ExCoMcIh.css"><script type="module" src="/kiranalang/dev/_astro/page.B1D-nYk3.js"></script></head> <body> <header> <div class="brand"> <a href="/kiranalang/dev/"><img class="brand-logo" src="/kiranalang/dev/favicon.svg" alt="KiranaLang"><span>KiranaLang</span> Playground</a> <a class="nav-link" href="/kiranalang/dev/getting-started/quickstart/">← Docs</a> </div> <div class="controls"> <select id="preset" aria-label="Example preset"> <option value="en_oop">English (Classes &amp; OOP)</option> <option value="conversions">Data Conversions &amp; Comments</option> <option value="multifile">Multi-File Project (Imports)</option> <option value="kn_unicode">Kannada Unicode (knu)</option> <option value="kanglish">Kanglish (kn)</option> <option value="fib">Recursive Fibonacci (fib(20))</option> <option value="traceback">Error &amp; Traceback Demo</option> </select> <select id="profile" aria-label="Language profile"> <option value="en">Profile: English (en)</option> <option value="kn">Profile: Kanglish (kn)</option> <option value="knu">Profile: Kannada Unicode (knu)</option> </select> <button id="shareBtn" type="button" title="Copy shareable playground URL">🔗 Share</button> <button id="resetBtn" type="button" title="Reset code to selected preset">↺ Reset</button> <button id="runBtn" type="button" class="primary">▶ Run in Browser (WASM)</button> <button id="stopBtn" type="button" class="danger">■ Stop Execution</button> </div> </header> <nav class="mobile-switcher" aria-label="Playground view switcher"> <button id="tabEditor" type="button" class="mobile-tab active">✎ Editor</button> <button id="tabOutput" type="button" class="mobile-tab">▸ Output <span id="outputDot" class="status-dot"></span></button> </nav> <main> <section class="card" id="editorCard"> <div class="card-head"> <span>Editor <span class="desktop-hint">(Ctrl/Cmd+Enter to run · Ctrl+Space autocomplete · Auto-saved)</span></span> <span class="head-meta"> <span id="saveState" class="save-badge"></span> <span id="wasmStatus">Loading WASM VM…</span> </span> </div> <div class="file-tabs" id="fileTabs"></div> <div id="editorHost"><textarea id="fallbackEditor" class="fallback" spellcheck="false"></textarea></div> <div class="mobile-keys" id="mobileKeys" aria-label="Quick code keys"> <button type="button" class="mobile-key" data-action="indent">⇥ Tab</button> <button type="button" class="mobile-key" data-action="dedent">⇤ Dedent</button> <button type="button" class="mobile-key" data-insert=":">:</button> <button type="button" class="mobile-key" data-insert="()">()</button> <button type="button" class="mobile-key" data-insert="[]">[]</button> <button type="button" class="mobile-key" data-insert="{}"></button> <button type="button" class="mobile-key" data-insert="&quot;&quot;">""</button> <button type="button" class="mobile-key" data-insert="# ">#</button> </div> </section> <section class="card mobile-hidden" id="outputCard"> <div class="card-head"> <span>Program Output</span> <span id="bufferInfo"></span> </div> <div class="exec-status-bar"> <span id="execPill" class="status-pill loading"><span class="spinner"></span><span id="execPillText">Loading WASM VM…</span></span> <button id="clearOutBtn" type="button" class="clear-btn">Clear</button> </div> <pre id="output">Loading KiranaLang WebAssembly runtime…</pre> </section> </main> <footer>KiranaLang by <strong>Ravikirana Byadarahalli</strong> · Sponsored by <a href="https://rvanveshana.com" target="_blank">RV Anveshana</a> · Non-Blocking Web Worker WASM Runtime + Auto-Saved Workspace</footer> <script type="module">const wasmBase = "/kiranalang/dev";
 
     const STORAGE_KEY = "kiranalang_playground_v1";
 
@@ -447,7 +447,9 @@
             const encoded = enc.encode(entryText);
             const ptr = wasm.kirana_wasm_buffer();
             new Uint8Array(wasm.memory.buffer, ptr, encoded.length).set(encoded);
+            const t0 = performance.now();
             const instructions = wasm.kirana_run(ptr, encoded.length, msg.profileId);
+            const elapsedMs = performance.now() - t0;
             flushStdout(true);
             const outPtr = wasm.kirana_output_ptr();
             const outLen = wasm.kirana_output_len();
@@ -455,7 +457,7 @@
             const diags = readDiagnostics();
             const wasStreamed = streamedAny;
             currentRunId = 0;
-            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, output: text, streamed: wasStreamed, diags });
+            self.postMessage({ type: "result", id: msg.id, ok: instructions >= 0, output: text, streamed: wasStreamed, diags, elapsedMs });
           } catch (err) {
             flushStdout(true);
             currentRunId = 0;
@@ -841,18 +843,21 @@
         if (msg.type === "result" && msg.id === activeRunId) {
           setRunningUI(false);
           applyEditorDiagnostics(msg.diags);
+          const elapsedLabel = typeof msg.elapsedMs === "number"
+            ? (msg.elapsedMs >= 1000 ? `${(msg.elapsedMs / 1000).toFixed(2)} s` : `${msg.elapsedMs.toFixed(2)} ms`)
+            : "";
           if (msg.ok) {
             if (!msg.streamed) {
               appendOutputChunk(msg.output || "(program exited with no output)", "ok");
             }
-            setExecStatus("ok", "Completed");
+            setExecStatus("ok", elapsedLabel ? `Completed · ${elapsedLabel}` : "Completed");
           } else {
             if (msg.output) {
               appendOutputChunk((outputBuffer ? "\n" : "") + msg.output, "err");
             } else if (!outputBuffer) {
               appendOutputChunk("Execution failed.", "err");
             }
-            setExecStatus("err", "Failed");
+            setExecStatus("err", elapsedLabel ? `Failed · ${elapsedLabel}` : "Failed");
           }
         }
       };
@@ -1052,6 +1057,22 @@
           provide: (f) => EditorView.decorations.from(f),
         });
 
+        const STDLIB_EXPORTS = {
+          "kirana.files": ["open", "File", "read_text", "write_text", "append_text", "read_lines", "write_lines", "copy_file", "exists", "is_file", "is_dir", "file_size", "remove", "rename", "mkdir", "list_dir", "cwd", "abs_path", "path_join", "basename", "dirname", "extension", "stem", "env_get"],
+          "kirana.time": ["MS_PER_SECOND", "MS_PER_MINUTE", "MS_PER_HOUR", "MS_PER_DAY", "monotonic_ms", "monotonic_s", "wall_ms", "now_ms", "now", "unix", "sleep_ms", "sleep_s", "elapsed_ms", "elapsed_s", "deadline_ms", "is_expired", "remaining_ms", "diff_ms", "add_seconds", "add_minutes", "add_hours", "add_days", "is_leap_year", "days_in_month", "utc_from_ms", "utc_now", "date_to_ms", "datetime_to_ms", "format_date", "format_time", "format_iso", "iso_now", "parse_iso", "format_duration"],
+          "kirana.math": ["abs", "minimum", "maximum", "clamp", "gcd", "pow_int"],
+          "kirana.collections": ["sum", "sum_from", "all", "any"],
+          "kirana.json": ["encode", "decode"],
+          "kirana.tasks": ["cpu_count", "channel", "send", "receive", "close_channel", "wait_for", "send_for", "receive_for", "cancel_task", "is_cancelled", "task_done", "release_task", "shared_int", "shared_get", "shared_set", "shared_add", "shared_cas", "shared_dict", "shared_put", "shared_get_key", "shared_has", "shared_del", "shared_len"],
+          "kirana.testing": ["TestSuite", "assert_eq", "assert_neq", "assert_true", "assert_false", "assert_none", "assert_not_none", "assert_raises"],
+          "kirana.http": ["request", "get", "post", "put", "patch", "delete", "head", "options", "Response", "Request", "Session", "current_request"],
+          "kirana.net": ["tcp_connect", "tcp_listen", "udp_bind", "TcpSocket", "TcpListener", "UdpSocket"],
+          "kirana.process": ["run_cmd", "exec", "start", "Process"],
+          "kirana.buffers": ["alloc", "from_str", "to_str", "length", "dtype", "get", "set", "fill", "slice", "concat", "sum", "dot", "set_i64_str", "get_i64_str"],
+          "kirana.ffi": ["open", "close", "has_symbol", "call_i64_1", "call_i64_2", "call_f64_2", "call_cstr_i64", "call_buf_i64", "call_buf_f64", "call_buf2_i64"],
+          "kirana.inspect": ["fn_meta"],
+        };
+
         const kiranaComplete = (ctx) => {
           const docText = ctx.state.doc.toString();
           const activeProf = getActiveProfile(docText);
@@ -1059,6 +1080,52 @@
           const profileMembers = MEMBER_COMPLETIONS_BY_PROFILE[activeProf] || MEMBER_COMPLETIONS_BY_PROFILE.en;
           const { syms, methods } = extractBufferSymbols(docText);
 
+          const lineObj = ctx.state.doc.lineAt(ctx.pos);
+          const linePrefix = lineObj.text.slice(0, ctx.pos - lineObj.from);
+
+          // 1. `from <mod> import <sym>` (and Kanglish/Kannada `inda` / `ಇಂದ`)
+          const impSymMatch = linePrefix.match(/^\s*(?:from\s+([\w.]+)\s+import\s+|([\w.]+)\s+(?:inda|ಇಂದ)\s+)(.*)$/);
+          if (impSymMatch) {
+            const modName = impSymMatch[1] || impSymMatch[2];
+            const tail = impSymMatch[3] || "";
+            const partial = tail.split(/[,\s]+/).pop() || "";
+            const fromPos = ctx.pos - partial.length;
+            let options = [];
+            if (STDLIB_EXPORTS[modName]) {
+              options = STDLIB_EXPORTS[modName].map((s) => ({ label: s, type: /^[A-Z]/.test(s) ? "class" : "function", detail: modName }));
+            } else {
+              const tabFile = modName.replace(/\./g, "/") + ".krn";
+              const tabSrc = projectFiles[tabFile];
+              if (tabSrc) {
+                options = extractBufferSymbols(tabSrc).syms.map((s) => ({ ...s, detail: modName }));
+              }
+            }
+            return options.length ? { from: fromPos, options } : null;
+          }
+
+          // 2. `from kirana.<submod>` or `import kirana.<submod>`
+          const impModMatch = linePrefix.match(/^\s*(?:from|import)\s+([\w.]*)$/);
+          if (impModMatch) {
+            const raw = impModMatch[1] || "";
+            if (raw.startsWith("kirana.")) {
+              const partial = raw.slice("kirana.".length);
+              const submods = Object.keys(STDLIB_EXPORTS).map((k) => {
+                const shortName = k.slice("kirana.".length);
+                return { label: shortName, type: "namespace", detail: k };
+              });
+              return { from: ctx.pos - partial.length, options: submods };
+            }
+            const topMods = [
+              { label: "kirana", type: "namespace", detail: "KiranaLang standard library" },
+              ...Object.keys(STDLIB_EXPORTS).map((k) => ({ label: k, type: "namespace", detail: "stdlib module" })),
+              ...Object.keys(projectFiles)
+                .filter((f) => f !== "main.krn" && f.endsWith(".krn"))
+                .map((f) => ({ label: f.slice(0, -4).replace(/\//g, "."), type: "namespace", detail: f })),
+            ];
+            return { from: ctx.pos - raw.length, options: topMods };
+          }
+
+          // 3. Value member completions after `.`
           const dotMatch = ctx.matchBefore(/\.[\w\u0C80-\u0CFF]*$/);
           if (dotMatch) {
             return { from: dotMatch.from + 1, options: [...methods, ...profileMembers] };
