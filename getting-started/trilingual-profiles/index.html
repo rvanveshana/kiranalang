@@ -1,0 +1,479 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-bguv2lll"> <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Language Profiles (en / kn / knu) | KiranaLang</title><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/getting-started/trilingual-profiles/"/><link rel="sitemap" href="/kiranalang/sitemap-index.xml"/><script src="/kiranalang/run-in-playground.js" defer></script><link rel="shortcut icon" href="/kiranalang/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v5.18.2"/><meta name="generator" content="Starlight v0.34.8"/><meta property="og:title" content="Language Profiles (en / kn / knu)"/><meta property="og:type" content="article"/><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/getting-started/trilingual-profiles/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Complete reference for KiranaLang's three language profiles — English (en), Kanglish (kn), and Kannada Unicode (knu) — including all keywords, built-in functions, type names, and methods."/><meta property="og:site_name" content="KiranaLang"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Complete reference for KiranaLang's three language profiles — English (en), Kanglish (kn), and Kannada Unicode (knu) — including all keywords, built-in functions, type names, and methods."/><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/kiranalang/_astro/print.DNXP8c50.css" media="print"><link rel="stylesheet" href="/kiranalang/_astro/index.Cqeobgue.css">
+<style>@layer starlight.components{:root{--sl-badge-default-border: var(--sl-color-accent);--sl-badge-default-bg: var(--sl-color-accent-low);--sl-badge-default-text: #fff;--sl-badge-note-border: var(--sl-color-blue);--sl-badge-note-bg: var(--sl-color-blue-low);--sl-badge-note-text: #fff;--sl-badge-danger-border: var(--sl-color-red);--sl-badge-danger-bg: var(--sl-color-red-low);--sl-badge-danger-text: #fff;--sl-badge-success-border: var(--sl-color-green);--sl-badge-success-bg: var(--sl-color-green-low);--sl-badge-success-text: #fff;--sl-badge-caution-border: var(--sl-color-orange);--sl-badge-caution-bg: var(--sl-color-orange-low);--sl-badge-caution-text: #fff;--sl-badge-tip-border: var(--sl-color-purple);--sl-badge-tip-bg: var(--sl-color-purple-low);--sl-badge-tip-text: #fff}[data-theme=light]:root{--sl-badge-default-bg: var(--sl-color-accent-high);--sl-badge-note-bg: var(--sl-color-blue-high);--sl-badge-danger-bg: var(--sl-color-red-high);--sl-badge-success-bg: var(--sl-color-green-high);--sl-badge-caution-bg: var(--sl-color-orange-high);--sl-badge-tip-bg: var(--sl-color-purple-high)}.sl-badge:where(.astro-avdet4wd){display:inline-block;border:1px solid var(--sl-color-border-badge);border-radius:.25rem;font-family:var(--sl-font-system-mono);line-height:normal;color:var(--sl-color-text-badge);background-color:var(--sl-color-bg-badge);overflow-wrap:anywhere}.sidebar-content .sl-badge:where(.astro-avdet4wd){line-height:1;font-size:var(--sl-text-xs);padding:.125rem .375rem}.sidebar-content a[aria-current=page]>.sl-badge:where(.astro-avdet4wd){--sl-color-bg-badge: transparent;--sl-color-border-badge: currentColor;color:inherit}.default:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-default-bg);--sl-color-border-badge: var(--sl-badge-default-border);--sl-color-text-badge: var(--sl-badge-default-text)}.note:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-note-bg);--sl-color-border-badge: var(--sl-badge-note-border);--sl-color-text-badge: var(--sl-badge-note-text)}.danger:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-danger-bg);--sl-color-border-badge: var(--sl-badge-danger-border);--sl-color-text-badge: var(--sl-badge-danger-text)}.success:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-success-bg);--sl-color-border-badge: var(--sl-badge-success-border);--sl-color-text-badge: var(--sl-badge-success-text)}.tip:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-tip-bg);--sl-color-border-badge: var(--sl-badge-tip-border);--sl-color-text-badge: var(--sl-badge-tip-text)}.caution:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-caution-bg);--sl-color-border-badge: var(--sl-badge-caution-border);--sl-color-text-badge: var(--sl-badge-caution-text)}.small:where(.astro-avdet4wd){font-size:var(--sl-text-xs);padding:.125rem .25rem}.medium:where(.astro-avdet4wd){font-size:var(--sl-text-sm);padding:.175rem .35rem}.large:where(.astro-avdet4wd){font-size:var(--sl-text-base);padding:.225rem .45rem}.sl-markdown-content :is(h1,h2,h3,h4,h5,h6) .sl-badge:where(.astro-avdet4wd){vertical-align:middle}}
+@layer starlight.components{.card-grid:where(.astro-zntqmydn){display:grid;grid-template-columns:100%;gap:1rem}.card-grid:where(.astro-zntqmydn)>*{margin-top:0!important}@media(min-width:50rem){.card-grid:where(.astro-zntqmydn){grid-template-columns:1fr 1fr;gap:1.5rem}.stagger:where(.astro-zntqmydn){--stagger-height: 5rem;padding-bottom:var(--stagger-height)}.stagger:where(.astro-zntqmydn)>*:nth-child(2n){transform:translateY(var(--stagger-height))}}}
+@layer starlight.components{svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-size, 1em);width:1em;height:1em}}
+@layer starlight.components{starlight-tabs:where(.astro-esqgolmp){display:block}.tablist-wrapper:where(.astro-esqgolmp){overflow-x:auto}:where(.astro-esqgolmp)[role=tablist]{display:flex;list-style:none;border-bottom:2px solid var(--sl-color-gray-5);padding:0}.tab:where(.astro-esqgolmp){margin-bottom:-2px}.tab:where(.astro-esqgolmp)>:where(.astro-esqgolmp)[role=tab]{display:flex;align-items:center;gap:.5rem;padding:0 1.25rem;text-decoration:none;border-bottom:2px solid var(--sl-color-gray-5);color:var(--sl-color-gray-3);outline-offset:var(--sl-outline-offset-inside);overflow-wrap:initial}.tab:where(.astro-esqgolmp) :where(.astro-esqgolmp)[role=tab][aria-selected=true]{color:var(--sl-color-white);border-color:var(--sl-color-text-accent);font-weight:600}.tablist-wrapper:where(.astro-esqgolmp)~[role=tabpanel]{margin-top:1rem}}
+@layer starlight.components{.sl-link-card:where(.astro-mf7fz2mj){display:grid;grid-template-columns:1fr auto;gap:.5rem;border:1px solid var(--sl-color-gray-5);border-radius:.5rem;padding:1rem;box-shadow:var(--sl-shadow-sm);position:relative}a:where(.astro-mf7fz2mj){text-decoration:none;line-height:var(--sl-line-height-headings)}a:where(.astro-mf7fz2mj):before{content:"";position:absolute;inset:0}.stack:where(.astro-mf7fz2mj){flex-direction:column;gap:.5rem}.title:where(.astro-mf7fz2mj){color:var(--sl-color-white);font-weight:600;font-size:var(--sl-text-lg)}.description:where(.astro-mf7fz2mj){color:var(--sl-color-gray-3);line-height:1.5}.icon:where(.astro-mf7fz2mj){color:var(--sl-color-gray-3)}.sl-link-card:where(.astro-mf7fz2mj):hover{background:var(--sl-color-gray-7, var(--sl-color-gray-6));border-color:var(--sl-color-gray-2)}.sl-link-card:where(.astro-mf7fz2mj):hover .icon:where(.astro-mf7fz2mj){color:var(--sl-color-white)}}
+@layer starlight.components{.sl-steps{--bullet-size: calc(var(--sl-line-height) * 1rem);--bullet-margin: .375rem;list-style:none;counter-reset:steps-counter var(--sl-steps-start, 0);padding-inline-start:0}.sl-steps>li{counter-increment:steps-counter;position:relative;padding-inline-start:calc(var(--bullet-size) + 1rem);padding-bottom:1px;min-height:calc(var(--bullet-size) + var(--bullet-margin))}.sl-steps>li+li{margin-top:0}.sl-steps>li:before{content:counter(steps-counter);position:absolute;top:0;inset-inline-start:0;width:var(--bullet-size);height:var(--bullet-size);line-height:var(--bullet-size);font-size:var(--sl-text-xs);font-weight:600;text-align:center;color:var(--sl-color-white);background-color:var(--sl-color-gray-6);border-radius:99rem;box-shadow:inset 0 0 0 1px var(--sl-color-gray-5)}.sl-steps>li:after{--guide-width: 1px;content:"";position:absolute;top:calc(var(--bullet-size) + var(--bullet-margin));bottom:var(--bullet-margin);inset-inline-start:calc((var(--bullet-size) - var(--guide-width)) / 2);width:var(--guide-width);background-color:var(--sl-color-hairline-light)}}@layer starlight.content{.sl-steps>li>:first-child{--lh: calc(1em * var(--sl-line-height));--shift-y: calc(.5 * (var(--bullet-size) - var(--lh)));transform:translateY(var(--shift-y));margin-bottom:var(--shift-y)}.sl-steps>li>:first-child:where(h1,h2,h3,h4,h5,h6){--lh: calc(1em * var(--sl-line-height-headings))}@supports (--prop: 1lh){.sl-steps>li>:first-child{--lh: 1lh}}}
+@layer starlight.components{.sl-link-button:where(.astro-xwgiixxa){align-items:center;border:1px solid transparent;border-radius:999rem;display:inline-flex;font-size:var(--sl-text-sm);gap:.5em;line-height:1.1875;outline-offset:.25rem;padding:.4375rem 1.125rem;text-decoration:none}.sl-link-button:where(.astro-xwgiixxa).primary{background:var(--sl-color-text-accent);border-color:var(--sl-color-text-accent);color:var(--sl-color-black)}.sl-link-button:where(.astro-xwgiixxa).primary:hover{color:var(--sl-color-black)}.sl-link-button:where(.astro-xwgiixxa).secondary{border-color:inherit;color:var(--sl-color-white)}.sl-link-button:where(.astro-xwgiixxa).minimal{color:var(--sl-color-white);padding-inline:0}.sl-link-button:where(.astro-xwgiixxa) svg{flex-shrink:0}@media(min-width:50rem){.sl-link-button:where(.astro-xwgiixxa){font-size:var(--sl-text-base);padding:.9375rem 1.25rem}}.sl-markdown-content .sl-link-button:where(.astro-xwgiixxa){margin-inline-end:1rem}.sl-markdown-content .sl-link-button:where(.astro-xwgiixxa):not(:where(p *)){margin-block:1rem}}
+</style><script type="module" src="/kiranalang/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-bguv2lll"> <a href="#_top" class="astro-7q3lir66">Skip to content</a>  <div class="page sl-flex astro-vrdttmbt"> <header class="header astro-vrdttmbt"><div class="header astro-kmkmnagf"> <div class="title-wrapper sl-flex astro-kmkmnagf"> <a href="/kiranalang/" class="site-title sl-flex astro-m46x6ez3">  <img class="astro-m46x6ez3" alt="KiranaLang" src="/kiranalang/_astro/kirana-logo.FmEWek8M.svg" width="64" height="64">  <span class="astro-m46x6ez3" translate="no"> KiranaLang </span> </a>  </div> <div class="sl-flex print:hidden astro-kmkmnagf"> <site-search class="astro-kmkmnagf astro-v37mnknz" data-translations="{&#34;placeholder&#34;:&#34;Search&#34;}"> <button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-v37mnknz"> <svg aria-hidden="true" class="astro-v37mnknz astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg> <span class="sl-hidden md:sl-block astro-v37mnknz" aria-hidden="true">Search</span> <kbd class="sl-hidden md:sl-flex astro-v37mnknz" style="display: none;"> <kbd class="astro-v37mnknz">Ctrl</kbd><kbd class="astro-v37mnknz">K</kbd> </kbd> </button> <dialog style="padding:0" aria-label="Search" class="astro-v37mnknz"> <div class="dialog-frame sl-flex astro-v37mnknz">  <button data-close-modal class="sl-flex md:sl-hidden astro-v37mnknz"> Cancel </button> <div class="search-container astro-v37mnknz"> <div id="starlight__search" class="astro-v37mnknz"></div> </div> </div> </dialog> </site-search>  <script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script> <script type="module" src="/kiranalang/_astro/Search.astro_astro_type_script_index_0_lang.Cr7jBQxe.js"></script>   </div> <div class="sl-hidden md:sl-flex print:hidden right-group astro-kmkmnagf"> <div class="sl-flex social-icons astro-kmkmnagf"> <div class="kirana-nav-tools astro-2cdhrskx"> <a class="kirana-play-btn astro-2cdhrskx" href="/kiranalang/playground/">▶ Playground</a> <label class="sr-only astro-2cdhrskx" for="kirana-version-select">Documentation version</label> <select id="kirana-version-select" class="kirana-version-select astro-2cdhrskx" aria-label="Documentation version" data-current-base="/kiranalang" data-current-version="v0.5.2"> <option value="/kiranalang/dev" class="astro-2cdhrskx">dev (main)</option> <option value="/kiranalang" selected class="astro-2cdhrskx">v0.5.2 (latest)</option> </select> </div> <script type="module">(function(){const r=document.getElementById("kirana-version-select");if(!r)return;const n=(r.dataset.currentBase||"/kiranalang").replace(/\/$/,"");fetch("/kiranalang/versions.json").then(a=>a.ok?a.json():null).then(a=>{if(!Array.isArray(a)||a.length===0)return;const t=a.find(e=>e&&e.latest)||a[0],l=[{value:"/kiranalang/dev",label:"dev (main)",selected:n==="/kiranalang/dev"}];if(t&&t.label){const e=String(t.base||"").replace(/\/$/,"");l.push({value:"/kiranalang",label:`${t.label} (latest)`,selected:n==="/kiranalang"||n===e})}else l.push({value:"/kiranalang",label:"latest (stable)",selected:n==="/kiranalang"});for(const e of a){if(!e||!e.base||!e.label||t&&e.label===t.label)continue;const s=String(e.base).replace(/\/$/,"");l.push({value:s,label:String(e.label),selected:n===s})}r.innerHTML="";for(const e of l){const s=document.createElement("option");s.value=e.value,s.textContent=e.label,e.selected&&(s.selected=!0),r.appendChild(s)}}).catch(()=>{}),r.addEventListener("change",()=>{const a=r.value.replace(/\/$/,"");if(!a||a===n)return;const t=window.location.pathname,l=t.startsWith(n)?t.slice(n.length):"/";window.location.href=a+(l.startsWith("/")?l:"/"+l)})})();</script> <a href="https://github.com/rvanveshana/kiranalang" rel="me" class="sl-flex astro-wy4te6ga"><span class="sr-only astro-wy4te6ga">GitHub</span><svg aria-hidden="true" class="astro-wy4te6ga astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a>  </div> <starlight-theme-select>  <label style="--sl-select-width: 6.25em" class="astro-4yphtoen"> <span class="sr-only astro-4yphtoen">Select theme</span> <svg aria-hidden="true" class="icon label-icon astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg> <select value="auto" autocomplete="off" class="astro-4yphtoen"> <option value="dark" class="astro-4yphtoen">Dark</option><option value="light" class="astro-4yphtoen">Light</option><option value="auto" selected class="astro-4yphtoen">Auto</option> </select> <svg aria-hidden="true" class="icon caret astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label>  </starlight-theme-select>  <script>
+	StarlightThemeProvider.updatePickers();
+</script> <script type="module">const r="starlight-theme",o=e=>e==="auto"||e==="dark"||e==="light"?e:"auto",c=()=>o(typeof localStorage<"u"&&localStorage.getItem(r));function n(e){typeof localStorage<"u"&&localStorage.setItem(r,e==="light"||e==="dark"?e:"")}const l=()=>matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";function t(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e==="auto"?l():e,n(e)}matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{c()==="auto"&&t("auto")});class s extends HTMLElement{constructor(){super(),t(c()),this.querySelector("select")?.addEventListener("change",a=>{a.currentTarget instanceof HTMLSelectElement&&t(o(a.currentTarget.value))})}}customElements.define("starlight-theme-select",s);</script> <script type="module">class s extends HTMLElement{constructor(){super();const e=this.querySelector("select");e&&(e.addEventListener("change",t=>{t.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=t.currentTarget.value)}),window.addEventListener("pageshow",t=>{if(!t.persisted)return;const n=e.querySelector("option[selected]")?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}}customElements.define("starlight-lang-select",s);</script> </div> </div> </header> <nav class="sidebar print:hidden astro-vrdttmbt" aria-label="Main"> <starlight-menu-button class="print:hidden astro-jif73yzw"> <button aria-expanded="false" aria-label="Menu" aria-controls="starlight__sidebar" class="sl-flex md:sl-hidden astro-jif73yzw"> <svg aria-hidden="true" class="open-menu astro-jif73yzw astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg> <svg aria-hidden="true" class="close-menu astro-jif73yzw astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg> </button> </starlight-menu-button> <script type="module">class s extends HTMLElement{constructor(){super(),this.btn=this.querySelector("button"),this.btn.addEventListener("click",()=>this.toggleExpanded());const t=this.closest("nav");t&&t.addEventListener("keyup",e=>this.closeOnEscape(e))}setExpanded(t){this.setAttribute("aria-expanded",String(t)),document.body.toggleAttribute("data-mobile-menu-expanded",t)}toggleExpanded(){this.setExpanded(this.getAttribute("aria-expanded")!=="true")}closeOnEscape(t){t.code==="Escape"&&(this.setExpanded(!1),this.btn.focus())}}customElements.define("starlight-menu-button",s);</script>   <div id="starlight__sidebar" class="sidebar-pane astro-vrdttmbt"> <div class="sidebar-content sl-flex astro-vrdttmbt"> <sl-sidebar-state-persist data-hash="0ki28my" class="astro-kku4brbg"> <script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script>  <ul class="top-level astro-3ii7xxms"> <li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="0"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Getting Started</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/getting-started/installation/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Installation</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/getting-started/quickstart/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Quickstart</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/getting-started/comments-and-syntax/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Comments &amp; Syntax</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/getting-started/trilingual-profiles/" aria-current="page" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Language Profiles (en / kn / knu)</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="1"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Data Types</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/types/overview/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Types, Variables &amp; Conversions</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/numbers/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Numbers (int, float &amp; range)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/booleans-and-none/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Booleans &amp; None</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/strings/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Strings (str)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/lists/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Lists (list)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/tuples/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Tuples (tuple)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/sets/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Sets (set)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/types/dictionaries/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Dictionaries (dict)</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="2"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Language Features</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/language/operators/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Operators &amp; Precedence</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/control-flow/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Control Flow</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/functions-and-closures/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Functions &amp; Closures</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/classes-and-objects/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Classes &amp; Objects</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/context-managers-and-files/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Context Managers &amp; File Handling</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/decorators-and-reflection/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Decorators &amp; Reflection</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/errors-and-exceptions/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Errors &amp; Exceptions</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/concurrency/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Concurrency &amp; Shared Memory</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/language/modules-and-projects/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Modules, Projects &amp; Testing</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="3"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Standard Library</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/overview/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Overview</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/files/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.files</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/time/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.time</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/math/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.math</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/collections/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.collections</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/json/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.json</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/tasks/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.tasks</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/testing/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.testing</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/http/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.http</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/process/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.process</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/buffers/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.buffers</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/ffi/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.ffi</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/stdlib/inspect/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.inspect</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="4"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Tooling &amp; Ecosystem</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/tooling/vscode-extension/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">VS Code Extension</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/tooling/cli-and-debugger/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">CLI &amp; Debugger</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/tooling/building-and-targets/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Building Binaries, Shared Libs &amp; FFI</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/tooling/aot-and-benchmarks/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Native AOT &amp; Benchmarks</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/tooling/wasm-playground/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">WASM Playground</span>  </a> </li> </ul>  </details> </li> </ul>   <script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script> </sl-sidebar-state-persist>  <div class="md:sl-hidden"> <div class="mobile-preferences sl-flex astro-wu23bvmt"> <div class="social-icons astro-wu23bvmt"> <div class="kirana-nav-tools astro-2cdhrskx"> <a class="kirana-play-btn astro-2cdhrskx" href="/kiranalang/playground/">▶ Playground</a> <label class="sr-only astro-2cdhrskx" for="kirana-version-select">Documentation version</label> <select id="kirana-version-select" class="kirana-version-select astro-2cdhrskx" aria-label="Documentation version" data-current-base="/kiranalang" data-current-version="v0.5.2"> <option value="/kiranalang/dev" class="astro-2cdhrskx">dev (main)</option> <option value="/kiranalang" selected class="astro-2cdhrskx">v0.5.2 (latest)</option> </select> </div>  <a href="https://github.com/rvanveshana/kiranalang" rel="me" class="sl-flex astro-wy4te6ga"><span class="sr-only astro-wy4te6ga">GitHub</span><svg aria-hidden="true" class="astro-wy4te6ga astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a>  </div> <starlight-theme-select>  <label style="--sl-select-width: 6.25em" class="astro-4yphtoen"> <span class="sr-only astro-4yphtoen">Select theme</span> <svg aria-hidden="true" class="icon label-icon astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg> <select value="auto" autocomplete="off" class="astro-4yphtoen"> <option value="dark" class="astro-4yphtoen">Dark</option><option value="light" class="astro-4yphtoen">Light</option><option value="auto" selected class="astro-4yphtoen">Auto</option> </select> <svg aria-hidden="true" class="icon caret astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label>  </starlight-theme-select>  <script>
+	StarlightThemeProvider.updatePickers();
+</script>   </div>  </div> </div> </div> </nav> <div class="main-frame astro-vrdttmbt">  <script type="module">const a=document.getElementById("starlight__sidebar"),n=a?.querySelector("sl-sidebar-state-persist"),o="sl-sidebar-state",i=()=>{let t=[];const e=n?.dataset.hash||"";try{const s=sessionStorage.getItem(o),r=JSON.parse(s||"{}");Array.isArray(r.open)&&r.hash===e&&(t=r.open)}catch{}return{hash:e,open:t,scroll:a?.scrollTop||0}},c=t=>{try{sessionStorage.setItem(o,JSON.stringify(t))}catch{}},d=()=>c(i()),l=(t,e)=>{const s=i();s.open[e]=t,c(s)};n?.addEventListener("click",t=>{if(!(t.target instanceof Element))return;const e=t.target.closest("summary")?.closest("details");if(!e)return;const s=e.querySelector("sl-sidebar-restore"),r=parseInt(s?.dataset.index||"");isNaN(r)||l(!e.open,r)});addEventListener("visibilitychange",()=>{document.visibilityState==="hidden"&&d()});addEventListener("pageHide",d);</script> <div class="lg:sl-flex astro-67yu43on"> <aside class="right-sidebar-container print:hidden astro-67yu43on"> <div class="right-sidebar astro-67yu43on"> <script type="module" src="/kiranalang/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C181hMzK.js"></script><script type="module" src="/kiranalang/_astro/TableOfContents.astro_astro_type_script_index_0_lang.CKWWgpjV.js"></script><div class="lg:sl-hidden astro-pb3aqygn"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-doynk5tl"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-doynk5tl"><details id="starlight__mobile-toc" class="astro-doynk5tl"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-doynk5tl"><div class="toggle sl-flex astro-doynk5tl">On this page<svg aria-hidden="true" class="caret astro-doynk5tl astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></div><span class="display-current astro-doynk5tl"></span></summary><div class="dropdown astro-doynk5tl"><ul class="isMobile astro-g2bywc46" style="--depth: 0;"> <li class="astro-g2bywc46" style="--depth: 0;"> <a href="#_top" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Overview</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#how-language-profiles-work" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">How Language Profiles Work</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#complete-keyword-reference" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Complete Keyword Reference</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#core-built-in-functions--type-conversions" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Core Built-In Functions &amp; Type Conversions</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#type-annotation-names" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Type Annotation Names</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#built-in-method-names-across-profiles" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Built-In Method Names Across Profiles</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#cross-profile-import-example" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Cross-Profile Import Example</span> </a>  </li> </ul> </div></details></nav></mobile-starlight-toc></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-pb3aqygn"><div class="sl-container astro-pb3aqygn"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-g2bywc46" style="--depth: 0;"> <li class="astro-g2bywc46" style="--depth: 0;"> <a href="#_top" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Overview</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#how-language-profiles-work" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">How Language Profiles Work</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#complete-keyword-reference" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Complete Keyword Reference</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#core-built-in-functions--type-conversions" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Core Built-In Functions &amp; Type Conversions</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#type-annotation-names" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Type Annotation Names</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#built-in-method-names-across-profiles" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Built-In Method Names Across Profiles</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#cross-profile-import-example" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Cross-Profile Import Example</span> </a>  </li> </ul> </nav></starlight-toc></div></div> </div> </aside> <div class="main-pane astro-67yu43on">  <main data-pagefind-body class="astro-bguv2lll" lang="en" dir="ltr">    <div class="content-panel astro-7nkwcw3z"> <div class="sl-container astro-7nkwcw3z"> <h1 id="_top" class="astro-j6tvhyss">Language Profiles (en / kn / knu)</h1>  </div> </div>  <div class="content-panel astro-7nkwcw3z"> <div class="sl-container astro-7nkwcw3z"> <div class="sl-markdown-content"> <div class="sl-heading-wrapper level-h2"><h2 id="how-language-profiles-work">How Language Profiles Work</h2><a class="sl-anchor-link" href="#how-language-profiles-work"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “How Language Profiles Work”</span></a></div>
+<p>KiranaLang supports <strong>three first-class syntax profiles</strong>:</p>
+<table>
+<thead>
+<tr>
+<th align="left">Profile</th>
+<th align="left">Header Directive</th>
+<th align="left">CLI Override</th>
+<th align="left">Style</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left"><strong>English</strong> <em>(default)</em></td>
+<td align="left"><code dir="auto"># kirana: language=en</code></td>
+<td align="left"><code dir="auto">--lang en</code></td>
+<td align="left">Familiar Pythonic English keywords</td>
+</tr>
+<tr>
+<td align="left"><strong>Kanglish</strong></td>
+<td align="left"><code dir="auto"># kirana: language=kn</code></td>
+<td align="left"><code dir="auto">--lang kn</code></td>
+<td align="left">Romanized Kannada keywords in ASCII</td>
+</tr>
+<tr>
+<td align="left"><strong>Kannada Unicode</strong></td>
+<td align="left"><code dir="auto"># kirana: language=knu</code></td>
+<td align="left"><code dir="auto">--lang knu</code></td>
+<td align="left">Native Kannada script (<code dir="auto">ಕನ್ನಡ</code>) keywords</td>
+</tr>
+</tbody>
+</table>
+<p>Every profile has <strong>100% feature parity</strong> and identical runtime performance:</p>
+<ul>
+<li><strong>Single profile per file</strong>: Mixing keywords from two profiles in the same file is rejected with a clear diagnostic so codebases stay consistent.</li>
+<li><strong>Seamless cross-profile imports</strong>: A Kannada Unicode (<code dir="auto">knu</code>) file can import an English (<code dir="auto">en</code>) library (including all <code dir="auto">kirana.*</code> standard library modules), and an English file can import a Kanglish (<code dir="auto">kn</code>) module.</li>
+<li><strong>Profile-isolated autocomplete</strong>: Both the VS Code extension and the Web Playground automatically detect the active file’s profile and suggest only keywords and methods belonging to that profile.</li>
+</ul>
+<hr>
+<div class="sl-heading-wrapper level-h2"><h2 id="complete-keyword-reference">Complete Keyword Reference</h2><a class="sl-anchor-link" href="#complete-keyword-reference"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Complete Keyword Reference”</span></a></div>
+<table>
+<thead>
+<tr>
+<th align="left">Concept</th>
+<th align="left">English (<code dir="auto">en</code>)</th>
+<th align="left">Kanglish (<code dir="auto">kn</code>)</th>
+<th align="left">Kannada Unicode (<code dir="auto">knu</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Conditional</td>
+<td align="left"><code dir="auto">if</code>, <code dir="auto">elif</code>, <code dir="auto">else</code></td>
+<td align="left"><code dir="auto">adre</code>, <code dir="auto">inadre</code>, <code dir="auto">illa</code></td>
+<td align="left"><code dir="auto">ಆದರೆ</code>, <code dir="auto">ಇಲ್ಲದಿದ್ದರೆ</code>, <code dir="auto">ಇಲ್ಲ</code></td>
+</tr>
+<tr>
+<td align="left">Loops</td>
+<td align="left"><code dir="auto">while</code>, <code dir="auto">for</code></td>
+<td align="left"><code dir="auto">vargu</code>, <code dir="auto">prati</code></td>
+<td align="left"><code dir="auto">ವರೆಗೆ</code>, <code dir="auto">ಪ್ರತಿ</code></td>
+</tr>
+<tr>
+<td align="left">Loop control</td>
+<td align="left"><code dir="auto">break</code>, <code dir="auto">continue</code>, <code dir="auto">pass</code></td>
+<td align="left"><code dir="auto">nillu</code>, <code dir="auto">munde</code>, <code dir="auto">bidu</code></td>
+<td align="left"><code dir="auto">ನಿಲ್ಲು</code>, <code dir="auto">ಮುಂದೆ</code>, <code dir="auto">ಬಿಡು</code></td>
+</tr>
+<tr>
+<td align="left">Function</td>
+<td align="left"><code dir="auto">def</code>, <code dir="auto">fn</code>, <code dir="auto">function</code></td>
+<td align="left"><code dir="auto">kriya</code></td>
+<td align="left"><code dir="auto">ಕ್ರಿಯೆ</code></td>
+</tr>
+<tr>
+<td align="left">Return / Yield</td>
+<td align="left"><code dir="auto">return</code>, <code dir="auto">yield</code></td>
+<td align="left"><code dir="auto">kodu</code>, <code dir="auto">taru</code></td>
+<td align="left"><code dir="auto">ಕೊಡು</code>, <code dir="auto">ತರು</code></td>
+</tr>
+<tr>
+<td align="left">Concurrency</td>
+<td align="left"><code dir="auto">async</code>, <code dir="auto">spawn</code>, <code dir="auto">await</code>, <code dir="auto">wait</code></td>
+<td align="left"><code dir="auto">asama</code>, <code dir="auto">horabidu</code>, <code dir="auto">kaayu</code></td>
+<td align="left"><code dir="auto">ಅಸಮ</code>, <code dir="auto">ಹೊರಬಿಡು</code>, <code dir="auto">ಕಾಯು</code></td>
+</tr>
+<tr>
+<td align="left">Exceptions</td>
+<td align="left"><code dir="auto">try</code>, <code dir="auto">except</code>, <code dir="auto">finally</code>, <code dir="auto">raise</code></td>
+<td align="left"><code dir="auto">nodu</code>, <code dir="auto">tappu</code>, <code dir="auto">kone</code>, <code dir="auto">yese</code></td>
+<td align="left"><code dir="auto">ನೋಡು</code>, <code dir="auto">ತಪ್ಪು</code>, <code dir="auto">ಕೊನೆ</code>, <code dir="auto">ಎಸೆ</code></td>
+</tr>
+<tr>
+<td align="left">Imports</td>
+<td align="left"><code dir="auto">import</code>, <code dir="auto">from</code>, <code dir="auto">as</code></td>
+<td align="left"><code dir="auto">tago</code>, <code dir="auto">inda</code>, <code dir="auto">aagi</code></td>
+<td align="left"><code dir="auto">ತಗೋ</code>, <code dir="auto">ಇಂದ</code>, <code dir="auto">ಆಗಿ</code></td>
+</tr>
+<tr>
+<td align="left">Context manager</td>
+<td align="left"><code dir="auto">with</code>, <code dir="auto">as</code></td>
+<td align="left"><code dir="auto">jote</code>, <code dir="auto">aagi</code></td>
+<td align="left"><code dir="auto">ಜೊತೆ</code>, <code dir="auto">ಆಗಿ</code></td>
+</tr>
+<tr>
+<td align="left">Boolean literals</td>
+<td align="left"><code dir="auto">true</code>, <code dir="auto">false</code></td>
+<td align="left"><code dir="auto">houdu</code>, <code dir="auto">sullu</code> <em>(or <code dir="auto">true</code>/<code dir="auto">false</code>)</em></td>
+<td align="left"><code dir="auto">ಸರಿ</code>, <code dir="auto">ಸುಳ್ಳು</code></td>
+</tr>
+<tr>
+<td align="left">Null literal</td>
+<td align="left"><code dir="auto">none</code></td>
+<td align="left"><code dir="auto">shunya</code> <em>(or <code dir="auto">none</code>)</em></td>
+<td align="left"><code dir="auto">ಶೂನ್ಯ</code></td>
+</tr>
+<tr>
+<td align="left">Logical operators</td>
+<td align="left"><code dir="auto">and</code>, <code dir="auto">or</code>, <code dir="auto">not</code></td>
+<td align="left"><code dir="auto">mattu</code>, <code dir="auto">athva</code>, <code dir="auto">alla</code></td>
+<td align="left"><code dir="auto">ಮತ್ತು</code>, <code dir="auto">ಅಥವಾ</code>, <code dir="auto">ಅಲ್ಲ</code></td>
+</tr>
+<tr>
+<td align="left">Membership / Identity</td>
+<td align="left"><code dir="auto">in</code>, <code dir="auto">is</code></td>
+<td align="left"><code dir="auto">alli</code>, <code dir="auto">ide</code></td>
+<td align="left"><code dir="auto">ಅಲ್ಲಿ</code>, <code dir="auto">ಇದೆ</code></td>
+</tr>
+<tr>
+<td align="left">Classes</td>
+<td align="left"><code dir="auto">class</code></td>
+<td align="left"><code dir="auto">roopa</code></td>
+<td align="left"><code dir="auto">ರೂಪ</code></td>
+</tr>
+<tr>
+<td align="left">Instance receiver</td>
+<td align="left"><code dir="auto">self</code></td>
+<td align="left"><code dir="auto">tanna</code></td>
+<td align="left"><code dir="auto">ತನ್ನ</code></td>
+</tr>
+<tr>
+<td align="left">Base class call</td>
+<td align="left"><code dir="auto">super</code></td>
+<td align="left"><code dir="auto">guru</code></td>
+<td align="left"><code dir="auto">super</code></td>
+</tr>
+<tr>
+<td align="left">Visibility</td>
+<td align="left"><code dir="auto">public</code>, <code dir="auto">private</code>, <code dir="auto">protected</code>, <code dir="auto">internal</code></td>
+<td align="left"><code dir="auto">saarva</code>, <code dir="auto">swanta</code>, <code dir="auto">vansha</code>, <code dir="auto">olage</code></td>
+<td align="left"><code dir="auto">ಸಾರ್ವ</code>, <code dir="auto">ಸ್ವಂತ</code>, <code dir="auto">ವಂಶ</code>, <code dir="auto">ಒಳಗೆ</code></td>
+</tr>
+<tr>
+<td align="left">Global scope</td>
+<td align="left"><code dir="auto">global</code></td>
+<td align="left"><code dir="auto">ella</code></td>
+<td align="left"><code dir="auto">ಎಲ್ಲ</code></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<div class="sl-heading-wrapper level-h2"><h2 id="core-built-in-functions--type-conversions">Core Built-In Functions &#x26; Type Conversions</h2><a class="sl-anchor-link" href="#core-built-in-functions--type-conversions"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Core Built-In Functions &#x26; Type Conversions”</span></a></div>
+<table>
+<thead>
+<tr>
+<th align="left">Purpose</th>
+<th align="left">English (<code dir="auto">en</code>)</th>
+<th align="left">Kanglish (<code dir="auto">kn</code>)</th>
+<th align="left">Kannada Unicode (<code dir="auto">knu</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Print to stdout</td>
+<td align="left"><code dir="auto">print(x)</code></td>
+<td align="left"><code dir="auto">mudrisu(x)</code></td>
+<td align="left"><code dir="auto">ಮುದ್ರಿಸು(x)</code></td>
+</tr>
+<tr>
+<td align="left">Runtime type name</td>
+<td align="left"><code dir="auto">type(x)</code></td>
+<td align="left"><code dir="auto">vidha(x)</code></td>
+<td align="left"><code dir="auto">ವಿಧ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Sleep milliseconds</td>
+<td align="left"><code dir="auto">sleep(ms)</code></td>
+<td align="left"><code dir="auto">malagu(ms)</code></td>
+<td align="left"><code dir="auto">ಮಲಗು(ms)</code></td>
+</tr>
+<tr>
+<td align="left">Integer sequence</td>
+<td align="left"><code dir="auto">range(...)</code></td>
+<td align="left"><code dir="auto">shreni(...)</code></td>
+<td align="left"><code dir="auto">ಶ್ರೇಣಿ(...)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to integer</td>
+<td align="left"><code dir="auto">int(x)</code></td>
+<td align="left"><code dir="auto">sankhye(x)</code></td>
+<td align="left"><code dir="auto">ಸಂಖ್ಯೆ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to float</td>
+<td align="left"><code dir="auto">float(x)</code></td>
+<td align="left"><code dir="auto">dashamsha(x)</code></td>
+<td align="left"><code dir="auto">ದಶಾಂಶ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to string</td>
+<td align="left"><code dir="auto">str(x)</code></td>
+<td align="left"><code dir="auto">padya(x)</code></td>
+<td align="left"><code dir="auto">ಪಠ್ಯ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to boolean</td>
+<td align="left"><code dir="auto">bool(x)</code></td>
+<td align="left"><code dir="auto">tarka(x)</code></td>
+<td align="left"><code dir="auto">ತರ್ಕ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to list</td>
+<td align="left"><code dir="auto">list(x)</code></td>
+<td align="left"><code dir="auto">patti(x)</code></td>
+<td align="left"><code dir="auto">ಪಟ್ಟಿ(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to tuple</td>
+<td align="left"><code dir="auto">tuple(x)</code></td>
+<td align="left"><code dir="auto">tuple(x)</code></td>
+<td align="left"><code dir="auto">tuple(x)</code></td>
+</tr>
+<tr>
+<td align="left">Convert to set</td>
+<td align="left"><code dir="auto">set(x)</code></td>
+<td align="left"><code dir="auto">gumpu(x)</code></td>
+<td align="left"><code dir="auto">ಗುಂಪು(x)</code></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<div class="sl-heading-wrapper level-h2"><h2 id="type-annotation-names">Type Annotation Names</h2><a class="sl-anchor-link" href="#type-annotation-names"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Type Annotation Names”</span></a></div>
+<table>
+<thead>
+<tr>
+<th align="left">Type</th>
+<th align="left">English (<code dir="auto">en</code>)</th>
+<th align="left">Kanglish (<code dir="auto">kn</code>)</th>
+<th align="left">Kannada Unicode (<code dir="auto">knu</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Integer</td>
+<td align="left"><code dir="auto">int</code> / <code dir="auto">integer</code></td>
+<td align="left"><code dir="auto">sankhye</code></td>
+<td align="left"><code dir="auto">ಸಂಖ್ಯೆ</code></td>
+</tr>
+<tr>
+<td align="left">Float</td>
+<td align="left"><code dir="auto">float</code></td>
+<td align="left"><code dir="auto">dashamsha</code></td>
+<td align="left"><code dir="auto">ದಶಾಂಶ</code></td>
+</tr>
+<tr>
+<td align="left">String</td>
+<td align="left"><code dir="auto">str</code> / <code dir="auto">string</code></td>
+<td align="left"><code dir="auto">padya</code></td>
+<td align="left"><code dir="auto">ಪಠ್ಯ</code></td>
+</tr>
+<tr>
+<td align="left">Boolean</td>
+<td align="left"><code dir="auto">bool</code> / <code dir="auto">boolean</code></td>
+<td align="left"><code dir="auto">tarka</code></td>
+<td align="left"><code dir="auto">ತರ್ಕ</code></td>
+</tr>
+<tr>
+<td align="left">None</td>
+<td align="left"><code dir="auto">none</code></td>
+<td align="left"><code dir="auto">shunya</code></td>
+<td align="left"><code dir="auto">ಶೂನ್ಯ</code></td>
+</tr>
+<tr>
+<td align="left">Dynamic</td>
+<td align="left"><code dir="auto">dynamic</code></td>
+<td align="left"><code dir="auto">dinamika</code></td>
+<td align="left"><code dir="auto">dynamic</code></td>
+</tr>
+<tr>
+<td align="left">Function</td>
+<td align="left"><code dir="auto">function</code></td>
+<td align="left"><code dir="auto">kriya</code></td>
+<td align="left"><code dir="auto">ಕ್ರಿಯೆ</code></td>
+</tr>
+<tr>
+<td align="left">Collections</td>
+<td align="left"><code dir="auto">list</code>, <code dir="auto">tuple</code>, <code dir="auto">set</code>, <code dir="auto">dict</code></td>
+<td align="left"><code dir="auto">patti</code>, <code dir="auto">tuple</code>, <code dir="auto">gumpu</code>, <code dir="auto">dict</code></td>
+<td align="left"><code dir="auto">ಪಟ್ಟಿ</code>, <code dir="auto">tuple</code>, <code dir="auto">ಗುಂಪು</code>, <code dir="auto">dict</code></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<div class="sl-heading-wrapper level-h2"><h2 id="built-in-method-names-across-profiles">Built-In Method Names Across Profiles</h2><a class="sl-anchor-link" href="#built-in-method-names-across-profiles"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Built-In Method Names Across Profiles”</span></a></div>
+<table>
+<thead>
+<tr>
+<th align="left">Operation</th>
+<th align="left">English (<code dir="auto">en</code>)</th>
+<th align="left">Kanglish (<code dir="auto">kn</code>)</th>
+<th align="left">Kannada Unicode (<code dir="auto">knu</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Length</td>
+<td align="left"><code dir="auto">.length()</code></td>
+<td align="left"><code dir="auto">.gatra()</code></td>
+<td align="left"><code dir="auto">.ಗಾತ್ರ()</code></td>
+</tr>
+<tr>
+<td align="left">Count</td>
+<td align="left"><code dir="auto">.count()</code></td>
+<td align="left"><code dir="auto">.enisu()</code></td>
+<td align="left"><code dir="auto">.ಎಣಿಸು()</code></td>
+</tr>
+<tr>
+<td align="left">Lowercase / Uppercase</td>
+<td align="left"><code dir="auto">.lower()</code>, <code dir="auto">.upper()</code></td>
+<td align="left"><code dir="auto">.chikku()</code>, <code dir="auto">.doddu()</code></td>
+<td align="left"><code dir="auto">.ಚಿಕ್ಕದು()</code>, <code dir="auto">.ದೊಡ್ಡದು()</code></td>
+</tr>
+<tr>
+<td align="left">Trim whitespace</td>
+<td align="left"><code dir="auto">.strip()</code></td>
+<td align="left"><code dir="auto">.kadi()</code></td>
+<td align="left"><code dir="auto">.ಕಡಿ()</code></td>
+</tr>
+<tr>
+<td align="left">Find / Replace</td>
+<td align="left"><code dir="auto">.find(s)</code>, <code dir="auto">.replace(a, b)</code></td>
+<td align="left"><code dir="auto">.huduk(s)</code>, <code dir="auto">.badla(a, b)</code></td>
+<td align="left"><code dir="auto">.ಹುಡುಕು(s)</code>, <code dir="auto">.ಬದಲಿಸು(a, b)</code></td>
+</tr>
+<tr>
+<td align="left">Split / Join</td>
+<td align="left"><code dir="auto">.split(sep)</code>, <code dir="auto">.join(xs)</code></td>
+<td align="left"><code dir="auto">.ode(sep)</code>, <code dir="auto">.jote(xs)</code></td>
+<td align="left"><code dir="auto">.ಒಡೆ(sep)</code>, <code dir="auto">.ಜೊತೆ(xs)</code></td>
+</tr>
+<tr>
+<td align="left">Append / Insert</td>
+<td align="left"><code dir="auto">.append(v)</code>, <code dir="auto">.insert(i, v)</code></td>
+<td align="left"><code dir="auto">.serisu(v)</code>, <code dir="auto">.haku(i, v)</code></td>
+<td align="left"><code dir="auto">.ಸೇರಿಸು(v)</code>, <code dir="auto">.ಹಾಕು(i, v)</code></td>
+</tr>
+<tr>
+<td align="left">Remove / Pop / Clear</td>
+<td align="left"><code dir="auto">.remove(v)</code>, <code dir="auto">.pop()</code>, <code dir="auto">.clear()</code></td>
+<td align="left"><code dir="auto">.tegi(v)</code>, <code dir="auto">.kithu()</code>, <code dir="auto">.khaali()</code></td>
+<td align="left"><code dir="auto">.ತೆಗೆ(v)</code>, <code dir="auto">.ಕಿತ್ತು()</code>, <code dir="auto">.ಖಾಲಿ()</code></td>
+</tr>
+<tr>
+<td align="left">Contains</td>
+<td align="left"><code dir="auto">.contains(v)</code></td>
+<td align="left"><code dir="auto">.olagide(v)</code></td>
+<td align="left"><code dir="auto">.ಒಳಗಿದೆ(v)</code></td>
+</tr>
+<tr>
+<td align="left">Reverse / Sort</td>
+<td align="left"><code dir="auto">.reverse()</code>, <code dir="auto">.sort()</code></td>
+<td align="left"><code dir="auto">.ultha()</code>, <code dir="auto">.jodisu()</code></td>
+<td align="left"><code dir="auto">.ಉಲ್ಟಾ()</code>, <code dir="auto">.ಜೋಡಿಸು()</code></td>
+</tr>
+<tr>
+<td align="left">Dict get / update</td>
+<td align="left"><code dir="auto">.get(k)</code>, <code dir="auto">.update(k, v)</code></td>
+<td align="left"><code dir="auto">.tago(k)</code>, <code dir="auto">.badala(k, v)</code></td>
+<td align="left"><code dir="auto">.ತಗೋ(k)</code>, <code dir="auto">.ನವೀಕರಿಸು(k, v)</code></td>
+</tr>
+<tr>
+<td align="left">Dict keys / values / items</td>
+<td align="left"><code dir="auto">.keys()</code>, <code dir="auto">.values()</code>, <code dir="auto">.items()</code></td>
+<td align="left"><code dir="auto">.kili()</code>, <code dir="auto">.bele()</code>, <code dir="auto">.jodi()</code></td>
+<td align="left"><code dir="auto">.ಕೀಲಿ()</code>, <code dir="auto">.ಬೆಲೆ()</code>, <code dir="auto">.ಜೋಡಿ()</code></td>
+</tr>
+<tr>
+<td align="left">Set algebra</td>
+<td align="left"><code dir="auto">.union(s)</code>, <code dir="auto">.intersection(s)</code>, <code dir="auto">.difference(s)</code></td>
+<td align="left"><code dir="auto">.koodu(s)</code>, <code dir="auto">.ondu(s)</code>, <code dir="auto">.bere(s)</code></td>
+<td align="left"><code dir="auto">.ಕೂಡು(s)</code>, <code dir="auto">.ಒಂದು(s)</code>, <code dir="auto">.ಬೇರೆ(s)</code></td>
+</tr>
+</tbody>
+</table>
+<hr>
+<div class="sl-heading-wrapper level-h2"><h2 id="cross-profile-import-example">Cross-Profile Import Example</h2><a class="sl-anchor-link" href="#cross-profile-import-example"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Cross-Profile Import Example”</span></a></div>
+<p>A Kannada Unicode program importing the English <code dir="auto">kirana.math</code> standard library:</p>
+<div class="expressive-code"><link rel="stylesheet" href="/kiranalang/_astro/ec.v4551.css"><script type="module" src="/kiranalang/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="kirana"><code><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># kirana: language=knu</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">kirana.math </span><span style="--0:#C792EA;--1:#8844AE">ಇಂದ</span><span style="--0:#D6DEEB;--1:#403F53"> gcd, pow_int </span><span style="--0:#C792EA;--1:#8844AE">ತಗೋ</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">ಮುದ್ರಿಸು</span><span style="--0:#D6DEEB;--1:#403F53">(gcd(</span><span style="--0:#F78C6C;--1:#AA0982">48</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#F78C6C;--1:#AA0982">18</span><span style="--0:#D6DEEB;--1:#403F53">))       </span><span style="--0:#919F9F;--1:#5F636F"># 6</span></div></div><div class="ec-line"><div class="code"><span style="--0:#C5E478;--1:#3B61B0">ಮುದ್ರಿಸು</span><span style="--0:#D6DEEB;--1:#403F53">(pow_int(</span><span style="--0:#F78C6C;--1:#AA0982">2</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#F78C6C;--1:#AA0982">10</span><span style="--0:#D6DEEB;--1:#403F53">))    </span><span style="--0:#919F9F;--1:#5F636F"># 1024</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="# kirana: language=knukirana.math ಇಂದ gcd, pow_int ತಗೋಮುದ್ರಿಸು(gcd(48, 18))       # 6ಮುದ್ರಿಸು(pow_int(2, 10))    # 1024"><div></div></button></div></figure></div> </div> <footer class="sl-flex astro-3yyafb3n"> <div class="meta sl-flex astro-3yyafb3n"> <a href="https://github.com/rvanveshana/kiranalang/edit/main/website/src/content/docs/getting-started/trilingual-profiles.mdx" class="sl-flex print:hidden astro-eez2twj6"><svg aria-hidden="true" class="astro-eez2twj6 astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a>  </div> <div class="pagination-links print:hidden astro-u2l5gyhi" dir="ltr"> <a href="/kiranalang/getting-started/comments-and-syntax/" rel="prev" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg> <span class="astro-u2l5gyhi"> Previous <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">Comments &amp; Syntax</span> </span> </a> <a href="/kiranalang/types/overview/" rel="next" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg> <span class="astro-u2l5gyhi"> Next <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">Types, Variables &amp; Conversions</span> </span> </a> </div>   </footer>  </div> </div>   </main> </div> </div>  </div> </div>  </body></html>
