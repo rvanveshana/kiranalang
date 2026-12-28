@@ -9,11 +9,13 @@ KiranaLang runs directly in modern web browsers via WebAssembly with zero server
 
 ## Playground Features
 
+- **Non-Blocking Web Worker Execution & Live Status**: Code compiles and executes in a dedicated background Web Worker so the editor stays 100% responsive—complete with a live status indicator, elapsed timer, **■ Stop** button to cancel long-running or infinite loops, and a timestamped **Live Execution Log**.
+- **Automatic Workspace Persistence**: All files, edits, active tab, and language profile are automatically saved to browser storage (`localStorage`) so your code survives page refreshes. Click **↺ Reset** anytime to restore a preset.
 - **Dedicated KiranaLang Syntax Highlighter**: Highlights English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) keywords, type annotations, decorators, raw strings, triple-quoted strings, and f-strings.
 - **Profile-Isolated Autocomplete**: Press `Ctrl+Space` (or type) to get keyword, built-in, conversion, and method suggestions strictly matching your active language profile (`en`, `kn`, or `knu`)—profiles are never mixed.
 - **Smart Auto-Indentation**: Pressing `Enter` preserves your current indentation and automatically indents 4 spaces after lines ending with `:` (ignoring trailing `# comments`) or opening brackets.
 - **Mobile-Friendly Layout**: On phones and narrow screens, the playground switches to a clean **Editor / Output** tab view (automatically showing Output when you tap **▶ Run**), touch-friendly controls, scrollable file tabs, and a quick-key bar (`Tab`, `Dedent`, `:`, `()`, `[]`, `{}`, `""`, `#`).
-- **Live Inline Diagnostics**: As you type, the playground runs fast client-side checking and underlines syntax, type, and compile errors in red directly on the offending token with hover fix notes.
+- **Live Inline Diagnostics**: As you type, the playground runs fast client-side checking in the background worker and underlines syntax, type, and compile errors in red directly on the offending token with hover fix hints.
 - **Multi-File Projects**: Click **+ New File** in the tab bar to create local modules (for example `utils/math_extra.krn`) and import them from `main.krn` (`from utils.math_extra import ...`).
 - **Shareable URLs**: Click **🔗 Share** to encode single-file or multi-file projects into a shareable browser link.
 
