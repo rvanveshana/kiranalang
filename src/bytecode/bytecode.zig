@@ -21,6 +21,7 @@ pub const FunctionInfo = struct {
     defaults: [64]?i64 = @splat(null),
     param_names: [64][]const u8 = @splat(""),
     param_types: [64][]const u8 = @splat("dynamic"),
+    local_names: [][]const u8 = &.{},
     return_type: []const u8 = "dynamic",
     capture_count: usize = 0,
     resumable: bool = false,
@@ -84,6 +85,7 @@ pub const Chunk = struct {
     classes: std.ArrayListUnmanaged(ClassInfo) = .empty,
     methods: std.ArrayListUnmanaged(MethodInfo) = .empty,
     captures: std.ArrayListUnmanaged(CaptureInfo) = .empty,
+    top_level_locals: std.ArrayListUnmanaged([]const u8) = .empty,
     allocator: std.mem.Allocator,
     current_location: SourceLocation = .{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 },
 
@@ -99,10 +101,16 @@ pub const Chunk = struct {
         self.floats.deinit(self.allocator);
         self.source_map.deinit(self.allocator);
         self.root_map.deinit(self.allocator);
+        for (self.functions.items) |func| {
+            for (func.local_names) |name| self.allocator.free(name);
+            if (func.local_names.len > 0) self.allocator.free(func.local_names);
+        }
         self.functions.deinit(self.allocator);
         self.classes.deinit(self.allocator);
         self.methods.deinit(self.allocator);
         self.captures.deinit(self.allocator);
+        for (self.top_level_locals.items) |name| self.allocator.free(name);
+        self.top_level_locals.deinit(self.allocator);
     }
 
     pub fn emit(self: *Chunk, instruction: Instruction) !void {

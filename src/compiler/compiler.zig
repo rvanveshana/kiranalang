@@ -185,6 +185,11 @@ pub const Compiler = struct {
         self.ast_state.finalizers = &finalizers;
         defer self.ast_state.finalizers = null;
         try self.compileAstTopLevel(&chunk, module, &names, &function_statements, &loops, &break_targets);
+        for (names.items) |local_name| {
+            const duped = try self.allocator.dupe(u8, local_name);
+            errdefer self.allocator.free(duped);
+            try chunk.top_level_locals.append(self.allocator, duped);
+        }
         try chunk.emit(.{ .op = .halt });
         for (function_statements.items, 0..) |statement_index, function_index| {
             const function = module.statements.items[statement_index].kind.function;
@@ -207,6 +212,19 @@ pub const Compiler = struct {
             self.ast_state.return_type = function.return_type;
             self.ast_state.active_captures = function_captures.items[function_index].captures[0..function_captures.items[function_index].capture_count];
             try self.compileAstStatements(&chunk, module, function.body_first, function.body_count, &function_names, true, &loops, &break_targets);
+            if (function_names.items.len > 0) {
+                const duped = try self.allocator.alloc([]const u8, function_names.items.len);
+                var filled: usize = 0;
+                errdefer {
+                    for (duped[0..filled]) |n| self.allocator.free(n);
+                    self.allocator.free(duped);
+                }
+                for (function_names.items, 0..) |local_name, li| {
+                    duped[li] = try self.allocator.dupe(u8, local_name);
+                    filled += 1;
+                }
+                chunk.functions.items[function_index].local_names = duped;
+            }
             for (chunk.code.items[chunk.functions.items[function_index].entry..]) |instruction| {
                 if (instruction.op == .suspend_point) chunk.functions.items[function_index].suspension_count += 1;
             }
