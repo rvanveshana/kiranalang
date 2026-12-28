@@ -54,7 +54,7 @@ pub fn toBool(vm: anytype, val: Value) Value {
     return Value.fromBool(val.truthy());
 }
 
-fn formatValueInto(vm: anytype, out: *std.ArrayListUnmanaged(u8), val: Value, depth: usize) Error!void {
+pub fn formatValueInto(vm: anytype, out: *std.ArrayListUnmanaged(u8), val: Value, depth: usize) Error!void {
     if (depth > 32) {
         out.appendSlice(vm.allocator, "...") catch return error.OutOfMemory;
         return;

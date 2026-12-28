@@ -91,6 +91,24 @@ try {
         Assert-Result (Invoke-Kirana @('run', $fixture)) 1 $case.Error $case.Name
     }
 
+    # Verify generic container element type enforcement, multi-arg print, list printing, and no spurious output
+    $badList = Write-Fixture 'bad_list_type.krn' "tags: list[str] = [1, 3, `"strange`"]`n"
+    Assert-Result (Invoke-Kirana @('check', $badList)) 1 'TypeError' 'Generic list[str] rejects int element'
+    $badDict = Write-Fixture 'bad_dict_type.krn' "scores: dict[str, int] = {`"a`": `"oops`"}`n"
+    Assert-Result (Invoke-Kirana @('check', $badDict)) 1 'TypeError' 'Generic dict[str, int] rejects str value'
+    $multiPrint = Write-Fixture 'multi_print.krn' "xs = [1, 2, 3]`nprint(xs)`nprint(42, type(42))`n"
+    $mpRes = Invoke-Kirana @('run', $multiPrint)
+    if ($mpRes.Code -ne 0 -or !$mpRes.Output.Contains('[1, 2, 3]') -or !$mpRes.Output.Contains('42 int')) {
+        throw "Multi-arg print & list formatting failed (exit $($mpRes.Code)): $($mpRes.Output)"
+    }
+    $passed++
+    $silent = Write-Fixture 'silent_assign.krn' "token: str | int = 404`n"
+    $silentRes = Invoke-Kirana @('run', $silent)
+    if ($silentRes.Code -ne 0 -or $silentRes.Output.Trim().Length -ne 0) {
+        throw "Script without print() must produce empty output, got: [$($silentRes.Output)]"
+    }
+    $passed++
+
     # Run all KiranaLang-native test suites (`tests/language/*.krn`)
     $langTests = @(Get-ChildItem -LiteralPath (Join-Path $workspace 'tests/language') -Filter '*.krn' | Sort-Object FullName)
     foreach ($suite in $langTests) {

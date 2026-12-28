@@ -131,10 +131,29 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 const name = module.expressions.items[call.callee].kind.name;
                 if (try builtins.hostCall(Error, self, chunk, module, name, call, names, expression)) return;
                 if (builtins.isPrint(language, name)) {
-                    if (call.arg_count != 1) return error.ArgumentCountMismatch;
-                    try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
+                    if (call.keyword_count != 0) return error.UnexpectedKeywordArgument;
+                    if (call.arg_count == 0) {
+                        const empty_idx = try chunk.addString("\"\"");
+                        try chunk.emit(.{ .op = .make_string, .operand = @intCast(empty_idx) });
+                    } else if (call.arg_count == 1) {
+                        try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
+                    } else {
+                        const space_idx = try chunk.addString("\" \"");
+                        const args = module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+                        for (args, 0..) |arg_id, ai| {
+                            try expression(Error, self, chunk, module, arg_id, names);
+                            try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.conv_str)) * 256 + 1 });
+                            if (ai > 0) {
+                                try chunk.emit(.{ .op = .add });
+                            }
+                            if (ai + 1 < args.len) {
+                                try chunk.emit(.{ .op = .make_string, .operand = @intCast(space_idx) });
+                                try chunk.emit(.{ .op = .add });
+                            }
+                        }
+                    }
                     try chunk.emit(.{ .op = .print });
-                    try chunk.emit(.{ .op = .constant, .operand = 0 });
+                    try chunk.emit(.{ .op = .none_value });
                     return;
                 }
                 if (builtins.isType(language, name)) {

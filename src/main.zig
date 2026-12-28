@@ -429,7 +429,7 @@ pub fn main(init: std.process.Init) !void {
         };
         profile.end(.execute);
         profile.report(&vm, pipeline.timings);
-        if (!vm.pub_printed) writeStdout(init.io, "{d}\n", .{result});
+        _ = result;
         return;
     }
     unreachable;

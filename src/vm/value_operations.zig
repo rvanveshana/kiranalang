@@ -1,6 +1,5 @@
 const collections = @import("kirana_vm_collections");
 const object_storage = @import("object_storage.zig");
-const type_helpers = @import("type_helpers.zig");
 const value_runtime = @import("value_runtime.zig");
 
 pub fn length(comptime Error: type, self: anytype) Error!void {
@@ -45,5 +44,40 @@ pub fn iterable(comptime Error: type, self: anytype) Error!void {
 pub fn typeQuery(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top == 0) return error.StackUnderflow;
     const value = self.stack[self.stack_top - 1];
-    self.stack[self.stack_top - 1] = try value_runtime.integer(@backingInt(type_helpers.classify(value)));
+    const type_name: []const u8 = if (value.isNil())
+        "none"
+    else if (value.isBool())
+        "bool"
+    else if (value.isInt())
+        "int"
+    else if (value.isFloat())
+        "float"
+    else if (value.handleKind()) |kind| switch (kind) {
+        .string => "str",
+        .array => "list",
+        .tuple => "tuple",
+        .set => "set",
+        .dictionary => "dict",
+        .function, .closure => "function",
+        .buffer => "buffer",
+        .exception => "exception",
+        .instance => blk: {
+            const slot = value.handleIndex() orelse break :blk "object";
+            if (slot < self.instance_count) {
+                if (self.active_chunk) |chunk| {
+                    const cls_idx = self.instances[slot].class_index;
+                    if (cls_idx < chunk.classes.items.len) {
+                        const raw = chunk.classes.items[cls_idx].name;
+                        if (@import("std").mem.startsWith(u8, raw, "@m")) {
+                            if (@import("std").mem.indexOfScalar(u8, raw, ':')) |c| break :blk raw[c + 1 ..];
+                        }
+                        break :blk raw;
+                    }
+                }
+            }
+            break :blk "object";
+        },
+        else => "object",
+    } else "object";
+    self.stack[self.stack_top - 1] = try @import("state_helpers.zig").internString(self, type_name);
 }

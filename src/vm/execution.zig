@@ -514,20 +514,26 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                     if (self.stack_top == 0) return error.StackUnderflow;
                     const value = self.stack[self.stack_top - 1];
                     self.stack_top -= 1;
+                    var tmp: [64]u8 = undefined;
+                    var owned_buf: std.ArrayListUnmanaged(u8) = .empty;
+                    defer owned_buf.deinit(self.allocator);
+                    const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
+                        const slot = value.handleIndex().?;
+                        if (slot >= self.strings.items.len) return error.InvalidInstruction;
+                        break :blk_s self.strings.items[slot].bytes;
+                    } else if (value.isInt())
+                        std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
+                    else if (value.isBool())
+                        (if (value.asBool()) "true" else "false")
+                    else if (value.isFloat())
+                        std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
+                    else if (value.isNil())
+                        "none"
+                    else blk_f: {
+                        try @import("conversions.zig").formatValueInto(self, &owned_buf, value, 0);
+                        break :blk_f owned_buf.items;
+                    };
                     if (self.output_buffer != null or self.output_hook != null) {
-                        var tmp: [64]u8 = undefined;
-                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
-                            const slot = value.handleIndex().?;
-                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                            break :blk_s self.strings.items[slot].bytes;
-                        } else if (value.isInt())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
-                        else if (value.isBool())
-                            (if (value.asBool()) "true" else "false")
-                        else if (value.isFloat())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
-                        else
-                            (if (value.handleKind()) |kind| @tagName(kind) else "none");
                         if (self.output_hook) |hook| {
                             hook(slice);
                             hook("\n");
@@ -537,19 +543,6 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                             buf.append(self.allocator, '\n') catch return error.OutOfMemory;
                         }
                     } else if (!is_freestanding) {
-                        var tmp: [64]u8 = undefined;
-                        const slice: []const u8 = if (value.handleKind() == .string) blk_s: {
-                            const slot = value.handleIndex().?;
-                            if (slot >= self.strings.items.len) return error.InvalidInstruction;
-                            break :blk_s self.strings.items[slot].bytes;
-                        } else if (value.isInt())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asInt()}) catch ""
-                        else if (value.isBool())
-                            (if (value.asBool()) "true" else "false")
-                        else if (value.isFloat())
-                            std.fmt.bufPrint(&tmp, "{d}", .{value.asFloat()}) catch ""
-                        else
-                            std.fmt.bufPrint(&tmp, "<{s}>", .{if (value.handleKind()) |kind| @tagName(kind) else "none"}) catch "<none>";
                         if (self.host_io) |io| {
                             var stdout_file = std.Io.File.stdout();
                             var out_buf: [512]u8 = undefined;

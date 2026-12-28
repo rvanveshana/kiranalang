@@ -381,12 +381,15 @@ fn friendlyRuntimeError(err: anyerror) struct { msg: []const u8, note: []const u
 
 fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
+        error.TypeMismatch => .{ .msg = "TypeError: value type does not match annotation", .note = "update the value or the declared type annotation so they match" },
         error.ArgumentCountMismatch => .{ .msg = "TypeError: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
         error.UnknownMethod => .{ .msg = "AttributeError: object has no such method", .note = "verify the method name and make sure it is declared with 'public def'" },
-        error.InvalidName => .{ .msg = "NameError: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
+        error.InvalidName, error.UndefinedVariable => .{ .msg = "NameError: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
+        error.DuplicateDeclaration, error.DuplicateParameter => .{ .msg = "SyntaxError: duplicate declaration in the same scope", .note = "rename the duplicate variable, function, class, or parameter" },
         error.PrivateAccess => .{ .msg = "AttributeError: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('saarva' / 'ಸಾರ್ವ') if external callers need it" },
         error.BreakOutsideLoop => .{ .msg = "SyntaxError: 'break' outside loop", .note = "place 'break' inside a while or for loop" },
         error.ContinueOutsideLoop => .{ .msg = "SyntaxError: 'continue' outside loop", .note = "place 'continue' inside a while or for loop" },
+        error.ReturnOutsideFunction => .{ .msg = "SyntaxError: 'return' outside function", .note = "place 'return' inside a 'def' function body" },
         error.UnexpectedKeywordArgument => .{ .msg = "TypeError: function does not accept keyword arguments", .note = "pass positional arguments or add **kwargs to the function signature" },
         else => .{ .msg = @errorName(err), .note = "check variable names, method signatures, or type annotations" },
     };
@@ -610,16 +613,7 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         emitDiagJsonList(diag_alloc, &single);
         return -9;
     };
-    if (!vm.pub_printed) {
-        if (result.isInt()) {
-            var buf: [64]u8 = undefined;
-            writeOutput(std.fmt.bufPrint(&buf, "{d}\n", .{result.asInt()}) catch "");
-        } else if (result.isBool()) {
-            writeOutput(if (result.asBool()) "true\n" else "false\n");
-        } else if (vm.stringSlice(result)) |s| {
-            writeOutput(s);
-        }
-    }
+    _ = result;
     return @intCast(chunk.code.items.len);
 }
 
