@@ -69,24 +69,10 @@ pub const RtVal = union(enum) {
     pub fn eql(a: RtVal, b: RtVal) bool {
         return switch (a) {
             .none => b == .none,
-            .bool_v => |av| switch (b) {
-                .bool_v => |bv| av == bv,
-                else => false,
-            },
-            .int_v => |av| switch (b) {
-                .int_v => |bv| av == bv,
-                .float_v => |bv| @as(f64, @floatFromInt(av)) == bv,
-                else => false,
-            },
-            .float_v => |av| switch (b) {
-                .float_v => |bv| av == bv,
-                .int_v => |bv| av == @as(f64, @floatFromInt(bv)),
-                else => false,
-            },
-            .str_v => |av| switch (b) {
-                .str_v => |bv| std.mem.eql(u8, av, bv),
-                else => false,
-            },
+            .bool_v => |av| b == .bool_v and av == b.bool_v,
+            .int_v => |av| (b == .int_v and av == b.int_v) or (b == .float_v and @as(f64, @floatFromInt(av)) == b.float_v),
+            .float_v => |av| (b == .float_v and av == b.float_v) or (b == .int_v and av == @as(f64, @floatFromInt(b.int_v))),
+            .str_v => |av| b == .str_v and std.mem.eql(u8, av, b.str_v),
             .list_v => |av| b == .list_v and av == b.list_v,
             .dict_v => |av| b == .dict_v and av == b.dict_v,
             .buf_v => |av| b == .buf_v and av == b.buf_v,
@@ -170,16 +156,62 @@ pub const RtList = struct {
         for (self.items.items) |it| if (it.eql(target)) return true;
         return false;
     }
+
+    pub fn createSet(initial: []const RtVal) *RtList {
+        const list = create(&.{});
+        for (initial) |it| if (!list.contains(it)) list.append(it);
+        return list;
+    }
+
+    pub fn fromRange(start: i64, stop: i64, step: i64) *RtList {
+        if (step == 0) @panic("ZeroDivisionError");
+        const list = create(&.{});
+        const count: usize = if (step > 0) (if (start < stop) @intCast(@divTrunc(stop - start - 1, step) + 1) else 0) else (if (start > stop) @intCast(@divTrunc(start - stop - 1, -step) + 1) else 0);
+        if (count > 0) {
+            list.items.ensureTotalCapacity(allocator(), count) catch @panic("OOM");
+            var cur = start;
+            for (0..count) |_| {
+                list.items.appendAssumeCapacity(.{ .int_v = cur });
+                cur += step;
+            }
+        }
+        return list;
+    }
+
+    pub fn slice(self: *const RtList, start: i64, end: i64) *RtList {
+        const len: i64 = @intCast(self.items.items.len);
+        const s: usize = @intCast(@max(@min(if (start < 0) 0 else start, len), 0));
+        const e: usize = @intCast(@max(@min(if (end < 0) len else end, len), @as(i64, @intCast(s))));
+        return create(self.items.items[s..e]);
+    }
+
+    pub fn unionSet(self: *const RtList, other: *const RtList) *RtList {
+        const out = createSet(self.items.items);
+        for (other.items.items) |it| if (!out.contains(it)) out.append(it);
+        return out;
+    }
+
+    pub fn intersectionSet(self: *const RtList, other: *const RtList) *RtList {
+        const out = create(&.{});
+        for (self.items.items) |it| if (other.contains(it) and !out.contains(it)) out.append(it);
+        return out;
+    }
+
+    pub fn differenceSet(self: *const RtList, other: *const RtList) *RtList {
+        const out = create(&.{});
+        for (self.items.items) |it| if (!other.contains(it) and !out.contains(it)) out.append(it);
+        return out;
+    }
 };
 
 pub const RtDict = struct {
     map: std.HashMapUnmanaged(RtVal, RtVal, RtValContext, 80) = .empty,
 
-    pub fn create(keys: []const RtVal, vals: []const RtVal) *RtDict {
+    pub fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
         const a = allocator();
         const self = a.create(RtDict) catch @panic("OOM");
         self.* = .{};
-        for (keys, vals) |k, v| self.map.put(a, k, v) catch @panic("OOM");
+        for (ks, vs) |k, v| self.map.put(a, k, v) catch @panic("OOM");
         return self;
     }
 
@@ -201,6 +233,25 @@ pub const RtDict = struct {
 
     pub fn clear(self: *RtDict) void {
         self.map.clearRetainingCapacity();
+    }
+
+    pub fn keys(self: *const RtDict) *RtList {
+        const out = RtList.create(&.{});
+        var it = self.map.keyIterator();
+        while (it.next()) |k| out.append(k.*);
+        return out;
+    }
+
+    pub fn values(self: *const RtDict) *RtList {
+        const out = RtList.create(&.{});
+        var it = self.map.valueIterator();
+        while (it.next()) |v| out.append(v.*);
+        return out;
+    }
+
+    pub fn pop(self: *RtDict, k: anytype) RtVal {
+        const kv = self.map.fetchRemove(RtVal.from(k)) orelse @panic("KeyError");
+        return kv.value;
     }
 };
 
@@ -252,24 +303,10 @@ pub const RtBuf = struct {
         const rv = RtVal.from(v);
         switch (self.dtype) {
             .u8 => @memset(self.data, @intCast(rv.asInt())),
-            .i32 => {
-                const x: i32 = @intCast(rv.asInt());
-                for (0..self.len) |i| std.mem.writeInt(i32, self.data[i * 4 ..][0..4], x, .little);
-            },
-            .i64 => {
-                const x: i64 = rv.asInt();
-                for (0..self.len) |i| std.mem.writeInt(i64, self.data[i * 8 ..][0..8], x, .little);
-            },
-            .f32 => {
-                const x: f32 = @floatCast(rv.asFloat());
-                const bits: u32 = @bitCast(x);
-                for (0..self.len) |i| std.mem.writeInt(u32, self.data[i * 4 ..][0..4], bits, .little);
-            },
-            .f64 => {
-                const x: f64 = rv.asFloat();
-                const bits: u64 = @bitCast(x);
-                for (0..self.len) |i| std.mem.writeInt(u64, self.data[i * 8 ..][0..8], bits, .little);
-            },
+            .i32 => for (0..self.len) |i| std.mem.writeInt(i32, self.data[i * 4 ..][0..4], @intCast(rv.asInt()), .little),
+            .i64 => for (0..self.len) |i| std.mem.writeInt(i64, self.data[i * 8 ..][0..8], rv.asInt(), .little),
+            .f32 => for (0..self.len) |i| std.mem.writeInt(u32, self.data[i * 4 ..][0..4], @bitCast(@as(f32, @floatCast(rv.asFloat()))), .little),
+            .f64 => for (0..self.len) |i| std.mem.writeInt(u64, self.data[i * 8 ..][0..8], @bitCast(rv.asFloat()), .little),
         }
     }
 
@@ -288,14 +325,10 @@ pub const RtBuf = struct {
                 for (0..a.len) |i| acc += @as(f64, ap[i]) * @as(f64, bp[i]);
             },
             .i32 => for (0..a.len) |i| {
-                const va: f64 = @floatFromInt(std.mem.readInt(i32, a.data[i * 4 ..][0..4], .little));
-                const vb: f64 = @floatFromInt(std.mem.readInt(i32, b.data[i * 4 ..][0..4], .little));
-                acc += va * vb;
+                acc += @as(f64, @floatFromInt(std.mem.readInt(i32, a.data[i * 4 ..][0..4], .little))) * @as(f64, @floatFromInt(std.mem.readInt(i32, b.data[i * 4 ..][0..4], .little)));
             },
             .i64 => for (0..a.len) |i| {
-                const va: f64 = @floatFromInt(std.mem.readInt(i64, a.data[i * 8 ..][0..8], .little));
-                const vb: f64 = @floatFromInt(std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little));
-                acc += va * vb;
+                acc += @as(f64, @floatFromInt(std.mem.readInt(i64, a.data[i * 8 ..][0..8], .little))) * @as(f64, @floatFromInt(std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little)));
             },
             .u8 => for (0..a.len) |i| {
                 acc += @as(f64, @floatFromInt(a.data[i])) * @as(f64, @floatFromInt(b.data[i]));
@@ -307,13 +340,11 @@ pub const RtBuf = struct {
     pub fn sum(self: *const RtBuf) f64 {
         var acc: f64 = 0.0;
         switch (self.dtype) {
-            .f64 => {
-                const ap: [*]align(1) const f64 = @ptrCast(self.data.ptr);
-                for (0..self.len) |i| acc += ap[i];
+            .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
+                acc += x;
             },
-            .f32 => {
-                const ap: [*]align(1) const f32 = @ptrCast(self.data.ptr);
-                for (0..self.len) |i| acc += @as(f64, ap[i]);
+            .f32 => for (@as([*]align(1) const f32, @ptrCast(self.data.ptr))[0..self.len]) |x| {
+                acc += @as(f64, x);
             },
             .i32 => for (0..self.len) |i| {
                 acc += @floatFromInt(std.mem.readInt(i32, self.data[i * 4 ..][0..4], .little));
@@ -321,8 +352,8 @@ pub const RtBuf = struct {
             .i64 => for (0..self.len) |i| {
                 acc += @floatFromInt(std.mem.readInt(i64, self.data[i * 8 ..][0..8], .little));
             },
-            .u8 => for (0..self.len) |i| {
-                acc += @floatFromInt(self.data[i]);
+            .u8 => for (self.data[0..self.len]) |x| {
+                acc += @floatFromInt(x);
             },
         }
         return acc;
@@ -458,9 +489,7 @@ const JsonParser = struct {
         while (self.pos < self.src.len) {
             list.append(self.parseVal());
             self.skipWs();
-            if (self.pos < self.src.len and self.src[self.pos] == ',') {
-                self.pos += 1;
-            } else break;
+            if (self.pos < self.src.len and self.src[self.pos] == ',') self.pos += 1 else break;
         }
         if (self.pos < self.src.len and self.src[self.pos] == ']') self.pos += 1;
         return .{ .list_v = list };
@@ -479,12 +508,9 @@ const JsonParser = struct {
             const k = self.parseStr();
             self.skipWs();
             if (self.pos < self.src.len and self.src[self.pos] == ':') self.pos += 1;
-            const v = self.parseVal();
-            dict.update(k, v);
+            dict.update(k, self.parseVal());
             self.skipWs();
-            if (self.pos < self.src.len and self.src[self.pos] == ',') {
-                self.pos += 1;
-            } else break;
+            if (self.pos < self.src.len and self.src[self.pos] == ',') self.pos += 1 else break;
         }
         if (self.pos < self.src.len and self.src[self.pos] == '}') self.pos += 1;
         return .{ .dict_v = dict };
@@ -503,11 +529,161 @@ pub fn kiranaAdd(a: anytype, b: anytype) @TypeOf(a) {
     if (TA == f64 and TB == f64) return a + b;
     if (TA == i64 and TB == RtVal) return a + b.asInt();
     if (TA == f64 and TB == RtVal) return a + b.asFloat();
+    if (TA == []const u8 or (@typeInfo(TA) == .pointer and @typeInfo(TA).pointer.child == u8)) {
+        const bs = kiranaToStr(b);
+        return std.mem.concat(allocator(), u8, &.{ a, bs }) catch @panic("OOM");
+    }
     if (TA == RtVal) {
         const bv = RtVal.from(b);
         return if (a == .float_v or bv == .float_v) .{ .float_v = a.asFloat() + bv.asFloat() } else .{ .int_v = a.asInt() + bv.asInt() };
     }
     return a + b;
+}
+
+pub fn kiranaEq(a: anytype, b: anytype) bool {
+    return RtVal.from(a).eql(RtVal.from(b));
+}
+
+pub fn kiranaContains(col: anytype, item: anytype) bool {
+    const T = @TypeOf(col);
+    if (T == *RtList) return col.contains(item);
+    if (T == *RtDict) return col.contains(item);
+    if (T == RtVal) return switch (col) {
+        .list_v => |l| l.contains(item),
+        .dict_v => |d| d.contains(item),
+        .str_v => |s| std.mem.indexOf(u8, s, kiranaToStr(item)) != null,
+        else => false,
+    };
+    return std.mem.indexOf(u8, kiranaToStr(col), kiranaToStr(item)) != null;
+}
+
+pub fn kiranaSlice(obj: anytype, start: i64, end: i64) @TypeOf(obj) {
+    const T = @TypeOf(obj);
+    if (T == *RtList) return obj.slice(start, end);
+    if (T == []const u8) {
+        const len: i64 = @intCast(obj.len);
+        const s: usize = @intCast(@max(@min(if (start < 0) 0 else start, len), 0));
+        const e: usize = @intCast(@max(@min(if (end < 0) len else end, len), @as(i64, @intCast(s))));
+        return obj[s..e];
+    }
+    return obj;
+}
+
+pub fn kiranaIter(obj: anytype) []const RtVal {
+    const T = @TypeOf(obj);
+    if (T == *RtList) return obj.items.items;
+    if (T == *RtDict) return obj.keys().items.items;
+    if (T == i64 or T == comptime_int) return RtList.fromRange(0, @intCast(obj), 1).items.items;
+    if (T == RtVal) return switch (obj) {
+        .list_v => |l| l.items.items,
+        .dict_v => |d| d.keys().items.items,
+        .int_v => |n| RtList.fromRange(0, n, 1).items.items,
+        .str_v => |s| kiranaIter(s),
+        else => &.{},
+    };
+    const s = kiranaToStr(obj);
+    const out = RtList.create(&.{});
+    var i: usize = 0;
+    while (i < s.len) {
+        const seq = std.unicode.utf8ByteSequenceLength(s[i]) catch 1;
+        const next = @min(i + seq, s.len);
+        const cp = std.unicode.utf8Decode(s[i..next]) catch s[i];
+        out.append(@as(i64, cp));
+        i = next;
+    }
+    return out.items.items;
+}
+
+pub fn kiranaToInt(v: anytype) i64 {
+    const rv = RtVal.from(v);
+    if (rv == .str_v) return std.fmt.parseInt(i64, std.mem.trim(u8, rv.str_v, " \t\r\n"), 10) catch @panic("TypeError");
+    return rv.asInt();
+}
+pub fn kiranaToFloat(v: anytype) f64 {
+    const rv = RtVal.from(v);
+    if (rv == .str_v) return std.fmt.parseFloat(f64, std.mem.trim(u8, rv.str_v, " \t\r\n")) catch @panic("TypeError");
+    return rv.asFloat();
+}
+pub fn kiranaToBool(v: anytype) bool {
+    const rv = RtVal.from(v);
+    return switch (rv) {
+        .str_v => |s| s.len != 0,
+        .list_v => |l| l.items.items.len != 0,
+        .dict_v => |d| d.map.count() != 0,
+        else => rv.truthy(),
+    };
+}
+pub fn kiranaToStr(v: anytype) []const u8 {
+    const rv = RtVal.from(v);
+    return switch (rv) {
+        .str_v => |s| s,
+        .none => "none",
+        .bool_v => |b| if (b) "true" else "false",
+        .int_v => |n| std.fmt.allocPrint(allocator(), "{d}", .{n}) catch "",
+        .float_v => |f| std.fmt.allocPrint(allocator(), "{d}", .{f}) catch "",
+        .list_v => "<list>",
+        .dict_v => "<dict>",
+        .buf_v => "<buffer>",
+    };
+}
+pub fn kiranaToList(v: anytype) *RtList {
+    return RtList.create(kiranaIter(v));
+}
+pub fn kiranaToSet(v: anytype) *RtList {
+    return RtList.createSet(kiranaIter(v));
+}
+pub fn kiranaTypeName(v: anytype) []const u8 {
+    return switch (RtVal.from(v)) {
+        .none => "none",
+        .bool_v => "bool",
+        .int_v => "int",
+        .float_v => "float",
+        .str_v => "str",
+        .list_v => "list",
+        .dict_v => "dict",
+        .buf_v => "buffer",
+    };
+}
+
+pub fn kiranaStrStrip(s: []const u8) []const u8 {
+    return std.mem.trim(u8, s, " \t\r\n");
+}
+pub fn kiranaStrUpper(s: []const u8) []const u8 {
+    const out = allocator().alloc(u8, s.len) catch @panic("OOM");
+    for (s, 0..) |c, i| out[i] = std.ascii.toUpper(c);
+    return out;
+}
+pub fn kiranaStrLower(s: []const u8) []const u8 {
+    const out = allocator().alloc(u8, s.len) catch @panic("OOM");
+    for (s, 0..) |c, i| out[i] = std.ascii.toLower(c);
+    return out;
+}
+pub fn kiranaStrFind(s: []const u8, needle: []const u8) i64 {
+    return if (std.mem.indexOf(u8, s, needle)) |idx| @intCast(idx) else -1;
+}
+pub fn kiranaStrReplace(s: []const u8, from: []const u8, to: []const u8) []const u8 {
+    return std.mem.replaceOwned(u8, allocator(), s, from, to) catch @panic("OOM");
+}
+pub fn kiranaStrSplit(s: []const u8, delim: []const u8) *RtList {
+    const out = RtList.create(&.{});
+    var it = std.mem.splitSequence(u8, s, delim);
+    while (it.next()) |part| out.append(part);
+    return out;
+}
+pub fn kiranaStrJoin(sep: []const u8, list: *const RtList) []const u8 {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    for (list.items.items, 0..) |item, i| {
+        if (i > 0) out.appendSlice(allocator(), sep) catch @panic("OOM");
+        out.appendSlice(allocator(), kiranaToStr(item)) catch @panic("OOM");
+    }
+    return out.items;
+}
+pub fn kiranaRaise(v: anytype) noreturn {
+    if (!is_wasm) {
+        std.debug.print("Exception: {s}\n", .{kiranaToStr(v)});
+        std.process.exit(1);
+    }
+    @panic("Exception");
 }
 
 pub fn kiranaDiv(a: anytype, b: anytype) @TypeOf(a) {
@@ -546,10 +722,37 @@ pub fn kiranaWriteVal(v: anytype) void {
             .int_v => |n| kiranaWriteVal(n),
             .float_v => |f| kiranaWriteVal(f),
             .str_v => |s| kiranaWriteStr(s),
-            .list_v => kiranaWriteStr("<array>"),
-            .dict_v => kiranaWriteStr("<dict>"),
+            .list_v => |l| {
+                kiranaWriteStr("[");
+                for (l.items.items, 0..) |item, i| {
+                    if (i > 0) kiranaWriteStr(", ");
+                    kiranaWriteVal(item);
+                }
+                kiranaWriteStr("]");
+            },
+            .dict_v => |d| {
+                kiranaWriteStr("{");
+                var it = d.map.iterator();
+                var first = true;
+                while (it.next()) |entry| {
+                    if (!first) kiranaWriteStr(", ");
+                    first = false;
+                    kiranaWriteVal(entry.key_ptr.*);
+                    kiranaWriteStr(": ");
+                    kiranaWriteVal(entry.value_ptr.*);
+                }
+                kiranaWriteStr("}");
+            },
             .buf_v => kiranaWriteStr("<buffer>"),
         }
+        return;
+    }
+    if (T == *RtList or T == *const RtList) {
+        kiranaWriteVal(RtVal{ .list_v = @constCast(v) });
+        return;
+    }
+    if (T == *RtDict or T == *const RtDict) {
+        kiranaWriteVal(RtVal{ .dict_v = @constCast(v) });
         return;
     }
     var stdout_file = std.Io.File.stdout();
@@ -573,17 +776,19 @@ pub fn kiranaPrint(v: anytype) void {
     kiranaWriteVal(v);
     kiranaWriteStr("\n");
 }
-
+pub fn kiranaPrintMany(args: anytype) void {
+    inline for (args, 0..) |a, i| {
+        if (i > 0) kiranaWriteStr(" ");
+        kiranaWriteVal(a);
+    }
+    kiranaWriteStr("\n");
+}
 pub fn kiranaMonotonicMs() i64 {
-    if (is_wasm) return 0;
-    return @intCast(@divTrunc(std.Io.Clock.now(.awake, kirana_io).nanoseconds, std.time.ns_per_ms));
+    return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.awake, kirana_io).nanoseconds, std.time.ns_per_ms));
 }
-
 pub fn kiranaWallMs() i64 {
-    if (is_wasm) return 0;
-    return @intCast(@divTrunc(std.Io.Clock.now(.real, kirana_io).nanoseconds, std.time.ns_per_ms));
+    return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.real, kirana_io).nanoseconds, std.time.ns_per_ms));
 }
-
 pub fn kiranaSleepMs(ms: i64) i64 {
     if (!is_wasm and ms > 0) kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
     return 0;
