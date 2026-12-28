@@ -30,6 +30,7 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+          use-cache: false
       - name: Check formatting
         run: zig fmt --check build.zig build config src tests
       - name: Enforce source size budget (800 lines)
@@ -58,6 +59,7 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+          use-cache: false
       - name: Run unit and integration tests
         run: zig build test -Doptimize=${{ matrix.optimize }} --summary all -j2
       - name: Build CLI and verify examples & contracts
@@ -82,6 +84,7 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
+          use-cache: false
       - name: Run unit and integration tests
         run: zig build test -Doptimize=Debug --summary all -j2
       - name: Build CLI and verify examples & contracts
