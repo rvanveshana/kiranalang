@@ -1,6 +1,6 @@
 ---
-title: CLI & Debugger Reference
-description: Complete command-line reference for kirana subcommands, options, exit codes, environment variables, and interactive debugger commands.
+title: CLI & Debugger
+description: Complete command-line reference for kirana subcommands, options, exit codes, interactive CLI debugger, DAP mode, environment variables, and common troubleshooting tips.
 ---
 
 ## Usage
@@ -9,24 +9,25 @@ description: Complete command-line reference for kirana subcommands, options, ex
 kirana <command> [options] <file.krn>
 ```
 
-If `<command>` is omitted and a file path is provided, `kirana` defaults to `run`. If neither is provided, it checks a built-in sample program.
+If `<command>` is omitted and a file path is provided, `kirana` defaults to `run`.
 
 ## Commands
 
 | Command | Description |
 | :--- | :--- |
-| `check <file.krn>` | Parse, resolve imports, type-check, and verify a module without executing |
 | `run <file.krn>` | Compile and execute a module |
-| `build <file.krn>` | Compile a module ahead of time to a standalone native executable, shared library (`--shared`), or WebAssembly module (`--target wasm`) |
+| `check <file.krn>` | Parse, resolve imports, type-check, and verify a module without executing |
+| `build <file.krn>` | Compile ahead of time into a native executable, C-ABI shared library (`--shared`), or WebAssembly module (`--target wasm`) |
 | `test <file.krn>` | Execute a KiranaLang test suite module |
+| `fmt <file.krn>` | Format a `.krn` file in place (4-space indentation, spacing, comments preserved) |
+| `fmt-check <file.krn>` | Exit with status `1` if formatting differs from canonical output (ideal for CI) |
 | `debug <file.krn>` | Launch the interactive source-level CLI debugger |
+| `dap` | Start the Debug Adapter Protocol (DAP) server over stdin/stdout (used automatically by the [VS Code extension](../vscode-extension/)) |
 | `serve <file.krn>` | Compile once and serve requests over concurrent HTTP/1.1 |
 | `cgi <file.krn>` | Execute once as a CGI HTTP handler using environment variables and `stdin`/`stdout` |
-| `trace <file.krn>` | Print disassembled bytecode, then execute |
-| `bytecode <file.krn>` | Print compiled bytecode instructions with source locations |
 | `tokens <file.krn>` | Print the token stream (`line:col kind lexeme`) |
-| `fmt <file.krn>` | Format a `.krn` file in place |
-| `fmt-check <file.krn>` | Exit with status `1` if formatting differs from canonical output |
+| `bytecode <file.krn>` | Print compiled instructions with source locations |
+| `trace <file.krn>` | Print disassembled instructions, then execute |
 
 ## Options
 
@@ -35,14 +36,14 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | `--lang en\|kn\|knu` | `en` (or file header) | Override source language profile (`en`, `kn` Kanglish, `knu` Kannada Unicode) |
 | `-o`, `--out <path>` | `<stem>` / `<stem>.exe` / `<stem>.wasm` | Output path for `build` |
 | `--target <target>` | host native | Cross-compile target for `build` (e.g. `wasm`, `x86_64-linux-musl`, `aarch64-macos`, `x86_64-windows-gnu`) |
-| `--shared` | off | Build a C-ABI shared library (`.dll` / `.so` / `.dylib`) instead of an executable |
+| `--shared` | off | Build a C-ABI shared library (`.dll` / `.so` / `.dylib`) |
 | `--host <ipv4>` | `127.0.0.1` | Bind IPv4 address for `serve` |
 | `--port <u16>` | `8080` | TCP port for `serve` |
 | `--break <line>` | none | Initial breakpoint line number for `debug` |
 | `--diagnostic-format <fmt>` | `human` | Diagnostic output format: `human`, `compact`, or `json` |
-| `--log-level <level>` | `error` | Log verbosity: `error`, `warn`, `info`, `debug`, `trace` (also configurable via `KIRANA_LOG_LEVEL`) |
-| `-v`, `--verbose` | off | Enable `debug` logging and local variable snapshots in crash tracebacks |
-| `--profile` | off | Print execution phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) and runtime counters |
+| `--log-level <level>` | `error` | Log verbosity: `error`, `warn`, `info`, `debug`, `trace` |
+| `-v`, `--verbose` | off | Enable debug logging and local variable snapshots in crash tracebacks |
+| `--profile` | off | Print execution phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) |
 | `-h`, `--help` | — | Print CLI help |
 | `-V`, `--version` | — | Print version |
 
@@ -51,12 +52,14 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | Code | Meaning |
 | :---: | :--- |
 | `0` | Command succeeded |
-| `1` | Lex, parse, module, compile, runtime, build, or `fmt-check` failure |
-| `2` | Invalid CLI flag or missing flag argument |
+| `1` | Syntax, type, module, compile, runtime, build, or `fmt-check` error |
+| `2` | Invalid CLI flag or missing argument |
 
-## Interactive Source-Level Debugger
+---
 
-Launch with an optional initial breakpoint:
+## Interactive CLI Debugger (`kirana debug`)
+
+For terminal-based debugging without VS Code, launch `kirana debug` with an optional initial breakpoint:
 
 ```bash
 kirana debug --break 12 app.krn
@@ -64,22 +67,35 @@ kirana debug --break 12 app.krn
 
 If `--break` is omitted, the debugger pauses before the first executable line.
 
-### Debugger Commands
-
 | Command | Alias | Description |
 | :--- | :--- | :--- |
 | `b <line>` | — | Set a source-line breakpoint at `<line>` |
-| `s` | `step` | Step into the next instruction / function call |
+| `s` | `step` | Step into the next statement / function call |
 | `n` | `next` | Step over function calls to the next line in the current frame |
 | `o` | `out` | Step out of the current function back to its caller |
 | `c` | `continue` | Resume execution until completion or the next breakpoint |
-| `p` | `stack` | Print current local variables and operand stack |
+| `p` | `stack` | Print current local variables and evaluation state |
 | `bt` | — | Print the current call stack backtrace |
 | `l` | `list` | Display the current source line and surrounding context |
 | `q` | `quit` | Exit the debugger immediately |
 
+For visual debugging with breakpoints, Step Over/Into/Out, and named Locals inside VS Code, see [VS Code Extension](../vscode-extension/).
+
+---
+
 ## Environment Variables
 
-- `KIRANA_STDLIB_DIR`: Override the official standard library directory (default: auto-discovered `<exe_dir>/lib`).
-- `KIRANA_LIB_DIRS`: Extra global/shared library directories (`;` separated on Windows, `:` separated on Linux/macOS).
-- `KIRANA_LOG_LEVEL`: Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`).
+| Variable | Description |
+| :--- | :--- |
+| `KIRANA_STDLIB_DIR` | Override the official standard library location (default: auto-discovered `<exe_dir>/lib`) |
+| `KIRANA_LIB_DIRS` | Extra global/shared library directories (`;` separated on Windows, `:` separated on Linux/macOS) |
+| `KIRANA_LOG_LEVEL` | Default CLI log level (`error`, `warn`, `info`, `debug`, `trace`) |
+
+---
+
+## Troubleshooting & FAQ
+
+- **`kirana` command not found after install**: Close and reopen your terminal so the updated `PATH` takes effect.
+- **Mixed language profile error**: Each `.krn` file uses a single profile (`en`, `kn`, or `knu`). Add `# kirana: language=kn` or `# kirana: language=knu` on line 1 when writing Kanglish or Kannada Unicode.
+- **`ModuleNotFoundError` on `from utils.foo import bar`**: Ensure `utils/foo.krn` exists relative to the importing file, in a `libDirs` entry of `kirana.json`, or in `.kirana/deps/`.
+- **`kirana build` reports unsupported construct**: Native AOT supports typed compute, OOP, strings, lists/dicts, JSON, buffers, time, and processes. For `try`/`except`, `with`, closures, `kirana.http`, or `async`/`await`, run with `kirana run` or `kirana serve`.

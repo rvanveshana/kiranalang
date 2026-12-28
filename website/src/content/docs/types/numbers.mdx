@@ -1,0 +1,149 @@
+---
+title: Numbers (int, float & range)
+description: Complete guide to numeric data types in KiranaLang — 48-bit signed integers, IEEE 754 floats, arithmetic semantics, overflow protection, range(), and 64-bit numeric buffers.
+---
+
+## Integer (`int`)
+
+KiranaLang integers are **signed 48-bit exact integers** stored inline with zero heap allocation:
+
+- **Minimum value**: `-140,737,488,355,328` ($-2^{47}$)
+- **Maximum value**: `+140,737,488,355,327` ($2^{47} - 1$)
+- **Type names**: `int` / `integer` (`en`), `sankhye` (`kn`), `ಸಂಖ್ಯೆ` (`knu`)
+
+```kirana
+population = 1400000000
+offset = -42
+zero = 0
+print(type(population))   # int
+```
+
+### Exact Overflow Protection
+
+KiranaLang never silently wraps integer arithmetic. If addition, subtraction, multiplication, negation, or conversion exceeds the signed 48-bit bounds, the runtime raises `OverflowError` immediately:
+
+```kirana
+try:
+    huge = 100000000 * 100000000
+except OverflowError:
+    print("Caught integer overflow safely!")
+```
+
+> **Need full 64-bit signed integers (`i64`)?** Use [`kirana.buffers`](../../stdlib/buffers/) (`alloc(n, "i64")`, `set_i64_str`, `get_i64_str`) for arbitrary-length arrays of full 64-bit signed integers (`-9223372036854775808` to `9223372036854775807`).
+
+---
+
+## Floating-Point (`float`)
+
+Floating-point numbers are standard **64-bit IEEE 754 double-precision** values:
+
+- **Type names**: `float` (`en`), `dashamsha` (`kn`), `ದಶಾಂಶ` (`knu`)
+- Supports decimal notation and scientific notation (`e` / `E`):
+
+```kirana
+pi = 3.141592653589793
+gravity = 9.81
+electron_mass = 9.109e-31
+distance_km = 1.5e8
+print(type(pi))   # float
+```
+
+---
+
+## Arithmetic Operators & Type Promotion
+
+| Operator | Meaning | `int` + `int` | `int` + `float` or `float` + `float` | Error Conditions |
+| :---: | :--- | :---: | :---: | :--- |
+| `+` | Addition | `int` | `float` | `OverflowError` on `int` overflow |
+| `-` | Subtraction | `int` | `float` | `OverflowError` on `int` overflow |
+| `*` | Multiplication | `int` | `float` | `OverflowError` on `int` overflow |
+| `/` | Division | `int` (truncated toward 0) | `float` | `ZeroDivisionError` when divisor is `0` / `0.0` |
+| `%` | Modulo / Remainder | `int` | `float` | `ZeroDivisionError` when divisor is `0` / `0.0` |
+| `-x` | Unary negation | `int` | `float` | `OverflowError` on `-min_int` |
+
+### Mixed `int` and `float` Arithmetic
+
+Whenever one operand is `int` and the other is `float`, the `int` is automatically promoted to `float` and the result is a `float`:
+
+```kirana
+print(7 / 2)       # 3     (integer division: int / int -> int)
+print(7.0 / 2)     # 3.5   (float division: float / int -> float)
+print(7 / 2.0)     # 3.5   (float division: int / float -> float)
+print(17 % 5)      # 2
+print(10 + 0.5)    # 10.5
+print(-(-42))      # 42
+```
+
+### Numeric Comparisons & Equality
+
+Integers and floats can be compared directly using `==`, `!=`, `<`, `<=`, `>`, `>=` (including chained comparisons):
+
+```kirana
+print(5 == 5.0)         # true
+print(3 < 3.5)          # true
+print(1 <= 5 <= 10)     # true (chained comparison)
+print(0 < -1 < 10)      # false
+```
+
+---
+
+## Converting to `int` and `float`
+
+### `int(value)` (`sankhye` / `ಸಂಖ್ಯೆ`)
+
+| Input Type | Behavior | Example | Result |
+| :--- | :--- | :--- | :--- |
+| `int` | Returns value unchanged | `int(42)` | `42` |
+| `float` | Truncates fractional part toward zero | `int(3.9)`, `int(-3.9)` | `3`, `-3` |
+| `bool` | `true` → `1`, `false` → `0` | `int(true)` | `1` |
+| `str` | Trims whitespace and parses base-10 integer | `int(" -123 ")` | `-123` |
+| Other / invalid string | Raises `TypeError` (or `OverflowError` if out of range) | `int("abc")` | `TypeError` |
+
+### `float(value)` (`dashamsha` / `ದಶಾಂಶ`)
+
+| Input Type | Behavior | Example | Result |
+| :--- | :--- | :--- | :--- |
+| `float` | Returns value unchanged | `float(2.5)` | `2.5` |
+| `int` | Converts to IEEE 754 `float` | `float(10)` | `10` (`float`) |
+| `bool` | `true` → `1.0`, `false` → `0.0` | `float(true)` | `1` (`float`) |
+| `str` | Trims whitespace and parses decimal or scientific notation | `float("1.25e2")` | `125` (`float`) |
+| Other / invalid string | Raises `TypeError` | `float("xyz")` | `TypeError` |
+
+---
+
+## Integer Sequences with `range()`
+
+`range()` (`shreni` in `kn`, `ಶ್ರೇಣಿ` in `knu`) generates integer progressions in three forms:
+
+| Form | Meaning | Example | Elements Produced |
+| :--- | :--- | :--- | :--- |
+| `range(stop)` | `0` up to `stop` (exclusive), step `1` | `range(5)` | `0, 1, 2, 3, 4` |
+| `range(start, stop)` | `start` up to `stop` (exclusive), step `1` | `range(2, 6)` | `2, 3, 4, 5` |
+| `range(start, stop, step)` | `start` toward `stop` by `step` (`step != 0`) | `range(10, 0, -2)` | `10, 8, 6, 4, 2` |
+
+### Zero-Allocation Loops vs Materialized Lists
+
+- Inside `for i in range(...):`, KiranaLang runs a **zero-allocation native loop**—even `for i in range(10000000):` allocates zero memory.
+- Outside a `for` header (for example `nums = range(5)` or `list(range(1, 6))`), `range(...)` materializes a `list` of integers (up to 1,000,000 items). Passing `step == 0` raises `ZeroDivisionError`.
+
+```kirana
+# Zero-allocation loop
+total = 0
+for i in range(1, 101):
+    total = total + i
+print(total)                     # 5050
+
+# Counting backwards
+countdown = list(range(5, 0, -1))
+print(countdown)                 # [5, 4, 3, 2, 1]
+
+# Even numbers as a tuple
+evens = tuple(range(0, 10, 2))
+print(evens)                     # (0, 2, 4, 6, 8)
+```
+
+---
+
+## Math Standard Library Helpers
+
+For `abs`, `minimum`, `maximum`, `clamp`, `gcd`, and `pow_int`, see [`kirana.math`](../../stdlib/math/). For high-speed vectorized numeric arrays (`sum`, `dot`) and 64-bit integers, see [`kirana.buffers`](../../stdlib/buffers/).

@@ -12,7 +12,7 @@ description: Complete API reference for kirana.tasks — multi-core task control
 3. **Atomic Shared Integer**: `shared_int`, `shared_get`, `shared_set`, `shared_add`, `shared_cas`
 4. **Concurrent Shared Dictionary**: `shared_dict`, `shared_put`, `shared_get_key`, `shared_has`, `shared_del`, `shared_len`
 
-For architectural patterns (fan-out/fan-in worker pools, request/reply, graceful thread shutdown), see [Multi-Threading, Channels & Shared Memory](../../guide/async-and-concurrency/).
+For architectural patterns (fan-out/fan-in worker pools, request/reply, graceful thread shutdown), see [Concurrency & Shared Memory](../../language/concurrency/).
 
 ```kirana
 from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, shared_add, shared_get

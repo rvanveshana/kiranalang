@@ -1,0 +1,172 @@
+---
+title: Lists (list)
+description: Complete guide to KiranaLang lists — creation, indexing, slicing, mutation, copying, iteration, and every built-in list method with detailed examples.
+---
+
+## Overview
+
+A `list` is an **ordered, dynamically resizable, mutable** sequence that can hold values of any type (or a uniform element type annotated with `list[T]`).
+
+- **Type names**: `list` / `list[T]` (`en`), `patti` (`kn`), `ಪಟ್ಟಿ` (`knu`)
+- **Runtime type**: `type([1, 2])` returns `"list"`
+- **Mutability**: Mutable (reference type; grows dynamically with zero fixed capacity ceiling)
+
+---
+
+## Creating Lists
+
+```kirana
+# Literal syntax
+empty = []
+numbers: list[int] = [10, 20, 30, 40]
+mixed = [1, "two", true, none]
+nested = [[1, 2], [3, 4]]
+
+# Using list() constructor / conversions
+from_empty = list()                # []
+from_range = list(range(5))        # [0, 1, 2, 3, 4]
+from_tuple = list((10, 20, 30))    # [10, 20, 30]
+from_set = list({3, 1, 2})         # elements as a list
+from_string = list("hello")        # [h, e, l, l, o]
+from_dict = list({"a": 1, "b": 2}) # dictionary keys as a list
+```
+
+---
+
+## Indexing, Index Assignment & Slicing
+
+Lists are **0-indexed**:
+
+```kirana
+fruits = ["apple", "banana", "cherry", "date"]
+
+# Read by index
+print(fruits[0])          # apple
+print(fruits[2])          # cherry
+
+# Update element in place
+fruits[1] = "blueberry"
+print(fruits[1])          # blueberry
+
+# Slice (creates a new list; start inclusive, end exclusive)
+middle = fruits[1:3]
+print(middle)             # [blueberry, cherry]
+
+head = fruits[:2]         # [apple, blueberry]
+tail = fruits[2:]         # [cherry, date]
+copy_all = fruits[:]      # shallow copy of the entire list
+```
+
+> **Out-of-bounds access**: Indexing past `list.length() - 1` or with a negative index raises `IndexError` (or runtime error). Always check `.length()` when an index comes from user input.
+
+---
+
+## Iterating Over a List
+
+```kirana
+prices = [120, 250, 90]
+total = 0
+
+for price in prices:
+    total = total + price
+
+print(f"Total: {total}")   # Total: 460
+
+# Indexed iteration with range()
+for i in range(prices.length()):
+    print(f"Item {i}: {prices[i]}")
+```
+
+---
+
+## Complete Built-In List Methods Reference
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of elements in the list |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | Alias for `.length()` (number of elements) |
+| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Adds `value` to the end of the list |
+| `.insert(index, value)` | `.haku(index, value)` | `.ಹಾಕು(index, value)` | `index: int`, `value` | `none` | **Yes** | Inserts `value` at `index` (`0 <= index <= length`), shifting later items right |
+| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | Removes the first occurrence equal to `value` (raises an error if not found) |
+| `.pop()` | `.kithu()` | `.ಕಿತ್ತು()` | none | element | **Yes** | Removes and returns the last element (raises `IndexError` if list is empty) |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | Returns `true` if `value` is in the list, otherwise `false` |
+| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | Removes all elements, setting length to `0` |
+| `.reverse()` | `.ultha()` | `.ಉಲ್ಟಾ()` | none | `none` | **Yes** | Reverses the elements of the list in place |
+| `.sort()` | `.jodisu()` | `.ಜೋಡಿಸು()` | none | `none` | **Yes** | Sorts a list of integers ascending, or a list of strings lexicographically, in place |
+
+---
+
+## Detailed Method Examples
+
+### `.append(value)` and `.insert(index, value)`
+
+```kirana
+tasks = ["plan", "build"]
+tasks.append("test")           # [plan, build, test]
+tasks.insert(0, "research")    # [research, plan, build, test]
+tasks.insert(2, "design")      # [research, plan, design, build, test]
+print(tasks)
+```
+
+### `.pop()`, `.remove(value)`, and `.clear()`
+
+```kirana
+stack = [10, 20, 30, 40]
+top = stack.pop()              # 40; stack is now [10, 20, 30]
+print(top)
+
+stack.remove(20)               # removes first 20; stack is now [10, 30]
+print(stack)
+
+stack.clear()                  # stack is now []
+print(stack.length())          # 0
+```
+
+### `.contains(value)` and `in`
+
+Both `.contains(value)` and the `in` operator check membership:
+
+```kirana
+roles = ["admin", "editor", "viewer"]
+print(roles.contains("editor"))   # true
+print("guest" in roles)           # false
+```
+
+### `.sort()` and `.reverse()`
+
+`.sort()` and `.reverse()` mutate the list **in place** and return `none`:
+
+```kirana
+nums = [42, 7, 19, 3, 25]
+nums.sort()
+print(nums)                    # [3, 7, 19, 25, 42]
+
+nums.reverse()
+print(nums)                    # [42, 25, 19, 7, 3]
+
+names = ["Zoya", "Asha", "Meera", "Kiran"]
+names.sort()
+print(names)                   # [Asha, Kiran, Meera, Zoya]
+```
+
+---
+
+## Copying & Reference Pitfalls
+
+Assigning a list creates a second reference to the **same** list. Use `list(xs)` or `xs[:]` to create an independent copy:
+
+```kirana
+original = [1, 2, 3]
+alias = original
+cloned = list(original)
+
+alias.append(4)
+print(original)    # [1, 2, 3, 4] (changed through alias!)
+print(cloned)      # [1, 2, 3]    (unaffected)
+```
+
+> **Comparing lists**: `a == b` compares list references (identity). To compare list contents element by element, compare lengths and elements in a loop or compare `str(a) == str(b)` for display values.
+
+## Collection Functional Helpers
+
+For `sum`, `sum_from`, `all`, and `any` on lists, see [`kirana.collections`](../../stdlib/collections/).

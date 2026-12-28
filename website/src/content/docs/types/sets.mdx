@@ -1,0 +1,119 @@
+---
+title: Sets (set)
+description: Complete guide to KiranaLang sets — unique element collections, deduplication, mutation methods, and set algebra (union, intersection, difference) with examples.
+---
+
+## Overview
+
+A `set` is a **mutable collection of unique elements**—duplicate values are automatically discarded. Sets are ideal for deduplicating lists, testing membership, and performing mathematical set operations (union, intersection, difference).
+
+- **Type names**: `set` / `set[T]` (`en`), `gumpu` (`kn`), `ಗುಂಪು` (`knu`)
+- **Runtime type**: `type({1, 2})` returns `"set"`
+- **Mutability**: Mutable (reference type)
+
+---
+
+## Creating Sets
+
+```kirana
+# Set literal with values (duplicates are automatically ignored)
+tags = {"fast", "safe", "fast", "clean"}
+print(tags.length())       # 3
+
+# Empty set — MUST use set() because {} creates an empty dictionary!
+empty_set = set()
+empty_dict = {}
+print(type(empty_set))     # set
+print(type(empty_dict))    # dict
+
+# Deduplicating a list, tuple, or string with set()
+nums = [1, 2, 2, 3, 4, 3, 1]
+unique_nums = set(nums)
+print(unique_nums)         # {1, 2, 3, 4}
+
+letters = set("banana")
+print(letters.length())    # 3 (b, a, n)
+```
+
+---
+
+## Complete Built-In Set Methods Reference
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of unique elements in the set |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | Alias for `.length()` |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | Returns `true` if `value` is in the set |
+| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Adds `value` to the set |
+| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | Removes `value` from the set (raises error if missing) |
+| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | Removes all elements from the set |
+| `.union(other)` | `.koodu(other)` | `.ಕೂಡು(other)` | `other: set` | `set` | No | Returns a new set containing all elements from either set ($A \cup B$) |
+| `.intersection(other)` | `.ondu(other)` | `.ಒಂದು(other)` | `other: set` | `set` | No | Returns a new set containing elements present in both sets ($A \cap B$) |
+| `.difference(other)` | `.bere(other)` | `.ಬೇರೆ(other)` | `other: set` | `set` | No | Returns a new set containing elements in this set but not in `other` ($A \setminus B$) |
+
+---
+
+## Detailed Method Examples
+
+### Membership Testing & Mutation
+
+```kirana
+permissions = {"read", "write"}
+
+print(permissions.contains("read"))     # true
+print("admin" in permissions)           # false
+
+# Add and remove elements safely
+if not permissions.contains("execute"):
+    permissions.append("execute")
+
+permissions.remove("write")
+print(permissions.length())             # 2
+
+# Iterate over every element in the set
+for perm in permissions:
+    print(perm)
+
+permissions.clear()
+print(permissions.length())             # 0
+```
+
+### Set Algebra (`.union()`, `.intersection()`, `.difference()`)
+
+All three set algebra methods return a **brand-new set** and leave both input sets unchanged:
+
+```kirana
+backend = {"kirana", "sql", "http", "linux"}
+frontend = {"html", "css", "http", "wasm"}
+
+# Union: all skills across both teams
+all_skills = backend.union(frontend)
+print(all_skills)
+# {kirana, sql, http, linux, html, css, wasm}
+
+# Intersection: shared skills
+shared = backend.intersection(frontend)
+print(shared)
+# {http}
+
+# Difference: skills unique to backend
+backend_only = backend.difference(frontend)
+print(backend_only)
+# {kirana, sql, linux}
+
+# Difference: skills unique to frontend
+frontend_only = frontend.difference(backend)
+print(frontend_only)
+# {html, css, wasm}
+```
+
+### Deduplicating and Sorting a List
+
+Combine `set()` with `list()` and `.sort()` to get a clean sorted list of unique values:
+
+```kirana
+raw_ids = [40, 10, 20, 10, 30, 20, 40]
+unique_sorted = list(set(raw_ids))
+unique_sorted.sort()
+print(unique_sorted)    # [10, 20, 30, 40]
+```

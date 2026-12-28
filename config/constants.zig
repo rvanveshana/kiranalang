@@ -120,6 +120,25 @@ pub const HostBuiltin = enum(u8) {
     conv_tuple,
     conv_set,
     range_list,
+    has_method,
+    file_open,
+    file_read,
+    file_readline,
+    file_write,
+    file_flush,
+    file_seek,
+    file_tell,
+    file_close,
+    file_exists,
+    file_is_file,
+    file_is_dir,
+    file_size,
+    file_remove,
+    file_rename,
+    file_mkdir,
+    file_listdir,
+    file_cwd,
+    file_abs_path,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -218,6 +237,25 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_to_tuple", .arguments = 1 },
     .{ .name = "__kirana_to_set", .arguments = 1 },
     .{ .name = "__kirana_range_list", .arguments = 3 },
+    .{ .name = "__kirana_has_method", .arguments = 2 },
+    .{ .name = "__kirana_file_open", .arguments = 2 },
+    .{ .name = "__kirana_file_read", .arguments = 2 },
+    .{ .name = "__kirana_file_readline", .arguments = 1 },
+    .{ .name = "__kirana_file_write", .arguments = 2 },
+    .{ .name = "__kirana_file_flush", .arguments = 1 },
+    .{ .name = "__kirana_file_seek", .arguments = 2 },
+    .{ .name = "__kirana_file_tell", .arguments = 1 },
+    .{ .name = "__kirana_file_close", .arguments = 1 },
+    .{ .name = "__kirana_file_exists", .arguments = 1 },
+    .{ .name = "__kirana_file_is_file", .arguments = 1 },
+    .{ .name = "__kirana_file_is_dir", .arguments = 1 },
+    .{ .name = "__kirana_file_size", .arguments = 1 },
+    .{ .name = "__kirana_file_remove", .arguments = 1 },
+    .{ .name = "__kirana_file_rename", .arguments = 2 },
+    .{ .name = "__kirana_file_mkdir", .arguments = 1 },
+    .{ .name = "__kirana_file_listdir", .arguments = 1 },
+    .{ .name = "__kirana_file_cwd", .arguments = 0 },
+    .{ .name = "__kirana_file_abs_path", .arguments = 1 },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
@@ -314,6 +352,25 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_to_tuple", .conv_tuple },
     .{ "__kirana_to_set", .conv_set },
     .{ "__kirana_range_list", .range_list },
+    .{ "__kirana_has_method", .has_method },
+    .{ "__kirana_file_open", .file_open },
+    .{ "__kirana_file_read", .file_read },
+    .{ "__kirana_file_readline", .file_readline },
+    .{ "__kirana_file_write", .file_write },
+    .{ "__kirana_file_flush", .file_flush },
+    .{ "__kirana_file_seek", .file_seek },
+    .{ "__kirana_file_tell", .file_tell },
+    .{ "__kirana_file_close", .file_close },
+    .{ "__kirana_file_exists", .file_exists },
+    .{ "__kirana_file_is_file", .file_is_file },
+    .{ "__kirana_file_is_dir", .file_is_dir },
+    .{ "__kirana_file_size", .file_size },
+    .{ "__kirana_file_remove", .file_remove },
+    .{ "__kirana_file_rename", .file_rename },
+    .{ "__kirana_file_mkdir", .file_mkdir },
+    .{ "__kirana_file_listdir", .file_listdir },
+    .{ "__kirana_file_cwd", .file_cwd },
+    .{ "__kirana_file_abs_path", .file_abs_path },
 });
 
 pub fn hostBuiltin(name: []const u8) ?HostBuiltin {
@@ -350,11 +407,75 @@ pub fn isCoreBuiltin(language: SourceLanguage, name: []const u8, kind: CoreBuilt
     };
 }
 
+pub fn isCoreBuiltinAny(name: []const u8, kind: CoreBuiltin) bool {
+    const desc = core_builtins[@backingInt(kind)];
+    return std.mem.eql(u8, name, desc.english) or std.mem.eql(u8, name, desc.kanglish) or std.mem.eql(u8, name, desc.kannada);
+}
+
 pub fn findCoreBuiltin(name: []const u8) ?CoreBuiltinDescriptor {
     for (core_builtins) |desc| {
         if (std.mem.eql(u8, name, desc.english) or std.mem.eql(u8, name, desc.kanglish) or std.mem.eql(u8, name, desc.kannada)) return desc;
     }
     return null;
+}
+
+/// Canonical type/conversion tag shared across type analysis, AST lowering,
+/// semantic analysis, and native AOT compilation. All multilingual spellings live here.
+pub const TypeTag = enum { dynamic, none, boolean, integer, float, string, function, list, tuple, set, never };
+
+const type_alias_map = std.StaticStringMap(TypeTag).initComptime(.{
+    .{ "int", .integer },     .{ "integer", .integer },  .{ "sankhye", .integer },
+    .{ "ಸಂಖ್ಯೆ", .integer },
+    .{ "float", .float },     .{ "dashamsha", .float },
+    .{ "ದಶಾಂಶ", .float },
+    .{ "bool", .boolean },    .{ "boolean", .boolean },  .{ "tarka", .boolean },
+    .{ "ತರ್ಕ", .boolean },
+    .{ "str", .string },      .{ "string", .string },    .{ "padya", .string },
+    .{ "ಪಠ್ಯ", .string },
+    .{ "none", .none },       .{ "shunya", .none },
+    .{ "ಶೂನ್ಯ", .none },
+    .{ "dynamic", .dynamic }, .{ "dinamika", .dynamic }, .{ "function", .function },
+    .{ "kriya", .function },
+    .{ "ಕ್ರಿಯೆ", .function },
+    .{ "list", .list },       .{ "patti", .list },
+    .{ "ಪಟ್ಟಿ", .list },
+    .{ "tuple", .tuple },     .{ "set", .set },          .{ "gumpu", .set },
+    .{ "ಗುಂಪು", .set },
+    .{ "never", .never },
+});
+
+pub fn resolveTypeTag(name: []const u8) ?TypeTag {
+    return type_alias_map.get(name);
+}
+
+pub fn conversionBuiltin(name: []const u8) ?HostBuiltin {
+    const tag = resolveTypeTag(name) orelse return null;
+    // Exclude non-callable type keywords like "integer"/"boolean"/"none"/"dynamic"/"function"/"never"
+    if (std.mem.eql(u8, name, "integer") or std.mem.eql(u8, name, "boolean")) return null;
+    return switch (tag) {
+        .integer => .conv_int,
+        .float => .conv_float,
+        .string => .conv_str,
+        .boolean => .conv_bool,
+        .list => .conv_list,
+        .tuple => .conv_tuple,
+        .set => .conv_set,
+        else => null,
+    };
+}
+
+pub fn isBuiltinName(name: []const u8) bool {
+    if (hostBuiltin(name) != null) return true;
+    if (findCoreBuiltin(name) != null) return true;
+    if (conversionBuiltin(name) != null) return true;
+    if (isSuperName(name)) return true;
+    const legacy = [_][]const u8{ "add", "sub", "mul", "div", "mod", "__kirana_exception" };
+    for (legacy) |entry| if (std.mem.eql(u8, name, entry)) return true;
+    return false;
+}
+
+pub fn isBuiltinOrReceiver(name: []const u8) bool {
+    return isReceiverName(name) or isBuiltinName(name);
 }
 
 pub const KeywordEntry = struct { []const u8, []const u8 };

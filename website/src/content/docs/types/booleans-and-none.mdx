@@ -1,0 +1,135 @@
+---
+title: Booleans & None
+description: Complete guide to bool (true/false), none, truthiness rules for every data type, short-circuit logic, identity checks, and optional types in KiranaLang.
+---
+
+## Booleans (`bool`)
+
+Booleans represent logical truth values and take one of two literals:
+
+| Value | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- |
+| True | `true` | `houdu` *(or `true`)* | `ಸರಿ` |
+| False | `false` | `sullu` *(or `false`)* | `ಸುಳ್ಳು` |
+
+- **Type names**: `bool` / `boolean` (`en`), `tarka` (`kn`), `ತರ್ಕ` (`knu`)
+- **Runtime type**: `type(true)` returns `"bool"`.
+
+```kirana
+is_ready: bool = true
+has_error: bool = false
+print(type(is_ready))   # bool
+```
+
+---
+
+## Logical Operators (`and`, `or`, `not`)
+
+| Operator | English | Kanglish (`kn`) | Kannada (`knu`) | Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| Logical NOT | `not x` | `alla x` | `ಅಲ್ಲ x` | Returns `true` if `x` is falsy, `false` if `x` is truthy |
+| Logical AND | `a and b` | `a mattu b` | `a ಮತ್ತು b` | Short-circuits: evaluates `b` only if `a` is truthy |
+| Logical OR | `a or b` | `a athva b` | `a ಅಥವಾ b` | Short-circuits: evaluates `b` only if `a` is falsy |
+
+### Short-Circuit Evaluation
+
+Because `and` and `or` short-circuit, the right-hand expression is never evaluated when the left-hand side already determines the outcome. This makes guard expressions completely safe:
+
+```kirana
+def is_safe_ratio(numerator: int, denominator: int) -> bool:
+    # Division is skipped completely when denominator == 0
+    return denominator != 0 and (numerator / denominator) > 2
+
+print(is_safe_ratio(10, 0))   # false (no ZeroDivisionError!)
+print(is_safe_ratio(10, 2))   # true
+```
+
+---
+
+## Truthiness Rules (Every Type)
+
+Whenever a value appears in an `if`, `elif`, `while`, `not`, `and`, `or`, or `bool(x)` expression, KiranaLang evaluates its truthiness using these exact rules:
+
+| Type | Falsy Values (`bool(x) == false`) | Truthy Values (`bool(x) == true`) |
+| :--- | :--- | :--- |
+| `bool` | `false` | `true` |
+| `none` | `none` | *(never truthy)* |
+| `int` | `0` | Any non-zero integer (`1`, `-1`, `42`) |
+| `float` | `0.0`, `-0.0` | Any non-zero float (`0.1`, `-3.5`) |
+| `str` | `""` (empty string) | Any non-empty string (`"a"`, `" "`, `"0"`, `"false"`) |
+| `list` | `[]` (empty list) | Any list with 1 or more elements |
+| `tuple` | `()` (empty tuple) | Any tuple with 1 or more elements |
+| `set` | `set()` (empty set) | Any set with 1 or more elements |
+| `dict` | `{}` (empty dict) | Any dict with 1 or more entries |
+| Objects & functions | *(never falsy)* | All class instances and functions |
+
+```kirana
+print(bool(0))           # false
+print(bool(1))           # true
+print(bool(""))          # false
+print(bool("hello"))     # true
+print(bool([]))          # false
+print(bool([0]))         # true (list has 1 element!)
+print(bool({}))          # false
+print(bool({"a": 1}))    # true
+print(bool(none))        # false
+```
+
+---
+
+## None (`none`)
+
+`none` (`shunya` in `kn`, `ಶೂನ್ಯ` in `knu`) is the single value representing the intentional absence of a value:
+
+- Functions without an explicit `return` statement return `none`.
+- `dict.get(key)` returns `none` when `key` is not present.
+- `kirana.files.env_get(name)` returns `none` when an environment variable is unset.
+- `type(none)` returns `"none"`.
+
+```kirana
+def log_message(msg: str):
+    print(msg)
+
+result = log_message("Starting up")
+print(result == none)   # true
+print(result is none)   # true
+print(type(result))     # none
+```
+
+---
+
+## Optional Types (`T?` and `T | none`)
+
+Use `T?` (shorthand for `T | none`) to indicate that a variable or function return value may legitimately be `none`:
+
+```kirana
+def find_user(users: dict[str, str], user_id: str) -> str?:
+    return users.get(user_id)
+
+directory = {"u1": "Meera", "u2": "Rohan"}
+found = find_user(directory, "u3")
+
+if found is none:
+    print("User not found")
+else:
+    print(f"Found: {found}")
+```
+
+---
+
+## Identity (`is`) vs Equality (`==`)
+
+- `==` and `!=` check value equality (`5 == 5.0` is `true`, `"hi" == "hi"` is `true`).
+- `is` checks whether two expressions refer to the exact same value/object (idiomatic for `x is none`):
+
+```kirana
+x = none
+print(x is none)        # true
+print(x == none)        # true
+
+a = [1, 2]
+b = [1, 2]
+c = a
+print(a is c)           # true (same list instance)
+print(a is b)           # false (two separate list instances)
+```

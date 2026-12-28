@@ -1,8 +1,9 @@
 const std = @import("std");
 const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 
-pub const LoopContext = struct { continue_target: usize, breaks_first: usize, continues_first: usize = 0 };
-pub const FinallyContext = struct { first: usize, count: usize };
+pub const LoopContext = struct { continue_target: usize, breaks_first: usize, continues_first: usize = 0, finalizers_first: usize = 0 };
+pub const FinallyContext = struct { first: usize = 0, count: usize = 0, context_mgr_slot: ?usize = null };
 pub const LambdaInfo = struct {
     expression: ast.ExprId,
     params_first: usize,
@@ -174,14 +175,29 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
                 .raise_stmt => |expression| if (expression) |value| try collectFunctionExpressionCaptures(module, value, parameters, &info),
                 .control => |control| if (control.condition) |condition| try collectFunctionExpressionCaptures(module, condition, parameters, &info),
                 .try_stmt => |try_stmt| if (try_stmt.except_match) |match| try collectFunctionExpressionCaptures(module, match, parameters, &info),
+                .context => |ctx| try collectFunctionExpressionCaptures(module, ctx.value, parameters, &info),
                 .function => |nested| index = nested.body_first + nested.body_count,
                 .class_decl => |nested| index = nested.body_first + nested.body_count,
                 else => {},
             }
         }
+        var own_scoped_bindings = NameSet{};
+        {
+            var bi = function.body_first;
+            while (bi < function.body_first + function.body_count) : (bi += 1) {
+                switch (module.statements.items[bi].kind) {
+                    .context => |ctx| if (ctx.binding) |b| own_scoped_bindings.add(b),
+                    .try_stmt => |ts| if (ts.except_binding) |b| own_scoped_bindings.add(b),
+                    .control => |ctrl| if (ctrl.target) |t| own_scoped_bindings.add(t),
+                    .function => |nested| bi = nested.body_first + nested.body_count,
+                    .class_decl => |nested| bi = nested.body_first + nested.body_count,
+                    else => {},
+                }
+            }
+        }
         var write_index: usize = 0;
         for (info.captures[0..info.capture_count]) |capture| {
-            var exclude = std.mem.eql(u8, capture, "mudrisu") or std.mem.eql(u8, capture, "print") or std.mem.eql(u8, capture, "vidha") or std.mem.eql(u8, capture, "type") or std.mem.eql(u8, capture, "tanna") or std.mem.eql(u8, capture, "add") or std.mem.eql(u8, capture, "sub") or std.mem.eql(u8, capture, "mul") or std.mem.eql(u8, capture, "div") or std.mem.eql(u8, capture, "mod");
+            var exclude = own_scoped_bindings.contains(capture) or config.isBuiltinOrReceiver(capture);
             for (module.statements.items) |candidate| if (candidate.kind == .function and candidate.kind.function.decorators_count == 0 and std.mem.eql(u8, candidate.kind.function.name, capture)) {
                 exclude = true;
                 break;

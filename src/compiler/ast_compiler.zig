@@ -169,23 +169,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                         try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.range_list)) * 256 + 3 });
                         return;
                     }
-                    const conv_id: ?config.HostBuiltin = if (std.mem.eql(u8, name, "int") or std.mem.eql(u8, name, "sankhye") or std.mem.eql(u8, name, "ಸಂಖ್ಯೆ"))
-                        .conv_int
-                    else if (std.mem.eql(u8, name, "float") or std.mem.eql(u8, name, "dashamsha") or std.mem.eql(u8, name, "ದಶಾಂಶ"))
-                        .conv_float
-                    else if (std.mem.eql(u8, name, "str") or std.mem.eql(u8, name, "string") or std.mem.eql(u8, name, "padya") or std.mem.eql(u8, name, "ಪಠ್ಯ"))
-                        .conv_str
-                    else if (std.mem.eql(u8, name, "bool") or std.mem.eql(u8, name, "tarka") or std.mem.eql(u8, name, "ತರ್ಕ"))
-                        .conv_bool
-                    else if (std.mem.eql(u8, name, "list") or std.mem.eql(u8, name, "patti") or std.mem.eql(u8, name, "ಪಟ್ಟಿ"))
-                        .conv_list
-                    else if (std.mem.eql(u8, name, "tuple"))
-                        .conv_tuple
-                    else if (std.mem.eql(u8, name, "set") or std.mem.eql(u8, name, "gumpu") or std.mem.eql(u8, name, "ಗುಂಪು"))
-                        .conv_set
-                    else
-                        null;
-                    if (conv_id) |cid| {
+                    if (config.conversionBuiltin(name)) |cid| {
                         if (call.keyword_count != 0) return error.ArgumentCountMismatch;
                         if (call.arg_count == 0 and (cid == .conv_list or cid == .conv_tuple or cid == .conv_set)) {
                             try chunk.emit(.{ .op = .none_value });

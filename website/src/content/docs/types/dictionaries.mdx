@@ -1,0 +1,154 @@
+---
+title: Dictionaries (dict)
+description: Complete guide to KiranaLang dictionaries — creating key-value hash maps, safe lookup vs bracket access, updating, deleting, iterating keys/values/items, and every built-in dict method.
+---
+
+## Overview
+
+A `dict` is a **mutable hash-table mapping** from keys to values with $O(1)$ average-time lookup, insertion, and deletion. Dictionaries grow dynamically with no fixed size cap and map directly to JSON objects via [`kirana.json`](../../stdlib/json/).
+
+- **Type name**: `dict` / `dict[K, V]`
+- **Runtime type**: `type({"a": 1})` returns `"dict"`
+- **Mutability**: Mutable (reference type)
+
+---
+
+## Creating Dictionaries
+
+```kirana
+# Empty dictionary
+empty = {}
+
+# String-keyed dictionary (most common)
+user: dict[str, str] = {
+    "name": "Asha",
+    "city": "Bengaluru",
+    "role": "developer"
+}
+
+# Integer or mixed keys and nested values
+http_status = {
+    200: "OK",
+    404: "Not Found",
+    500: "Internal Server Error"
+}
+
+nested = {
+    "server": {"host": "127.0.0.1", "port": 8080},
+    "tags": ["api", "v1"]
+}
+```
+
+---
+
+## Reading Values: `d[key]` vs `d.get(key)`
+
+KiranaLang gives you two ways to read from a dictionary—choose the one that fits your case:
+
+1. **Bracket lookup `d[key]`**: Use when the key **must** exist. Raises an error if the key is missing.
+2. **Safe lookup `d.get(key)`**: Returns the associated value if present, or **`none`** if the key does not exist—never throws on missing keys!
+
+```kirana
+cfg = {"host": "localhost", "port": 8080}
+
+# Direct bracket access (key exists)
+print(cfg["host"])           # localhost
+print(cfg["port"])           # 8080
+
+# Safe access with default fallback
+timeout = cfg.get("timeout")
+if timeout is none:
+    timeout = 30
+print(f"Timeout: {timeout}s")   # Timeout: 30s
+```
+
+---
+
+## Inserting, Updating & Deleting Entries
+
+```kirana
+scores = {"alice": 90, "bob": 85}
+
+# Insert new key or overwrite existing key
+scores["charlie"] = 95
+scores["bob"] = 88
+
+# Equivalent method form: .update(key, value)
+scores.update("diana", 92)
+
+# Remove and return the value for a key
+removed = scores.pop("alice")
+print(f"Removed alice's score: {removed}")   # 90
+
+# Remove a key without needing its value
+scores.remove("bob")
+
+print(scores.length())                       # 2
+```
+
+---
+
+## Complete Built-In Dictionary Methods Reference
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of key-value pairs in the dictionary |
+| `.get(key)` | `.tago(key)` | `.ತಗೋ(key)` | `key` | value \| `none` | No | Returns the value for `key`, or `none` if `key` is absent |
+| `.update(key, value)` | `.badala(key, value)` | `.ನವೀಕರಿಸು(key, value)` | `key`, `value` | `none` | **Yes** | Inserts or overwrites `key` with `value` |
+| `.contains(key)` | `.olagide(key)` | `.ಒಳಗಿದೆ(key)` | `key` | `bool` | No | Returns `true` if `key` exists in the dictionary |
+| `.remove(key)` | `.tegi(key)` | `.ತೆಗೆ(key)` | `key` | `none` | **Yes** | Deletes `key` (raises `KeyError` if absent) |
+| `.pop(key)` | `.kithu(key)` | `.ಕಿತ್ತು(key)` | `key` | value | **Yes** | Deletes `key` and returns its previous value (raises `KeyError` if absent) |
+| `.keys()` | `.kili()` | `.ಕೀಲಿ()` | none | `list` | No | Returns a `list` of all keys in the dictionary |
+| `.values()` | `.bele()` | `.ಬೆಲೆ()` | none | `list` | No | Returns a `list` of all values in the dictionary |
+| `.items()` | `.jodi()` | `.ಜೋಡಿ()` | none | `list` | No | Returns a `list` of `[key, value]` 2-element lists |
+
+---
+
+## Iterating Over Keys, Values & Items
+
+```kirana
+inventory = {"apples": 12, "bananas": 6, "mangoes": 9}
+
+# 1. Iterate over keys directly (or via .keys())
+for key in inventory.keys():
+    print(f"Key: {key}")
+
+# 2. Iterate over values
+total = 0
+for qty in inventory.values():
+    total = total + qty
+print(f"Total fruit count: {total}")   # 27
+
+# 3. Iterate over [key, value] pairs via .items()
+for pair in inventory.items():
+    item_name = pair[0]
+    item_qty = pair[1]
+    print(f"  {item_name}: {item_qty}")
+```
+
+---
+
+## Practical Example: Word Frequency Counter
+
+```kirana
+text = "kirana is fast and kirana is clean and fast"
+words = text.split(" ")
+
+counts = {}
+for word in words:
+    current = counts.get(word)
+    if current is none:
+        counts[word] = 1
+    else:
+        counts[word] = current + 1
+
+for pair in counts.items():
+    print(f"{pair[0]} -> {pair[1]}")
+```
+
+---
+
+## Thread-Safe Dictionaries & JSON
+
+- **JSON serialization**: Convert dicts to/from JSON strings with [`kirana.json`](../../stdlib/json/) (`encode(d)` and `decode(text)`).
+- **Multi-threaded access**: Standard `dict` instances live inside a single task's isolated heap. To share key-value state across concurrent `async` threads, use [`kirana.tasks.shared_dict()`](../../stdlib/tasks/).

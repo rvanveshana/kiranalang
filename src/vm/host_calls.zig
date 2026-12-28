@@ -286,7 +286,35 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .conv_tuple => return @import("conversions.zig").toTuple(vm, args[0]),
         .conv_set => return @import("conversions.zig").toSet(vm, args[0]),
         .range_list => return @import("conversions.zig").rangeList(vm, args[0], args[1], args[2]),
+        .has_method => return hasMethod(vm, args[0], try text(vm, args[1])),
+        .file_open => return @import("file_runtime.zig").open(vm, args[0], args[1]),
+        .file_read => return @import("file_runtime.zig").read(vm, args[0], args[1]),
+        .file_readline => return @import("file_runtime.zig").readline(vm, args[0]),
+        .file_write => return @import("file_runtime.zig").write(vm, args[0], args[1]),
+        .file_flush => return @import("file_runtime.zig").flush(vm, args[0]),
+        .file_seek => return @import("file_runtime.zig").seek(vm, args[0], args[1]),
+        .file_tell => return @import("file_runtime.zig").tell(args[0]),
+        .file_close => return @import("file_runtime.zig").close(vm, args[0]),
+        .file_exists => return @import("file_runtime.zig").exists(vm, args[0]),
+        .file_is_file => return @import("file_runtime.zig").isFile(vm, args[0]),
+        .file_is_dir => return @import("file_runtime.zig").isDir(vm, args[0]),
+        .file_size => return @import("file_runtime.zig").fileSize(vm, args[0]),
+        .file_remove => return @import("file_runtime.zig").remove(vm, args[0]),
+        .file_rename => return @import("file_runtime.zig").rename(vm, args[0], args[1]),
+        .file_mkdir => return @import("file_runtime.zig").mkdir(vm, args[0]),
+        .file_listdir => return @import("file_runtime.zig").listDir(vm, args[0]),
+        .file_cwd => return @import("file_runtime.zig").cwd(vm),
+        .file_abs_path => return @import("file_runtime.zig").absPath(vm, args[0]),
     }
+}
+
+fn hasMethod(vm: anytype, target: Value, name: []const u8) Value {
+    if (target.handleKind() != .instance) return Value.fromBool(false);
+    const slot = target.handleIndex() orelse return Value.fromBool(false);
+    if (slot >= vm.instance_count) return Value.fromBool(false);
+    const chunk = vm.active_chunk orelse return Value.fromBool(false);
+    const class_index = vm.instances[slot].class_index;
+    return Value.fromBool(@import("kirana_bytecode").lookupMethod(chunk.classes.items, chunk.methods.items, class_index, name) != null);
 }
 
 fn fnMetaDict(vm: anytype, target: Value) Error!Value {

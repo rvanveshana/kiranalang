@@ -1,0 +1,151 @@
+---
+title: Types, Variables & Conversions
+description: Complete guide to KiranaLang's type system — variables, gradual type annotations, built-in types, runtime type inspection, and data type conversions.
+---
+
+## Overview of Built-In Data Types
+
+Every value in KiranaLang has a concrete runtime type. Each major data type has its own dedicated reference page with every property, method, and edge case:
+
+| Category | Type | Literal Syntax | Mutability | Dedicated Guide |
+| :--- | :--- | :--- | :---: | :--- |
+| Numeric | `int` | `42`, `-7`, `0` | Immutable | [Numbers](../numbers/) |
+| Numeric | `float` | `3.14`, `-0.5`, `1e6` | Immutable | [Numbers](../numbers/) |
+| Logical | `bool` | `true`, `false` | Immutable | [Booleans & None](../booleans-and-none/) |
+| Absence | `none` | `none` | Immutable | [Booleans & None](../booleans-and-none/) |
+| Text | `str` | `"hello"`, `'hi'`, `f"{x}"`, `r"\n"` | Immutable | [Strings](../strings/) |
+| Sequence | `list` | `[1, 2, 3]` | Mutable | [Lists](../lists/) |
+| Sequence | `tuple` | `(1, 2, 3)`, `(1,)` | Immutable | [Tuples](../tuples/) |
+| Unique set | `set` | `{1, 2, 3}`, `set()` | Mutable | [Sets](../sets/) |
+| Mapping | `dict` | `{"a": 1}`, `{}` | Mutable | [Dictionaries](../dictionaries/) |
+| Callable | `function` | `def f(): ...`, `lambda x: x` | Immutable | [Functions & Closures](../../language/functions-and-closures/) |
+| User object | `class` / instance | `class Point: ...` | Mutable fields | [Classes & Objects](../../language/classes-and-objects/) |
+
+---
+
+## Variables & Assignment
+
+Create a variable simply by assigning a value with `=`. No `var` or `let` keyword is required:
+
+```kirana
+name = "Asha"
+age = 28
+balance = 1450.75
+active = true
+```
+
+### Gradual Type Annotations
+
+You may optionally annotate any variable, parameter, or return type. When an annotation is present, KiranaLang checks it both statically (`kirana check`) and with runtime guards (`TypeError` on mismatch):
+
+```kirana
+count: int = 10
+price: float = 19.99
+title: str = "KiranaLang"
+enabled: bool = true
+
+# Generic container annotations
+tags: list[str] = ["fast", "safe"]
+scores: dict[str, int] = {"alice": 95, "bob": 88}
+
+# Optional & union types
+nickname: str? = none
+token: str | int = 404
+```
+
+### Variable Scope
+
+- Variables assigned at the top level of a file live in **module scope**.
+- Variables assigned inside a `def` function live in **local function scope**.
+- Nested functions can read and mutate variables captured from enclosing functions ([closures](../../language/functions-and-closures/)).
+- Control-flow blocks (`if`, `for`, `while`, `try`, `with`) share the enclosing function or module scope.
+
+---
+
+## Inspecting Types at Runtime (`type()`)
+
+Use `type(value)` (`vidha` in `kn`, `ವಿಧ` in `knu`) to get the runtime type name as a string:
+
+```kirana
+print(type(42))            # int
+print(type(3.14))          # float
+print(type(true))          # bool
+print(type(none))          # none
+print(type("kirana"))      # str
+print(type([1, 2]))        # list
+print(type((1, 2)))        # tuple
+print(type({1, 2}))        # set
+print(type({"k": 1}))      # dict
+```
+
+---
+
+## Value Semantics vs Reference Semantics
+
+- **Value types (copied by value)**: `int`, `float`, `bool`, `none`, `str`, `tuple`. Reassigning one variable never mutates another.
+- **Reference types (shared by reference)**: `list`, `set`, `dict`, class instances, typed buffers (`kirana.buffers`). Assigning a list to a second variable points both variables to the same list:
+
+```kirana
+a = [1, 2, 3]
+b = a
+b.append(4)
+print(a)        # [1, 2, 3, 4] — both refer to the same list
+
+# Make an independent shallow copy with list() or slicing [:]
+c = list(a)
+c.append(99)
+print(a)        # [1, 2, 3, 4] — unchanged
+print(c)        # [1, 2, 3, 4, 99]
+```
+
+---
+
+## Built-In Type Conversions
+
+KiranaLang provides built-in conversion functions with trilingual aliases across all profiles:
+
+| Conversion | English | Kanglish (`kn`) | Kannada (`knu`) | Accepted Inputs |
+| :--- | :--- | :--- | :--- | :--- |
+| Integer | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` | `int`, `float` (truncates toward 0), `bool` (`1`/`0`), decimal `str` |
+| Float | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` | `float`, `int`, `bool` (`1.0`/`0.0`), numeric `str` |
+| String | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` | Any value (formats numbers, bools, collections, `none`) |
+| Boolean | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` | Any value (evaluates truthiness) |
+| List | `list(x)` / `list()` | `patti(x)` | `ಪಟ್ಟಿ(x)` | `list`, `tuple`, `set`, `str` (characters), `dict` (keys), `range(...)`, or 0 args for `[]` |
+| Tuple | `tuple(x)` / `tuple()` | `tuple(x)` | `tuple(x)` | Any iterable or 0 args for `()` |
+| Set | `set(x)` / `set()` | `gumpu(x)` | `ಗುಂಪು(x)` | Any iterable (deduplicates items) or 0 args for empty set |
+| Range | `range(stop)` / `range(start, stop, step)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` | 1, 2, or 3 `int` arguments |
+
+### Runnable Conversion Examples
+
+```kirana
+# Scalar conversions
+print(int("42"))              # 42
+print(int("  -17  "))         # -17 (whitespace trimmed)
+print(int(3.99))              # 3 (truncates toward zero)
+print(int(true))              # 1
+
+print(float("3.14159"))       # 3.14159
+print(float(7))               # 7
+print(float(false))           # 0
+
+print(str(2026))              # "2026"
+print(str([1, 2, 3]))         # "[1, 2, 3]"
+print(bool(""))               # false
+print(bool("non-empty"))      # true
+
+# Collection conversions
+print(list(range(5)))         # [0, 1, 2, 3, 4]
+print(list(range(2, 10, 2)))  # [2, 4, 6, 8]
+print(list((10, 20, 30)))     # [10, 20, 30]
+print(list("abc"))            # [a, b, c]
+print(tuple([1, 2, 3]))       # (1, 2, 3)
+print(set([1, 2, 2, 3, 1]))   # {1, 2, 3}
+print(list({"x": 1, "y": 2})) # keys as a list
+```
+
+### Conversion Errors
+
+- `int("abc")` or `float("not-a-number")` raises `TypeError`.
+- `int(1e20)` (exceeding the 48-bit signed integer range) raises `OverflowError`.
+- `list(42)` (non-iterable scalar) raises `TypeError`.
+- `range(0, 10, 0)` (zero step) raises `ZeroDivisionError`.

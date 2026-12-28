@@ -1,0 +1,130 @@
+---
+title: Classes & Objects
+description: Complete guide to object-oriented programming in KiranaLang — classes, constructors (init), self/tanna/ತನ್ನ, visibility modifiers, inheritance, super, and polymorphism.
+---
+
+## Defining Classes & Creating Instances
+
+Define a class with `class` (`roopa` in `kn`, `ರೂಪ` in `knu`). Use `init(...)` as the constructor and `self` (`tanna` in `kn`, `ತನ್ನ` in `knu`) to access fields and methods—note that **`self` is implicit and is NOT listed in the parameter list**:
+
+```kirana
+class BankAccount:
+    public def init(owner: str, balance: int):
+        self.owner = owner
+        self.balance = balance
+
+    public def deposit(amount: int) -> int:
+        if amount <= 0:
+            raise "Deposit amount must be positive"
+        self.balance = self.balance + amount
+        return self.balance
+
+    public def withdraw(amount: int) -> int:
+        if amount > self.balance:
+            raise "Insufficient funds"
+        self.balance = self.balance - amount
+        return self.balance
+
+    public def summary() -> str:
+        return f"{self.owner}: {self.balance}"
+
+acct = BankAccount("Asha", 1000)
+acct.deposit(500)
+acct.withdraw(200)
+print(acct.summary())   # Asha: 1300
+```
+
+---
+
+## Method Visibility Modifiers
+
+Every method in a class can declare an explicit visibility level:
+
+| Modifier (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Accessible From |
+| :--- | :--- | :--- | :--- |
+| `public` | `saarva` | `ಸಾರ್ವ` | Anywhere (same module and importing modules) |
+| `private` | `swanta` | `ಸ್ವಂತ` | Only inside the defining class itself |
+| `protected` | `vansha` | `ವಂಶ` | The defining class and its subclasses |
+| `internal` | `olage` | `ಒಳಗೆ` | Any code within the same module |
+
+```kirana
+class Vault:
+    public def init(secret: str):
+        self.secret = secret
+        self.attempts = 0
+
+    private def record_attempt():
+        self.attempts = self.attempts + 1
+
+    public def verify(guess: str) -> bool:
+        self.record_attempt()
+        return guess == self.secret
+
+v = Vault("sunbeam")
+print(v.verify("wrong"))     # false
+print(v.verify("sunbeam"))   # true
+# Calling v.record_attempt() outside Vault fails at compile time!
+```
+
+---
+
+## Single Inheritance, Overriding & `super`
+
+Subclass another class with `class Derived(Base):`. Override methods freely and delegate to the parent implementation using `super.method(...)` (`guru` in `kn`):
+
+```kirana
+class Shape:
+    public def init(name: str):
+        self.name = name
+
+    public def describe() -> str:
+        return f"Shape({self.name})"
+
+class Rectangle(Shape):
+    public def init(width: int, height: int):
+        super.init("Rectangle")
+        self.width = width
+        self.height = height
+
+    public def area() -> int:
+        return self.width * self.height
+
+    public def describe() -> str:
+        base = super.describe()
+        return f"{base}: {self.width}x{self.height}, area={self.area()}"
+
+rect = Rectangle(10, 4)
+print(rect.describe())   # Shape(Rectangle): 10x4, area=40
+```
+
+---
+
+## Polymorphism
+
+Because method calls dispatch dynamically based on the runtime class of the receiver, lists of mixed subclasses work cleanly:
+
+```kirana
+class Dog:
+    public def init(name: str):
+        self.name = name
+    public def speak() -> str:
+        return f"{self.name}: Woof!"
+
+class Cat:
+    public def init(name: str):
+        self.name = name
+    public def speak() -> str:
+        return f"{self.name}: Meow!"
+
+pets = [Dog("Bruno"), Cat("Milo")]
+for pet in pets:
+    print(pet.speak())
+```
+
+---
+
+## Special Class Patterns
+
+- **Context Manager Classes**: Implement `public def enter():` and `public def exit():` (or `close()`) to use your class with `with ... as ...:`. See [Context Managers & File Handling](../context-managers-and-files/).
+- **Custom Exception Classes**: Inherit from `Exception` (`class ValidationError(Exception):`). See [Errors & Exceptions](../errors-and-exceptions/).
+- **Class Decorators**: Annotate classes with `@decorator` to inspect class metadata (`name`, `base`, `methods`). See [Decorators & Reflection](../decorators-and-reflection/).

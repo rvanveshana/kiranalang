@@ -1,0 +1,126 @@
+---
+title: Control Flow
+description: Complete guide to conditionals (if/elif/else), while loops, for loops over ranges and collections, break, continue, and pass in KiranaLang.
+---
+
+## Conditional Statements (`if` / `elif` / `else`)
+
+Branch execution based on any truthy or falsy condition:
+
+```kirana
+def letter_grade(score: int) -> str:
+    if score < 0 or score > 100:
+        return "invalid"
+    elif score >= 90:
+        return "A"
+    elif score >= 75:
+        return "B"
+    elif score >= 60:
+        return "C"
+    else:
+        return "F"
+
+print(letter_grade(94))   # A
+print(letter_grade(80))   # B
+print(letter_grade(-5))   # invalid
+```
+
+See [Booleans & None](../../types/booleans-and-none/) for the complete truthiness table across all data types.
+
+---
+
+## `for` Loops
+
+### Iterating Over `range()` (Zero-Allocation Native Loop)
+
+When `range(...)` (`shreni` / `ಶ್ರೇಣಿ`) is used directly in a `for` loop header, KiranaLang runs a fast integer loop with zero heap allocation:
+
+```kirana
+# 0, 1, 2, 3, 4
+for i in range(5):
+    print(i)
+
+# Start and stop: 2, 3, 4
+for i in range(2, 5):
+    print(i)
+
+# Custom step (including negative steps): 10, 8, 6, 4, 2
+for i in range(10, 0, -2):
+    print(i)
+```
+
+### Iterating Over Collections
+
+`for` works seamlessly over lists, tuples, sets, and dictionary views:
+
+```kirana
+# List
+for city in ["Bengaluru", "Mysuru", "Hubballi"]:
+    print(city)
+
+# Tuple
+for code in (200, 201, 204):
+    print(code)
+
+# Set
+for tag in {"fast", "safe", "clean"}:
+    print(tag)
+
+# Dictionary entries
+ages = {"Asha": 28, "Rohan": 31}
+for pair in ages.items():
+    print(f"{pair[0]} is {pair[1]}")
+```
+
+---
+
+## `while` Loops
+
+Repeat a block while a condition remains truthy:
+
+```kirana
+n = 1
+while n <= 32:
+    print(n)
+    n = n * 2
+# Prints: 1, 2, 4, 8, 16, 32
+```
+
+---
+
+## Loop Control: `break`, `continue`, and `pass`
+
+| Statement | English | Kanglish (`kn`) | Kannada (`knu`) | Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| Exit loop immediately | `break` | `nillu` | `ನಿಲ್ಲು` | Terminates the innermost `for` or `while` loop |
+| Next iteration | `continue` | `munde` | `ಮುಂದೆ` | Skips the remainder of the body and jumps to the next iteration |
+| Do nothing | `pass` | `bidu` | `ಬಿಡು` | Placeholder no-op for empty blocks, functions, or classes |
+
+```kirana
+# Skip even numbers and stop once sum exceeds 20
+total = 0
+for n in range(1, 20):
+    if n % 2 == 0:
+        continue
+    total = total + n
+    if total > 20:
+        break
+
+print(f"Stopped at total={total}")   # Stopped at total=25
+```
+
+> **Resource safety**: If `break` or `continue` exits a `try`/`finally` or `with` block inside a loop, all inner `finally` handlers and context manager `exit()` / `close()` methods run automatically before jumping out!
+
+---
+
+## Trilingual Control Flow Example
+
+```kirana
+# kirana: language=knu
+ಮೊತ್ತ = 0
+ಪ್ರತಿ i ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 11):
+    ಆದರೆ i % 2 == 0:
+        ಮುಂದೆ
+    ಮೊತ್ತ = ಮೊತ್ತ + i
+ಮುದ್ರಿಸು(ಮೊತ್ತ)   # 25
+```

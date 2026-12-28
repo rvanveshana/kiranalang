@@ -23,13 +23,13 @@ Measured inside each process via `./tools/run_modern_benchmarks.ps1` (excluding 
 
 | Workload | Output | Kirana VM | **Kirana AOT** | Python 3.13 | Node V8 | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cpu_loop` (10M) | `29999994` | 1116 ms | **18 ms** | 1600 ms | 40 ms | 18 ms |
-| `cpu_fib(32)` | `2178309` | 609 ms | **8 ms** | 589 ms | 41 ms | 14 ms |
-| `cpu_float` (5M) | `11` | 490 ms | **13 ms** | 896 ms | 18 ms | 12 ms |
-| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 389 ms | 11 ms | 2 ms |
-| `oop_dispatch` (100k) | `10000000000` | 112 ms | **< 1 ms** | 50 ms | 12 ms | < 1 ms |
-| `dict_churn` (50k) | `3749925000` | 24 ms | **6 ms** | 23 ms | 14 ms | 4 ms |
-| `json_roundtrip` (2k) | `1999000` | 16 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
+| `cpu_loop` (10M) | `29999994` | 980 ms | **11 ms** | 1652 ms | 56 ms | 30 ms |
+| `cpu_fib(32)` | `2178309` | 939 ms | **7 ms** | 431 ms | 62 ms | 18 ms |
+| `cpu_float` (5M) | `11` | 586 ms | **14 ms** | 1449 ms | 17 ms | 13 ms |
+| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 514 ms | 11 ms | 3 ms |
+| `oop_dispatch` (100k) | `10000000000` | 109 ms | **< 1 ms** | 55 ms | 13 ms | < 1 ms |
+| `dict_churn` (50k) | `3749925000` | 25 ms | **6 ms** | 22 ms | 11 ms | 3 ms |
+| `json_roundtrip` (2k) | `1999000` | 20 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
 
 ## Quick Example
 

@@ -1,4 +1,5 @@
 const std = @import("std");
+const config = @import("kirana_config");
 
 pub const Kind = enum { dynamic, none, boolean, integer, float, string, function, never, unknown };
 pub const Type = struct { kind: Kind, name: []const u8 };
@@ -48,7 +49,17 @@ pub fn fromName(name: []const u8) Type {
         return .{ .kind = .unknown, .name = name };
     }
     if (isBuiltinContainer(trimmed)) return .{ .kind = .dynamic, .name = name };
-    const kind: Kind = if (std.mem.eql(u8, trimmed, "int") or std.mem.eql(u8, trimmed, "integer") or std.mem.eql(u8, trimmed, "sankhye") or std.mem.eql(u8, trimmed, "ಸಂಖ್ಯೆ")) .integer else if (std.mem.eql(u8, trimmed, "float") or std.mem.eql(u8, trimmed, "dashamsha") or std.mem.eql(u8, trimmed, "ದಶಾಂಶ")) .float else if (std.mem.eql(u8, trimmed, "bool") or std.mem.eql(u8, trimmed, "boolean") or std.mem.eql(u8, trimmed, "tarka") or std.mem.eql(u8, trimmed, "ತರ್ಕ")) .boolean else if (std.mem.eql(u8, trimmed, "str") or std.mem.eql(u8, trimmed, "string") or std.mem.eql(u8, trimmed, "padya") or std.mem.eql(u8, trimmed, "ಪಠ್ಯ")) .string else if (std.mem.eql(u8, trimmed, "none") or std.mem.eql(u8, trimmed, "shunya") or std.mem.eql(u8, trimmed, "ಶೂನ್ಯ")) .none else if (std.mem.eql(u8, trimmed, "dinamika") or std.mem.eql(u8, trimmed, "dynamic")) .dynamic else if (std.mem.eql(u8, trimmed, "function") or std.mem.eql(u8, trimmed, "kriya") or std.mem.eql(u8, trimmed, "ಕ್ರಿಯೆ")) .function else if (std.mem.eql(u8, trimmed, "never")) .never else .unknown;
+    const kind: Kind = if (config.resolveTypeTag(trimmed)) |tag| switch (tag) {
+        .integer => .integer,
+        .float => .float,
+        .boolean => .boolean,
+        .string => .string,
+        .none => .none,
+        .dynamic => .dynamic,
+        .function => .function,
+        .never => .never,
+        .list, .tuple, .set => .dynamic,
+    } else .unknown;
     return .{ .kind = kind, .name = name };
 }
 

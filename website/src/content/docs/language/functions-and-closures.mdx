@@ -1,0 +1,144 @@
+---
+title: Functions & Closures
+description: Complete guide to defining functions, type annotations, default arguments, *args, **kwargs, keyword arguments, lambdas, lexical closures, and recursion in KiranaLang.
+---
+
+## Defining Functions
+
+In the English profile, `def`, `fn`, and `function` are equivalent (`kriya` in `kn`, `ಕ್ರಿಯೆ` in `knu`). Functions return `none` when no `return` statement executes:
+
+```kirana
+def greet(name: str) -> str:
+    return f"Hello, {name}!"
+
+print(greet("Asha"))   # Hello, Asha!
+```
+
+---
+
+## Parameters: Defaults, Keyword Args, `*args`, and `**kwargs`
+
+KiranaLang supports Python-style flexible parameter lists:
+
+### Default Values & Keyword Arguments
+
+```kirana
+def connect(host: str, port: int = 8080, retries: int = 3) -> str:
+    return f"{host}:{port} (retries={retries})"
+
+print(connect("localhost"))                      # localhost:8080 (retries=3)
+print(connect("api.local", 9000))                # api.local:9000 (retries=3)
+print(connect("api.local", retries=5))           # api.local:8080 (retries=5)
+```
+
+### Variadic Positional Arguments (`*args`)
+
+Collect any number of extra positional arguments into a `list`:
+
+```kirana
+def sum_all(*numbers) -> int:
+    total = 0
+    for n in numbers:
+        total = total + n
+    return total
+
+print(sum_all(1, 2, 3, 4, 5))   # 15
+print(sum_all())                # 0
+```
+
+### Variadic Keyword Arguments (`**kwargs`)
+
+Collect extra named arguments into a `dict`:
+
+```kirana
+def build_tag(name: str, **attrs) -> str:
+    parts = [name]
+    for pair in attrs.items():
+        parts.append(f"{pair[0]}={pair[1]}")
+    return "<" + " ".join(parts) + ">"
+
+print(build_tag("button", id="save", role="primary"))
+```
+
+---
+
+## Type Annotations & Runtime Guards
+
+Parameter and return annotations are checked at compile time (`kirana check`) and enforced at runtime:
+
+```kirana
+def multiply(a: int, b: int) -> int:
+    return a * b
+
+print(multiply(6, 7))   # 42
+
+# Passing the wrong type raises TypeError
+try:
+    multiply("six", 7)
+except TypeError:
+    print("Type mismatch caught!")
+```
+
+---
+
+## First-Class Functions & Anonymous Lambdas
+
+Functions are first-class values—store them in variables, pass them as callbacks, or return them from other functions:
+
+```kirana
+# Single-expression anonymous function
+square = lambda x: x * x
+add = lambda a, b: a + b
+
+print(square(9))      # 81
+print(add(15, 27))    # 42
+
+# Higher-order function accepting a callback
+def apply_to_all(items: list[int], fn) -> list[int]:
+    out = []
+    for x in items:
+        out.append(fn(x))
+    return out
+
+doubled = apply_to_all([1, 2, 3, 4], lambda n: n * 2)
+print(doubled)        # [2, 4, 6, 8]
+```
+
+---
+
+## Lexical Closures
+
+Nested functions capture variables from enclosing scopes by reference—including mutable state that persists across calls, even after the outer function has returned:
+
+```kirana
+def make_counter(start: int):
+    count = start
+
+    def next_value() -> int:
+        count = count + 1
+        return count
+
+    return next_value
+
+counter = make_counter(10)
+print(counter())   # 11
+print(counter())   # 12
+print(counter())   # 13
+```
+
+Multi-level nested closures (such as decorator factories) automatically propagate captures through intermediate scopes.
+
+---
+
+## Recursion
+
+Functions may call themselves directly or mutually:
+
+```kirana
+def factorial(n: int) -> int:
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)
+
+print(factorial(10))   # 3628800
+```

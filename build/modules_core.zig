@@ -51,7 +51,9 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     ast.addImport("kirana_config", config);
     const ast_helpers = b.createModule(.{ .root_source_file = b.path("src/compiler/ast_helpers.zig"), .target = target, .optimize = optimize });
     ast_helpers.addImport("kirana_ast", ast);
+    ast_helpers.addImport("kirana_config", config);
     const types = b.createModule(.{ .root_source_file = b.path("src/types/type.zig"), .target = target, .optimize = optimize });
+    types.addImport("kirana_config", config);
     const source = b.createModule(.{ .root_source_file = b.path("src/source/source.zig"), .target = target, .optimize = optimize });
     const diagnostics = b.createModule(.{ .root_source_file = b.path("src/diagnostics/diagnostic.zig"), .target = target, .optimize = optimize });
     diagnostics.addImport("kirana_source", source);

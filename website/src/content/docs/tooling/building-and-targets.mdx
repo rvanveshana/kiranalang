@@ -1,6 +1,6 @@
 ---
-title: Building Binaries & Shared Libraries
-description: Compile KiranaLang (.krn) files into standalone native executables, cross-platform binaries, C-ABI shared libraries (.dll/.so/.dylib), and WebAssembly modules.
+title: Building Binaries, Shared Libs & FFI
+description: Compile KiranaLang (.krn) files into standalone native executables, cross-platform binaries, C-ABI shared libraries (.dll/.so/.dylib), WebAssembly modules, and integrate with native C/C++/Rust/Python libraries via kirana_abi.h.
 ---
 
 ## Overview
@@ -10,6 +10,8 @@ description: Compile KiranaLang (.krn) files into standalone native executables,
 1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS)
 2. **C-ABI shared libraries** (`.dll`, `.so`, `.dylib`) callable from Python (`ctypes`), C/C++, Rust, Go, or `kirana.ffi`
 3. **WebAssembly modules** (`.wasm`) for browsers and edge runtimes
+
+---
 
 ## 1. Building Standalone Executables
 
@@ -28,8 +30,6 @@ kirana build app.krn -o dist/my_tool
 
 ### Cross-Compiling for Other Platforms (`--target`)
 
-Specify `--target` to cross-compile binaries for Linux, macOS, Windows, or WebAssembly from any host OS:
-
 | Target OS & Architecture | Command | Output Artifact |
 | :--- | :--- | :--- |
 | **Windows x86_64** | `kirana build app.krn --target x86_64-windows-gnu -o app.exe` | Windows PE executable (`app.exe`) |
@@ -39,13 +39,15 @@ Specify `--target` to cross-compile binaries for Linux, macOS, Windows, or WebAs
 | **macOS Intel** | `kirana build app.krn --target x86_64-macos -o app-macos-x64` | x86_64 Mach-O binary |
 | **WebAssembly** | `kirana build app.krn --target wasm -o app.wasm` | Freestanding `.wasm` (exports `kirana_main`) |
 
+---
+
 ## 2. Building C-ABI Shared Libraries (`--shared`)
 
-Pass `--shared` to compile top-level KiranaLang functions — including `int`, `float`, `bool`, and `str` parameters/return values as well as `kirana.process` interactive controllers — into a native dynamic library exporting standard C-ABI symbols.
+Pass `--shared` to compile top-level KiranaLang functions—including `int`, `float`, `bool`, and `str` parameters/return values as well as `kirana.process` interactive controllers—into a native dynamic library exporting standard C-ABI symbols.
 
-When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to free the string cleanly.
+When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to release the string cleanly.
 
-### Write `fastmath.krn`
+### Example `fastmath.krn`
 
 ```kirana
 def add_i64(a: int, b: int) -> int:
@@ -76,7 +78,6 @@ import ctypes
 lib = ctypes.CDLL("./fastmath.dll")  # or "./libfastmath.so" / "./libfastmath.dylib"
 lib.add_i64.argtypes = [ctypes.c_int64, ctypes.c_int64]
 lib.add_i64.restype = ctypes.c_int64
-
 lib.fib.argtypes = [ctypes.c_int64]
 lib.fib.restype = ctypes.c_int64
 
@@ -89,38 +90,81 @@ print(lib.fib(32))          # 2178309
 ```kirana
 from kirana.ffi import open, close, call_i64_1, call_i64_2
 
-lib = open("./fastmath.dll")  # or "./libfastmath.so" / "./libfastmath.dylib"
+lib = open("./fastmath.dll")
 print(call_i64_2(lib, "add_i64", 19, 23))
 print(call_i64_1(lib, "fib", 32))
 close(lib)
 ```
 
-### Call from C
+---
+
+## 3. Native C99 FFI ABI Specification (`include/kirana_abi.h`)
+
+Every KiranaLang release includes `include/kirana_abi.h` for writing native extensions in C, C++, Rust, or Go loaded dynamically via [`kirana.ffi`](../../stdlib/ffi/):
 
 ```c
+#ifndef KIRANA_ABI_H
+#define KIRANA_ABI_H
+
+#include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 
-extern int64_t add_i64(int64_t a, int64_t b);
-extern int64_t fib(int64_t n);
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-int main(void) {
-    printf("%lld %lld\n", (long long)add_i64(19, 23), (long long)fib(32));
-    return 0;
+typedef enum KiranaDType {
+    KIRANA_DTYPE_U8  = 0,
+    KIRANA_DTYPE_I32 = 1,
+    KIRANA_DTYPE_I64 = 2,
+    KIRANA_DTYPE_F32 = 3,
+    KIRANA_DTYPE_F64 = 4
+} KiranaDType;
+
+typedef struct KiranaBufferView {
+    uint8_t *data;
+    size_t len;
+    size_t byte_len;
+    uint8_t dtype;
+} KiranaBufferView;
+
+typedef int64_t (*KiranaFnI64_1)(int64_t a);
+typedef int64_t (*KiranaFnI64_2)(int64_t a, int64_t b);
+typedef double  (*KiranaFnF64_2)(double a, double b);
+typedef int64_t (*KiranaFnCStrI64)(const char *text);
+typedef int64_t (*KiranaFnBufI64)(uint8_t *data, size_t len, uint8_t dtype);
+typedef double  (*KiranaFnBufF64)(uint8_t *data, size_t len, uint8_t dtype);
+typedef int64_t (*KiranaFnBuf2I64)(uint8_t *a_data, size_t a_len, uint8_t *b_data, size_t b_len, uint8_t dtype);
+
+#ifdef __cplusplus
 }
+#endif
+
+#endif /* KIRANA_ABI_H */
 ```
 
-## 3. Building AOT WebAssembly Modules (`--target wasm`)
+### FFI Calling Conventions & Lifetime Rules
+
+| `kirana.ffi` Function | C Function Signature | Semantics |
+| :--- | :--- | :--- |
+| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t)` | Result must fit 48-bit signed `int` (`OverflowError` otherwise) |
+| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t, int64_t)` | Result must fit 48-bit signed `int` |
+| `call_f64_2(lib, sym, a, b)` | `double fn(double, double)` | Accepts `float` or `int` arguments |
+| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char *)` | Temporary NUL-terminated UTF-8 string |
+| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t *, size_t, uint8_t)` | Zero-copy pointer to `buf` (`NULL` if empty), element count, dtype |
+| `call_buf_f64(lib, sym, buf)` | `double fn(uint8_t *, size_t, uint8_t)` | Zero-copy buffer pointer; returns `float` |
+| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t *, size_t, uint8_t *, size_t, uint8_t)` | Requires `dtype(a) == dtype(b)` (`TypeError` otherwise) |
+
+- **Pointer lifetime**: Buffer pointers passed to `call_buf_*` are valid **only during the native call**; never retain or `free()` them.
+- **In-place mutation**: Native functions may mutate `data[0 .. len * elem_size(dtype)]` in place with zero copying.
+- **Cleanup**: Call `kirana.ffi.close(lib)` when done (open handles are also unloaded automatically on exit).
+
+---
+
+## 4. Building AOT WebAssembly Modules (`--target wasm`)
 
 ```bash
 kirana build --target wasm app.krn -o app.wasm
 ```
 
-- Produces a compact freestanding `.wasm` binary exporting `kirana_main()`.
-- Freestanding WebAssembly does not include OS threads, sockets, processes, or disk I/O.
-
-## 4. Supported AOT Constructs & Limitations
-
-- **Supported**: `int`, `float`, `bool`, `str`, arithmetic, comparisons, `if`/`elif`/`else`, `while`, `for ... in range(...)`, functions, recursion, classes (`init`, `self`/`tanna`/`ತನ್ನ`, `super`, typed fields), `print` / `print(f"...")`, dynamic `list`/`dict`, `kirana.buffers`, `kirana.json`, `kirana.time`, and `kirana.process` (`start`, `write`, `write_line`, `read_line`, `read_available`, `read_until`, `read_err_line`, `read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
-- **Shared library exports (`--shared`)**: Top-level functions with C-ABI scalar and string signatures (`int` → `int64_t`, `float` → `double`, `bool` → `bool`, `str` → `const char*` / owned `char*` freed via `kirana_free_str`) are exported automatically under their KiranaLang name.
-- **Runtime-only (use `kirana run` / `kirana serve`)**: `try`/`except`/`finally`, `with`, closures, decorators, `kirana.http`, `async`/`await`, and `kirana.ffi`.
+Produces a compact freestanding `.wasm` binary exporting `kirana_main()`. Freestanding WebAssembly does not include OS threads, sockets, processes, or disk I/O.

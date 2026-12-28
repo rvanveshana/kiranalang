@@ -1,0 +1,125 @@
+---
+title: Errors & Exceptions
+description: Complete guide to error handling in KiranaLang — try/except/finally, typed exception catching, raise, custom Exception subclasses, Python-style tracebacks, and built-in error types.
+---
+
+## Python-Style Diagnostics & Tracebacks
+
+When an error occurs at compile time or runtime, KiranaLang prints a clear, Python-style diagnostic showing the file name, line and column, source snippet with caret highlight (`^~~~`), exception class, and an actionable fix hint:
+
+```text
+Traceback (most recent call last):
+  File "app.krn", line 9, in <module>
+    print(divide(10, 0))
+  File "app.krn", line 5, in divide
+    return a / b
+           ^~~~~
+ZeroDivisionError: integer or float division by zero
+  hint: guard the divisor against 0 before dividing
+```
+
+Pass `-v` / `--verbose` to `kirana run` to also include local variable snapshots in crash tracebacks.
+
+---
+
+## `try` / `except` / `finally`
+
+Handle runtime errors gracefully with `try`, `except`, and `finally` (`nodu` / `tappu` / `kone` in `kn`, `ನೋಡು` / `ತಪ್ಪು` / `ಕೊನೆ` in `knu`):
+
+```kirana
+def safe_divide(a: int, b: int) -> int:
+    try:
+        return a / b
+    except ZeroDivisionError:
+        print("Cannot divide by zero; returning 0")
+        return 0
+    finally:
+        print("safe_divide finished")
+
+print(safe_divide(10, 2))   # prints "safe_divide finished", then 5
+print(safe_divide(10, 0))   # prints warning, "safe_divide finished", then 0
+```
+
+### Forms of `except`
+
+| Syntax | Matches |
+| :--- | :--- |
+| `except ErrorType:` | Any exception whose type is `ErrorType` (or a subclass of `ErrorType`) |
+| `except ErrorType as err:` | Matches `ErrorType` and binds the exception value to `err` |
+| `except "expected_value":` | Matches a raised literal value equal to `"expected_value"` |
+| `except as err:` | Catches any exception and binds it to `err` |
+| `except:` | Catch-all handler |
+
+### Guaranteed `finally` Execution
+
+A `finally` block **always** runs—whether `try` succeeds, raises a handled exception, raises an unhandled exception, or exits early via `return`, `break`, or `continue`.
+
+---
+
+## Raising Exceptions (`raise`)
+
+Throw an error explicitly with `raise` (`yese` in `kn`, `ಎಸೆ` in `knu`):
+
+```kirana
+def parse_port(port: int) -> int:
+    if port < 1 or port > 65535:
+        raise "Port must be between 1 and 65535"
+    return port
+
+try:
+    parse_port(70000)
+except as err:
+    print(f"Invalid configuration: {err}")
+```
+
+---
+
+## Custom Exception Classes
+
+Define domain-specific exception hierarchies by inheriting from `Exception`:
+
+```kirana
+class AppError(Exception):
+    public def init(message: str):
+        self.message = message
+
+class AuthError(AppError):
+    public def init(message: str):
+        super.init(message)
+
+def check_token(token: str):
+    if token != "secret":
+        raise AuthError("Unauthorized request")
+
+try:
+    check_token("bad-token")
+except AuthError as err:
+    print(f"Auth failed: {err.message}")
+```
+
+Because `AuthError` inherits from `AppError`, catching `except AppError:` also catches `AuthError`.
+
+---
+
+## Built-In Exception Types Reference
+
+| Exception Type | When It Is Raised |
+| :--- | :--- |
+| `SyntaxError` | Invalid syntax, missing `:`, or unclosed delimiter |
+| `IndentationError` | Misaligned block indentation or inconsistent dedent |
+| `NameError` | Reference to an undefined variable, function, or class |
+| `TypeError` | Type annotation mismatch, invalid conversion (`int("abc")`), or unsupported operand types |
+| `AttributeError` | Accessing a missing property or calling an undefined/private method |
+| `ZeroDivisionError` | Dividing or taking modulo by `0` / `0.0`, or `range` with step `0` |
+| `OverflowError` | Integer operation exceeds 48-bit signed bounds (`-2^47` to `2^47 - 1`) |
+| `IndexError` | Sequence (`list`, `tuple`, `str`, `buffer`) index out of range |
+| `KeyError` | Missing key in `dict.remove(k)` or `dict.pop(k)` |
+| `IoError` | File not found, permission denied, exclusive create conflict, HTTP/network failure, or OS process error |
+| `UnicodeError` | Invalid UTF-8 byte sequence read from file, process, or buffer |
+| `JsonError` | Malformed JSON input passed to `kirana.json.decode` |
+| `AssertionError` | Failed assertion in `kirana.testing` |
+| `RecursionError` | Call stack exceeded maximum recursion depth |
+| `TimeoutError` | Timeout expired on a task, channel, or process read |
+| `CancelledError` | Awaiting a cancelled task |
+| `StringTooLongError` | String operation exceeded the 16 MiB string limit |
+| `OutOfMemoryError` | Allocation could not be satisfied |

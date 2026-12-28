@@ -1,0 +1,179 @@
+---
+title: Comments & Syntax
+description: Complete guide to comments, language profile headers, indentation rules, identifiers, line continuations, and canonical formatting in KiranaLang.
+---
+
+## Comments
+
+Comments explain your code to human readers and are completely ignored when your program runs.
+
+### Single-Line Comments (`#`)
+
+Start a comment anywhere on a line with `#`. Everything from `#` to the end of the line is treated as a comment:
+
+```kirana
+# Calculate the area of a rectangle
+width = 12
+height = 8
+area = width * height
+print(area)
+```
+
+### Inline Comments
+
+You can place a `#` comment after any statement or expression on the same line:
+
+```kirana
+tax_rate = 0.18        # 18% GST
+max_retries = 3        # Retry transient network errors
+enabled = true         # Feature flag for v2 checkout
+
+if enabled:            # Comments after ':' are fully supported
+    print(tax_rate)
+```
+
+### Multi-Line Comments
+
+KiranaLang uses `#` on each line for multi-line explanations (just like Python):
+
+```kirana
+# Step 1: Load user configuration from disk
+# Step 2: Validate required fields
+# Step 3: Start the HTTP server on port 8080
+```
+
+> **Note:** `#` inside a string literal (such as `"#FF9900"` or `'item #4'`) is part of the string, not a comment.
+
+```kirana
+accent_color = "#F59E0B"   # This part is a comment; "#F59E0B" is a string
+print(accent_color)        # Output: #F59E0B
+```
+
+---
+
+## Language Profile Directive
+
+When placed on the **very first line** of a `.krn` file, a `# kirana: language=<profile>` comment selects that file's keyword profile:
+
+```kirana
+# kirana: language=en
+# Default English profile (optional header)
+```
+
+```kirana
+# kirana: language=kn
+# Kanglish (romanized Kannada) profile
+```
+
+```kirana
+# kirana: language=knu
+# Kannada Unicode script profile
+```
+
+If no header is present, KiranaLang defaults to `en` (unless overridden via `--lang en|kn|knu`). See [Language Profiles](../trilingual-profiles/) for full tables across all three profiles.
+
+---
+
+## Indentation & Code Blocks
+
+KiranaLang uses **indentation**—not curly braces `{}` or semicolons `;`—to define code blocks after a colon (`:`):
+
+- Every indented block uses **4 spaces** per level (standard convention enforced by `kirana fmt`).
+- A tab character counts as **4 columns**. Mixing tabs and spaces in the same file is discouraged; run `kirana fmt` to normalize to 4 spaces.
+- Blank lines and comment-only lines do not affect indentation levels.
+- Decreasing indentation closes one or more open blocks (`DEDENT`).
+- Every block header (`if`, `elif`, `else`, `for`, `while`, `def`, `class`, `try`, `except`, `finally`, `with`) must end with `:` followed by an indented body. Use `pass` for an intentionally empty block.
+
+```kirana
+def classify(score: int) -> str:
+    # Nested blocks are indented 4 spaces per level
+    if score >= 90:
+        return "A"
+    elif score >= 75:
+        return "B"
+    else:
+        return "C"
+
+class EmptyMarker:
+    pass
+```
+
+### Common Indentation Errors
+
+If you forget to indent after `:` or align a line to an unmatched column, KiranaLang reports a clear `IndentationError` or `SyntaxError` pointing to the exact line:
+
+```text
+  File "app.krn", line 3, column 1
+   2 | if ready:
+>  3 | print("go")
+     | ^~~~~
+SyntaxError: expected an indented block after ':'
+  hint: indent the block body by 4 spaces (or add 'pass')
+```
+
+---
+
+## Line Continuation Inside Brackets
+
+Statements normally end at a newline. Inside parentheses `(...)`, square brackets `[...]`, or curly braces `{...}`, newlines and indentation are ignored automatically—no backslash is needed:
+
+```kirana
+# Multi-line list
+planets = [
+    "Mercury",
+    "Venus",
+    "Earth",
+    "Mars"
+]
+
+# Multi-line dictionary
+config = {
+    "host": "127.0.0.1",
+    "port": 8080,
+    "debug": false
+}
+
+# Multi-line function call
+total = compute_invoice(
+    subtotal,
+    tax_rate,
+    discount
+)
+```
+
+---
+
+## Identifiers & Naming Rules
+
+Identifiers name variables, functions, parameters, classes, and modules:
+
+- **Starting character**: ASCII letter (`a`–`z`, `A`–`Z`), underscore (`_`), or a Unicode letter (including Kannada script characters such as `ಹೆಸರು`, `ಮೊತ್ತ`, `ಖಾತೆ`).
+- **Subsequent characters**: Letters, digits (`0`–`9`), underscores (`_`), or Unicode letters/combining marks.
+- **Case sensitivity**: `count`, `Count`, and `COUNT` are three distinct identifiers.
+- **Maximum length**: 256 UTF-8 bytes.
+- **Reserved words**: Keywords belonging to the file's active language profile cannot be used as identifier names.
+
+### Recommended Naming Conventions
+
+| Entity | Convention | Example |
+| :--- | :--- | :--- |
+| Variables & functions | `snake_case` | `total_amount`, `read_config` |
+| Classes & exceptions | `PascalCase` | `HttpClient`, `ValidationError` |
+| Constants | `UPPER_SNAKE_CASE` | `MAX_RETRIES`, `MS_PER_DAY` |
+| File & module names | `snake_case.krn` | `user_service.krn` |
+
+---
+
+## Automatic Formatting (`kirana fmt`)
+
+KiranaLang includes a built-in syntax-aware formatter that normalizes indentation (4 spaces), operator spacing, punctuation spacing, blank lines, and comment alignment while preserving string literals and comments:
+
+```bash
+# Format a file in place
+kirana fmt app.krn
+
+# Check formatting in CI (exits 1 if changes are needed)
+kirana fmt-check app.krn
+```
+
+In VS Code, press **`Shift+Alt+F`** (or click **✨ Format** in the editor toolbar/CodeLens) to format any `.krn` file instantly.

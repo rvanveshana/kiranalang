@@ -1,0 +1,122 @@
+---
+title: Decorators & Reflection
+description: Complete guide to function decorators, parameterized decorator factories, stacking decorators, class decorators, and runtime function reflection with kirana.inspect.
+---
+
+## Function Decorators (`@decorator`)
+
+A decorator wraps a function at definition time to add cross-cutting behavior—such as logging, caching, timing, or validation—without duplicating code inside the function itself:
+
+```kirana
+def log_calls(fn):
+    def wrapped(x):
+        print(f"Calling with argument: {x}")
+        result = fn(x)
+        print(f"Returned: {result}")
+        return result
+    return wrapped
+
+@log_calls
+def double(n: int) -> int:
+    return n * 2
+
+print(double(21))
+# Calling with argument: 21
+# Returned: 42
+# 42
+```
+
+`@log_calls` above `def double` is equivalent to `double = log_calls(double)`.
+
+---
+
+## Parameterized Decorator Factories
+
+A decorator factory is a function that takes configuration arguments and returns a decorator:
+
+```kirana
+def multiply_result(factor: int):
+    def decorator(fn):
+        def wrapped(x):
+            return fn(x) * factor
+        return wrapped
+    return decorator
+
+@multiply_result(10)
+def add_one(n: int) -> int:
+    return n + 1
+
+print(add_one(4))   # (4 + 1) * 10 = 50
+```
+
+---
+
+## Stacking Multiple Decorators
+
+Decorators apply **bottom-up** (the closest decorator to `def` wraps the function first, and outer decorators wrap the result):
+
+```kirana
+def add_prefix(fn):
+    def wrapped(name):
+        return "[INFO] " + fn(name)
+    return wrapped
+
+def shout(fn):
+    def wrapped(name):
+        return fn(name).upper()
+    return wrapped
+
+@add_prefix
+@shout
+def greet(name: str) -> str:
+    return f"hello, {name}"
+
+print(greet("kirana"))   # [INFO] HELLO, KIRANA
+```
+
+---
+
+## Class Decorators
+
+Applying `@decorator` to a `class` invokes the decorator with a metadata dictionary describing the class:
+
+- `"name"`: class name (`str`)
+- `"base"`: base class name (`str`) or `none`
+- `"methods"`: `list[str]` of all declared method names
+
+```kirana
+registry = []
+
+def register_model(meta):
+    registry.append(meta["name"])
+    print(f"Registered class {meta['name']} with methods {meta['methods']}")
+
+@register_model
+class User:
+    public def init(name: str):
+        self.name = name
+
+    public def display() -> str:
+        return self.name
+
+print(registry)   # [User]
+```
+
+---
+
+## Runtime Function Reflection (`kirana.inspect`)
+
+Use [`kirana.inspect.fn_meta(fn)`](../../stdlib/inspect/) to inspect any function's parameter names, types, default values, variadic flags, and return type at runtime:
+
+```kirana
+from kirana.inspect import fn_meta
+
+def create_user(name: str, age: int = 18, *roles) -> dict:
+    return {"name": name, "age": age, "roles": roles}
+
+meta = fn_meta(create_user)
+print(meta["name"])          # create_user
+print(meta["return_type"])   # dict
+print(meta["has_varargs"])   # true
+print(meta["params"])
+```

@@ -4,16 +4,21 @@ const ast = @import("kirana_ast");
 const helpers = @import("helpers.zig");
 const ast_helpers = @import("kirana_ast_helpers");
 
-pub fn finalizers(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, names: *std.ArrayListUnmanaged([]const u8), loops: *std.ArrayListUnmanaged(ast_helpers.LoopContext), break_targets: *std.ArrayListUnmanaged(usize)) Error!void {
+pub fn finalizers(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, names: *std.ArrayListUnmanaged([]const u8), loops: *std.ArrayListUnmanaged(ast_helpers.LoopContext), break_targets: *std.ArrayListUnmanaged(usize), min_index: usize) Error!void {
     const finalizer_list = self.ast_state.finalizers orelse return;
     const original_limit = self.ast_state.finalizer_limit;
     const limit = @min(original_limit orelse finalizer_list.items.len, finalizer_list.items.len);
     var index = limit;
-    while (index > 0) {
+    while (index > min_index) {
         index -= 1;
         const finalizer = finalizer_list.items[index];
         self.ast_state.finalizer_limit = index;
-        try self.compileAstStatements(chunk, module, finalizer.first, finalizer.count, names, true, loops, break_targets);
+        if (finalizer.context_mgr_slot) |mgr_slot| {
+            try chunk.emit(.{ .op = .try_end });
+            try @import("ast_statement_lowering.zig").emitContextExit(chunk, mgr_slot);
+        } else {
+            try self.compileAstStatements(chunk, module, finalizer.first, finalizer.count, names, true, loops, break_targets);
+        }
     }
     self.ast_state.finalizer_limit = original_limit;
 }

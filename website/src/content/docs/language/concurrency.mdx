@@ -1,0 +1,141 @@
+---
+title: Concurrency & Shared Memory
+description: Complete guide to multi-core concurrency in KiranaLang — colorless async/await, isolated per-task heaps, bounded channels, cancellation, timeouts, shared_int atomics, and shared_dict.
+---
+
+## Safe Multi-Core Concurrency Model
+
+KiranaLang is designed to make parallel programming both simple and race-free:
+
+- **Colorless `async` / `await`**: Any normal function can be spawned concurrently with `async fn(...)` (or `spawn fn(...)`) and joined with `await handle` (or `wait handle`). You never have to duplicate functions into separate sync/async versions.
+- **Isolated per-task heaps**: Each spawned task runs with its own isolated heap, eliminating accidental unsynchronized mutation of lists, dicts, and objects across threads.
+- **Structured communication**: Tasks communicate explicitly through:
+  - **Bounded channels** (`kirana.tasks.channel(capacity)`) for message passing and backpressure
+  - **Atomic integers** (`kirana.tasks.shared_int(initial)`) for lock-free counters and flags
+  - **Thread-safe dictionaries** (`kirana.tasks.shared_dict()`) for concurrent shared caches
+
+---
+
+## Spawning & Awaiting Tasks (`async` / `await`)
+
+```kirana
+def compute_square(n: int) -> int:
+    sleep(20)
+    return n * n
+
+# Launch tasks concurrently
+t1 = async compute_square(7)
+t2 = async compute_square(9)
+t3 = async compute_square(12)
+
+# Collect results
+r1 = await t1
+r2 = await t2
+r3 = await t3
+
+print(f"Results: {r1}, {r2}, {r3}")   # Results: 49, 81, 144
+```
+
+### Non-Blocking Sleep & I/O
+
+Inside concurrent tasks, `sleep(ms)`, `kirana.files.read_text`, `kirana.files.write_text`, `kirana.http.get`/`post`, and `kirana.process` calls yield cleanly to other tasks instead of blocking the entire runtime.
+
+---
+
+## Message Passing with Bounded Channels
+
+Use `channel(capacity)` from [`kirana.tasks`](../../stdlib/tasks/) to send values safely between producer and consumer tasks:
+
+```kirana
+from kirana.tasks import channel, send, receive, close_channel
+
+ch = channel(4)
+
+def producer(out_ch):
+    for i in range(1, 6):
+        send(out_ch, i * 10)
+    close_channel(out_ch)
+
+worker = async producer(ch)
+
+total = 0
+while true:
+    try:
+        item = receive(ch)
+        total = total + item
+    except:
+        break
+
+await worker
+print(f"Channel total: {total}")   # Channel total: 150
+```
+
+---
+
+## Thread-Safe Shared Primitives
+
+### Atomic Counters (`shared_int`)
+
+`shared_int` provides hardware-atomic `shared_get`, `shared_set`, `shared_add`, and compare-and-swap (`shared_cas`) across all CPU cores:
+
+```kirana
+from kirana.tasks import shared_int, shared_add, shared_get
+
+counter = shared_int(0)
+
+def bump(c, times: int):
+    for i in range(times):
+        shared_add(c, 1)
+
+a = async bump(counter, 1000)
+b = async bump(counter, 1000)
+await a
+await b
+
+print(shared_get(counter))   # 2000 (guaranteed exact, zero lost updates)
+```
+
+### Concurrent Shared Dictionary (`shared_dict`)
+
+`shared_dict` allows multiple concurrent tasks to store and look up keys safely:
+
+```kirana
+from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_len
+
+cache = shared_dict()
+
+def store_item(d, key: str, value: int):
+    shared_put(d, key, value)
+
+t1 = async store_item(cache, "alpha", 100)
+t2 = async store_item(cache, "beta", 200)
+await t1
+await t2
+
+print(shared_len(cache))                # 2
+print(shared_get_key(cache, "alpha"))   # 100
+```
+
+---
+
+## Timeouts, Cancellation & CPU Count
+
+```kirana
+from kirana.tasks import cpu_count, wait_for, cancel_task, is_cancelled
+
+print(f"Available CPU cores: {cpu_count()}")
+
+def long_worker():
+    for i in range(50):
+        if is_cancelled():
+            return "cancelled-cleanly"
+        sleep(10)
+    return "completed"
+
+task = async long_worker()
+sleep(35)
+cancel_task(task)
+print(await task)
+```
+
+For the full function reference (`wait_for`, `send_for`, `receive_for`, `task_done`, `release_task`, `shared_cas`, `shared_has`, `shared_del`), see [`kirana.tasks`](../../stdlib/tasks/).

@@ -19,7 +19,7 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
             .return_stmt => |expression| {
                 if (expression) |value| try self.compileAstExpression(chunk, module, value, names) else try chunk.emit(.{ .op = .none_value });
                 try @import("type_guards.zig").emit(chunk, self.ast_state.return_type);
-                try self.compileAstFinalizers(chunk, module, names, loops, break_targets);
+                try self.compileAstFinalizers(chunk, module, names, loops, break_targets, 0);
                 try chunk.emit(.{ .op = .return_value });
             },
             .yield_stmt => |expression| {
@@ -115,14 +115,15 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                     // Intentional no-op statement.
                 } else if (std.mem.eql(u8, transfer_keyword, "break")) {
                     if (loops.items.len == 0) return error.BreakOutsideLoop;
-                    try self.compileAstFinalizers(chunk, module, names, loops, break_targets);
+                    const context = loops.items[loops.items.len - 1];
+                    try self.compileAstFinalizers(chunk, module, names, loops, break_targets, context.finalizers_first);
                     const jump = chunk.code.items.len;
                     try chunk.emit(.{ .op = .jump, .operand = 0 });
                     try break_targets.append(self.allocator, jump);
                 } else if (std.mem.eql(u8, transfer_keyword, "continue")) {
                     if (loops.items.len == 0) return error.ContinueOutsideLoop;
-                    try self.compileAstFinalizers(chunk, module, names, loops, break_targets);
                     const context = loops.items[loops.items.len - 1];
+                    try self.compileAstFinalizers(chunk, module, names, loops, break_targets, context.finalizers_first);
                     const jump = chunk.code.items.len;
                     const pending = context.continue_target == std.math.maxInt(usize);
                     try chunk.emit(.{ .op = .jump, .operand = if (pending) 0 else @intCast(context.continue_target) });
@@ -130,17 +131,103 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 } else return error.UnsupportedOperator;
             },
             .context => |ctx| {
+                const mgr_name = try std.fmt.allocPrint(self.allocator, "__with_mgr_{d}", .{statement_index});
+                errdefer self.allocator.free(mgr_name);
+                try self.ast_state.generated_names.append(self.allocator, mgr_name);
+                const mgr_slot = try helpers.localSlot(names, self.allocator, mgr_name);
+
                 try self.compileAstExpression(chunk, module, ctx.value, names);
+                try chunk.emit(.{ .op = .store_local, .operand = @intCast(mgr_slot) });
+                try chunk.emit(.{ .op = .pop });
+
+                // If object defines `enter()` or `__enter__()`, invoke it; otherwise bind the object directly.
+                try emitContextEnter(chunk, mgr_slot);
                 if (ctx.binding) |binding| {
-                    const slot = try helpers.localSlot(names, self.allocator, binding);
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
+                    const bind_slot = try helpers.localSlot(names, self.allocator, binding);
+                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(bind_slot) });
                 }
                 try chunk.emit(.{ .op = .pop });
+
+                // Guard body with try/except so exit()/close() ALWAYS runs on normal exit, return, break, continue, or exception.
+                const begin_try = chunk.code.items.len;
+                try chunk.emit(.{ .op = .try_begin, .operand = 0 });
+                const finalizer_first = if (self.ast_state.finalizers) |fl| fl.items.len else 0;
+                if (self.ast_state.finalizers) |fl| try fl.append(self.allocator, .{ .context_mgr_slot = mgr_slot });
                 try self.compileAstStatements(chunk, module, ctx.body_first, ctx.body_count, names, true, loops, break_targets);
+                if (self.ast_state.finalizers) |fl| fl.shrinkRetainingCapacity(finalizer_first);
+                try chunk.emit(.{ .op = .try_end });
+                try emitContextExit(chunk, mgr_slot);
+                const skip_err = chunk.code.items.len;
+                try chunk.emit(.{ .op = .jump, .operand = 0 });
+                chunk.code.items[begin_try].operand = @intCast(chunk.code.items.len);
+                try emitContextExit(chunk, mgr_slot);
+                try chunk.emit(.{ .op = .raise_value });
+                chunk.code.items[skip_err].operand = @intCast(chunk.code.items.len);
+
                 statement_index = @max(statement_index + 1, ctx.body_first + ctx.body_count) - 1;
             },
             .control => |control| try @import("ast_control_flow.zig").lower(CompileError, self, chunk, module, control, names, loops, break_targets, &statement_index),
             else => return error.UnsupportedOperator,
         }
     }
+}
+
+fn findZeroArityMethod(chunk: *const bytecode.Chunk, name: []const u8) ?usize {
+    for (chunk.methods.items) |m| {
+        if (std.mem.eql(u8, m.name, name) and chunk.functions.items[m.function_index].arity == 0) {
+            return m.function_index;
+        }
+    }
+    return null;
+}
+
+fn emitContextEnter(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
+    const enter_names = [_][]const u8{ "enter", "__enter__" };
+    const config = @import("kirana_config");
+    for (enter_names) |mname| {
+        if (findZeroArityMethod(chunk, mname)) |fn_idx| {
+            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+            const quoted = if (std.mem.eql(u8, mname, "enter")) "\"enter\"" else "\"__enter__\"";
+            const s_idx = try chunk.addString(quoted);
+            try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+            try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+            const skip = chunk.code.items.len;
+            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+            try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
+            const done = chunk.code.items.len;
+            try chunk.emit(.{ .op = .jump, .operand = 0 });
+            chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
+            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+            chunk.code.items[done].operand = @intCast(chunk.code.items.len);
+            return;
+        }
+    }
+    try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+}
+
+pub fn emitContextExit(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
+    const exit_names = [_][]const u8{ "exit", "__exit__", "close" };
+    const config = @import("kirana_config");
+    var done_jumps: [3]usize = undefined;
+    var done_count: usize = 0;
+    for (exit_names) |mname| {
+        if (findZeroArityMethod(chunk, mname)) |fn_idx| {
+            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+            const quoted = if (std.mem.eql(u8, mname, "exit")) "\"exit\"" else if (std.mem.eql(u8, mname, "__exit__")) "\"__exit__\"" else "\"close\"";
+            const s_idx = try chunk.addString(quoted);
+            try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+            try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+            const skip = chunk.code.items.len;
+            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+            try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
+            try chunk.emit(.{ .op = .pop });
+            done_jumps[done_count] = chunk.code.items.len;
+            done_count += 1;
+            try chunk.emit(.{ .op = .jump, .operand = 0 });
+            chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
+        }
+    }
+    for (done_jumps[0..done_count]) |j| chunk.code.items[j].operand = @intCast(chunk.code.items.len);
 }
