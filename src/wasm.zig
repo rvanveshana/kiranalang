@@ -459,13 +459,10 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
     if (!execute_vm) return 0;
 
     var vm = Vm.init(allocator) catch {
-        writeOutput("error[KIRANA-VM-000]: VM initialization failed\n");
+        writeOutput("RuntimeError: VM initialization failed\n");
         return -8;
     };
     defer vm.deinit();
-    var captured: std.ArrayListUnmanaged(u8) = .empty;
-    defer captured.deinit(allocator);
-    vm.output_buffer = &captured;
     vm.output_hook = wasmStreamWrite;
     const result = vm.runValue(&chunk) catch |err| {
         const Loc = @TypeOf(chunk.current_location);
@@ -475,10 +472,6 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         const err_width = @max(loc.end_offset -| loc.start_offset, 1);
         var out: std.ArrayListUnmanaged(u8) = .empty;
         defer out.deinit(allocator);
-        if (captured.items.len > 0) {
-            out.appendSlice(allocator, captured.items) catch {};
-            out.append(allocator, '\n') catch {};
-        }
         const info = friendlyRuntimeError(err);
         out.appendSlice(allocator, "Traceback (most recent call last):\n") catch {};
         if (vm.trace_count == 0) {
@@ -543,15 +536,15 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         emitDiagJsonList(allocator, &single);
         return -9;
     };
-    if (captured.items.len > 0) {
-        writeOutput(captured.items);
-    } else if (result.isInt()) {
-        var buf: [64]u8 = undefined;
-        writeOutput(std.fmt.bufPrint(&buf, "{d}\n", .{result.asInt()}) catch "");
-    } else if (result.isBool()) {
-        writeOutput(if (result.asBool()) "true\n" else "false\n");
-    } else if (vm.stringSlice(result)) |s| {
-        writeOutput(s);
+    if (!vm.pub_printed) {
+        if (result.isInt()) {
+            var buf: [64]u8 = undefined;
+            writeOutput(std.fmt.bufPrint(&buf, "{d}\n", .{result.asInt()}) catch "");
+        } else if (result.isBool()) {
+            writeOutput(if (result.asBool()) "true\n" else "false\n");
+        } else if (vm.stringSlice(result)) |s| {
+            writeOutput(s);
+        }
     }
     return @intCast(chunk.code.items.len);
 }
