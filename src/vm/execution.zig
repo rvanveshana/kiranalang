@@ -385,6 +385,9 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
                 .sleep => {
                     if (is_freestanding) {
                         if (self.stack_top == 0) return error.StackUnderflow;
+                        const duration = self.stack[self.stack_top - 1];
+                        if (!duration.isInt() or duration.asInt() < 0) return error.TypeGuardFailed;
+                        if (self.sleep_hook) |hook| hook(@intCast(duration.asInt()));
                         self.stack[self.stack_top - 1] = Value.nil();
                     } else if (task_suspension.sleep(self, ip, next_ip) catch |err| break :blk err) return .{ .suspended = Value.nil() };
                 },

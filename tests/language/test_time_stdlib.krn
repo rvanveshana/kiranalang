@@ -1,0 +1,92 @@
+# kirana: language=en
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kirana.time import MS_PER_SECOND, MS_PER_MINUTE, MS_PER_HOUR, MS_PER_DAY
+from kirana.time import monotonic_ms, monotonic_s, wall_ms, now_ms, now, unix
+from kirana.time import sleep_ms, sleep_s, elapsed_ms, elapsed_s, deadline_ms, is_expired, remaining_ms, diff_ms
+from kirana.time import add_seconds, add_minutes, add_hours, add_days
+from kirana.time import is_leap_year, days_in_month, utc_from_ms, utc_now, date_to_ms, datetime_to_ms
+from kirana.time import format_date, format_time, format_iso, iso_now, parse_iso, format_duration
+
+suite = TestSuite("TimeStdlib")
+
+def test_clocks_and_sleep():
+    t0 = monotonic_ms()
+    sleep_ms(30)
+    dt = elapsed_ms(t0)
+    assert_true(dt >= 20)
+    assert_true(elapsed_s(t0) >= 0.02)
+    assert_true(monotonic_s() > 0.0)
+    assert_true(wall_ms() > 1700000000000)
+    assert_true(now_ms() > 1700000000000)
+    assert_true(now() > 1700000000.0)
+    assert_true(unix() > 1700000000)
+
+    t1 = monotonic_ms()
+    sleep_s(0.03)
+    assert_true(elapsed_ms(t1) >= 20)
+
+def test_deadlines():
+    dl = deadline_ms(40)
+    assert_true(not is_expired(dl))
+    assert_true(remaining_ms(dl) > 0)
+    sleep_ms(50)
+    assert_true(is_expired(dl))
+    assert_eq(remaining_ms(dl), 0)
+
+def test_calendar_and_iso():
+    assert_true(is_leap_year(2024))
+    assert_true(not is_leap_year(2025))
+    assert_true(not is_leap_year(1900))
+    assert_true(is_leap_year(2000))
+    assert_eq(days_in_month(2024, 2), 29)
+    assert_eq(days_in_month(2025, 2), 28)
+    assert_eq(days_in_month(2025, 4), 30)
+    assert_eq(days_in_month(2025, 12), 31)
+
+    # Unix epoch: 1970-01-01T00:00:00.000Z (Thursday)
+    ep = utc_from_ms(0)
+    assert_eq(ep["year"], 1970)
+    assert_eq(ep["month"], 1)
+    assert_eq(ep["day"], 1)
+    assert_eq(ep["hour"], 0)
+    assert_eq(ep["minute"], 0)
+    assert_eq(ep["second"], 0)
+    assert_eq(ep["weekday"], 3)
+    assert_eq(ep["weekday_name"], "Thursday")
+    assert_eq(ep["yearday"], 1)
+    assert_eq(format_iso(0), "1970-01-01T00:00:00.000Z")
+
+    # Known timestamp: 2024-02-29T13:45:09.250Z (leap day, Thursday)
+    ts = datetime_to_ms(2024, 2, 29, 13, 45, 9) + 250
+    assert_eq(format_date(ts), "2024-02-29")
+    assert_eq(format_time(ts), "13:45:09")
+    assert_eq(format_iso(ts), "2024-02-29T13:45:09.250Z")
+    assert_eq(parse_iso("2024-02-29T13:45:09.250Z"), ts)
+    assert_eq(parse_iso("2024-02-29"), date_to_ms(2024, 2, 29))
+
+    # Timestamp arithmetic
+    assert_eq(diff_ms(add_seconds(ts, 10), ts), 10 * MS_PER_SECOND)
+    assert_eq(diff_ms(add_minutes(ts, 5), ts), 5 * MS_PER_MINUTE)
+    assert_eq(diff_ms(add_hours(ts, 2), ts), 2 * MS_PER_HOUR)
+    assert_eq(diff_ms(add_days(ts, 1), ts), MS_PER_DAY)
+    assert_eq(format_date(add_days(ts, 1)), "2024-03-01")
+
+    # Live UTC now
+    cur = utc_now()
+    assert_true(cur["year"] >= 2024)
+    assert_eq(iso_now().length(), 24)
+
+def test_format_duration():
+    assert_eq(format_duration(0), "0ms")
+    assert_eq(format_duration(450), "450ms")
+    assert_eq(format_duration(1000), "1s")
+    assert_eq(format_duration(1250), "1.25s")
+    assert_eq(format_duration(135000), "2m 15s")
+    assert_eq(format_duration(3930000), "1h 5m 30s")
+    assert_eq(format_duration(90061000), "1d 1h 1m 1s")
+
+suite.test("clocks and sleep", test_clocks_and_sleep)
+suite.test("deadlines", test_deadlines)
+suite.test("calendar and ISO-8601", test_calendar_and_iso)
+suite.test("format_duration", test_format_duration)
+suite.finish()

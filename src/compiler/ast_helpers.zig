@@ -56,7 +56,7 @@ pub fn collectFunctionStatements(allocator: std.mem.Allocator, module: *const as
 /// genuinely new local variable apart from an intended capture of an
 /// enclosing variable when both are merely "assigned, then read" locally.
 const NameSet = struct {
-    items: [128][]const u8 = undefined,
+    items: [512][]const u8 = undefined,
     count: usize = 0,
 
     fn contains(self: *const NameSet, name: []const u8) bool {
@@ -90,7 +90,7 @@ const NameSet = struct {
 /// scan, rather than reactively jumped over when the declaring statement is
 /// reached (which is already past the end of the range).
 fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, out: *NameSet) void {
-    var skip_ranges: [64][2]usize = undefined;
+    var skip_ranges: [512][2]usize = undefined;
     var skip_count: usize = 0;
     {
         var index = first;
