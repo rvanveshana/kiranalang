@@ -111,6 +111,24 @@ print(removed)                 # engineer
 print(user.length())           # 3
 ```
 
+## 6. Converting Between Collections & `range()`
+
+Use `list()`, `tuple()`, and `set()` to convert between any collection types, split a UTF-8 string into characters, extract dictionary keys, or materialize a `range(...)` sequence:
+
+```kirana
+nums = list(range(1, 6))       # [1, 2, 3, 4, 5]
+pair = tuple([10, 20])         # (10, 20)
+back = list(pair)              # [10, 20]
+unique = set([1, 1, 2, 3, 3])  # {1, 2, 3}
+chars = list("abc")            # ["a", "b", "c"]
+keys = list({"a": 1, "b": 2})  # ["a", "b"]
+
+print(str(nums))
+print(str(back))
+print(unique.length())         # 3
+print(chars.length())          # 3
+```
+
 ## Complete Built-In Method Table
 
 | Category | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) | Arity |
