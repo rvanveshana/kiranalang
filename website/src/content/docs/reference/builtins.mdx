@@ -1,11 +1,11 @@
 ---
 title: Built-In Functions & Methods
-description: Complete reference for every built-in function (print, type, sleep, range) and every built-in method on strings, lists, tuples, sets, and dictionaries.
+description: Complete reference for every built-in function (print, type, sleep, range), data type conversions (int, float, str, bool, list, tuple, set), and every built-in method on strings, lists, tuples, sets, and dictionaries.
 ---
 
 ## Overview
 
-KiranaLang keeps its global namespace minimal: 4 core built-in functions are always available without imports, and strings and collections expose built-in methods directly on values. Every built-in has equivalent names in English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`).
+KiranaLang keeps its global namespace focused and predictable: core built-in functions and data conversion constructors are always available without imports, and strings and collections expose built-in methods directly on values. Every built-in has equivalent names in English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`).
 
 ---
 
@@ -16,7 +16,7 @@ KiranaLang keeps its global namespace minimal: 4 core built-in functions are alw
 | `print` | `mudrisu` | `ಮುದ್ರಿಸು` | `print(value)` | `none` | Writes a formatted representation of `value` followed by a newline to stdout |
 | `type` | `vidha` | `ವಿಧ` | `type(value)` | `string` | Returns the runtime type name (e.g. `"integer"`, `"float"`, `"boolean"`, `"string"`, `"none"`, `"array"`, `"tuple"`, `"set"`, `"dictionary"`, `"function"`, `"instance"`, `"buffer"`) |
 | `sleep` | `malagu` | `ಮಲಗು` | `sleep(ms: int)` | `none` | Suspends the current task for `ms` milliseconds (`TypeError` if non-integer or negative) |
-| `range` | `shreni` | `ಶ್ರೇಣಿ` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | integer loop | Zero-allocation integer sequence used in `for x in range(...)` loops (`step == 0` raises a runtime error) |
+| `range` | `shreni` | `ಶ್ರೇಣಿ` | `range(stop)` / `range(start, stop)` / `range(start, stop, step)` | integer loop / `list[int]` | Zero-allocation loop range in `for x in range(...)`, and materializes a `list[int]` when used as a standalone value (e.g. `list(range(1, 5))` or `nums = range(0, 10, 2)`); `step == 0` raises an error |
 
 ```kirana
 print(type(42))      # integer
@@ -26,6 +26,41 @@ print(type([1, 2]))  # array
 
 for i in range(0, 6, 2):
     print(i)         # 0, 2, 4
+
+evens = list(range(0, 8, 2))
+print(str(evens))    # [0, 2, 4, 6]
+```
+
+---
+
+## Data Conversion Functions
+
+Convert between scalar types (`int`, `float`, `str`, `bool`) and collection types (`list`, `tuple`, `set`) directly without imports:
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Signature | Returns | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `int` | `sankhye` | `ಸಂಖ್ಯೆ` | `int(x)` | `int` | Converts an `int`, `float` (truncates toward zero), `bool` (`1`/`0`), or numeric `str` (whitespace trimmed) to `int` |
+| `float` | `dashamsha` | `ದಶಾಂಶ` | `float(x)` | `float` | Converts an `int`, `float`, `bool`, or numeric `str` to `float` |
+| `str` / `string` | `padya` | `ಪಠ್ಯ` | `str(x)` | `string` | Formats any scalar or collection (`list`, `tuple`, `set`, `dict`) into a human-readable string |
+| `bool` | `tarka` | `ತರ್ಕ` | `bool(x)` | `bool` | Returns `false` for `false`, `none`, `0`, `0.0`, `""`, and empty collections; `true` otherwise |
+| `list` | `patti` | `ಪಟ್ಟಿ` | `list()` / `list(iterable)` | `list` | Creates an empty list or converts a `list`, `tuple`, `set`, `dict` (keys), `str` (UTF-8 characters), or `range(...)` into a new `list` |
+| `tuple` | `tuple` | `tuple` | `tuple()` / `tuple(iterable)` | `tuple` | Creates an empty tuple or converts any iterable (`list`, `tuple`, `set`, `dict`, `str`, `range(...)`) into an immutable `tuple` |
+| `set` | `gumpu` | `ಗುಂಪು` | `set()` / `set(iterable)` | `set` | Creates an empty set or converts any iterable into a unique-element `set` |
+
+```kirana
+print(int("42") + 8)            # 50
+print(int(3.9))                 # 3
+print(float("2.5") * 2)         # 5
+print(str([1, 2, 3]))           # [1, 2, 3]
+print(bool(""))                 # false
+print(bool([1]))                # true
+
+t = (10, 20, 30)
+print(str(list(t)))             # [10, 20, 30]
+print(str(tuple([1, 2])))       # (1, 2)
+print(set([1, 2, 2, 3]).length())  # 3
+print(str(list("abc")))         # [a, b, c]
+print(str(list(range(1, 5))))   # [1, 2, 3, 4]
 ```
 
 ---

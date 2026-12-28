@@ -177,10 +177,30 @@ fn lineAt(source: []const u8, target: usize) ?[]const u8 {
     return null;
 }
 
+fn hasPythonErrorPrefix(message: []const u8) bool {
+    const colon = std.mem.indexOfScalar(u8, message, ':') orelse return false;
+    if (colon == 0 or colon > 36) return false;
+    const head = message[0..colon];
+    if (!std.ascii.isUpper(head[0])) return false;
+    for (head) |ch| {
+        if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    }
+    return true;
+}
+
+fn defaultErrorTypeForCode(code: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, code, "KIRANA-LEX") or std.mem.startsWith(u8, code, "KIRANA-PARSE") or std.mem.startsWith(u8, code, "KIRANA-HEADER")) return "SyntaxError";
+    if (std.mem.startsWith(u8, code, "KIRANA-MODULE")) return "ImportError";
+    if (std.mem.startsWith(u8, code, "KIRANA-SEM") or std.mem.startsWith(u8, code, "KIRANA-COMPILE")) return "CompileError";
+    if (std.mem.startsWith(u8, code, "KIRANA-VERIFY")) return "VerificationError";
+    if (std.mem.startsWith(u8, code, "KIRANA-RUNTIME")) return "RuntimeError";
+    return "Error";
+}
+
 fn appendFormattedDiagnostic(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, file_name: []const u8, source: []const u8, code: []const u8, message: []const u8, line: usize, col: usize, span_width: usize, note: ?[]const u8) void {
     const l = @max(line, 1);
     const c = @max(col, 1);
-    appendOut(out, allocator, "{s}:{d}:{d}: error[{s}]: {s}\n", .{ file_name, l, c, code, message });
+    appendOut(out, allocator, "  File \"{s}\", line {d}, column {d}\n", .{ file_name, l, c });
     if (lineAt(source, l)) |excerpt| {
         if (l > 1) {
             if (lineAt(source, l - 1)) |prev| appendOut(out, allocator, "  {d:>3} | {s}\n", .{ l - 1, prev });
@@ -199,7 +219,12 @@ fn appendFormattedDiagnostic(out: *std.ArrayListUnmanaged(u8), allocator: std.me
             if (next.len > 0) appendOut(out, allocator, "  {d:>3} | {s}\n", .{ l + 1, next });
         }
     }
-    if (note) |n| appendOut(out, allocator, "      = note: {s}\n", .{n});
+    if (hasPythonErrorPrefix(message)) {
+        appendOut(out, allocator, "{s}\n", .{message});
+    } else {
+        appendOut(out, allocator, "{s}: {s}\n", .{ defaultErrorTypeForCode(code), message });
+    }
+    if (note) |n| appendOut(out, allocator, "  hint: {s}\n", .{n});
 }
 
 fn reportSingleDiagnostic(allocator: std.mem.Allocator, file_name: []const u8, source: []const u8, code: []const u8, message: []const u8, line: usize, col: usize, span_width: usize, note: ?[]const u8) void {
@@ -223,49 +248,79 @@ fn reportSingleDiagnostic(allocator: std.mem.Allocator, file_name: []const u8, s
 
 fn friendlyLexError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
-        error.InvalidIndentation => .{ .msg = "InvalidIndentation: dedent does not match any outer block indentation level", .note = "align this line with an enclosing block (e.g. 0, 4, or 8 spaces)" },
-        error.TabIndentation => .{ .msg = "TabIndentation: tabs are not allowed for indentation", .note = "replace leading tabs with spaces (4 spaces per level recommended)" },
-        error.UnterminatedString => .{ .msg = "UnterminatedString: string literal was not closed before end of line/file", .note = "add the closing quote (\" or ') or triple-quote (\"\"\")" },
-        error.InvalidNumber => .{ .msg = "InvalidNumber: malformed numeric literal", .note = "check digits, decimal point, or underscore placement in the number" },
-        error.MixedLanguageKeyword => .{ .msg = "MixedLanguageKeyword: keyword belongs to a different language profile", .note = "switch the Profile dropdown (English `en`, Kanglish `kn`, or Kannada Unicode `knu`) or add `# kirana: language=en|kn|knu`" },
+        error.InvalidIndentation => .{ .msg = "IndentationError: unindent does not match any outer indentation level", .note = "align this line with an enclosing block (e.g. 0, 4, or 8 spaces)" },
+        error.TabIndentation => .{ .msg = "IndentationError: inconsistent use of tabs and spaces in indentation", .note = "replace leading tabs with spaces (4 spaces per level)" },
+        error.UnterminatedString => .{ .msg = "SyntaxError: unterminated string literal", .note = "add the closing quote (\" or ') or triple-quote (\"\"\")" },
+        error.InvalidNumber => .{ .msg = "SyntaxError: invalid numeric literal", .note = "check digits, decimal point, or underscore placement in the number" },
+        error.MixedLanguageKeyword => .{ .msg = "SyntaxError: keyword belongs to a different language profile", .note = "switch the Profile dropdown (English `en`, Kanglish `kn`, or Kannada Unicode `knu`) or update `# kirana: language=...`" },
         else => .{ .msg = @errorName(err), .note = "check characters or syntax near the highlighted column" },
     };
 }
 
 fn friendlyParseError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
-        error.UnexpectedToken => .{ .msg = "UnexpectedToken: unexpected syntax token here", .note = "check for typos (e.g. 'public def'), missing ':' or parentheses, or wrong language profile" },
-        error.ExpectedColon => .{ .msg = "ExpectedColon: expected ':' at the end of block header", .note = "add ':' after if/elif/else/while/for/def/class/try/with headers" },
-        error.ExpectedIndent, error.MissingSuite => .{ .msg = "ExpectedIndent: expected an indented block after ':'", .note = "add at least one indented statement (or 'pass') below the ':' line" },
-        error.MissingName => .{ .msg = "MissingName: expected an identifier (variable, function, or parameter name)", .note = "provide a valid name after def/class/parameter separator" },
-        error.UnterminatedCall => .{ .msg = "UnterminatedCall: missing closing ')' in function call", .note = "add the matching ')' to close the argument list" },
+        error.UnexpectedToken => .{ .msg = "SyntaxError: invalid syntax (unexpected token)", .note = "check for typos, missing ':' or parentheses, or wrong language profile" },
+        error.ExpectedColon => .{ .msg = "SyntaxError: expected ':' at the end of block header", .note = "add ':' after if/elif/else/while/for/def/class/try/with headers" },
+        error.ExpectedIndent, error.MissingSuite => .{ .msg = "IndentationError: expected an indented block after ':'", .note = "add at least one indented statement (or 'pass') below the ':' line" },
+        error.MissingName => .{ .msg = "SyntaxError: expected an identifier (variable, function, or class name)", .note = "provide a valid name after def/class/parameter separator" },
+        error.UnterminatedCall => .{ .msg = "SyntaxError: '(' was never closed in function call", .note = "add the matching ')' to close the argument list" },
         else => .{ .msg = @errorName(err), .note = "check syntax near the highlighted line or switch language profile" },
     };
 }
 
+fn friendlyParseDiagMessage(raw: []const u8) []const u8 {
+    if (std.mem.eql(u8, raw, "MissingSuite") or std.mem.eql(u8, raw, "ExpectedIndent")) {
+        return "IndentationError: expected an indented block after ':'";
+    }
+    if (std.mem.eql(u8, raw, "ExpectedColon") or std.mem.eql(u8, raw, "MissingColon")) {
+        return "SyntaxError: expected ':' at the end of block header";
+    }
+    if (std.mem.eql(u8, raw, "MissingName") or std.mem.eql(u8, raw, "ExpectedIdentifier")) {
+        return "SyntaxError: expected an identifier (variable, function, or class name)";
+    }
+    if (std.mem.eql(u8, raw, "UnexpectedToken")) {
+        return "SyntaxError: invalid syntax (unexpected token)";
+    }
+    if (std.mem.eql(u8, raw, "UnterminatedCall")) {
+        return "SyntaxError: '(' was never closed in function call";
+    }
+    if (std.mem.eql(u8, raw, "ExpectedExpression")) {
+        return "SyntaxError: expected an expression here";
+    }
+    return raw;
+}
+
 fn friendlyRuntimeError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
-        error.DivisionByZero => .{ .msg = "ZeroDivisionError (511): division by zero", .note = "check that the divisor is not 0 before dividing" },
-        error.InvalidIndex => .{ .msg = "IndexError (521): index is outside collection bounds", .note = "check .length() / .gatra() before indexing" },
-        error.MissingKey => .{ .msg = "KeyError (522): dictionary key not found", .note = "verify the key exists with .contains(key) before accessing it" },
-        error.TypeGuardFailed => .{ .msg = "TypeError (401): value type does not match annotation or operation", .note = "pass a value matching the declared parameter/operation type" },
-        error.IntegerOutOfRange => .{ .msg = "OverflowError (512): integer exceeded 48-bit signed range", .note = "KiranaLang integers range from -140737488355328 to 140737488355327" },
-        error.CallStackOverflow => .{ .msg = "CallStackOverflowError (553): maximum recursion depth exceeded", .note = "verify recursive functions have a reachable base case" },
-        else => .{ .msg = @errorName(err), .note = "inspect the traceback below for the failing call chain" },
+        error.DivisionByZero => .{ .msg = "ZeroDivisionError: division by zero", .note = "guard the divisor against 0 before dividing" },
+        error.InvalidIndex => .{ .msg = "IndexError: sequence index out of range", .note = "check .length() / .gatra() before indexing" },
+        error.MissingKey => .{ .msg = "KeyError: dictionary key not found", .note = "verify the key exists with .contains(key) before accessing it" },
+        error.TypeGuardFailed => .{ .msg = "TypeError: value type does not match annotation or operation", .note = "pass a value matching the declared parameter or conversion type" },
+        error.IntegerOutOfRange => .{ .msg = "OverflowError: integer exceeded 48-bit signed range", .note = "KiranaLang integers range from -140737488355328 to 140737488355327" },
+        error.CallStackOverflow => .{ .msg = "RecursionError: maximum recursion depth exceeded", .note = "verify recursive functions have a reachable base case" },
+        error.IoError => .{ .msg = "OSError: input/output operation is unavailable in browser sandbox", .note = "disk, HTTP, process, and FFI modules require the native CLI (`kirana run`)" },
+        else => .{ .msg = @errorName(err), .note = "inspect the traceback above for the failing call chain" },
     };
 }
 
 fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u8 } {
     return switch (err) {
-        error.ArgumentCountMismatch => .{ .msg = "ArgumentCountMismatch: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
-        error.UnknownMethod => .{ .msg = "UnknownMethod: method does not exist on this class or object", .note = "verify the method name and make sure it is declared with 'public def'" },
-        error.InvalidName => .{ .msg = "InvalidName: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
-        error.PrivateAccess => .{ .msg = "PrivateAccess: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('saarva' / 'ಸಾರ್ವ') if external callers need it" },
-        error.BreakOutsideLoop => .{ .msg = "BreakOutsideLoop: 'break' used outside a loop", .note = "place 'break' inside a while or for loop" },
-        error.ContinueOutsideLoop => .{ .msg = "ContinueOutsideLoop: 'continue' used outside a loop", .note = "place 'continue' inside a while or for loop" },
-        error.UnexpectedKeywordArgument => .{ .msg = "UnexpectedKeywordArgument: function does not accept keyword arguments", .note = "pass positional arguments or add **kwargs to the function signature" },
+        error.ArgumentCountMismatch => .{ .msg = "TypeError: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
+        error.UnknownMethod => .{ .msg = "AttributeError: object has no such method", .note = "verify the method name and make sure it is declared with 'public def'" },
+        error.InvalidName => .{ .msg = "NameError: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
+        error.PrivateAccess => .{ .msg = "AttributeError: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('saarva' / 'ಸಾರ್ವ') if external callers need it" },
+        error.BreakOutsideLoop => .{ .msg = "SyntaxError: 'break' outside loop", .note = "place 'break' inside a while or for loop" },
+        error.ContinueOutsideLoop => .{ .msg = "SyntaxError: 'continue' outside loop", .note = "place 'continue' inside a while or for loop" },
+        error.UnexpectedKeywordArgument => .{ .msg = "TypeError: function does not accept keyword arguments", .note = "pass positional arguments or add **kwargs to the function signature" },
         else => .{ .msg = @errorName(err), .note = "check variable names, method signatures, or type annotations" },
     };
+}
+
+fn cleanFunctionName(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@m")) {
+        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
+    }
+    return name;
 }
 
 fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bool) i32 {
@@ -310,12 +365,13 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         for (module.diagnostics.items) |d| {
             const tok = if (d.span.first < tokens.len) tokens[d.span.first] else tokens[tokens.len - 1];
             const width = @max(tok.lexeme.len, 1);
+            const friendly_msg = friendlyParseDiagMessage(d.message);
             const note = d.note orelse "check syntax near the highlighted token";
-            appendFormattedDiagnostic(&out, allocator, "main.krn", source, "KIRANA-PARSE-002", d.message, tok.line, tok.column, width, note);
+            appendFormattedDiagnostic(&out, allocator, "main.krn", source, "KIRANA-PARSE-002", friendly_msg, tok.line, tok.column, width, note);
             json_items.append(allocator, .{
                 .file = "main.krn",
                 .code = "KIRANA-PARSE-002",
-                .message = d.message,
+                .message = friendly_msg,
                 .note = note,
                 .line = tok.line,
                 .column = tok.column,
@@ -416,20 +472,56 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
             out.append(allocator, '\n') catch {};
         }
         const info = friendlyRuntimeError(err);
-        appendFormattedDiagnostic(&out, allocator, "main.krn", source, "KIRANA-RUNTIME-001", info.msg, err_line, err_col, err_width, info.note);
-        if (vm.trace_count > 0) {
-            out.appendSlice(allocator, "Traceback (most recent call last):\n") catch {};
+        out.appendSlice(allocator, "Traceback (most recent call last):\n") catch {};
+        if (vm.trace_count == 0) {
+            appendOut(&out, allocator, "  File \"main.krn\", line {d}, in <module>\n", .{err_line});
+            if (lineAt(source, err_line)) |raw| {
+                const lead = std.mem.indexOfNone(u8, raw, " \t") orelse 0;
+                const trimmed = std.mem.trim(u8, raw, " \t\r");
+                if (trimmed.len > 0) {
+                    appendOut(&out, allocator, "    {s}\n", .{trimmed});
+                    const rel = if (err_col - 1 >= lead) err_col - 1 - lead else 0;
+                    const pad = @min(rel, trimmed.len);
+                    const width = @max(@min(err_width, @max(trimmed.len -| pad, 1)), 1);
+                    out.appendSlice(allocator, "    ") catch {};
+                    var i: usize = 0;
+                    while (i < pad) : (i += 1) out.append(allocator, ' ') catch {};
+                    out.append(allocator, '^') catch {};
+                    var w: usize = 1;
+                    while (w < width) : (w += 1) out.append(allocator, '~') catch {};
+                    out.append(allocator, '\n') catch {};
+                }
+            }
+        } else {
             var idx: usize = 0;
             while (idx < vm.trace_count) : (idx += 1) {
                 const f = vm.trace[idx];
                 const fl = if (f.instruction < chunk.source_map.items.len) chunk.source_map.items[f.instruction] else loc;
-                appendOut(&out, allocator, "  File \"main.krn\", line {d}, in {s}\n", .{ @max(fl.line, 1), f.function });
-                if (lineAt(source, @max(fl.line, 1))) |line_text| {
-                    const trimmed = std.mem.trim(u8, line_text, " \t\r");
-                    if (trimmed.len > 0) appendOut(&out, allocator, "    {s}\n", .{trimmed});
+                const fl_line = @max(fl.line, 1);
+                appendOut(&out, allocator, "  File \"main.krn\", line {d}, in {s}\n", .{ fl_line, cleanFunctionName(f.function) });
+                if (lineAt(source, fl_line)) |raw| {
+                    const lead = std.mem.indexOfNone(u8, raw, " \t") orelse 0;
+                    const trimmed = std.mem.trim(u8, raw, " \t\r");
+                    if (trimmed.len > 0) {
+                        appendOut(&out, allocator, "    {s}\n", .{trimmed});
+                        if (idx + 1 == vm.trace_count and fl.column > 0) {
+                            const rel = if (fl.column - 1 >= lead) fl.column - 1 - lead else 0;
+                            const pad = @min(rel, trimmed.len);
+                            const span_w = @max(fl.end_offset -| fl.start_offset, 1);
+                            const width = @max(@min(span_w, @max(trimmed.len -| pad, 1)), 1);
+                            out.appendSlice(allocator, "    ") catch {};
+                            var i: usize = 0;
+                            while (i < pad) : (i += 1) out.append(allocator, ' ') catch {};
+                            out.append(allocator, '^') catch {};
+                            var w: usize = 1;
+                            while (w < width) : (w += 1) out.append(allocator, '~') catch {};
+                            out.append(allocator, '\n') catch {};
+                        }
+                    }
                 }
             }
         }
+        appendOut(&out, allocator, "{s}\n  hint: {s}\n", .{ info.msg, info.note });
         writeOutput(out.items);
         const single = [_]DiagItem{.{
             .file = "main.krn",

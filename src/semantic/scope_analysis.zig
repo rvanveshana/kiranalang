@@ -281,7 +281,34 @@ fn isMethod(module: *const ast.Module, index: usize) bool {
 
 fn builtin(name: []const u8) bool {
     if (@import("kirana_config").hostBuiltin(name) != null) return true;
-    const names = [_][]const u8{ "print", "mudrisu", "ಮುದ್ರಿಸು", "type", "vidha", "ವಿಧ", "sleep", "malagu", "ಮಲಗು", "range", "shreni", "ಶ್ರೇಣಿ", "add", "sub", "mul", "div", "mod", "__kirana_exception", "super" };
+    const names = [_][]const u8{
+        "print", "mudrisu",
+        "ಮುದ್ರಿಸು",
+        "type",  "vidha",
+        "ವಿಧ",
+        "sleep", "malagu",
+        "ಮಲಗು",
+        "range", "shreni",
+        "ಶ್ರೇಣಿ",
+        "int",   "sankhye",
+        "ಸಂಖ್ಯೆ",
+        "float", "dashamsha",
+        "ದಶಾಂಶ",
+        "str",   "string",
+        "padya",
+        "ಪಠ್ಯ",
+        "bool",  "tarka",
+        "ತರ್ಕ",
+        "list",  "patti",
+        "ಪಟ್ಟಿ",
+        "tuple", "set",
+        "gumpu",
+        "ಗುಂಪು",
+        "add",   "sub",
+        "mul",   "div",
+        "mod",   "__kirana_exception",
+        "super",
+    };
     for (names) |known| if (std.mem.eql(u8, name, known)) return true;
     return false;
 }

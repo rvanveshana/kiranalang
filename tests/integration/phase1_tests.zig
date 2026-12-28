@@ -34,8 +34,7 @@ test "golden diagnostics cover lexical parsing semantic compile verify and runti
     for (cases) |case| {
         const rendered = try diagnosticText(case.code, case.message, case.line, case.column, case.source);
         defer std.testing.allocator.free(rendered);
-        try std.testing.expect(std.mem.startsWith(u8, rendered, "golden.krn:"));
-        try std.testing.expect(std.mem.indexOf(u8, rendered, case.code) != null);
+        try std.testing.expect(std.mem.startsWith(u8, rendered, "  File \"golden.krn\", line "));
         try std.testing.expect(std.mem.indexOf(u8, rendered, case.message) != null);
         try std.testing.expect(std.mem.indexOf(u8, rendered, "^") != null);
     }
@@ -90,7 +89,8 @@ test "verifier golden failure exposes the verifier stage" {
     try std.testing.expectError(error.InvalidJump, chunk.verify());
     const rendered = try diagnosticText("KIRANA-VERIFY-001", "InvalidJump", 1, 1, "jump\n");
     defer std.testing.allocator.free(rendered);
-    try std.testing.expectEqualStrings("golden.krn:1:1: error[KIRANA-VERIFY-001]: InvalidJump\n", rendered[0 .. std.mem.indexOfScalar(u8, rendered, '\n').? + 1]);
+    try std.testing.expectEqualStrings("  File \"golden.krn\", line 1, column 1\n", rendered[0 .. std.mem.indexOfScalar(u8, rendered, '\n').? + 1]);
+    try std.testing.expect(std.mem.indexOf(u8, rendered, "VerificationError: InvalidJump") != null);
 }
 
 test "VM stress collection reclaims transient strings without stale handles" {

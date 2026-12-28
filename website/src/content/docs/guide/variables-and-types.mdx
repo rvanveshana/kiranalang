@@ -181,6 +181,24 @@ print(summarize(u, [], none))
 | None | `none`, `shunya`, `ಶೂನ್ಯ` | Singleton absence value |
 | Dynamic | `any`, `dynamic`, `dinamika` | Unconstrained value |
 
+## Type Conversions
+
+KiranaLang provides built-in conversion functions for scalars (`int`, `float`, `str`, `bool`) and collections (`list`, `tuple`, `set`), available in all three language profiles:
+
+```kirana
+n = int("42")           # 42
+f = float("3.5")        # 3.5
+s = str(n)              # "42"
+b1 = bool("")           # false
+b2 = bool([1, 2])       # true
+
+xs = list(range(1, 5))  # [1, 2, 3, 4]
+t = tuple(xs)           # (1, 2, 3, 4)
+u = set([1, 2, 2, 3])   # {1, 2, 3}
+```
+
+See [Built-In Functions & Methods](../../reference/builtins/) for the full conversion table and trilingual names.
+
 ## Runtime Type Guards & Limitations
 
 - Passing a value whose runtime type does not match a scalar parameter annotation raises `TypeError`.

@@ -112,6 +112,14 @@ pub const HostBuiltin = enum(u8) {
     proc_is_alive,
     proc_kill,
     proc_wait,
+    conv_int,
+    conv_float,
+    conv_str,
+    conv_bool,
+    conv_list,
+    conv_tuple,
+    conv_set,
+    range_list,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -202,6 +210,14 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_proc_is_alive", .arguments = 1 },
     .{ .name = "__kirana_proc_kill", .arguments = 1 },
     .{ .name = "__kirana_proc_wait", .arguments = 1, .blocking = true },
+    .{ .name = "__kirana_to_int", .arguments = 1 },
+    .{ .name = "__kirana_to_float", .arguments = 1 },
+    .{ .name = "__kirana_to_str", .arguments = 1 },
+    .{ .name = "__kirana_to_bool", .arguments = 1 },
+    .{ .name = "__kirana_to_list", .arguments = 1 },
+    .{ .name = "__kirana_to_tuple", .arguments = 1 },
+    .{ .name = "__kirana_to_set", .arguments = 1 },
+    .{ .name = "__kirana_range_list", .arguments = 3 },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
@@ -290,6 +306,14 @@ const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(.{
     .{ "__kirana_proc_is_alive", .proc_is_alive },
     .{ "__kirana_proc_kill", .proc_kill },
     .{ "__kirana_proc_wait", .proc_wait },
+    .{ "__kirana_to_int", .conv_int },
+    .{ "__kirana_to_float", .conv_float },
+    .{ "__kirana_to_str", .conv_str },
+    .{ "__kirana_to_bool", .conv_bool },
+    .{ "__kirana_to_list", .conv_list },
+    .{ "__kirana_to_tuple", .conv_tuple },
+    .{ "__kirana_to_set", .conv_set },
+    .{ "__kirana_range_list", .range_list },
 });
 
 pub fn hostBuiltin(name: []const u8) ?HostBuiltin {

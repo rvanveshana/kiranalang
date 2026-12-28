@@ -7,7 +7,7 @@ pub fn message(err: anyerror) []const u8 {
 
 pub fn formatMessage(buffer: []u8, err: anyerror) []const u8 {
     if (exception_constants.fromRuntimeError(err)) |info| {
-        return std.fmt.bufPrint(buffer, "{s} ({d}): {s}", .{ info.name, info.code, info.message }) catch info.message;
+        return std.fmt.bufPrint(buffer, "{s}: {s}", .{ info.name, info.message }) catch info.message;
     }
     return message(err);
 }
@@ -28,15 +28,15 @@ pub fn formatRaised(buffer: []u8, vm: anytype, value: anytype) []const u8 {
         const slot = value.handleIndex() orelse return "raised value: <invalid exception object>";
         if (slot >= vm.exception_count) return "raised value: <invalid exception object>";
         const name = vm.exceptions[slot].name;
-        if (exception_constants.fromName(name)) |info| return std.fmt.bufPrint(buffer, "{s} ({d}): {s}", .{ info.name, info.code, info.message }) catch info.message;
-        return std.fmt.bufPrint(buffer, "raised exception: {s}", .{name}) catch name;
+        if (exception_constants.fromName(name)) |info| return std.fmt.bufPrint(buffer, "{s}: {s}", .{ info.name, info.message }) catch info.message;
+        return std.fmt.bufPrint(buffer, "Exception: {s}", .{name}) catch name;
     }
     if (value.handleKind() == .string) {
         const name = vm.stringSlice(value) orelse return "raised value: <invalid exception reference>";
         if (exception_constants.fromName(name)) |info| {
-            return std.fmt.bufPrint(buffer, "{s} ({d}): {s}", .{ info.name, info.code, info.message }) catch info.message;
+            return std.fmt.bufPrint(buffer, "{s}: {s}", .{ info.name, info.message }) catch info.message;
         }
-        return std.fmt.bufPrint(buffer, "raised exception: {s}", .{name}) catch name;
+        return std.fmt.bufPrint(buffer, "Exception: {s}", .{name}) catch name;
     }
     if (value.handleKind() == .dictionary) {
         const slot = value.handleIndex() orelse return "raised value: <runtime object>";
@@ -60,9 +60,9 @@ pub fn formatRaised(buffer: []u8, vm: anytype, value: anytype) []const u8 {
     }
     if (value.isInt()) {
         if (exception_constants.fromCode(value.asInt())) |info| {
-            return std.fmt.bufPrint(buffer, "{s} ({d}): {s}", .{ info.name, info.code, info.message }) catch info.message;
+            return std.fmt.bufPrint(buffer, "{s}: {s}", .{ info.name, info.message }) catch info.message;
         }
-        return std.fmt.bufPrint(buffer, "raised value: {d}", .{value.asInt()}) catch "raised value";
+        return std.fmt.bufPrint(buffer, "Exception: {d}", .{value.asInt()}) catch "Exception";
     }
     return "raised value: <runtime object>";
 }

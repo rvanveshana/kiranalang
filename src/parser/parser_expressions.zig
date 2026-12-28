@@ -49,6 +49,7 @@ pub fn parseExpression(
             var keyword_names: std.ArrayListUnmanaged([]const u8) = .empty;
             defer arguments.deinit(parser.allocator);
             defer keyword_names.deinit(parser.allocator);
+            while (parser.at(.comment)) parser.index += 1;
             while (!parser.at(.r_paren)) {
                 const argument = try parseExpression(parser, module, 0, parseFormattedExpressionFn);
                 const argument_kind = module.expressions.items[argument].kind;
@@ -56,7 +57,11 @@ pub fn parseExpression(
                     try keyword_names.append(parser.allocator, argument_kind.assignment.name);
                     try arguments.append(parser.allocator, argument_kind.assignment.value);
                 } else try arguments.append(parser.allocator, argument);
-                if (parser.at(.comma)) parser.index += 1 else if (!parser.at(.r_paren)) return error.UnterminatedCall;
+                while (parser.at(.comment)) parser.index += 1;
+                if (parser.at(.comma)) {
+                    parser.index += 1;
+                    while (parser.at(.comment)) parser.index += 1;
+                } else if (!parser.at(.r_paren)) return error.UnterminatedCall;
             }
             parser.index += 1;
             const first_arg = module.call_args.items.len;

@@ -59,6 +59,14 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
         .shared_dict_has => try @import("shared_memory.zig").dictHas(vm, args[0], try text(vm, args[1])),
         .shared_dict_del => try @import("shared_memory.zig").dictDel(vm, args[0], try text(vm, args[1])),
         .shared_dict_len => try @import("shared_memory.zig").dictLen(vm, args[0]),
+        .conv_int => try @import("conversions.zig").toInt(vm, args[0]),
+        .conv_float => try @import("conversions.zig").toFloat(vm, args[0]),
+        .conv_str => try @import("conversions.zig").toStr(vm, args[0]),
+        .conv_bool => @import("conversions.zig").toBool(vm, args[0]),
+        .conv_list => try @import("conversions.zig").toList(vm, args[0]),
+        .conv_tuple => try @import("conversions.zig").toTuple(vm, args[0]),
+        .conv_set => try @import("conversions.zig").toSet(vm, args[0]),
+        .range_list => try @import("conversions.zig").rangeList(vm, args[0], args[1], args[2]),
         else => return error.IoError,
     };
     vm.stack_top -= count;

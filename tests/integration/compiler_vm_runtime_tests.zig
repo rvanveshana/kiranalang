@@ -126,6 +126,43 @@ test "parser recovery reports exact inner token line and column instead of outer
     try std.testing.expect(std.mem.indexOf(u8, d.message, "'u'") != null);
 }
 
+test "comments work at block start, inline after statements, and inside collections" {
+    const source =
+        \\# top-level comment
+        \\def calc(a: int) -> int: # header comment
+        \\    # comment before first statement in suite
+        \\    x: int = a + 1 # typed assignment inline comment
+        \\    nums = [
+        \\        1, # first element
+        \\        2, # second element
+        \\        3
+        \\    ]
+        \\    if x > 0: # if header comment
+        \\        # nested suite comment
+        \\        return x + nums[2] # return inline comment
+        \\    return 0 # fallback comment
+        \\
+        \\calc(10) # call inline comment
+        \\
+    ;
+    try std.testing.expectEqual(@as(i64, 14), try helpers.run(source, .en));
+}
+
+test "built-in data conversions work across scalars, collections, and range" {
+    try std.testing.expectEqual(@as(i64, 42), try helpers.run("int(\" 42 \")\n", .en));
+    try std.testing.expectEqual(@as(i64, 3), try helpers.run("int(3.9)\n", .en));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("int(true)\n", .en));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("float(\"2.5\") == 2.5\n", .en));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("str(123) == \"123\"\n", .en));
+    try std.testing.expectEqual(@as(i64, 1), try helpers.run("bool(5) == true and bool(0) == false\n", .en));
+    try std.testing.expectEqual(@as(i64, 4), try helpers.run("list(range(1, 5)).length()\n", .en));
+    try std.testing.expectEqual(@as(i64, 3), try helpers.run("list((10, 20, 30)).length()\n", .en));
+    try std.testing.expectEqual(@as(i64, 3), try helpers.run("tuple([1, 2, 3]).length()\n", .en));
+    try std.testing.expectEqual(@as(i64, 2), try helpers.run("set([1, 1, 2, 2]).length()\n", .en));
+    try std.testing.expectEqual(@as(i64, 3), try helpers.run("list(\"abc\").length()\n", .en));
+    try std.testing.expectEqual(@as(i64, 0), try helpers.run("list().length() + tuple().length() + set().length()\n", .en));
+}
+
 test "arrays and strings support bounded slices" {
     try std.testing.expectEqual(@as(i64, 5), try helpers.run("values = [2, 4, 6, 8]\nvalues[1:3][0] + 1\n", .kn));
     try std.testing.expectEqual(@as(i64, 1), try helpers.run("\"AÀB\"[1:3] == \"ÀB\"\n", .kn));

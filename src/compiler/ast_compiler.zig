@@ -149,6 +149,55 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     try chunk.emit(.{ .op = .sleep });
                     return;
                 }
+                if (helpers.findLocal(names.items, name) == null and self.findAstFunction(module, name) == null) {
+                    if (config.isCoreBuiltin(language, name, .range) or std.mem.eql(u8, name, "range")) {
+                        if (call.arg_count < 1 or call.arg_count > 3 or call.keyword_count != 0) return error.ArgumentCountMismatch;
+                        const rargs = module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+                        if (call.arg_count == 1) {
+                            try chunk.emit(.{ .op = .constant, .operand = 0 });
+                            try expression(Error, self, chunk, module, rargs[0], names);
+                            try chunk.emit(.{ .op = .constant, .operand = 1 });
+                        } else if (call.arg_count == 2) {
+                            try expression(Error, self, chunk, module, rargs[0], names);
+                            try expression(Error, self, chunk, module, rargs[1], names);
+                            try chunk.emit(.{ .op = .constant, .operand = 1 });
+                        } else {
+                            try expression(Error, self, chunk, module, rargs[0], names);
+                            try expression(Error, self, chunk, module, rargs[1], names);
+                            try expression(Error, self, chunk, module, rargs[2], names);
+                        }
+                        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.range_list)) * 256 + 3 });
+                        return;
+                    }
+                    const conv_id: ?config.HostBuiltin = if (std.mem.eql(u8, name, "int") or std.mem.eql(u8, name, "sankhye") or std.mem.eql(u8, name, "ಸಂಖ್ಯೆ"))
+                        .conv_int
+                    else if (std.mem.eql(u8, name, "float") or std.mem.eql(u8, name, "dashamsha") or std.mem.eql(u8, name, "ದಶಾಂಶ"))
+                        .conv_float
+                    else if (std.mem.eql(u8, name, "str") or std.mem.eql(u8, name, "string") or std.mem.eql(u8, name, "padya") or std.mem.eql(u8, name, "ಪಠ್ಯ"))
+                        .conv_str
+                    else if (std.mem.eql(u8, name, "bool") or std.mem.eql(u8, name, "tarka") or std.mem.eql(u8, name, "ತರ್ಕ"))
+                        .conv_bool
+                    else if (std.mem.eql(u8, name, "list") or std.mem.eql(u8, name, "patti") or std.mem.eql(u8, name, "ಪಟ್ಟಿ"))
+                        .conv_list
+                    else if (std.mem.eql(u8, name, "tuple"))
+                        .conv_tuple
+                    else if (std.mem.eql(u8, name, "set") or std.mem.eql(u8, name, "gumpu") or std.mem.eql(u8, name, "ಗುಂಪು"))
+                        .conv_set
+                    else
+                        null;
+                    if (conv_id) |cid| {
+                        if (call.keyword_count != 0) return error.ArgumentCountMismatch;
+                        if (call.arg_count == 0 and (cid == .conv_list or cid == .conv_tuple or cid == .conv_set)) {
+                            try chunk.emit(.{ .op = .none_value });
+                        } else if (call.arg_count == 1) {
+                            try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);
+                        } else {
+                            return error.ArgumentCountMismatch;
+                        }
+                        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(cid)) * 256 + 1 });
+                        return;
+                    }
+                }
                 if (std.mem.eql(u8, name, "__kirana_exception")) {
                     if (call.arg_count != 1) return error.InvalidFunction;
                     try expression(Error, self, chunk, module, module.call_args.items[call.first_arg], names);

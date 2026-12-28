@@ -15,8 +15,10 @@ pub fn parse(parser: anytype, module: *ast.Module, expression: anytype, formatte
     defer items.deinit(parser.allocator);
     var dictionary: ?bool = null;
     var comma = false;
+    while (parser.at(.comment)) parser.index += 1;
     while (!parser.at(closing)) {
         try items.append(parser.allocator, try expression(parser, module, 0, formatted));
+        while (parser.at(.comment)) parser.index += 1;
         if (token.kind == .l_brace) {
             const pair = parser.at(.colon);
             if (dictionary) |previous| {
@@ -25,12 +27,15 @@ pub fn parse(parser: anytype, module: *ast.Module, expression: anytype, formatte
             dictionary = pair;
             if (pair) {
                 parser.index += 1;
+                while (parser.at(.comment)) parser.index += 1;
                 try items.append(parser.allocator, try expression(parser, module, 0, formatted));
+                while (parser.at(.comment)) parser.index += 1;
             }
         }
         if (parser.at(.comma)) {
             comma = true;
             parser.index += 1;
+            while (parser.at(.comment)) parser.index += 1;
         } else if (!parser.at(closing)) return error.UnexpectedToken;
     }
     parser.index += 1;

@@ -42,12 +42,14 @@ pub const Logger = struct {
 
 pub fn lexErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.UnterminatedString => "UnterminatedString: string literal was not closed before end of line or file",
-        error.InvalidNumber => "InvalidNumber: malformed numeric literal",
-        error.InvalidIndentation => "InvalidIndentation: inconsistent indentation level",
-        error.UnexpectedCharacter => "UnexpectedCharacter: unsupported character in source code",
-        error.InvalidEscape => "InvalidEscape: unknown escape sequence inside string literal",
-        error.InvalidUtf8 => "InvalidUtf8: source file contains invalid UTF-8 bytes",
+        error.UnterminatedString => "SyntaxError: unterminated string literal",
+        error.InvalidNumber => "SyntaxError: invalid numeric literal",
+        error.InvalidIndentation => "IndentationError: unindent does not match any outer indentation level",
+        error.TabIndentation => "IndentationError: inconsistent use of tabs and spaces in indentation",
+        error.UnexpectedCharacter => "SyntaxError: invalid character in source code",
+        error.InvalidEscape => "SyntaxError: invalid escape sequence in string literal",
+        error.InvalidUtf8 => "SyntaxError: source file contains invalid UTF-8 bytes",
+        error.MixedLanguageKeyword => "SyntaxError: keyword belongs to a different language profile",
         else => @errorName(err),
     };
 }
@@ -55,67 +57,93 @@ pub fn lexErrorMessage(err: anyerror) []const u8 {
 pub fn lexErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.UnterminatedString => "close the string with a matching quote (\" or ') or triple-quote (\"\"\")",
-        error.InvalidIndentation => "use consistent 4-space indentation for blocks",
+        error.InvalidIndentation, error.TabIndentation => "use consistent 4-space indentation for blocks",
         error.InvalidNumber => "check digits, decimal points, or underscores in the number",
+        error.MixedLanguageKeyword => "add `# kirana: language=en|kn|knu` on line 1 or pass `--lang en|kn|knu`",
         else => null,
     };
 }
 
 pub fn parseErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.UnexpectedToken => "UnexpectedToken: unexpected syntax token in this position",
-        error.ExpectedColon => "ExpectedColon: missing ':' at the end of block header",
-        error.ExpectedIndent => "ExpectedIndent: expected an indented block after ':'",
-        error.ExpectedExpression => "ExpectedExpression: expected a value or expression here",
-        error.ExpectedIdentifier => "ExpectedIdentifier: expected a variable, function, or class name",
+        error.UnexpectedToken => "SyntaxError: invalid syntax (unexpected token)",
+        error.ExpectedColon => "SyntaxError: expected ':' at the end of block header",
+        error.ExpectedIndent, error.MissingSuite => "IndentationError: expected an indented block after ':'",
+        error.ExpectedExpression => "SyntaxError: expected an expression here",
+        error.ExpectedIdentifier, error.MissingName => "SyntaxError: expected an identifier (variable, function, or class name)",
+        error.UnterminatedCall => "SyntaxError: '(' was never closed in function call",
         else => @errorName(err),
     };
 }
 
+pub fn parseDiagnosticMessage(raw: []const u8) []const u8 {
+    if (std.mem.eql(u8, raw, "MissingSuite") or std.mem.eql(u8, raw, "ExpectedIndent")) {
+        return "IndentationError: expected an indented block after ':'";
+    }
+    if (std.mem.eql(u8, raw, "ExpectedColon") or std.mem.eql(u8, raw, "MissingColon")) {
+        return "SyntaxError: expected ':' at the end of block header";
+    }
+    if (std.mem.eql(u8, raw, "MissingName") or std.mem.eql(u8, raw, "ExpectedIdentifier")) {
+        return "SyntaxError: expected an identifier (variable, function, or class name)";
+    }
+    if (std.mem.eql(u8, raw, "UnexpectedToken")) {
+        return "SyntaxError: invalid syntax (unexpected token)";
+    }
+    if (std.mem.eql(u8, raw, "UnterminatedCall")) {
+        return "SyntaxError: '(' was never closed in function call";
+    }
+    if (std.mem.eql(u8, raw, "ExpectedExpression")) {
+        return "SyntaxError: expected an expression here";
+    }
+    return raw;
+}
+
 pub fn parseErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.ExpectedColon => "add ':' after if/for/while/def/class headers",
-        error.ExpectedIndent => "indent the body of the block by 4 spaces",
-        error.UnexpectedToken => "check for missing parentheses, commas, or mismatched language profile (--lang en|kn)",
+        error.ExpectedColon => "add ':' after if/elif/else/for/while/def/class/try/with headers",
+        error.ExpectedIndent, error.MissingSuite => "indent the body of the block by 4 spaces (or add 'pass')",
+        error.UnexpectedToken => "check for missing operators, commas, parentheses, or a mismatched language profile (--lang en|kn|knu)",
+        error.UnterminatedCall => "add the matching ')' to close the argument list",
         else => null,
     };
 }
 
 pub fn moduleErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.FileNotFound => "FileNotFound: imported module file was not found",
-        error.CircularImport => "CircularImport: cyclic import chain detected between modules",
-        error.MissingExport => "MissingExport: requested symbol is not exported by the target module",
-        error.InvalidImportPath => "InvalidImportPath: module path is malformed",
+        error.FileNotFound => "ModuleNotFoundError: could not find imported module",
+        error.CircularImport => "ImportError: circular import detected between modules",
+        error.MissingExport => "ImportError: cannot import requested name from target module",
+        error.InvalidImportPath => "ImportError: malformed module import path",
         else => @errorName(err),
     };
 }
 
 pub fn moduleErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.FileNotFound => "verify the module name and run from the project root so lib/kirana/ is on the search path",
-        error.CircularImport => "extract shared definitions into a separate module to break the cycle",
+        error.FileNotFound => "check the module name, kirana.json paths, or KIRANA_LIB_DIRS / KIRANA_STDLIB_DIR",
+        error.CircularImport => "extract shared definitions into a separate module to break the import cycle",
+        error.MissingExport => "verify the symbol spelling and that it is defined at top level in the imported module",
         else => null,
     };
 }
 
 pub fn compilerErrorMessage(err: anyerror) []const u8 {
     return switch (err) {
-        error.InvalidName => "InvalidName: undefined variable, function, or class name",
-        error.TypeMismatch => "TypeMismatch: value type does not match the declared type annotation",
-        error.ArgumentCountMismatch => "ArgumentCountMismatch: wrong number of arguments passed to function or method",
-        error.UnknownMethod => "UnknownMethod: method does not exist on this class or object",
-        error.UnexpectedKeywordArgument => "UnexpectedKeywordArgument: function does not accept keyword arguments (**kwargs)",
-        error.PrivateAccess => "PrivateAccess: cannot access a private method from outside its class",
-        error.BreakOutsideLoop => "BreakOutsideLoop: 'break' can only be used inside a while or for loop",
-        error.ContinueOutsideLoop => "ContinueOutsideLoop: 'continue' can only be used inside a while or for loop",
-        error.UnsupportedExpression => "UnsupportedExpression: this expression construct is not supported by the compiler",
-        error.UnsupportedOperator => "UnsupportedOperator: this operator is not supported for the given operands",
-        error.InvalidExpression => "InvalidExpression: malformed expression shape",
-        error.InvalidFunction => "InvalidFunction: invalid function declaration, call, or signature",
-        error.InvalidParameter => "InvalidParameter: invalid function parameter declaration",
-        error.DuplicateDefinition => "DuplicateDefinition: symbol was already declared in this scope",
-        error.TooManyLocals => "TooManyLocals: function exceeds the maximum number of local variables",
+        error.InvalidName => "NameError: undefined variable, function, or class name",
+        error.TypeMismatch => "TypeError: value type does not match the declared type annotation",
+        error.ArgumentCountMismatch => "TypeError: wrong number of arguments passed to function or method",
+        error.UnknownMethod => "AttributeError: object has no such method",
+        error.UnexpectedKeywordArgument => "TypeError: function does not accept keyword arguments (**kwargs)",
+        error.PrivateAccess => "AttributeError: cannot access a private method from outside its class",
+        error.BreakOutsideLoop => "SyntaxError: 'break' outside loop",
+        error.ContinueOutsideLoop => "SyntaxError: 'continue' outside loop",
+        error.UnsupportedExpression => "SyntaxError: unsupported expression construct",
+        error.UnsupportedOperator => "TypeError: unsupported operand type(s) for operator",
+        error.InvalidExpression => "SyntaxError: malformed expression",
+        error.InvalidFunction => "SyntaxError: invalid function declaration, call, or signature",
+        error.InvalidParameter => "SyntaxError: invalid function parameter declaration",
+        error.DuplicateDefinition => "SyntaxError: duplicate definition in the same scope",
+        error.TooManyLocals => "SyntaxError: function exceeds maximum number of local variables",
         else => @errorName(err),
     };
 }
@@ -125,7 +153,7 @@ pub fn compilerErrorHint(err: anyerror) ?[]const u8 {
         error.InvalidName => "check spelling, define the name before use, or import it from a module",
         error.TypeMismatch => "ensure the assigned or passed value matches the annotated type",
         error.ArgumentCountMismatch => "check the function/method signature and pass the expected number of arguments",
-        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'saarva kriya' / 'ಸಾರ್ವ ಕ್ರಿಯೆ' inside the class",
+        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'saarva kriya' / 'ಸಾರ್ವ ಕ್ರಿಯೆ'",
         error.PrivateAccess => "mark the method 'public' ('saarva' / 'ಸಾರ್ವ') to call it from outside the class",
         error.BreakOutsideLoop, error.ContinueOutsideLoop => "move this statement inside a 'while' or 'for' loop",
         else => null,
@@ -136,13 +164,13 @@ pub fn runtimeErrorHint(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.DivisionByZero => "guard the divisor against 0 before dividing",
         error.InvalidIndex => "check list/string length with .length() / .gatra() before indexing",
-        error.MissingKey => "check if the key exists or provide a default before dictionary lookup",
-        error.TypeGuardFailed => "verify argument types match the function parameter annotations",
+        error.MissingKey => "check if the key exists with .contains(key) before dictionary lookup",
+        error.TypeGuardFailed => "verify argument types match the function parameter annotations or conversion input",
         error.IntegerOutOfRange => "KiranaLang integers are 48-bit signed values (-140737488355328..140737488355327)",
-        error.CallStackOverflow => "check recursive functions for a missing base case",
+        error.CallStackOverflow => "check recursive functions for a missing or unreachable base case",
         error.IoError => "verify the file path exists and is readable/writable",
         error.JsonError => "verify the input is valid JSON syntax",
-        error.TimedOut => "increase the timeout or check network/task responsiveness",
+        error.TimedOut => "increase the timeout or check network/process responsiveness",
         else => null,
     };
 }
@@ -197,6 +225,92 @@ fn excerptForLine(source: []const u8, target_line: usize) []const u8 {
     return "";
 }
 
+fn rawLineForLine(source: []const u8, target_line: usize) []const u8 {
+    if (target_line == 0) return "";
+    var current: usize = 1;
+    var start: usize = 0;
+    while (start <= source.len) {
+        const end = std.mem.indexOfScalarPos(u8, source, start, '\n') orelse source.len;
+        if (current == target_line) return std.mem.trimEnd(u8, source[start..end], "\r");
+        if (end >= source.len) break;
+        start = end + 1;
+        current += 1;
+    }
+    return "";
+}
+
+fn printFrameCaret(raw_line: []const u8, col: usize, span_width: usize) void {
+    const trimmed_lead = std.mem.indexOfNone(u8, raw_line, " \t") orelse 0;
+    const trimmed = std.mem.trim(u8, raw_line, " \t\r");
+    if (trimmed.len == 0) return;
+    std.debug.print("    {s}\n", .{trimmed});
+    if (col > 0) {
+        const rel_col = if (col - 1 >= trimmed_lead) col - 1 - trimmed_lead else 0;
+        const pad = @min(rel_col, trimmed.len);
+        const width = @max(@min(span_width, @max(trimmed.len -| pad, 1)), 1);
+        std.debug.print("    ", .{});
+        var i: usize = 0;
+        while (i < pad) : (i += 1) std.debug.print(" ", .{});
+        std.debug.print("^", .{});
+        var w: usize = 1;
+        while (w < width) : (w += 1) std.debug.print("~", .{});
+        std.debug.print("\n", .{});
+    }
+}
+
+fn cleanFunctionName(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@m")) {
+        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
+    }
+    return name;
+}
+
+/// Renders a Python 3.11+-style traceback (most recent call last) with
+/// `File "...", line N, in <fn>`, source excerpt, `^~~~` caret underline on
+/// the faulting frame, plus the final `ErrorType: message` and `hint:` line.
+pub fn printPythonRuntimeError(vm: anytype, chunk: *const bytecode.Chunk, sources: anytype, fallback_source: anytype, primary_msg: []const u8, hint: ?[]const u8, show_locals: bool) void {
+    std.debug.print("Traceback (most recent call last):\n", .{});
+    const fault_loc = if (vm.fault_ip < chunk.source_map.items.len)
+        chunk.source_map.items[vm.fault_ip]
+    else
+        bytecode.SourceLocation{ .start_offset = 0, .end_offset = 1, .line = 1, .column = 1 };
+
+    if (vm.trace_count == 0) {
+        const origin = sources.get(@fromBackingInt(@intCast(fault_loc.source_id))) orelse fallback_source;
+        const line_no = @max(fault_loc.line, 1);
+        std.debug.print("  File \"{s}\", line {d}, in <module>\n", .{ origin.name, line_no });
+        const raw = rawLineForLine(origin.text, line_no);
+        const span_w = @max(fault_loc.end_offset -| fault_loc.start_offset, 1);
+        printFrameCaret(raw, fault_loc.column, span_w);
+    } else {
+        var idx: usize = 0;
+        while (idx < vm.trace_count) : (idx += 1) {
+            const frame = vm.trace[idx];
+            const loc = if (frame.instruction < chunk.source_map.items.len)
+                chunk.source_map.items[frame.instruction]
+            else
+                fault_loc;
+            const origin = sources.get(@fromBackingInt(@intCast(loc.source_id))) orelse fallback_source;
+            const line_no = @max(loc.line, 1);
+            std.debug.print("  File \"{s}\", line {d}, in {s}\n", .{ origin.name, line_no, cleanFunctionName(frame.function) });
+            const raw = rawLineForLine(origin.text, line_no);
+            const is_last = (idx + 1 == vm.trace_count);
+            if (is_last) {
+                const span_w = @max(loc.end_offset -| loc.start_offset, 1);
+                printFrameCaret(raw, loc.column, span_w);
+            } else {
+                const trimmed = std.mem.trim(u8, raw, " \t\r");
+                if (trimmed.len > 0) std.debug.print("    {s}\n", .{trimmed});
+            }
+        }
+    }
+    std.debug.print("{s}\n", .{primary_msg});
+    if (hint) |h| std.debug.print("  hint: {s}\n", .{h});
+    if (show_locals) {
+        printLocalsSnapshot(vm, chunk);
+    }
+}
+
 /// Renders a Python-style traceback with file, line, function name, and
 /// trimmed source excerpt for each call frame, plus locals in debug mode.
 pub fn printTraceback(vm: anytype, chunk: *const bytecode.Chunk, sources: anytype, fallback_source: anytype, show_locals: bool) void {
@@ -205,7 +319,7 @@ pub fn printTraceback(vm: anytype, chunk: *const bytecode.Chunk, sources: anytyp
     if (vm.trace_count == 0) {
         const loc = if (vm.fault_ip < chunk.source_map.items.len) chunk.source_map.items[vm.fault_ip] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 1, .column = 1 };
         const origin = sources.get(@fromBackingInt(@intCast(loc.source_id))) orelse fallback_source;
-        std.debug.print("  File \"{s}:{d}:{d}\", in <module>\n", .{ origin.name, loc.line, loc.column });
+        std.debug.print("  File \"{s}\", line {d}, in <module>\n", .{ origin.name, @max(loc.line, 1) });
         const line_text = excerptForLine(origin.text, loc.line);
         if (line_text.len > 0) std.debug.print("    {s}\n", .{line_text});
     } else {
@@ -214,50 +328,54 @@ pub fn printTraceback(vm: anytype, chunk: *const bytecode.Chunk, sources: anytyp
             const frame = vm.trace[idx];
             const loc = if (frame.instruction < chunk.source_map.items.len) chunk.source_map.items[frame.instruction] else bytecode.SourceLocation{ .start_offset = 0, .end_offset = 0, .line = 0, .column = 0 };
             const origin = sources.get(@fromBackingInt(@intCast(loc.source_id))) orelse fallback_source;
-            std.debug.print("  File \"{s}:{d}:{d}\", in {s}\n", .{ origin.name, loc.line, loc.column, frame.function });
+            std.debug.print("  File \"{s}\", line {d}, in {s}\n", .{ origin.name, @max(loc.line, 1), cleanFunctionName(frame.function) });
             const line_text = excerptForLine(origin.text, loc.line);
             if (line_text.len > 0) std.debug.print("    {s}\n", .{line_text});
         }
     }
     if (show_locals) {
-        std.debug.print("Debug snapshot (ip={d}, frame={d}, stack_depth={d}):\n", .{ vm.fault_ip, vm.frame_top, vm.stack_top });
-        const frame = &vm.frames[vm.frame_top];
-        const locals = frame.localsConstSlice();
-        if (locals.len > 0) {
-            const fn_info: ?bytecode.FunctionInfo = if (frame.function_index) |fi| (if (fi < chunk.functions.items.len) chunk.functions.items[fi] else null) else null;
-            const has_receiver = frame.owner_class != null;
-            std.debug.print("  locals:", .{});
-            for (locals, 0..) |val, slot| {
-                var slot_name: ?[]const u8 = null;
-                if (has_receiver and slot == 0) {
-                    slot_name = "self";
-                } else if (fn_info) |fi| {
-                    const param_idx = if (has_receiver) slot - 1 else slot;
-                    if (param_idx < fi.arity and param_idx < fi.param_names.len and fi.param_names[param_idx].len > 0) {
-                        slot_name = fi.param_names[param_idx];
-                    }
-                }
-                if (slot_name) |sname| {
-                    std.debug.print(" {s}=", .{sname});
-                } else {
-                    std.debug.print(" ${d}=", .{slot});
-                }
-                if (vm.stringSlice(val)) |s| {
-                    std.debug.print("\"{s}\"", .{s});
-                } else if (val.isInt()) {
-                    std.debug.print("{d}", .{val.asInt()});
-                } else if (val.isBool()) {
-                    std.debug.print("{s}", .{if (val.asBool()) "true" else "false"});
-                } else if (val.isFloat()) {
-                    std.debug.print("{d}", .{val.asFloat()});
-                } else if (val.isNil()) {
-                    std.debug.print("none", .{});
-                } else {
-                    std.debug.print("<{s}>", .{if (val.handleKind()) |k| @tagName(k) else "value"});
+        printLocalsSnapshot(vm, chunk);
+    }
+}
+
+fn printLocalsSnapshot(vm: anytype, chunk: *const bytecode.Chunk) void {
+    std.debug.print("Debug snapshot (ip={d}, frame={d}, stack_depth={d}):\n", .{ vm.fault_ip, vm.frame_top, vm.stack_top });
+    const frame = &vm.frames[vm.frame_top];
+    const locals = frame.localsConstSlice();
+    if (locals.len > 0) {
+        const fn_info: ?bytecode.FunctionInfo = if (frame.function_index) |fi| (if (fi < chunk.functions.items.len) chunk.functions.items[fi] else null) else null;
+        const has_receiver = frame.owner_class != null;
+        std.debug.print("  locals:", .{});
+        for (locals, 0..) |val, slot| {
+            var slot_name: ?[]const u8 = null;
+            if (has_receiver and slot == 0) {
+                slot_name = "self";
+            } else if (fn_info) |fi| {
+                const param_idx = if (has_receiver) slot - 1 else slot;
+                if (param_idx < fi.arity and param_idx < fi.param_names.len and fi.param_names[param_idx].len > 0) {
+                    slot_name = fi.param_names[param_idx];
                 }
             }
-            std.debug.print("\n", .{});
+            if (slot_name) |sname| {
+                std.debug.print(" {s}=", .{sname});
+            } else {
+                std.debug.print(" ${d}=", .{slot});
+            }
+            if (vm.stringSlice(val)) |s| {
+                std.debug.print("\"{s}\"", .{s});
+            } else if (val.isInt()) {
+                std.debug.print("{d}", .{val.asInt()});
+            } else if (val.isBool()) {
+                std.debug.print("{s}", .{if (val.asBool()) "true" else "false"});
+            } else if (val.isFloat()) {
+                std.debug.print("{d}", .{val.asFloat()});
+            } else if (val.isNil()) {
+                std.debug.print("none", .{});
+            } else {
+                std.debug.print("<{s}>", .{if (val.handleKind()) |k| @tagName(k) else "value"});
+            }
         }
+        std.debug.print("\n", .{});
     }
 }
 

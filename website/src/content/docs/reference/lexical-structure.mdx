@@ -20,7 +20,23 @@ KiranaLang source files use the `.krn` extension and must be encoded in valid UT
 
 ## Comments
 
-Single-line comments start with `#` and extend to the end of the line. There is no separate block comment delimiter; triple-quoted strings (`"""..."""` or `'''...'''`) are string literals.
+Single-line comments start with `#` and extend to the end of the line. Comments are supported everywhere:
+- Standalone lines at top level or inside indented blocks (including immediately after a block header `:`)
+- Inline at the end of statements (`x = 10  # counter`, `return x  # done`)
+- Inside multi-line list, tuple, set, dictionary literals, and multi-line function call argument lists
+
+```kirana
+# Top-level comment
+def sum_items():  # comment after block header
+    # Comment before first statement in block
+    items = [
+        10,  # inline comment inside list
+        20,
+    ]
+    return items[0] + items[1]  # inline comment after return
+```
+
+There is no separate block comment delimiter; triple-quoted strings (`"""..."""` or `'''...'''`) are string literals.
 
 ## Indentation & Blocks
 

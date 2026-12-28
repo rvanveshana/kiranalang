@@ -169,8 +169,15 @@ pub fn procStart(argv_input: anytype) i64 {
             if (item == .str_v) argv_list.append(std.heap.smp_allocator, item.str_v) catch return -1;
         }
     } else if (T == []const u8) {
-        var tok = std.mem.tokenizeScalar(u8, argv_input, ' ');
-        while (tok.next()) |part| argv_list.append(std.heap.smp_allocator, part) catch return -1;
+        if (std.mem.indexOfScalar(u8, argv_input, 0x1F) != null) {
+            var it = std.mem.splitScalar(u8, argv_input, 0x1F);
+            while (it.next()) |part| {
+                if (part.len > 0) argv_list.append(std.heap.smp_allocator, part) catch return -1;
+            }
+        } else {
+            var tok = std.mem.tokenizeScalar(u8, argv_input, ' ');
+            while (tok.next()) |part| argv_list.append(std.heap.smp_allocator, part) catch return -1;
+        }
     } else {
         return -1;
     }

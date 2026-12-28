@@ -278,6 +278,14 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .proc_is_alive => return @import("process_runtime.zig").isAlive(vm, args[0]),
         .proc_kill => return @import("process_runtime.zig").kill(vm, args[0]),
         .proc_wait => return @import("process_runtime.zig").wait(vm, args[0]),
+        .conv_int => return @import("conversions.zig").toInt(vm, args[0]),
+        .conv_float => return @import("conversions.zig").toFloat(vm, args[0]),
+        .conv_str => return @import("conversions.zig").toStr(vm, args[0]),
+        .conv_bool => return @import("conversions.zig").toBool(vm, args[0]),
+        .conv_list => return @import("conversions.zig").toList(vm, args[0]),
+        .conv_tuple => return @import("conversions.zig").toTuple(vm, args[0]),
+        .conv_set => return @import("conversions.zig").toSet(vm, args[0]),
+        .range_list => return @import("conversions.zig").rangeList(vm, args[0], args[1], args[2]),
     }
 }
 

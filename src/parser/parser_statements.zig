@@ -52,6 +52,7 @@ pub fn parseStatement(
         try parser_simple_statements.parseTypedAssignment(parser, module, out, start, parseExpressionFn);
     } else {
         const value = try parseExpressionFn(parser, module, 0);
+        while (parser.at(.comment)) parser.index += 1;
         if (parser.at(.newline)) parser.index += 1;
         try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .expression = value } });
     }
@@ -355,6 +356,7 @@ fn parseSuite(
         return error.UnexpectedToken;
     }
     parser.index += 1;
+    while (parser.at(.newline) or parser.at(.comment)) parser.index += 1;
     if (!parser.at(.indent)) {
         const idx = if (parser.tokens.len == 0) 0 else @min(parser.index, parser.tokens.len - 1);
         parser.setError(idx, "expected an indented block after ':'", "indent the block body by 4 spaces (or add 'pass')");
