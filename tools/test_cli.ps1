@@ -154,8 +154,10 @@ try {
                 '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///a.krn","languageId":"kirana","version":1,"text":"def add(a: int):\n    return a\n"}}}',
                 '{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":0,"character":1}}}',
                 '{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":1,"character":4}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///type_err.krn","languageId":"kirana","version":1,"text":"from kirana.time import now_ms\ntags : tuple[str] = [1, 2, 4]\nprint(tags)\n"}}}',
                 '{"jsonrpc":"2.0","id":4,"method":"unknown/method","params":{}}',
                 '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///a.krn"}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///type_err.krn"}}}',
                 '{"jsonrpc":"2.0","id":5,"method":"shutdown","params":null}',
                 '{"jsonrpc":"2.0","method":"exit","params":null}'
             )
@@ -167,7 +169,7 @@ try {
             $lspProc.StandardInput.Close()
             $lspOut = $lspProc.StandardOutput.ReadToEnd()
             [void]$lspProc.WaitForExit(10000)
-            if ($lspProc.ExitCode -ne 0 -or !$lspOut.Contains('"kirana-lsp"') -or !$lspOut.Contains('Keyword') -or !$lspOut.Contains('-32601')) {
+            if ($lspProc.ExitCode -ne 0 -or !$lspOut.Contains('"kirana-lsp"') -or !$lspOut.Contains('Keyword') -or !$lspOut.Contains('-32601') -or !$lspOut.Contains('TypeError')) {
                 throw "LSP protocol regression failed (exit $($lspProc.ExitCode)): $lspOut"
             }
             $passed++

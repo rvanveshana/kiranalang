@@ -73,9 +73,61 @@ pub fn lower(comptime Error: type, compiler: anytype, chunk: *bytecode.Chunk, mo
         for (exits.items) |jump| chunk.code.items[jump].operand = @intCast(chunk.code.items.len);
         return;
     }
+    if (try foldConstantBinary(chunk, module, binary)) return;
     try expression(Error, compiler, chunk, module, binary.left, names);
     try expression(Error, compiler, chunk, module, binary.right, names);
     try chunk.emit(.{ .op = try opcode(binary.op) });
+}
+
+fn foldConstantBinary(chunk: *bytecode.Chunk, module: *const ast.Module, binary: anytype) !bool {
+    if (@as(usize, binary.left) >= module.expressions.items.len or @as(usize, binary.right) >= module.expressions.items.len) return false;
+    const lhs = module.expressions.items[binary.left].kind;
+    const rhs = module.expressions.items[binary.right].kind;
+    const min_int: i64 = -(1 << 47);
+    const max_int: i64 = (1 << 47) - 1;
+    if (lhs == .integer and rhs == .integer) {
+        const a = lhs.integer;
+        const b = rhs.integer;
+        if (a < min_int or a > max_int or b < min_int or b > max_int) return false;
+        const out: i64 = switch (binary.op) {
+            .add => blk: {
+                const res = @addWithOverflow(a, b);
+                if (res[1] != 0) return false;
+                break :blk res[0];
+            },
+            .subtract => blk: {
+                const res = @subWithOverflow(a, b);
+                if (res[1] != 0) return false;
+                break :blk res[0];
+            },
+            .multiply => blk: {
+                const res = @mulWithOverflow(a, b);
+                if (res[1] != 0) return false;
+                break :blk res[0];
+            },
+            .divide => if (b == 0) return false else @divTrunc(a, b),
+            .modulo => if (b == 0) return false else @rem(a, b),
+            else => return false,
+        };
+        if (out < min_int or out > max_int) return false;
+        try chunk.emit(.{ .op = .constant, .operand = out });
+        return true;
+    }
+    if (lhs == .float and rhs == .float) {
+        const a = lhs.float;
+        const b = rhs.float;
+        const out: f64 = switch (binary.op) {
+            .add => a + b,
+            .subtract => a - b,
+            .multiply => a * b,
+            .divide => if (b == 0.0) return false else a / b,
+            else => return false,
+        };
+        const idx = try chunk.addFloat(out);
+        try chunk.emit(.{ .op = .make_float, .operand = @intCast(idx) });
+        return true;
+    }
+    return false;
 }
 fn flatten(allocator: std.mem.Allocator, module: *const ast.Module, id: ast.ExprId, operands: *std.ArrayListUnmanaged(ast.ExprId), operators: *std.ArrayListUnmanaged(ast.BinaryOp)) !void {
     const value = module.expressions.items[id];

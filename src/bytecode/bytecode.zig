@@ -71,6 +71,23 @@ pub fn canAccessProtected(classes: []const ClassInfo, declaring_class: usize, ca
 }
 
 pub const CaptureInfo = struct { function: usize, slot: usize };
+pub const RangeLoopInfo = struct {
+    current_slot: u32,
+    limit_slot: u32,
+    step_slot: u32,
+    target_slot: u32,
+    body_ip: u32 = 0,
+    exit_ip: u32 = 0,
+};
+pub const IterLoopMode = enum(u8) { auto, dict_keys, dict_values };
+pub const IterLoopInfo = struct {
+    collection_slot: u32,
+    index_slot: u32,
+    target_slot: u32,
+    mode: IterLoopMode = .auto,
+    body_ip: u32 = 0,
+    exit_ip: u32 = 0,
+};
 pub const SourceLocation = struct { start_offset: usize, end_offset: usize, line: usize, column: usize, source_id: u32 = 0 };
 pub const RootMetadata = struct { stack_slots: usize = 0, local_slots: usize = 0, capture_slots: usize = 0 };
 
@@ -79,6 +96,8 @@ pub const Chunk = struct {
     strings: std.ArrayListUnmanaged([]const u8) = .empty,
     formats: std.ArrayListUnmanaged(struct { template: []const u8, arg_count: usize }) = .empty,
     floats: std.ArrayListUnmanaged(f64) = .empty,
+    range_loops: std.ArrayListUnmanaged(RangeLoopInfo) = .empty,
+    iter_loops: std.ArrayListUnmanaged(IterLoopInfo) = .empty,
     source_map: std.ArrayListUnmanaged(SourceLocation) = .empty,
     root_map: std.ArrayListUnmanaged(RootMetadata) = .empty,
     functions: std.ArrayListUnmanaged(FunctionInfo) = .empty,
@@ -99,6 +118,8 @@ pub const Chunk = struct {
         self.strings.deinit(self.allocator);
         self.formats.deinit(self.allocator);
         self.floats.deinit(self.allocator);
+        self.range_loops.deinit(self.allocator);
+        self.iter_loops.deinit(self.allocator);
         self.source_map.deinit(self.allocator);
         self.root_map.deinit(self.allocator);
         for (self.functions.items) |func| {
@@ -181,6 +202,18 @@ pub const Chunk = struct {
 
     pub fn addCapture(self: *Chunk, capture: CaptureInfo) !void {
         try self.captures.append(self.allocator, capture);
+    }
+
+    pub fn addRangeLoop(self: *Chunk, info: RangeLoopInfo) !usize {
+        const index = self.range_loops.items.len;
+        try self.range_loops.append(self.allocator, info);
+        return index;
+    }
+
+    pub fn addIterLoop(self: *Chunk, info: IterLoopInfo) !usize {
+        const index = self.iter_loops.items.len;
+        try self.iter_loops.append(self.allocator, info);
+        return index;
     }
 
     pub fn verify(self: *const Chunk) VerifyError!void {

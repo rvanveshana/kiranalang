@@ -1,6 +1,7 @@
 const bytecode = @import("kirana_bytecode");
 const std = @import("std");
 const integers = @import("kirana_vm_value").integer_arithmetic;
+const types = @import("kirana_types");
 
 pub const OptimizationStats = struct { folded_operations: usize = 0, removed_pops: usize = 0 };
 pub const Optimizer = struct {
@@ -12,7 +13,7 @@ pub const Optimizer = struct {
         const relocation = try chunk.allocator.alloc(usize, count + 1);
         defer chunk.allocator.free(relocation);
         for (chunk.code.items) |inst| switch (inst.op) {
-            .jump, .jump_if_false, .try_begin => {
+            .jump, .jump_if_false, .jump_if_true, .jump_if_lt, .jump_if_le, .jump_if_gt, .jump_if_ge, .jump_if_not_lt, .jump_if_not_le, .jump_if_not_gt, .jump_if_not_ge, .try_begin => {
                 if (inst.operand < 0 or inst.operand >= count) return error.InvalidJump;
                 targets[@intCast(inst.operand)] = true;
             },
@@ -21,6 +22,16 @@ pub const Optimizer = struct {
         for (chunk.functions.items) |function| {
             if (function.entry >= count) return error.InvalidInstruction;
             targets[function.entry] = true;
+        }
+        for (chunk.range_loops.items) |loop_info| {
+            if (loop_info.body_ip >= count or loop_info.exit_ip >= count) return error.InvalidJump;
+            targets[loop_info.body_ip] = true;
+            targets[loop_info.exit_ip] = true;
+        }
+        for (chunk.iter_loops.items) |loop_info| {
+            if (loop_info.body_ip >= count or loop_info.exit_ip >= count) return error.InvalidJump;
+            targets[loop_info.body_ip] = true;
+            targets[loop_info.exit_ip] = true;
         }
         var stats = OptimizationStats{};
         var read: usize = 0;
@@ -38,7 +49,52 @@ pub const Optimizer = struct {
                 stats.removed_pops += 1;
                 continue;
             }
-            if (read + 2 < count and !targets[read + 1] and !targets[read + 2] and
+            if (read + 3 < count and !targets[read + 1] and !targets[read + 2] and !targets[read + 3] and
+                a.op == .load_local and a.operand >= 0 and a.operand < 32768 and
+                chunk.code.items[read + 1].op == .constant and
+                (chunk.code.items[read + 2].op == .add or chunk.code.items[read + 2].op == .subtract) and
+                chunk.code.items[read + 3].op == .store_local_pop and chunk.code.items[read + 3].operand == a.operand)
+            {
+                const k = chunk.code.items[read + 1].operand;
+                const delta: i64 = if (chunk.code.items[read + 2].op == .add) k else -k;
+                if (delta >= -128 and delta <= 127) {
+                    const d8: i8 = @intCast(delta);
+                    const encoded: i64 = (@as(i64, a.operand) << 8) | @as(u8, @bitCast(d8));
+                    replacement = .{ .op = .add_local_int, .operand = encoded };
+                    consumed = 4;
+                    stats.folded_operations += 1;
+                }
+            } else if (read + 2 < count and !targets[read + 1] and !targets[read + 2] and
+                a.op == .call and a.operand >= 0 and a.operand < @as(i64, @intCast(chunk.functions.items.len)) and
+                chunk.code.items[read + 2].op == .return_value and
+                matchesReturnGuard(chunk.functions.items[@intCast(a.operand)].return_type, chunk.code.items[read + 1].op))
+            {
+                replacement = .{ .op = .tail_call, .operand = a.operand };
+                consumed = 3;
+                stats.folded_operations += 1;
+            } else if (read + 1 < count and !targets[read + 1] and a.op == .call and chunk.code.items[read + 1].op == .return_value) {
+                replacement = .{ .op = .tail_call, .operand = a.operand };
+                consumed = 2;
+                stats.folded_operations += 1;
+            } else if (read + 1 < count and !targets[read + 1] and chunk.code.items[read + 1].op == .jump_if_false) {
+                if (fusedCompareBranch(a.op, false)) |fused| {
+                    replacement = .{ .op = fused, .operand = chunk.code.items[read + 1].operand };
+                    consumed = 2;
+                    stats.folded_operations += 1;
+                }
+            } else if (read + 1 < count and !targets[read + 1] and chunk.code.items[read + 1].op == .jump_if_true) {
+                if (fusedCompareBranch(a.op, true)) |fused| {
+                    replacement = .{ .op = fused, .operand = chunk.code.items[read + 1].operand };
+                    consumed = 2;
+                    stats.folded_operations += 1;
+                }
+            } else if (read + 1 < count and !targets[read + 1] and a.op == .store_local and
+                chunk.code.items[read + 1].op == .pop)
+            {
+                replacement = .{ .op = .store_local_pop, .operand = a.operand };
+                consumed = 2;
+                stats.removed_pops += 1;
+            } else if (read + 2 < count and !targets[read + 1] and !targets[read + 2] and
                 a.op == .constant and chunk.code.items[read + 1].op == .constant)
             {
                 const operation: ?integers.Operation = switch (chunk.code.items[read + 2].op) {
@@ -69,11 +125,40 @@ pub const Optimizer = struct {
         if (chunk.source_map.items.len == count) chunk.source_map.items.len = write;
         if (chunk.root_map.items.len == count) chunk.root_map.items.len = write;
         for (chunk.code.items) |*inst| switch (inst.op) {
-            .jump, .jump_if_false, .try_begin => inst.operand = @intCast(relocation[@intCast(inst.operand)]),
+            .jump, .jump_if_false, .jump_if_true, .jump_if_lt, .jump_if_le, .jump_if_gt, .jump_if_ge, .jump_if_not_lt, .jump_if_not_le, .jump_if_not_gt, .jump_if_not_ge, .try_begin => inst.operand = @intCast(relocation[@intCast(inst.operand)]),
             else => {},
         };
         for (chunk.functions.items) |*function| function.entry = relocation[function.entry];
+        for (chunk.range_loops.items) |*loop_info| {
+            loop_info.body_ip = @intCast(relocation[loop_info.body_ip]);
+            loop_info.exit_ip = @intCast(relocation[loop_info.exit_ip]);
+        }
+        for (chunk.iter_loops.items) |*loop_info| {
+            loop_info.body_ip = @intCast(relocation[loop_info.body_ip]);
+            loop_info.exit_ip = @intCast(relocation[loop_info.exit_ip]);
+        }
         return stats;
+    }
+
+    fn fusedCompareBranch(cmp_op: bytecode.OpCode, jump_on_true: bool) ?bytecode.OpCode {
+        return switch (cmp_op) {
+            .less => if (jump_on_true) .jump_if_lt else .jump_if_not_lt,
+            .less_equal => if (jump_on_true) .jump_if_le else .jump_if_not_le,
+            .greater => if (jump_on_true) .jump_if_gt else .jump_if_not_gt,
+            .greater_equal => if (jump_on_true) .jump_if_ge else .jump_if_not_ge,
+            else => null,
+        };
+    }
+
+    fn matchesReturnGuard(return_type: []const u8, op: bytecode.OpCode) bool {
+        const kind = types.fromName(return_type).kind;
+        return switch (op) {
+            .guard_integer => kind == .integer,
+            .guard_float => kind == .float,
+            .guard_boolean => kind == .boolean,
+            .guard_string => kind == .string,
+            else => false,
+        };
     }
 };
 

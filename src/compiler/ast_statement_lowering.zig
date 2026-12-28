@@ -14,7 +14,13 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
         switch (statement.kind) {
             .expression => |expression| {
                 try self.compileAstExpression(chunk, module, expression, names);
-                if (discard_expression) try chunk.emit(.{ .op = .pop });
+                if (discard_expression) {
+                    if (@as(usize, expression) < module.expressions.items.len and module.expressions.items[expression].kind == .assignment and chunk.code.items.len > 0 and chunk.code.items[chunk.code.items.len - 1].op == .store_local) {
+                        chunk.code.items[chunk.code.items.len - 1].op = .store_local_pop;
+                    } else {
+                        try chunk.emit(.{ .op = .pop });
+                    }
+                }
             },
             .return_stmt => |expression| {
                 if (expression) |value| try self.compileAstExpression(chunk, module, value, names) else try chunk.emit(.{ .op = .none_value });

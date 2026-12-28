@@ -145,7 +145,18 @@ fn Context(comptime Analyzer: type) type {
                         if (value.binding) |binding| try self.bindVariable(scope, binding, dynamic);
                         try self.suite(scope, value.body_first, value.body_count, return_type);
                     },
-                    .import => {}, // Resolved and removed by the module linker before lowering.
+                    .import => |imp| {
+                        // Bind imported symbols as dynamic so single-file semantic checks (e.g. LSP)
+                        // can type-check files containing imports before module linking.
+                        if (imp.names_count > 0 and imp.names_first + imp.names_count <= self.module.import_names.items.len) {
+                            for (self.module.import_names.items[imp.names_first .. imp.names_first + imp.names_count]) |raw_name| {
+                                if (!std.mem.eql(u8, raw_name, "*")) try self.bindVariable(scope, raw_name, dynamic);
+                            }
+                        } else if (imp.module.len > 0) {
+                            const base = if (std.mem.lastIndexOfScalar(u8, imp.module, '.')) |dot| imp.module[dot + 1 ..] else imp.module;
+                            if (base.len > 0) try self.bindVariable(scope, base, dynamic);
+                        }
+                    },
                     .transfer => {},
                 }
                 index = next(statement, index);

@@ -21,7 +21,7 @@ pub fn call(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void {
     if (operand < 0 or operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
     if (self.frame_top + 1 >= self.frames.len) return error.CallStackOverflow;
     const fn_idx: usize = @intCast(operand);
-    const function = chunk.functions.items[fn_idx];
+    const function = &chunk.functions.items[fn_idx];
     if (self.stack_top < function.arity) return error.StackUnderflow;
     const base = self.stack_top - function.arity;
     self.frame_top += 1;
@@ -43,7 +43,7 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
         if (slot >= self.closure_count) return error.InvalidFunction;
         const closure = self.closures[slot];
         if (closure.function_index >= chunk.functions.items.len) return error.InvalidFunction;
-        const function = chunk.functions.items[closure.function_index];
+        const function = &chunk.functions.items[closure.function_index];
         try validateArity(function, arity);
         if (arity > function.arity or self.frame_top + 1 >= self.frames.len) return error.InvalidFunction;
         const base = self.stack_top - arity;
@@ -60,7 +60,7 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
         break :blk handle.handleIndex().?;
     };
     if (function_index >= chunk.functions.items.len) return error.InvalidFunction;
-    const function = chunk.functions.items[function_index];
+    const function = &chunk.functions.items[function_index];
     try validateArity(function, arity);
     if (arity > function.arity or self.frame_top + 1 >= self.frames.len) return error.InvalidFunction;
     const base = self.stack_top - arity;
@@ -76,7 +76,7 @@ pub fn callValue(self: anytype, chunk: anytype, arity_operand: i64, ip: *usize) 
 pub fn callMethod(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void {
     if (operand < 0 or operand >= @as(i64, @intCast(chunk.functions.items.len))) return error.InvalidFunction;
     if (self.frame_top + 1 >= self.frames.len) return error.CallStackOverflow;
-    var function = chunk.functions.items[@intCast(operand)];
+    var function = &chunk.functions.items[@intCast(operand)];
     if (self.stack_top < function.arity + 1) return error.StackUnderflow;
     const base = self.stack_top - function.arity - 1;
     const receiver = self.stack[base];
@@ -96,7 +96,7 @@ pub fn callMethod(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void
     const caller = self.frames[self.frame_top].owner_class;
     if (method_visibility == 1 and caller != declaring_class) return error.InvalidFunction;
     if (method_visibility == 2 and !bytecode.canAccessProtected(chunk.classes.items, declaring_class orelse return error.InvalidFunction, caller)) return error.InvalidFunction;
-    function = chunk.functions.items[resolved];
+    function = &chunk.functions.items[resolved];
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .owner_class = declaring_class orelse return error.InvalidFunction, .function_index = resolved };
     try self.frames[self.frame_top].ensureLocals(self.allocator, function.arity + 1);
@@ -116,9 +116,9 @@ pub fn callSuper(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void 
     if (receiver.handleKind() != .instance or instance_slot >= self.instance_count) return error.InvalidFunction;
     const owner = self.frames[self.frame_top].owner_class orelse return error.InvalidFunction;
     const base = chunk.classes.items[owner].base orelse return error.InvalidFunction;
-    const requested = chunk.functions.items[@intCast(operand)];
+    const requested = &chunk.functions.items[@intCast(operand)];
     const resolved = bytecode.lookupMethod(chunk.classes.items, chunk.methods.items, base, requested.method_name orelse return error.InvalidFunction) orelse return error.InvalidFunction;
-    const function = chunk.functions.items[resolved];
+    const function = &chunk.functions.items[resolved];
     if (function.arity != requested.arity) return error.InvalidFunction;
     const call_base = self.stack_top - function.arity - 1;
     self.frame_top += 1;
@@ -131,7 +131,7 @@ pub fn callSuper(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void 
     ip.* = function.entry - 1;
 }
 
-fn validateArity(function: bytecode.FunctionInfo, arity: usize) !void {
+fn validateArity(function: *const bytecode.FunctionInfo, arity: usize) !void {
     if (arity > function.arity or function.arity > function.defaults.len) return error.InvalidFunction;
     for (arity..function.arity) |index| if (function.defaults[index] == null) return error.InvalidFunction;
 }

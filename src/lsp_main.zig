@@ -512,7 +512,6 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                         try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = d.message });
                     }
                 } else {
-                    // Only run single-file semantic/compiler checks when there are no external imports.
                     var has_imports = false;
                     for (module.statements.items) |stmt| {
                         if (stmt.kind == .import) {
@@ -520,10 +519,10 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                             break;
                         }
                     }
-                    if (!has_imports) {
-                        var analyzer = Analyzer.init(allocator);
-                        defer analyzer.deinit();
-                        if (analyzer.analyzeModule(&module)) |_| {
+                    var analyzer = Analyzer.init(allocator);
+                    defer analyzer.deinit();
+                    if (analyzer.analyzeModule(&module)) |_| {
+                        if (!has_imports) {
                             var compiler = Compiler.initWithLanguage(allocator, lang);
                             if (compiler.lowerModule(&module)) |*chunk_val| {
                                 var chunk = chunk_val.*;
@@ -531,12 +530,15 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                             } else |err| {
                                 const line_idx = compiler.last_location.line -| 1;
                                 const col_u16 = byteColToUtf16(source, line_idx, compiler.last_location.column -| 1);
-                                try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + 1, .message = cli_diagnostics.compilerErrorMessage(err) });
+                                const span_len = @max(compiler.last_location.end_offset -| compiler.last_location.start_offset, 1);
+                                try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .message = cli_diagnostics.compilerErrorMessage(err) });
                             }
-                        } else |err| {
-                            const line_idx = if (analyzer.last_span) |sp| sp.line -| 1 else 0;
-                            try diags.append(allocator, .{ .line = line_idx, .col = 0, .end_col = 1, .message = cli_diagnostics.compilerErrorMessage(err) });
                         }
+                    } else |err| {
+                        const line_idx = if (analyzer.last_span) |sp| sp.line -| 1 else 0;
+                        const col_u16 = if (analyzer.last_span) |sp| byteColToUtf16(source, line_idx, sp.column -| 1) else 0;
+                        const span_len: usize = if (analyzer.last_span) |sp| @max(sp.end_offset -| sp.start_offset, 1) else 1;
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .message = cli_diagnostics.compilerErrorMessage(err) });
                     }
                 }
             } else |err| {
