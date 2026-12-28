@@ -3,13 +3,20 @@ name: Deploy Versioned Docs & WASM Playground
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Official docs version (e.g. v0.2). Leave empty to deploy dev + latest."
+        description: "Build & publish a specific release tag (e.g. v0.4). Leave empty for dev (main)."
         required: false
         default: ""
         type: string
+      backfill_all_tags:
+        description: "Backfill archived docs for all existing v* tags missing from gh-pages"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -26,6 +33,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install official Zig
         uses: mlugg/setup-zig@v2
         with:
@@ -41,48 +50,109 @@ jobs:
       - name: Install Astro Docs dependencies
         working-directory: website
         run: npm ci
-      - name: Preserve existing archived versions from gh-pages
+      - name: Preserve existing gh-pages site and archived release versions
         run: |
           mkdir -p _site
           if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
             git fetch origin gh-pages
             git archive origin/gh-pages | tar -x -C _site
-            # Keep archived v* directories; refresh root and dev/
-            find _site -maxdepth 1 -mindepth 1 ! -name 'v*' -exec rm -rf {} +
           fi
       - name: Build versioned Astro Starlight docs + WASM playground
         env:
-          RELEASE_VERSION: ${{ inputs.release_version }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_REF_NAME: ${{ github.ref_name }}
+          INPUT_RELEASE: ${{ inputs.release_version }}
+          BACKFILL_ALL: ${{ inputs.backfill_all_tags }}
         run: |
+          set -euo pipefail
           mkdir -p website/public _site/dev
           cp zig-out/bin/kirana-playground.wasm website/public/kirana-playground.wasm
 
-          # 1. Build dev (noindex,follow) under /kiranalang/dev/
-          DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
-          rm -rf _site/dev/*
-          cp -r website/dist/* _site/dev/
+          # Determine if this run is a release tag (automatic on `push: tags: v*` or manual `release_version`)
+          RELEASE_VERSION=""
+          if [[ "$EVENT_REF" == refs/tags/v* ]]; then
+            RELEASE_VERSION="$EVENT_REF_NAME"
+          elif [ -n "$INPUT_RELEASE" ]; then
+            RELEASE_VERSION="$INPUT_RELEASE"
+          fi
 
-          # 2. If a release version is specified, freeze an archived copy (noindex,follow) under /kiranalang/vX.Y/
+          # 1. On main branch pushes (or manual runs without a specific release tag), refresh live /kiranalang/dev/
+          if [[ "$EVENT_REF" == "refs/heads/main" ]] || [ -z "$RELEASE_VERSION" ]; then
+            echo "Building dev (main) docs -> /kiranalang/dev/"
+            DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
+            rm -rf _site/dev
+            mkdir -p _site/dev
+            cp -r website/dist/* _site/dev/
+          fi
+
+          # 2. On release tag push (v0.4, v0.5, ...), freeze /kiranalang/<tag>/ AND update canonical root /kiranalang/
           if [ -n "$RELEASE_VERSION" ]; then
+            echo "Building frozen release docs -> /kiranalang/${RELEASE_VERSION}/"
             DOCS_BASE="/kiranalang/${RELEASE_VERSION}" DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
             rm -rf "_site/${RELEASE_VERSION}"
             mkdir -p "_site/${RELEASE_VERSION}"
             cp -r website/dist/* "_site/${RELEASE_VERSION}/"
+
+            echo "Updating canonical latest release docs -> /kiranalang/ (${RELEASE_VERSION})"
+            DOCS_BASE=/kiranalang DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
+            find _site -maxdepth 1 -mindepth 1 ! -name 'v*' ! -name 'dev' -exec rm -rf {} +
+            cp -r website/dist/* _site/
+          else
+            # If no release has ever been published to root yet, seed root with dev so /kiranalang/ is never empty
+            if [ ! -f "_site/index.html" ]; then
+              echo "Seeding root /kiranalang/ with initial build"
+              DOCS_BASE=/kiranalang DOCS_VERSION=dev npm --prefix website run build
+              cp -r website/dist/* _site/
+            fi
           fi
 
-          # 3. Build canonical latest docs (indexable) at /kiranalang/
-          DOCS_BASE=/kiranalang DOCS_VERSION="${RELEASE_VERSION:-latest}" npm --prefix website run build
-          cp -r website/dist/* _site/
+          # 3. Optional one-click backfill of existing git v* tags that have website/ docs
+          if [ "$BACKFILL_ALL" = "true" ]; then
+            CURRENT_SHA=$(git rev-parse HEAD)
+            for tag in $(git tag --list 'v*' --sort=-v:refname); do
+              if [ -d "_site/${tag}" ]; then
+                echo "Skipping existing archived version ${tag}"
+                continue
+              fi
+              if git cat-file -e "${tag}:website/package.json" 2>/dev/null; then
+                echo "Backfilling docs for release tag ${tag}..."
+                git worktree add --detach "/tmp/docs-${tag}" "$tag"
+                mkdir -p "/tmp/docs-${tag}/website/public"
+                cp zig-out/bin/kirana-playground.wasm "/tmp/docs-${tag}/website/public/kirana-playground.wasm"
+                (cd "/tmp/docs-${tag}/website" && npm ci && DOCS_BASE="/kiranalang/${tag}" DOCS_VERSION="$tag" npm run build)
+                mkdir -p "_site/${tag}"
+                cp -r "/tmp/docs-${tag}/website/dist/"* "_site/${tag}/"
+                git worktree remove --force "/tmp/docs-${tag}"
+              else
+                echo "Tag ${tag} has no website/ directory; skipping"
+              fi
+            done
+          fi
 
-          # 4. Generate versions.json listing all preserved release folders
+          # 4. Generate semver-sorted versions.json listing all archived release versions
           node -e '
             const fs = require("fs");
-            const entries = fs.readdirSync("_site", { withFileTypes: true })
+            function parseVer(v) {
+              return v.replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+            }
+            function cmpSemverDesc(a, b) {
+              const pa = parseVer(a), pb = parseVer(b);
+              const len = Math.max(pa.length, pb.length);
+              for (let i = 0; i < len; i++) {
+                const diff = (pb[i] || 0) - (pa[i] || 0);
+                if (diff !== 0) return diff;
+              }
+              return b.localeCompare(a);
+            }
+            const tags = fs.readdirSync("_site", { withFileTypes: true })
               .filter(d => d.isDirectory() && /^v\d/.test(d.name))
               .map(d => d.name)
-              .sort()
-              .reverse()
-              .map(v => ({ label: v, base: `/kiranalang/${v}` }));
+              .sort(cmpSemverDesc);
+            const entries = tags.map((v, idx) => ({
+              label: v,
+              base: `/kiranalang/${v}`,
+              latest: idx === 0,
+            }));
             fs.writeFileSync("_site/versions.json", JSON.stringify(entries, null, 2));
           '
           touch _site/.nojekyll

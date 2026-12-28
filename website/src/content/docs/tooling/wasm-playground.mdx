@@ -9,7 +9,7 @@ KiranaLang runs directly in modern web browsers via WebAssembly with zero server
 
 ## Playground Features
 
-- **Non-Blocking Web Worker Execution & Live Status**: Code compiles and executes in a dedicated background Web Worker so the editor stays 100% responsive—complete with a live status indicator, elapsed timer, **■ Stop** button to cancel long-running or infinite loops, and a timestamped **Live Execution Log**.
+- **Non-Blocking Web Worker Execution & Live Streaming Output**: Code compiles and executes in a dedicated background Web Worker so the editor stays 100% responsive. Every `print(...)` statement streams live to the Output pane as it runs—with a live status indicator, elapsed timer, and a **■ Stop** button to cancel long-running or infinite loops.
 - **Automatic Workspace Persistence**: All files, edits, active tab, and language profile are automatically saved to browser storage (`localStorage`) so your code survives page refreshes. Click **↺ Reset** anytime to restore a preset.
 - **Dedicated KiranaLang Syntax Highlighter**: Highlights English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) keywords, type annotations, decorators, raw strings, triple-quoted strings, and f-strings.
 - **Profile-Isolated Autocomplete**: Press `Ctrl+Space` (or type) to get keyword, built-in, conversion, and method suggestions strictly matching your active language profile (`en`, `kn`, or `knu`)—profiles are never mixed.

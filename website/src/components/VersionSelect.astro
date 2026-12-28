@@ -4,6 +4,11 @@ import Default from '@astrojs/starlight/components/SocialIcons.astro';
 const currentVersion = process.env.DOCS_VERSION || 'latest';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const isDev = base.endsWith('/dev');
+const isRoot = base === '/kiranalang';
+const rootLabel =
+  currentVersion !== 'dev' && currentVersion !== 'latest'
+    ? `${currentVersion} (latest)`
+    : 'latest (stable)';
 ---
 
 <div class="kirana-nav-tools">
@@ -14,11 +19,10 @@ const isDev = base.endsWith('/dev');
     class="kirana-version-select"
     aria-label="Documentation version"
     data-current-base={base}
+    data-current-version={currentVersion}
   >
-    <option value="/kiranalang" selected={!isDev && base === '/kiranalang'}>
-      {currentVersion !== 'dev' && currentVersion !== 'latest' ? `${currentVersion} (latest)` : 'latest (stable)'}
-    </option>
     <option value="/kiranalang/dev" selected={isDev}>dev (main)</option>
+    <option value="/kiranalang" selected={isRoot}>{rootLabel}</option>
   </select>
 </div>
 
@@ -28,19 +32,50 @@ const isDev = base.endsWith('/dev');
     if (!sel) return;
     const currentBase = (sel.dataset.currentBase || '/kiranalang').replace(/\/$/, '');
 
-    // Load additional archived versions (e.g. v0.2, v0.3) from root versions.json if deployed
+    // Load published release versions (e.g. v0.4, v0.3, v0.2, v0.1) from root versions.json
     fetch('/kiranalang/versions.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((list) => {
-        if (!Array.isArray(list)) return;
+        if (!Array.isArray(list) || list.length === 0) return;
+
+        // Rebuild options cleanly: dev (main), latest release at /kiranalang, then older archived tags
+        const latestItem = list.find((x) => x && x.latest) || list[0];
+        const nextOptions: { value: string; label: string; selected: boolean }[] = [
+          { value: '/kiranalang/dev', label: 'dev (main)', selected: currentBase === '/kiranalang/dev' },
+        ];
+
+        if (latestItem && latestItem.label) {
+          const latestBase = String(latestItem.base || '').replace(/\/$/, '');
+          nextOptions.push({
+            value: '/kiranalang',
+            label: `${latestItem.label} (latest)`,
+            selected: currentBase === '/kiranalang' || currentBase === latestBase,
+          });
+        } else {
+          nextOptions.push({
+            value: '/kiranalang',
+            label: 'latest (stable)',
+            selected: currentBase === '/kiranalang',
+          });
+        }
+
         for (const item of list) {
           if (!item || !item.base || !item.label) continue;
+          if (latestItem && item.label === latestItem.label) continue;
           const b = String(item.base).replace(/\/$/, '');
-          if ([...sel.options].some((o) => o.value === b)) continue;
+          nextOptions.push({
+            value: b,
+            label: String(item.label),
+            selected: currentBase === b,
+          });
+        }
+
+        sel.innerHTML = '';
+        for (const o of nextOptions) {
           const opt = document.createElement('option');
-          opt.value = b;
-          opt.textContent = item.label;
-          if (b === currentBase) opt.selected = true;
+          opt.value = o.value;
+          opt.textContent = o.label;
+          if (o.selected) opt.selected = true;
           sel.appendChild(opt);
         }
       })
