@@ -424,6 +424,35 @@ pub fn kiranaDictGet(obj: anytype, key: anytype) RtVal {
     return .none;
 }
 
+pub fn bufGet(b_in: anytype, idx_in: anytype) KiranaError!RtVal {
+    const b: *rt.RtBuf = if (@TypeOf(b_in) == *rt.RtBuf) b_in else if (@TypeOf(b_in) == RtVal and b_in == .buf_v) b_in.buf_v else return rt.throwBuiltin("TypeError", "expected buffer");
+    const i_raw = RtVal.from(idx_in).asInt();
+    if (i_raw < 0 or @as(usize, @intCast(i_raw)) >= b.len) return rt.throwBuiltin("IndexError", "buffer index out of range");
+    const i: usize = @intCast(i_raw);
+    return switch (b.dtype) {
+        .u8 => .{ .int_v = b.data[i] },
+        .i32 => .{ .int_v = std.mem.readInt(i32, b.data[i * 4 ..][0..4], .little) },
+        .i64 => .{ .int_v = std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little) },
+        .f32 => .{ .float_v = @as([*]align(1) const f32, @ptrCast(b.data.ptr))[i] },
+        .f64 => .{ .float_v = @as([*]align(1) const f64, @ptrCast(b.data.ptr))[i] },
+    };
+}
+
+pub fn bufSet(b_in: anytype, idx_in: anytype, v_in: anytype) KiranaError!void {
+    const b: *rt.RtBuf = if (@TypeOf(b_in) == *rt.RtBuf) b_in else if (@TypeOf(b_in) == RtVal and b_in == .buf_v) b_in.buf_v else return rt.throwBuiltin("TypeError", "expected buffer");
+    const i_raw = RtVal.from(idx_in).asInt();
+    if (i_raw < 0 or @as(usize, @intCast(i_raw)) >= b.len) return rt.throwBuiltin("IndexError", "buffer index out of range");
+    const i: usize = @intCast(i_raw);
+    const rv = RtVal.from(v_in);
+    switch (b.dtype) {
+        .u8 => b.data[i] = @intCast(rv.asInt() & 0xff),
+        .i32 => std.mem.writeInt(i32, b.data[i * 4 ..][0..4], @intCast(rv.asInt()), .little),
+        .i64 => std.mem.writeInt(i64, b.data[i * 8 ..][0..8], rv.asInt(), .little),
+        .f32 => @as([*]align(1) f32, @ptrCast(b.data.ptr))[i] = @floatCast(rv.asFloat()),
+        .f64 => @as([*]align(1) f64, @ptrCast(b.data.ptr))[i] = rv.asFloat(),
+    }
+}
+
 pub fn kiranaWriteStr(s: []const u8) void {
     if (is_wasm) return;
     var stdout_file = std.Io.File.stdout();

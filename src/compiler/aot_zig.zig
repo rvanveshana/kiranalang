@@ -67,6 +67,13 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
     defer reachable.deinit();
     var emitter = Emitter{ .allocator = allocator, .module = module, .out = &out, .diag = diag };
     defer emitter.deinit();
+    emitter.module_globals = try aot_helpers.collectModuleGlobals(allocator, module);
+    var git = emitter.module_globals.keyIterator();
+    while (git.next()) |gk| {
+        try emitter.write("var ");
+        try emitter.writeIdent(gk.*);
+        try emitter.write(": rt.RtVal = .none;\n");
+    }
 
     // Collect lambdas, nested functions, and escaped capture variables.
     ast_helpers.collectLambdaInfos(allocator, module, &emitter.lambdas) catch return error.UnsupportedAotConstruct;
@@ -245,6 +252,7 @@ const Emitter = struct {
     ref_vars: std.StringHashMapUnmanaged(void) = .empty,
     top_level_fns: std.StringHashMapUnmanaged(usize) = .empty,
     decorated_fns: std.StringHashMapUnmanaged(usize) = .empty,
+    module_globals: std.StringHashMapUnmanaged(void) = .empty,
     closure_locals: std.StringHashMapUnmanaged(void) = .empty,
     return_as_rtval: bool = false,
     current_ret_type: []const u8 = "void",
@@ -270,6 +278,7 @@ const Emitter = struct {
         self.ref_vars.deinit(self.allocator);
         self.top_level_fns.deinit(self.allocator);
         self.decorated_fns.deinit(self.allocator);
+        self.module_globals.deinit(self.allocator);
         self.closure_locals.deinit(self.allocator);
     }
 
@@ -646,7 +655,12 @@ const Emitter = struct {
                     }
                     if (rhs.kind == .lambda) try self.closure_locals.put(self.allocator, a.name, {});
                     const is_escaped = self.escaped_vars.contains(a.name);
-                    if (!locals.contains(a.name)) {
+                    if (!locals.contains(a.name) and self.module_globals.contains(a.name)) {
+                        try self.writeIdent(a.name);
+                        try self.write(" = rt.RtVal.from(");
+                        try aot_expr.emitExpr(AotError, self, a.value, super_base);
+                        try self.write(");\n");
+                    } else if (!locals.contains(a.name)) {
                         try locals.put(a.name, {});
                         if (is_escaped) {
                             try self.cell_vars.put(self.allocator, a.name, {});

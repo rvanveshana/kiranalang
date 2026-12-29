@@ -111,23 +111,217 @@ pub fn callF64_2(h: i64, sym: []const u8, a: f64, b: f64) KiranaError!f64 {
     const f = try lookupFn(*const fn (f64, f64) callconv(.c) f64, h, sym);
     return f(a, b);
 }
+fn allocZ(s: []const u8) KiranaError![:0]u8 {
+    const z = std.heap.smp_allocator.allocSentinel(u8, s.len, 0) catch return rt.throwBuiltin("MemoryError", "OOM");
+    @memcpy(z[0..s.len], s);
+    return z;
+}
+
 pub fn callCstrI64(h: i64, sym: []const u8, s: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn ([*:0]const u8) callconv(.c) i64, h, sym);
-    const z = std.heap.smp_allocator.dupeZ(u8, s) catch return rt.throwBuiltin("MemoryError", "OOM");
+    const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
     return f(z.ptr);
 }
-pub fn callBufI64(h: i64, sym: []const u8, b: *RtBuf) KiranaError!i64 {
+fn extractBuf(v: anytype) KiranaError!*RtBuf {
+    const T = @TypeOf(v);
+    if (T == *RtBuf) return v;
+    if (T == rt.RtVal and v == .buf_v) return v.buf_v;
+    return rt.throwBuiltin("TypeError", "expected kirana buffer");
+}
+
+pub fn callBufI64(h: i64, sym: []const u8, b_in: anytype) KiranaError!i64 {
+    const b = try extractBuf(b_in);
     const f = try lookupFn(*const fn (?[*]u8, usize, u8) callconv(.c) i64, h, sym);
     return f(if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
 }
-pub fn callBufF64(h: i64, sym: []const u8, b: *RtBuf) KiranaError!f64 {
+pub fn callBufF64(h: i64, sym: []const u8, b_in: anytype) KiranaError!f64 {
+    const b = try extractBuf(b_in);
     const f = try lookupFn(*const fn (?[*]u8, usize, u8) callconv(.c) f64, h, sym);
     return f(if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
 }
-pub fn callBuf2I64(h: i64, sym: []const u8, a: *RtBuf, b: *RtBuf) KiranaError!i64 {
+pub fn callBuf2I64(h: i64, sym: []const u8, a_in: anytype, b_in: anytype) KiranaError!i64 {
+    const a = try extractBuf(a_in);
+    const b = try extractBuf(b_in);
     const f = try lookupFn(*const fn (?[*]u8, usize, u8, ?[*]u8, usize, u8) callconv(.c) i64, h, sym);
     return f(if (a.data.len == 0) null else a.data.ptr, a.len, @backingInt(a.dtype), if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
+}
+
+// --- Lossless 64-bit Pointer Handle Table & C-Callback Event Queue ---
+
+const max_ptrs: usize = 4096;
+var ptr_lock: std.atomic.Value(u32) = std.atomic.Value(u32).init(0);
+var ptr_slots: [max_ptrs]?*anyopaque = @splat(null);
+var ptr_used: [max_ptrs]bool = @splat(false);
+
+const EventItem = struct { cb_id: i64, arg1: i64, arg2: i64 };
+const max_events: usize = 4096;
+var ev_lock: std.atomic.Value(u32) = std.atomic.Value(u32).init(0);
+var ev_ring: [max_events]EventItem = undefined;
+var ev_head: usize = 0;
+var ev_tail: usize = 0;
+
+fn lockSpin(l: *std.atomic.Value(u32)) void {
+    if (is_wasm) return;
+    while (l.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+}
+fn unlockSpin(l: *std.atomic.Value(u32)) void {
+    if (is_wasm) return;
+    l.store(0, .release);
+}
+
+fn storePtr(raw: ?*anyopaque) KiranaError!i64 {
+    const p = raw orelse return 0;
+    lockSpin(&ptr_lock);
+    defer unlockSpin(&ptr_lock);
+    for (&ptr_used, 0..) |*u, i| if (!u.*) {
+        u.* = true;
+        ptr_slots[i] = p;
+        return @intCast(i + 1);
+    };
+    return rt.throwBuiltin("MemoryError", "FFI pointer table full");
+}
+
+fn loadPtr(h: i64) KiranaError!?*anyopaque {
+    if (h == 0) return null;
+    if (h < 0 or h > @as(i64, @intCast(max_ptrs))) return rt.throwBuiltin("IndexError", "invalid FFI pointer handle");
+    lockSpin(&ptr_lock);
+    defer unlockSpin(&ptr_lock);
+    const idx: usize = @intCast(h - 1);
+    if (!ptr_used[idx]) return rt.throwBuiltin("IndexError", "released FFI pointer handle");
+    return ptr_slots[idx];
+}
+
+pub fn ptrNull() i64 {
+    return 0;
+}
+pub fn ptrIsNull(h: i64) bool {
+    return h == 0;
+}
+pub fn ptrRelease(h: i64) void {
+    if (h <= 0 or h > @as(i64, @intCast(max_ptrs))) return;
+    lockSpin(&ptr_lock);
+    defer unlockSpin(&ptr_lock);
+    const idx: usize = @intCast(h - 1);
+    ptr_used[idx] = false;
+    ptr_slots[idx] = null;
+}
+pub fn bufPtr(b_in: anytype) KiranaError!i64 {
+    const b = try extractBuf(b_in);
+    if (b.data.len == 0) return 0;
+    return storePtr(@ptrCast(b.data.ptr));
+}
+
+fn cCallbackTrampoline(cb_id: i64, arg1: i64, arg2: i64) callconv(.c) void {
+    lockSpin(&ev_lock);
+    defer unlockSpin(&ev_lock);
+    const next = (ev_tail + 1) % max_events;
+    if (next != ev_head) {
+        ev_ring[ev_tail] = .{ .cb_id = cb_id, .arg1 = arg1, .arg2 = arg2 };
+        ev_tail = next;
+    }
+}
+
+pub fn callbackTrampoline() KiranaError!i64 {
+    if (is_wasm) return 0;
+    return storePtr(@ptrCast(@constCast(&cCallbackTrampoline)));
+}
+
+pub fn pollEvent() rt.RtVal {
+    lockSpin(&ev_lock);
+    if (ev_head == ev_tail) {
+        unlockSpin(&ev_lock);
+        return .none;
+    }
+    const item = ev_ring[ev_head];
+    ev_head = (ev_head + 1) % max_events;
+    unlockSpin(&ev_lock);
+    return rt.RtVal.from(rt.RtList.create(&.{ rt.RtVal.from(item.cb_id), rt.RtVal.from(item.arg1), rt.RtVal.from(item.arg2) }));
+}
+
+fn dupeOwnedCstr(ptr: ?[*:0]const u8) []const u8 {
+    const p = ptr orelse return "";
+    const dup = rt.allocator().dupe(u8, std.mem.span(p)) catch @panic("OOM");
+    rt.trackBytes(dup);
+    return dup;
+}
+
+pub fn callCStr0(h: i64, sym: []const u8) KiranaError![]const u8 {
+    const f = try lookupFn(*const fn () callconv(.c) ?[*:0]const u8, h, sym);
+    return dupeOwnedCstr(f());
+}
+pub fn callPtr0(h: i64, sym: []const u8) KiranaError!i64 {
+    const f = try lookupFn(*const fn () callconv(.c) ?*anyopaque, h, sym);
+    return storePtr(f());
+}
+pub fn callPtr1(h: i64, sym: []const u8, p1: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) ?*anyopaque, h, sym);
+    return storePtr(f(try loadPtr(p1)));
+}
+pub fn callVoidPtr(h: i64, sym: []const u8, p1: i64) KiranaError!void {
+    const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) void, h, sym);
+    f(try loadPtr(p1));
+}
+pub fn callPtrI64(h: i64, sym: []const u8, p1: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1));
+}
+pub fn callPtrI64I64(h: i64, sym: []const u8, p1: i64, a: i64, b: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64, i64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, b);
+}
+pub fn callPtrI64I64I64(h: i64, sym: []const u8, p1: i64, a: i64, b: i64, c: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64, i64, i64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, b, c);
+}
+pub fn callPtrCStrI64(h: i64, sym: []const u8, p1: i64, s: []const u8) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8) callconv(.c) i64, h, sym);
+    const z = try allocZ(s);
+    defer std.heap.smp_allocator.free(z);
+    return f(try loadPtr(p1), z.ptr);
+}
+pub fn callPtrCStrPtr(h: i64, sym: []const u8, p1: i64, s: []const u8) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8) callconv(.c) ?*anyopaque, h, sym);
+    const z = try allocZ(s);
+    defer std.heap.smp_allocator.free(z);
+    return storePtr(f(try loadPtr(p1), z.ptr));
+}
+pub fn callPtrCStrI64I64(h: i64, sym: []const u8, s: []const u8, a: i64, b: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn ([*:0]const u8, i64, i64) callconv(.c) ?*anyopaque, h, sym);
+    const z = try allocZ(s);
+    defer std.heap.smp_allocator.free(z);
+    return storePtr(f(z.ptr, a, b));
+}
+pub fn callPtrPtrI64(h: i64, sym: []const u8, p1: i64, p2: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, ?*anyopaque) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), try loadPtr(p2));
+}
+pub fn callPtrCStrCStrI64(h: i64, sym: []const u8, p1: i64, s1: []const u8, s2: []const u8) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8, [*:0]const u8) callconv(.c) i64, h, sym);
+    const z1 = try allocZ(s1);
+    defer std.heap.smp_allocator.free(z1);
+    const z2 = try allocZ(s2);
+    defer std.heap.smp_allocator.free(z2);
+    return f(try loadPtr(p1), z1.ptr, z2.ptr);
+}
+pub fn callPtrI64CStrI64(h: i64, sym: []const u8, p1: i64, a: i64, s: []const u8) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64, [*:0]const u8) callconv(.c) i64, h, sym);
+    const z = try allocZ(s);
+    defer std.heap.smp_allocator.free(z);
+    return f(try loadPtr(p1), a, z.ptr);
+}
+pub fn callPtrI64CStrRet(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError![]const u8 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) ?[*:0]const u8, h, sym);
+    return dupeOwnedCstr(f(try loadPtr(p1), a));
+}
+pub fn callPtrBufI64(h: i64, sym: []const u8, p1: i64, b_in: anytype) KiranaError!i64 {
+    const b = try extractBuf(b_in);
+    const f = try lookupFn(*const fn (?*anyopaque, ?[*]u8, usize) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), if (b.data.len == 0) null else b.data.ptr, b.data.len);
+}
+pub fn callPtrCb(h: i64, sym: []const u8, p1: i64, cb_ptr: i64, user_id: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, ?*const anyopaque, i64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), try loadPtr(cb_ptr), user_id);
 }
 
 pub fn deinitFfi() void {

@@ -51,6 +51,8 @@ pub fn main(init: std.process.Init) !void {
     var out_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
+    var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
+    var lib_dirs: std.ArrayListUnmanaged([]const u8) = .empty;
     var host: []const u8 = "127.0.0.1";
     var port: u16 = 8080;
     var break_line: ?usize = null;
@@ -127,6 +129,18 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--shared")) {
             build_shared = true;
+        } else if (std.mem.eql(u8, argument, "--link") or std.mem.eql(u8, argument, "-l")) {
+            const lib_name = args.next() orelse {
+                std.debug.print("missing library name after {s}\n", .{argument});
+                std.process.exit(2);
+            };
+            try link_libs.append(collector.allocator(), lib_name);
+        } else if (std.mem.eql(u8, argument, "-L") or std.mem.eql(u8, argument, "--lib-dir")) {
+            const dir_name = args.next() orelse {
+                std.debug.print("missing directory after {s}\n", .{argument});
+                std.process.exit(2);
+            };
+            try lib_dirs.append(collector.allocator(), dir_name);
         } else if (std.mem.eql(u8, argument, "--break")) {
             const raw_line = args.next() orelse {
                 std.debug.print("missing line number after --break\n", .{});
@@ -411,15 +425,22 @@ pub fn main(init: std.process.Init) !void {
             stem;
         const final_out = out_path orelse default_bin;
         const emit_arg = try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{final_out});
-        var child = if (build_shared) (if (build_target) |t|
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-lib", "-dynamic", "-OReleaseFast", "-target", t, emit_arg, tmp_zig } })
-        else
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-lib", "-dynamic", "-OReleaseFast", emit_arg, tmp_zig } })) else if (is_wasm_target)
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic", emit_arg, tmp_zig } })
-        else if (build_target) |t|
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", "-target", t, emit_arg, tmp_zig } })
-        else
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
+        var zig_argv: std.ArrayListUnmanaged([]const u8) = .empty;
+        try zig_argv.append(collector.allocator(), "zig");
+        if (build_shared) {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-lib", "-dynamic", "-OReleaseFast" });
+            if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
+        } else if (is_wasm_target) {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic" });
+        } else {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast" });
+            if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
+        }
+        try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });
+        if (link_libs.items.len > 0) try zig_argv.append(collector.allocator(), "-lc");
+        for (lib_dirs.items) |d| try zig_argv.appendSlice(collector.allocator(), &.{ "-L", d });
+        for (link_libs.items) |l| try zig_argv.append(collector.allocator(), try std.fmt.allocPrint(collector.allocator(), "-l{s}", .{l}));
+        var child = try std.process.spawn(init.io, .{ .argv = zig_argv.items });
         const term = try child.wait(init.io);
         if (term != .exited or term.exited != 0) {
             std.debug.print("AOT native compilation failed\n", .{});

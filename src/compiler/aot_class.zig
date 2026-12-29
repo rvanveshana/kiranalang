@@ -12,8 +12,8 @@ pub fn defaultValueForType(ftype: []const u8) []const u8 {
     if (std.mem.eql(u8, ftype, "bool")) return "false";
     if (std.mem.eql(u8, ftype, "[]const u8")) return "\"\"";
     if (std.mem.eql(u8, ftype, "rt.RtVal")) return "rt.RtVal.none";
-    if (std.mem.eql(u8, ftype, "*rt.RtList")) return "rt.RtList.create(&.{})";
-    if (std.mem.eql(u8, ftype, "*rt.RtDict")) return "rt.RtDict.create(&.{}, &.{})";
+    if (std.mem.eql(u8, ftype, "*rt.RtList")) return "undefined";
+    if (std.mem.eql(u8, ftype, "*rt.RtDict")) return "undefined";
     if (std.mem.eql(u8, ftype, "*rt.RtClosure")) return "undefined";
     if (std.mem.startsWith(u8, ftype, "*")) return "tanna";
     return ".{}";
@@ -176,9 +176,15 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
                 try self.writeIdent(c.name);
                 for (self.module.parameters.items[m.params_first .. m.params_first + m.params_count]) |p| {
                     try self.write(", ");
-                    try self.writeIdent(p.name);
-                    try self.write(": ");
-                    try self.write(self.paramZigType(p));
+                    if (p.annotation == null and p.kind == .positional) {
+                        try self.write("_arg_");
+                        try self.writeIdent(p.name);
+                        try self.write(": anytype");
+                    } else {
+                        try self.writeIdent(p.name);
+                        try self.write(": ");
+                        try self.write(self.paramZigType(p));
+                    }
                 }
                 try self.write(") rt.KiranaError!");
                 try self.write(ret_t);
@@ -190,7 +196,15 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
                 defer locals.deinit();
                 for (self.module.parameters.items[m.params_first .. m.params_first + m.params_count]) |p| {
                     try locals.put(p.name, {});
-                    if (!try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, p.name, false)) {
+                    if (p.annotation == null and p.kind == .positional) {
+                        try self.write("        var ");
+                        try self.writeIdent(p.name);
+                        try self.write(" = rt.RtVal.from(_arg_");
+                        try self.writeIdent(p.name);
+                        try self.write("); _ = &");
+                        try self.writeIdent(p.name);
+                        try self.write(";\n");
+                    } else if (!try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, p.name, false)) {
                         try self.write("        _ = ");
                         try self.writeIdent(p.name);
                         try self.write(";\n");

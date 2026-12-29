@@ -16,23 +16,23 @@ pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
     if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
     const n = unprefix(raw_name);
     const wrappers = [_][]const u8{
-        "monotonic_ms", "wall_ms",        "now_ms",         "sleep_ms",      "alloc",
-        "bytes_alloc",  "from_string",    "to_string",      "length",        "dtype",
-        "set",          "fill",           "slice",          "concat",        "sum",
-        "dot",          "set_i64_str",    "get_i64_str",    "encode",        "decode",
-        "run_cmd",      "exec",           "start",          "write",         "write_line",
-        "read_line",    "read_available", "read_until",     "read_err_line", "read_err_available",
-        "close_stdin",  "is_alive",       "kill",           "join",          "cpu_count",
-        "is_cancelled", "cancel",         "done",           "wait_for",      "release",
-        "channel",      "send",           "receive",        "try_receive",   "close",
-        "shared_int",   "shared_get",     "shared_set",     "shared_add",    "shared_cas",
-        "shared_dict",  "shared_put",     "shared_get_key", "shared_has",    "shared_del",
-        "shared_len",   "open",           "has_symbol",     "call_i64_1",    "call_i64_2",
-        "call_f64_2",   "call_cstr_i64",  "call_buf_i64",   "call_buf_f64",  "call_buf2_i64",
-        "fn_meta",      "read_text",      "write_text",     "read_bytes",    "write_bytes",
-        "exists",       "remove",         "sqrt",           "sin",           "cos",
-        "tan",          "atan2",          "log",            "exp",           "floor",
-        "ceil",         "round",          "platform",       "arch",
+        "monotonic_ms",   "wall_ms",        "now_ms",        "sleep_ms",           "alloc",
+        "bytes_alloc",    "from_string",    "to_string",     "length",             "dtype",
+        "fill",           "slice",          "concat",        "sum",                "dot",
+        "set_i64_str",    "get_i64_str",    "encode",        "decode",             "run_cmd",
+        "exec",           "start",          "write",         "write_line",         "read_line",
+        "read_available", "read_until",     "read_err_line", "read_err_available", "close_stdin",
+        "is_alive",       "kill",           "join",          "cpu_count",          "is_cancelled",
+        "cancel",         "done",           "wait_for",      "release",            "channel",
+        "send",           "receive",        "try_receive",   "close",              "shared_int",
+        "shared_get",     "shared_set",     "shared_add",    "shared_cas",         "shared_dict",
+        "shared_put",     "shared_get_key", "shared_has",    "shared_del",         "shared_len",
+        "open",           "has_symbol",     "call_i64_1",    "call_i64_2",         "call_f64_2",
+        "call_cstr_i64",  "call_buf_i64",   "call_buf_f64",  "call_buf2_i64",      "fn_meta",
+        "read_text",      "write_text",     "read_bytes",    "write_bytes",        "exists",
+        "remove",         "sqrt",           "sin",           "cos",                "tan",
+        "atan2",          "log",            "exp",           "floor",              "ceil",
+        "round",          "platform",       "arch",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;
@@ -72,7 +72,15 @@ pub fn collectReachableFunctions(allocator: std.mem.Allocator, module: *const as
         try markStmtRefs(module, stmt, &reachable);
     }
 
-    // Transitively mark functions called from reachable non-root functions.
+    // Transitively mark functions called from reachable non-root functions and class methods.
+    for (module.statements.items) |stmt| {
+        if (stmt.kind != .class_decl) continue;
+        const c = stmt.kind.class_decl;
+        var i: usize = c.body_first;
+        while (i < c.body_first + c.body_count and i < module.statements.items.len) : (i += 1) {
+            try markStmtRefs(module, module.statements.items[i], &reachable);
+        }
+    }
     var changed = true;
     while (changed) {
         changed = false;
@@ -225,4 +233,41 @@ pub fn suiteEndsWithTerminator(module: *const ast.Module, first: usize, count: u
     }
     const st = last orelse return false;
     return st.kind == .return_stmt or st.kind == .raise_stmt;
+}
+
+/// Collects top-level assigned variables referenced inside top-level function bodies
+/// so AOT emits them at Zig file scope (matching VM module globals).
+pub fn collectModuleGlobals(allocator: std.mem.Allocator, module: *const ast.Module) !std.StringHashMapUnmanaged(void) {
+    var top_assigned: std.StringHashMapUnmanaged(void) = .empty;
+    defer top_assigned.deinit(allocator);
+    var fn_refs = std.StringHashMap(void).init(allocator);
+    defer fn_refs.deinit();
+    var idx: usize = 0;
+    while (idx < module.statements.items.len) {
+        const st = module.statements.items[idx];
+        switch (st.kind) {
+            .function => |f| {
+                var i = f.body_first;
+                while (i < f.body_first + f.body_count and i < module.statements.items.len) : (i += 1) {
+                    try markStmtRefs(module, module.statements.items[i], &fn_refs);
+                }
+                idx = nextStmtIdx(module, st, idx);
+            },
+            .class_decl => idx = nextStmtIdx(module, st, idx),
+            .expression => |eid| {
+                const e = module.expressions.items[eid];
+                if (e.kind == .assignment and e.kind.assignment.target == null) {
+                    try top_assigned.put(allocator, e.kind.assignment.name, {});
+                }
+                idx += 1;
+            },
+            else => idx = nextStmtIdx(module, st, idx),
+        }
+    }
+    var globals: std.StringHashMapUnmanaged(void) = .empty;
+    var it = top_assigned.keyIterator();
+    while (it.next()) |k| {
+        if (fn_refs.contains(k.*)) try globals.put(allocator, k.*, {});
+    }
+    return globals;
 }
