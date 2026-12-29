@@ -382,7 +382,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                 },
                 .for_range_next => {
                     const info = range_loops[@intCast(code[ip].operand)];
-                    if (try range_operations.rangeStep(RuntimeError, self, info, true)) {
+                    if (range_operations.rangeStep(RuntimeError, self, info, true) catch |err| break :blk err) {
                         if (fast) {
                             ip += 1;
                             if (ip < code_len) continue :sw code[ip].op;
@@ -402,7 +402,8 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                         const cur = cur_v.asInt();
                         const lim = lim_v.asInt();
                         const inc = step_v.asInt();
-                        if (if (inc >= 0) cur < lim else cur > lim) {
+                        if (inc == 0) break :blk error.DivisionByZero;
+                        if (if (inc > 0) cur < lim else cur > lim) {
                             const next = cur + inc;
                             if (next >= Value.min_int and next <= Value.max_int) {
                                 locals[info.target_slot] = cur_v;
@@ -423,7 +424,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                             break :blk {};
                         }
                     }
-                    if (try range_operations.rangeStep(RuntimeError, self, info, false)) {
+                    if (range_operations.rangeStep(RuntimeError, self, info, false) catch |err| break :blk err) {
                         if (fast) {
                             ip = info.body_ip;
                             continue :sw code[ip].op;
@@ -433,7 +434,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                 },
                 .for_iter_next => {
                     const info = iter_loops[@intCast(code[ip].operand)];
-                    if (try range_operations.iterStep(RuntimeError, self, info, true)) {
+                    if (range_operations.iterStep(RuntimeError, self, info, true) catch |err| break :blk err) {
                         if (fast) {
                             ip += 1;
                             if (ip < code_len) continue :sw code[ip].op;
@@ -627,9 +628,9 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                 },
                 .make_array, .make_tuple, .make_set => |col_op| try construction.collection(RuntimeError, self, code[ip].operand, col_op == .make_tuple, col_op == .make_set),
                 .make_dict => try construction.dictionary(RuntimeError, self, code[ip].operand),
-                .index => try collection_access.index(RuntimeError, self),
-                .slice => try slicing.slice(RuntimeError, self),
-                .store_index => try collection_mutation.storeIndex(RuntimeError, self),
+                .index => collection_access.index(RuntimeError, self) catch |err| break :blk err,
+                .slice => slicing.slice(RuntimeError, self) catch |err| break :blk err,
+                .store_index => collection_mutation.storeIndex(RuntimeError, self) catch |err| break :blk err,
                 .length => try value_operations.length(RuntimeError, self),
                 .iterable => try value_operations.iterable(RuntimeError, self),
                 .type_query => try value_operations.typeQuery(RuntimeError, self),
@@ -643,7 +644,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                 .remove_collection => try collection_mutation.remove(RuntimeError, self),
                 .contains_collection => try collection_mutation.contains(RuntimeError, self),
                 .clear_collection => try collection_mutation.clear(RuntimeError, self),
-                .pop_collection => try collection_mutation.pop(RuntimeError, self, code[ip].operand),
+                .pop_collection => collection_mutation.pop(RuntimeError, self, code[ip].operand) catch |err| break :blk err,
                 .count_collection => try collection_mutation.count(RuntimeError, self),
                 .reverse_collection, .sort_collection => |rs_op| try collection_mutation.reverseOrSort(RuntimeError, self, rs_op == .reverse_collection),
                 .dict_get, .dict_contains => |dict_op| try collection_access.dictGetOrContains(RuntimeError, self, chunk, dict_op == .dict_contains, &ip),
@@ -708,7 +709,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                     try range_operations.tailCallSlow(RuntimeError, self, chunk, opnd, &ip);
                 },
                 .return_value => {
-                    if (fast and self.frame_top > 0 and self.stack_top > 0) {
+                    if (fast and self.frame_top > 0 and self.stack_top > 0 and (self.handlers.items.len == 0 or self.handlers.items[self.handlers.items.len - 1].frame_top < self.frame_top)) {
                         const frame = &self.frames[self.frame_top];
                         if (frame.heap_locals.len == 0) {
                             const ret_val = self.stack[self.stack_top - 1];

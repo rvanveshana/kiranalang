@@ -127,8 +127,16 @@ pub fn reverse(array: *Array) void {
 }
 pub fn sort(array: *Array) void {
     std.mem.sort(Value, array.items[0..array.len], {}, struct {
+        fn numVal(v: Value) ?f64 {
+            if (v.isInt()) return @floatFromInt(v.asInt());
+            if (v.isFloat()) return v.asFloat();
+            return null;
+        }
         fn lessThan(_: void, left: Value, right: Value) bool {
-            return left.isInt() and right.isInt() and left.asInt() < right.asInt();
+            if (left.isInt() and right.isInt()) return left.asInt() < right.asInt();
+            const lf = numVal(left) orelse return false;
+            const rf = numVal(right) orelse return false;
+            return lf < rf;
         }
     }.lessThan);
 }

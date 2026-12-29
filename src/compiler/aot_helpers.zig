@@ -16,13 +16,23 @@ pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
     if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
     const n = unprefix(raw_name);
     const wrappers = [_][]const u8{
-        "monotonic_ms",       "wall_ms",     "now_ms",         "sleep_ms",    "alloc",
-        "bytes_alloc",        "from_string", "to_string",      "length",      "dtype",
-        "get",                "set",         "fill",           "slice",       "concat",
-        "sum",                "dot",         "set_i64_str",    "get_i64_str", "encode",
-        "decode",             "run_cmd",     "exec",           "start",       "write",
-        "write_line",         "read_line",   "read_available", "read_until",  "read_err_line",
-        "read_err_available", "close_stdin", "is_alive",       "kill",        "join",
+        "monotonic_ms",   "wall_ms",        "now_ms",        "sleep_ms",           "alloc",
+        "bytes_alloc",    "from_string",    "to_string",     "length",             "dtype",
+        "fill",           "slice",          "concat",        "sum",                "dot",
+        "set_i64_str",    "get_i64_str",    "encode",        "decode",             "run_cmd",
+        "exec",           "start",          "write",         "write_line",         "read_line",
+        "read_available", "read_until",     "read_err_line", "read_err_available", "close_stdin",
+        "is_alive",       "kill",           "join",          "cpu_count",          "is_cancelled",
+        "cancel",         "done",           "wait_for",      "release",            "channel",
+        "send",           "receive",        "try_receive",   "close",              "shared_int",
+        "shared_get",     "shared_set",     "shared_add",    "shared_cas",         "shared_dict",
+        "shared_put",     "shared_get_key", "shared_has",    "shared_del",         "shared_len",
+        "open",           "has_symbol",     "call_i64_1",    "call_i64_2",         "call_f64_2",
+        "call_cstr_i64",  "call_buf_i64",   "call_buf_f64",  "call_buf2_i64",      "fn_meta",
+        "read_text",      "write_text",     "read_bytes",    "write_bytes",        "exists",
+        "remove",         "sqrt",           "sin",           "cos",                "tan",
+        "atan2",          "log",            "exp",           "floor",              "ceil",
+        "round",          "platform",       "arch",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;
@@ -62,7 +72,15 @@ pub fn collectReachableFunctions(allocator: std.mem.Allocator, module: *const as
         try markStmtRefs(module, stmt, &reachable);
     }
 
-    // Transitively mark functions called from reachable non-root functions.
+    // Transitively mark functions called from reachable non-root functions and class methods.
+    for (module.statements.items) |stmt| {
+        if (stmt.kind != .class_decl) continue;
+        const c = stmt.kind.class_decl;
+        var i: usize = c.body_first;
+        while (i < c.body_first + c.body_count and i < module.statements.items.len) : (i += 1) {
+            try markStmtRefs(module, module.statements.items[i], &reachable);
+        }
+    }
     var changed = true;
     while (changed) {
         changed = false;
@@ -105,11 +123,15 @@ pub fn bodyUsesName(allocator: std.mem.Allocator, module: *const ast.Module, fir
 fn markStmtRefs(module: *const ast.Module, stmt: ast.Stmt, out: *std.StringHashMap(void)) !void {
     switch (stmt.kind) {
         .expression => |eid| try markExprRefs(module, eid, out),
-        .return_stmt => |opt| if (opt) |eid| try markExprRefs(module, eid, out),
+        .return_stmt, .raise_stmt, .yield_stmt => |opt| if (opt) |eid| try markExprRefs(module, eid, out),
         .control => |c| {
             if (c.condition) |eid| try markExprRefs(module, eid, out);
             if (c.iterable) |eid| try markExprRefs(module, eid, out);
         },
+        .try_stmt => |t| {
+            if (t.except_match) |eid| try markExprRefs(module, eid, out);
+        },
+        .context => |c| try markExprRefs(module, c.value, out),
         else => {},
     }
 }
@@ -171,6 +193,81 @@ fn markExprRefs(module: *const ast.Module, id: ast.ExprId, out: *std.StringHashM
                 }
             }
         },
+        .spawn, .wait => |inner| try markExprRefs(module, inner, out),
+        .lambda => |l| try markExprRefs(module, l.body, out),
+        .ternary => |t| {
+            try markExprRefs(module, t.cond, out);
+            try markExprRefs(module, t.then_expr, out);
+            try markExprRefs(module, t.else_expr, out);
+        },
         else => {},
     }
+}
+
+pub fn nextStmtIdx(module: *const ast.Module, stmt: ast.Stmt, idx: usize) usize {
+    return switch (stmt.kind) {
+        .control => |ctrl| @max(idx + 1, @max(ctrl.body_first + ctrl.body_count, ctrl.else_first + ctrl.else_count)),
+        .function => |f| @max(idx + 1, f.body_first + f.body_count),
+        .class_decl => |c| @max(idx + 1, c.body_first + c.body_count),
+        .context => |ctx| @max(idx + 1, ctx.body_first + ctx.body_count),
+        .try_stmt => |t| blk: {
+            var end = @max(idx + 1, @max(t.body_first + t.body_count, @max(t.except_first + t.except_count, t.finally_first + t.finally_count)));
+            if (t.except_clauses_count > 0 and t.except_clauses_first + t.except_clauses_count <= module.except_clauses.items.len) {
+                for (module.except_clauses.items[t.except_clauses_first .. t.except_clauses_first + t.except_clauses_count]) |cl| {
+                    end = @max(end, cl.first + cl.count);
+                }
+            }
+            break :blk end;
+        },
+        else => idx + 1,
+    };
+}
+
+pub fn suiteEndsWithTerminator(module: *const ast.Module, first: usize, count: usize) bool {
+    var i = first;
+    var last: ?ast.Stmt = null;
+    while (i < first + count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        last = st;
+        i = nextStmtIdx(module, st, i);
+    }
+    const st = last orelse return false;
+    return st.kind == .return_stmt or st.kind == .raise_stmt;
+}
+
+/// Collects top-level assigned variables referenced inside top-level function bodies
+/// so AOT emits them at Zig file scope (matching VM module globals).
+pub fn collectModuleGlobals(allocator: std.mem.Allocator, module: *const ast.Module) !std.StringHashMapUnmanaged(void) {
+    var top_assigned: std.StringHashMapUnmanaged(void) = .empty;
+    defer top_assigned.deinit(allocator);
+    var fn_refs = std.StringHashMap(void).init(allocator);
+    defer fn_refs.deinit();
+    var idx: usize = 0;
+    while (idx < module.statements.items.len) {
+        const st = module.statements.items[idx];
+        switch (st.kind) {
+            .function => |f| {
+                var i = f.body_first;
+                while (i < f.body_first + f.body_count and i < module.statements.items.len) : (i += 1) {
+                    try markStmtRefs(module, module.statements.items[i], &fn_refs);
+                }
+                idx = nextStmtIdx(module, st, idx);
+            },
+            .class_decl => idx = nextStmtIdx(module, st, idx),
+            .expression => |eid| {
+                const e = module.expressions.items[eid];
+                if (e.kind == .assignment and e.kind.assignment.target == null) {
+                    try top_assigned.put(allocator, e.kind.assignment.name, {});
+                }
+                idx += 1;
+            },
+            else => idx = nextStmtIdx(module, st, idx),
+        }
+    }
+    var globals: std.StringHashMapUnmanaged(void) = .empty;
+    var it = top_assigned.keyIterator();
+    while (it.next()) |k| {
+        if (fn_refs.contains(k.*)) try globals.put(allocator, k.*, {});
+    }
+    return globals;
 }

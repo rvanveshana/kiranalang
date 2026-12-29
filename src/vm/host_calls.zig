@@ -247,6 +247,28 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .ffi_call_buf_i64 => return @import("ffi_runtime.zig").callBufI64(vm, args[0], try text(vm, args[1]), args[2]),
         .ffi_call_buf_f64 => return @import("ffi_runtime.zig").callBufF64(vm, args[0], try text(vm, args[1]), args[2]),
         .ffi_call_buf2_i64 => return @import("ffi_runtime.zig").callBuf2I64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_ptr_null => return @import("ffi_pointers.zig").ptrNull(),
+        .ffi_ptr_is_null => return @import("ffi_pointers.zig").ptrIsNull(args[0]),
+        .ffi_ptr_release => return @import("ffi_pointers.zig").ptrRelease(args[0]),
+        .ffi_buf_ptr => return @import("ffi_pointers.zig").bufPtr(vm, args[0]),
+        .ffi_callback_trampoline => return @import("ffi_pointers.zig").callbackTrampoline(),
+        .ffi_poll_event => return @import("ffi_pointers.zig").pollEvent(vm),
+        .ffi_call_cstr_0 => return @import("ffi_pointers.zig").callCStr0(vm, args[0], try text(vm, args[1])),
+        .ffi_call_ptr_0 => return @import("ffi_pointers.zig").callPtr0(vm, args[0], try text(vm, args[1])),
+        .ffi_call_ptr_1 => return @import("ffi_pointers.zig").callPtr1(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_void_ptr => return @import("ffi_pointers.zig").callVoidPtr(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_ptr_i64 => return @import("ffi_pointers.zig").callPtrI64(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_ptr_i64_i64 => return @import("ffi_pointers.zig").callPtrI64I64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
+        .ffi_call_ptr_i64_i64_i64 => return @import("ffi_pointers.zig").callPtrI64I64I64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4], args[5]),
+        .ffi_call_ptr_cstr_i64 => return @import("ffi_pointers.zig").callPtrCStrI64(vm, args[0], try text(vm, args[1]), args[2], try text(vm, args[3])),
+        .ffi_call_ptr_cstr_ptr => return @import("ffi_pointers.zig").callPtrCStrPtr(vm, args[0], try text(vm, args[1]), args[2], try text(vm, args[3])),
+        .ffi_call_ptr_cstr_i64_i64 => return @import("ffi_pointers.zig").callPtrCStrI64I64(vm, args[0], try text(vm, args[1]), try text(vm, args[2]), args[3], args[4]),
+        .ffi_call_ptr_ptr_i64 => return @import("ffi_pointers.zig").callPtrPtrI64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_ptr_cstr_cstr_i64 => return @import("ffi_pointers.zig").callPtrCStrCStrI64(vm, args[0], try text(vm, args[1]), args[2], try text(vm, args[3]), try text(vm, args[4])),
+        .ffi_call_ptr_i64_cstr_i64 => return @import("ffi_pointers.zig").callPtrI64CStrI64(vm, args[0], try text(vm, args[1]), args[2], args[3], try text(vm, args[4])),
+        .ffi_call_ptr_i64_cstr_ret => return @import("ffi_pointers.zig").callPtrI64CStrRet(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_ptr_buf_i64 => return @import("ffi_pointers.zig").callPtrBufI64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_ptr_cb => return @import("ffi_pointers.zig").callPtrCb(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
         .fn_meta => return fnMetaDict(vm, args[0]),
         .cpu_count => {
             if (@import("builtin").os.tag == .freestanding) return Value.fromInt(1);
@@ -322,6 +344,33 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .net_udp_send_to => return @import("net_runtime.zig").udpSendTo(vm, args[0], args[1], args[2], args[3]),
         .net_udp_recv_from => return @import("net_runtime.zig").udpRecvFrom(vm, args[0], args[1]),
         .net_udp_close => return @import("net_runtime.zig").udpClose(vm, args[0]),
+        .file_read_bytes => return @import("file_runtime.zig").readBytes(vm, args[0]),
+        .file_write_bytes => return @import("file_runtime.zig").writeBytes(vm, args[0], args[1]),
+        .file_rmdir => return @import("file_runtime.zig").rmdir(vm, args[0]),
+        .file_stat => return @import("file_runtime.zig").stat(vm, args[0]),
+        .channel_try_recv => return (try shared.operate(vm, id, args, 0)).?,
+        .sys_exit => {
+            if (!args[0].isInt()) return error.TypeGuardFailed;
+            const code: u8 = @intCast(@max(@min(args[0].asInt(), 255), 0));
+            std.process.exit(code);
+        },
+        .sys_stdin_line => {
+            const io = try io_runtime.runtime(vm);
+            var stdin_file = std.Io.File.stdin();
+            var out: std.ArrayListUnmanaged(u8) = .empty;
+            defer out.deinit(vm.allocator);
+            var rbuf: [1]u8 = undefined;
+            while (out.items.len < 65536) {
+                var r = stdin_file.reader(io, &rbuf);
+                const chunk = r.interface.peekGreedy(1) catch break;
+                if (chunk.len == 0) break;
+                const b = chunk[0];
+                if (b == '\n') break;
+                if (b != '\r') out.append(vm.allocator, b) catch return error.OutOfMemory;
+            }
+            return state.internString(vm, out.items);
+        },
+        else => return (try @import("math_ops_runtime.zig").eval(vm, id, args)) orelse error.InvalidInstruction,
     }
 }
 

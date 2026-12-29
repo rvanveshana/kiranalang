@@ -96,7 +96,7 @@ pub fn close(vm: anytype, handle: Value) Error!Value {
     return Value.nil();
 }
 
-fn resolveLib(vm: anytype, handle: Value) Error!*NativeLib {
+pub fn resolveLib(vm: anytype, handle: Value) Error!*NativeLib {
     if (is_freestanding) return error.IoError;
     if (!handle.isInt()) return error.TypeGuardFailed;
     const raw = handle.asInt();
@@ -105,7 +105,7 @@ fn resolveLib(vm: anytype, handle: Value) Error!*NativeLib {
     return if (vm.ffi_libs.items[idx] != null) &vm.ffi_libs.items[idx].? else error.IoError;
 }
 
-fn lookupSymbol(comptime FnType: type, lib: *NativeLib, symbol: []const u8) Error!FnType {
+pub fn lookupSymbol(comptime FnType: type, lib: *NativeLib, symbol: []const u8) Error!FnType {
     try validateName(symbol);
     var zbuf: [256:0]u8 = undefined;
     @memcpy(zbuf[0..symbol.len], symbol);

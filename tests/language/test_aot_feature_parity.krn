@@ -1,0 +1,178 @@
+# Phase 2 Comprehensive AOT == VM Parity Suite
+# Exercises ALL previously VM-only constructs + deterministic cleanup:
+# try/except/finally, with, lambdas/closures (mutable capture), decorators + fn_meta,
+# kirana.net (TCP+UDP), kirana.http (GET), async/await + kirana.tasks, math.
+
+from kirana.inspect import fn_meta
+from kirana.net import tcp_listen, tcp_connect, udp_bind
+from kirana.http import get
+from kirana.tasks import channel, send, receive, try_receive, close, shared_int, shared_add, shared_get, shared_dict, shared_put, shared_get_key
+from kirana.math import sqrt, floor
+
+# 1. try / multi-except / finally / return inside try
+def safe_div(a: int, b: int) -> int:
+    try:
+        return a / b
+    except ZeroDivisionError:
+        return -999
+    except IndexError:
+        return -888
+
+def try_finally_ret(flag: bool) -> int:
+    try:
+        if flag:
+            return 42
+        raise "boom"
+    except e:
+        return 7
+    finally:
+        pass
+
+assert safe_div(20, 4) == 5
+assert safe_div(10, 0) == -999
+assert try_finally_ret(true) == 42
+assert try_finally_ret(false) == 7
+
+log = []
+try:
+    arr = [10, 20]
+    bad = arr[9]
+except IndexError as ie:
+    log.append("idx")
+finally:
+    log.append("fin")
+assert ",".join(log) == "idx,fin"
+
+# 2. `with` context manager (mutating self.closed on normal & exception paths)
+class Resource:
+    public def init(name: str):
+        self.name = name
+        self.opened = false
+        self.closed = false
+
+    public def enter() -> str:
+        self.opened = true
+        return self.name
+
+    public def exit():
+        self.closed = true
+
+r1 = Resource("db")
+with r1 as handle:
+    assert handle == "db"
+assert r1.opened == true
+assert r1.closed == true
+
+r2 = Resource("tx")
+try:
+    with r2 as h2:
+        assert h2 == "tx"
+        raise "abort"
+except e:
+    pass
+assert r2.closed == true
+
+# 3. Lambdas & closures with mutable captured variable + nested def
+def make_counter(start: int):
+    count = start
+    def inc(step: int):
+        count = count + step
+        return count
+    return inc
+
+c1 = make_counter(10)
+assert c1(1) == 11
+assert c1(5) == 16
+mul3 = fn(x: int) => x * 3
+assert mul3(7) == 21
+
+# 4. Decorators + kirana.inspect.fn_meta
+def double_result(f):
+    def wrapped(x: int):
+        return f(x) * 2
+    return wrapped
+
+@double_result
+def add_one(x: int) -> int:
+    return x + 1
+
+assert add_one(9) == 20
+
+def sample_fn(a: int, b: str) -> int:
+    return a
+
+meta = fn_meta(sample_fn)
+assert meta.get("name") == "sample_fn"
+assert meta.get("arity") == 2
+
+# 5. async/await + kirana.tasks (channels, try_receive, shared_int, shared_dict)
+def square_job(n: int) -> int:
+    return n * n
+
+f1 = async square_job(6)
+f2 = async square_job(7)
+sq_sum = (await f1) + (await f2)
+assert sq_sum == 85
+
+ch = channel(4)
+assert try_receive(ch) == none
+send(ch, 100)
+send(ch, 200)
+assert try_receive(ch) == 100
+assert receive(ch) == 200
+close(ch)
+
+si = shared_int(5)
+assert shared_add(si, 7) == 12
+assert shared_get(si) == 12
+
+sd = shared_dict()
+shared_put(sd, "k", "v")
+assert shared_get_key(sd, "k") == "v"
+
+# 6. kirana.net (loopback TCP + UDP) & kirana.http (real loopback GET)
+def tcp_echo_server(srv_handle: int) -> int:
+    conn = __kirana_net_tcp_accept(srv_handle)
+    line = __kirana_net_tcp_readline(conn).strip()
+    __kirana_net_tcp_write(conn, "ECHO:" + line + "\n")
+    __kirana_net_tcp_close(conn)
+    return 1
+
+reply = ""
+with tcp_listen("127.0.0.1", 0) as srv:
+    srv_task = async tcp_echo_server(srv.handle)
+    with tcp_connect("127.0.0.1", srv.port) as cli:
+        cli.write_line("hello-aot")
+        reply = cli.read_line().strip()
+    _ = await srv_task
+assert reply == "ECHO:hello-aot"
+
+with udp_bind("127.0.0.1", 0) as u1:
+    with udp_bind("127.0.0.1", 0) as u2:
+        u1.send_to("127.0.0.1", u2.port, "ping-udp")
+        pkt = u2.recv_from(64)
+        assert pkt.get("data") == "ping-udp"
+
+def http_one_shot(srv_handle: int) -> int:
+    conn = __kirana_net_tcp_accept(srv_handle)
+    req_line = __kirana_net_tcp_readline(conn)
+    while true:
+        hdr = __kirana_net_tcp_readline(conn).strip()
+        if hdr == "":
+            break
+    resp = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nok-aot"
+    __kirana_net_tcp_write(conn, resp)
+    __kirana_net_tcp_close(conn)
+    return 1
+
+with tcp_listen("127.0.0.1", 0) as hsrv:
+    htask = async http_one_shot(hsrv.handle)
+    hres = get(f"http://127.0.0.1:{hsrv.port}/ping")
+    _ = await htask
+    assert hres.status == 200
+    assert hres.text == "ok-aot"
+
+# 7. Math check
+assert floor(sqrt(81.0)) == 9
+
+print("test_phase2_aot_parity: 7 passed, 0 failed")

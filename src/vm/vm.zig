@@ -136,9 +136,11 @@ pub const Vm = struct {
     shared_dicts: std.ArrayListUnmanaged(*@import("shared_memory.zig").SharedDict) = .empty,
     host_io: ?std.Io = null,
     host_backend: ?*HostBackend = null,
+    resource_owner_id: usize = 0,
     pending_io: ?*TaskFuture = null,
     pending_io_ip: usize = 0,
     environ: std.process.Environ = .empty,
+    script_args: []const []const u8 = &.{},
     http_method: []const u8 = "GET",
     http_path: []const u8 = "/",
     http_body: []const u8 = "",
@@ -181,6 +183,11 @@ pub const Vm = struct {
             for (self.processes.items) |*slot| {
                 if (slot.*) |proc| proc.closeAndDestroy();
                 slot.* = null;
+            }
+            if (self.resource_owner_id == 0) {
+                @import("file_runtime.zig").closeOwned(self);
+                @import("net_runtime.zig").closeOwned(self);
+                @import("http_runtime.zig").closeOwned(self);
             }
             if (self.host_backend) |backend| {
                 backend.deinit();
@@ -295,6 +302,9 @@ pub const Vm = struct {
     fn callSuper(self: *Vm, chunk: *const bytecode.Chunk, operand: i64, ip: *usize) RuntimeError!void {
         try state_helpers.ensureCallCapacity(self);
         return call_runtime.callSuper(self, chunk, operand, ip);
+    }
+    pub fn resourceOwnerId(self: *const Vm) usize {
+        return if (self.resource_owner_id != 0) self.resource_owner_id else @intFromPtr(self);
     }
     pub fn stringSlice(self: *const Vm, handle: Value) ?[]const u8 {
         if (handle.handleKind() != .string) return null;

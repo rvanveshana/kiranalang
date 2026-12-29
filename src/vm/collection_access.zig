@@ -39,7 +39,7 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
     } else if (handle.handleKind() == .dictionary) {
         const slot = handle.handleIndex().?;
         if (slot >= self.dict_count) return error.InvalidInstruction;
-        const value = if (key.handleKind() == .string) blk: {
+        const value = collections.get(self.dicts[slot], key) orelse if (key.handleKind() == .string) blk: {
             const requested = self.stringSlice(key) orelse return error.InvalidInstruction;
             var found: ?Value = null;
             for (self.dicts[slot].occupied, 0..) |occupied, dict_index| if (occupied) {
@@ -50,13 +50,16 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
                 }
             };
             break :blk found;
-        } else collections.get(self.dicts[slot], key);
-        const result = value orelse return error.InvalidInstruction;
+        } else null;
+        const result = value orelse return error.MissingKey;
         try state_helpers.push(self, result);
     } else if (value_runtime.arraySlot(handle)) |slot| {
-        const position = try value_runtime.requireInteger(key);
-        if (slot >= self.array_count or position < 0 or @as(usize, @intCast(position)) >= self.arrays[slot].len) return error.InvalidInstruction;
-        try state_helpers.push(self, self.arrays[slot].items[@intCast(position)]);
+        if (slot >= self.array_count) return error.InvalidInstruction;
+        const raw_pos = try value_runtime.requireInteger(key);
+        const len: i64 = @intCast(self.arrays[slot].len);
+        const pos = if (raw_pos < 0) len + raw_pos else raw_pos;
+        if (pos < 0 or pos >= len) return error.InvalidIndex;
+        try state_helpers.push(self, self.arrays[slot].items[@intCast(pos)]);
     } else return error.InvalidInstruction;
 }
 

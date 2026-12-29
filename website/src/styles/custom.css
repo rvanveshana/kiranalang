@@ -1,7 +1,11 @@
 :root {
-  --sl-color-accent-low: #451a03;
+  --sl-color-accent-low: #3b1d06;
   --sl-color-accent: #f59e0b;
   --sl-color-accent-high: #fde68a;
+  --sl-color-bg: #0a0a0c;
+  --sl-color-bg-nav: #111115;
+  --sl-color-bg-sidebar: #0e0e12;
+  --sl-color-hairline-light: #27272a;
 
   --sl-sidebar-width: 17.5rem;
   --sl-content-width: 60rem;
@@ -12,6 +16,20 @@
   --sl-color-accent-low: #fef3c7;
   --sl-color-accent: #d97706;
   --sl-color-accent-high: #78350f;
+  --sl-color-bg: #ffffff;
+  --sl-color-bg-nav: #fafafa;
+  --sl-color-bg-sidebar: #f8fafc;
+  --sl-color-hairline-light: #e4e4e7;
+}
+
+.hero h1 {
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.hero .tagline {
+  font-size: 1.15rem;
+  line-height: 1.6;
 }
 
 @media (min-width: 72rem) {

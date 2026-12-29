@@ -10,6 +10,7 @@ pub fn condition(comptime Error: type, self: anytype) Error!void {
     const limit = self.stack[self.stack_top - 2];
     const current = self.stack[self.stack_top - 3];
     const step_value: i64 = if (step_value_raw.isInt()) step_value_raw.asInt() else try value_runtime.requireInteger(step_value_raw);
+    if (step_value == 0) return error.DivisionByZero;
     const limit_value: i64 = if (limit.isInt()) limit.asInt() else try value_runtime.requireInteger(limit);
     const current_value: i64 = if (current.isInt()) current.asInt() else try value_runtime.requireInteger(current);
     self.stack[self.stack_top - 3] = Value.fromBool(if (step_value < 0) current_value > limit_value else current_value < limit_value);
@@ -50,6 +51,7 @@ pub fn rangeStep(comptime Error: type, self: anytype, info: bytecode.RangeLoopIn
     const cur = if (cur_v.isInt()) cur_v.asInt() else try value_runtime.requireInteger(cur_v);
     const lim = if (lim_v.isInt()) lim_v.asInt() else try value_runtime.requireInteger(lim_v);
     const inc = if (step_v.isInt()) step_v.asInt() else try value_runtime.requireInteger(step_v);
+    if (inc == 0) return error.DivisionByZero;
     const more = if (inc < 0) cur > lim else cur < lim;
     if (!more) return false;
     try writeTarget(Error, self, locals, info.target_slot, Value.fromInt(cur));
@@ -156,7 +158,7 @@ pub fn tailCallSlow(comptime Error: type, self: anytype, chunk: *const bytecode.
     const fn_idx: usize = @intCast(operand);
     const function = &chunk.functions.items[fn_idx];
     if (self.stack_top < function.arity or function.entry == 0) return error.StackUnderflow;
-    if (self.frame_top == 0) return @import("call_runtime.zig").invoke(self, .call, chunk, operand, ip);
+    if (self.frame_top == 0 or (self.handlers.items.len > 0 and self.handlers.items[self.handlers.items.len - 1].frame_top >= self.frame_top)) return @import("call_runtime.zig").invoke(self, .call, chunk, operand, ip);
     const arg_base = self.stack_top - function.arity;
     const frame = &self.frames[self.frame_top];
     try frame.ensureLocals(self.allocator, function.arity);

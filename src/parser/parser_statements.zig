@@ -24,6 +24,12 @@ pub fn parseStatement(
         try parseDirectImport(parser, module, out, start);
     } else if (parser.word("class")) {
         try parseClass(parser, module, out, start, visibility, parseExpressionFn);
+    } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "enum") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind == .identifier) {
+        try @import("parser_sugar.zig").parseEnum(parser, module, out, start, visibility, parseExpressionFn);
+    } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "match") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .operator) {
+        try @import("parser_sugar.zig").parseMatch(parser, module, out, start, parseExpressionFn, parseSuite);
+    } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "assert") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .l_paren and parser.tokens[parser.index + 1].kind != .operator) {
+        try @import("parser_sugar.zig").parseAssert(parser, module, out, start, parseExpressionFn);
     } else if (parser.word("function")) {
         try parseFunction(parser, module, out, start, visibility, parseExpressionFn);
     } else if (parser.word("with")) {
@@ -50,6 +56,8 @@ pub fn parseStatement(
         try parseControl(parser, module, out, start, parseExpressionFn);
     } else if (parser.at(.identifier) and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind == .colon) {
         try parser_simple_statements.parseTypedAssignment(parser, module, out, start, parseExpressionFn);
+    } else if (@import("parser_sugar.zig").looksLikeTupleUnpack(parser)) {
+        try @import("parser_sugar.zig").parseTupleUnpack(parser, module, out, start, parseExpressionFn);
     } else {
         const value = try parseExpressionFn(parser, module, 0);
         while (parser.at(.comment)) parser.index += 1;
@@ -165,9 +173,16 @@ fn parseModulePath(parser: anytype, module: *ast.Module) ParseError![]const u8 {
 fn parseDirectImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
     parser.index += 1; // skip 'import'
     const stored_module = try parseModulePath(parser, module);
+    var alias: ?[]const u8 = null;
+    if (parser.word("as")) {
+        parser.index += 1;
+        if (!parser.at(.identifier)) return error.MissingName;
+        alias = parser.tokens[parser.index].lexeme;
+        parser.index += 1;
+    }
     while (parser.at(.comment)) parser.index += 1;
     if (parser.at(.newline)) parser.index += 1;
-    try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .import = .{ .module = stored_module, .names_first = module.import_names.items.len, .names_count = 0 } } });
+    try out.append(parser.allocator, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .import = .{ .module = stored_module, .names_first = module.import_names.items.len, .names_count = 0, .alias = alias } } });
 }
 
 fn parseFromImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnmanaged(ast.Stmt), start: usize) ParseError!void {
@@ -177,9 +192,24 @@ fn parseFromImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnma
     parser.index += 1;
     const first = module.import_names.items.len;
     while (!parser.at(.newline) and !parser.at(.eof) and !parser.at(.comment)) {
-        if (!parser.at(.identifier) and !parser.at(.comma)) return error.InvalidImportOrder;
-        if (parser.at(.identifier)) try module.import_names.append(parser.allocator, parser.tokens[parser.index].lexeme);
+        if (!parser.at(.identifier)) return error.InvalidImportOrder;
+        const sym_name = parser.tokens[parser.index].lexeme;
         parser.index += 1;
+        var sym_alias: ?[]const u8 = null;
+        if (parser.word("as")) {
+            parser.index += 1;
+            if (!parser.at(.identifier)) return error.MissingName;
+            sym_alias = parser.tokens[parser.index].lexeme;
+            parser.index += 1;
+        }
+        try module.import_names.append(parser.allocator, sym_name);
+        try module.import_aliases.append(parser.allocator, sym_alias);
+        if (parser.at(.comma)) {
+            parser.index += 1;
+            if (parser.at(.newline) or parser.at(.eof) or parser.at(.comment)) break;
+        } else if (!parser.at(.newline) and !parser.at(.eof) and !parser.at(.comment)) {
+            return error.InvalidImportOrder;
+        }
     }
     while (parser.at(.comment)) parser.index += 1;
     if (module.import_names.items.len == first) return error.InvalidImportOrder;
@@ -204,7 +234,10 @@ fn parseFunction(
         parser.index += 1;
         while (!parser.at(.r_paren)) {
             var parameter_kind: ast.ParameterKind = .positional;
-            if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "*")) {
+            if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "**")) {
+                parameter_kind = .keyword_variadic;
+                parser.index += 1;
+            } else if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "*")) {
                 parameter_kind = .variadic;
                 parser.index += 1;
                 if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "*")) {
@@ -222,19 +255,19 @@ fn parseFunction(
                 annotation = try parseTypeAnnotation(parser, module);
             }
             var default_value: ?i64 = null;
+            var default_expr: ?ast.ExprId = null;
             if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "=")) {
                 parser.index += 1;
-                var negative = false;
-                if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "-")) {
-                    negative = true;
-                    parser.index += 1;
+                const def_id = try parseExpressionFn(parser, module, 0);
+                default_expr = def_id;
+                const def_kind = module.expressions.items[def_id].kind;
+                if (def_kind == .integer) {
+                    default_value = def_kind.integer;
+                } else if (def_kind == .unary and def_kind.unary.op == .negate and module.expressions.items[def_kind.unary.operand].kind == .integer) {
+                    default_value = -module.expressions.items[def_kind.unary.operand].kind.integer;
                 }
-                if (!parser.at(.number)) return error.InvalidNumber;
-                const parsed_val = std.fmt.parseInt(i64, parser.tokens[parser.index].lexeme, 10) catch return error.InvalidNumber;
-                default_value = if (negative) -parsed_val else parsed_val;
-                parser.index += 1;
             }
-            try module.parameters.append(parser.allocator, .{ .name = pname, .annotation = annotation, .span = .{ .first = pstart, .last = parser.index, .line = parser.tokens[pstart].line }, .default_value = default_value, .kind = parameter_kind });
+            try module.parameters.append(parser.allocator, .{ .name = pname, .annotation = annotation, .span = .{ .first = pstart, .last = parser.index, .line = parser.tokens[pstart].line }, .default_value = default_value, .default_expr = default_expr, .kind = parameter_kind });
             if (parser.at(.comma)) parser.index += 1 else if (!parser.at(.r_paren)) return error.UnexpectedToken;
         }
         parser.index += 1;
@@ -267,51 +300,85 @@ fn parseControl(
     try out.append(parser.allocator, .{ .span = .{ .first = start, .last = start, .line = parser.tokens[start].line }, .kind = .{ .transfer = "" } });
     if (std.mem.eql(u8, keyword, "try")) {
         const body = try parseSuite(parser, module, parseExpressionFn);
-        var except_first: usize = 0;
-        var except_count: usize = 0;
-        var except_binding: ?[]const u8 = null;
-        var except_match: ?ast.ExprId = null;
-        var except_type: ?[]const u8 = null;
-        var finally_first: usize = 0;
-        var finally_count: usize = 0;
-        if (parser.word("except")) {
+        const clauses_first = module.except_clauses.items.len;
+        while (parser.word("except")) {
             parser.index += 1;
+            var clause_binding: ?[]const u8 = null;
+            var clause_match: ?ast.ExprId = null;
+            var clause_type: ?[]const u8 = null;
             if (parser.at(.number)) {
-                except_match = try parseExpressionFn(parser, module, 0);
+                clause_match = try parseExpressionFn(parser, module, 0);
             } else if (parser.at(.identifier)) {
                 const name = parser.tokens[parser.index].lexeme;
                 parser.index += 1;
                 if (parser.word("as")) {
                     parser.index += 1;
                     if (!parser.at(.identifier)) return error.MissingName;
-                    except_type = name;
-                    except_binding = parser.tokens[parser.index].lexeme;
+                    clause_type = name;
+                    clause_binding = parser.tokens[parser.index].lexeme;
                     parser.index += 1;
-                } else if (name.len != 0 and name[0] >= 'A' and name[0] <= 'Z') except_type = name else except_binding = name;
+                } else if (name.len != 0 and name[0] >= 'A' and name[0] <= 'Z') clause_type = name else clause_binding = name;
             }
             while (!parser.at(.colon) and !parser.at(.newline) and !parser.at(.eof)) parser.index += 1;
             const except_body = try parseSuite(parser, module, parseExpressionFn);
-            except_first = except_body.first;
-            except_count = except_body.count;
+            try module.except_clauses.append(parser.allocator, .{
+                .first = except_body.first,
+                .count = except_body.count,
+                .binding = clause_binding,
+                .match_expr = clause_match,
+                .exc_type = clause_type,
+            });
         }
+        const clauses_count = module.except_clauses.items.len - clauses_first;
+        const first_clause = if (clauses_count > 0) module.except_clauses.items[clauses_first] else ast.ExceptClause{ .first = 0, .count = 0 };
+        var finally_first: usize = 0;
+        var finally_count: usize = 0;
         if (parser.word("finally")) {
             parser.index += 1;
             const finally_body = try parseSuite(parser, module, parseExpressionFn);
             finally_first = finally_body.first;
             finally_count = finally_body.count;
         }
-        out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .try_stmt = .{ .body_first = body.first, .body_count = body.count, .except_first = except_first, .except_count = except_count, .except_binding = except_binding, .except_match = except_match, .except_type = except_type, .finally_first = finally_first, .finally_count = finally_count } } };
+        out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .try_stmt = .{
+            .body_first = body.first,
+            .body_count = body.count,
+            .except_first = first_clause.first,
+            .except_count = first_clause.count,
+            .except_binding = first_clause.binding,
+            .except_match = first_clause.match_expr,
+            .except_type = first_clause.exc_type,
+            .except_clauses_first = clauses_first,
+            .except_clauses_count = clauses_count,
+            .finally_first = finally_first,
+            .finally_count = finally_count,
+        } } };
         return;
     }
     if (std.mem.eql(u8, keyword, "for")) {
         if (!parser.at(.identifier)) return error.MissingName;
-        const target = parser.tokens[parser.index].lexeme;
+        var targets: std.ArrayListUnmanaged([]const u8) = .empty;
+        defer targets.deinit(parser.allocator);
+        try targets.append(parser.allocator, parser.tokens[parser.index].lexeme);
         parser.index += 1;
+        while (parser.at(.comma)) {
+            parser.index += 1;
+            if (!parser.at(.identifier)) return error.MissingName;
+            try targets.append(parser.allocator, parser.tokens[parser.index].lexeme);
+            parser.index += 1;
+        }
         if (!parser.word("in")) return error.UnexpectedToken;
         parser.index += 1;
         const iterable = try parseExpressionFn(parser, module, 0);
-        const body = try parseSuite(parser, module, parseExpressionFn);
-        out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .control = .{ .keyword = keyword, .condition = null, .body_first = body.first, .body_count = body.count, .target = target, .iterable = iterable } } };
+        if (targets.items.len == 1) {
+            const body = try parseSuite(parser, module, parseExpressionFn);
+            out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .control = .{ .keyword = keyword, .condition = null, .body_first = body.first, .body_count = body.count, .target = targets.items[0], .iterable = iterable } } };
+        } else {
+            const tmp_name = try std.fmt.allocPrint(module.allocator, "__for_unpack_{d}", .{start});
+            try module.type_names.append(module.allocator, tmp_name);
+            const prefix_first = try @import("parser_sugar.zig").emitUnpackPrefix(parser, module, tmp_name, targets.items, start, parser.tokens[start].line);
+            const body = try parseSuite(parser, module, parseExpressionFn);
+            out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .control = .{ .keyword = keyword, .condition = null, .body_first = prefix_first, .body_count = (body.first + body.count) - prefix_first, .target = tmp_name, .iterable = iterable } } };
+        }
         return;
     }
     var condition: ?ast.ExprId = null;
@@ -418,5 +485,5 @@ fn parseSuite(
 }
 
 fn isControl(parser: anytype) bool {
-    return parser.word("if") or parser.word("elif") or parser.word("else") or parser.word("while") or parser.word("for") or parser.word("try") or parser.word("except") or parser.word("finally");
+    return parser.word("if") or parser.word("while") or parser.word("for") or parser.word("try");
 }

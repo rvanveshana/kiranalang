@@ -180,15 +180,49 @@ pub const Lexer = struct {
     }
     fn scanNumber(self: *Lexer) LexError!void {
         const start = self.index;
+        if (self.source[self.index] == '0' and self.index + 1 < self.source.len) {
+            const p = self.source[self.index + 1];
+            if (p == 'x' or p == 'X' or p == 'b' or p == 'B' or p == 'o' or p == 'O') {
+                self.index += 2;
+                var digits: usize = 0;
+                while (self.index < self.source.len) : (self.index += 1) {
+                    const ch = self.source[self.index];
+                    if (ch == '_') continue;
+                    const ok = switch (p) {
+                        'x', 'X' => std.ascii.isHex(ch),
+                        'b', 'B' => ch == '0' or ch == '1',
+                        'o', 'O' => ch >= '0' and ch <= '7',
+                        else => false,
+                    };
+                    if (!ok) break;
+                    digits += 1;
+                }
+                if (digits == 0) return error.InvalidNumber;
+                try self.emit(.number, start, self.index - start);
+                self.column += self.index - start;
+                return;
+            }
+        }
         var dots: usize = 0;
+        var has_exp = false;
         while (self.index < self.source.len) : (self.index += 1) {
             const ch = self.source[self.index];
             if (std.ascii.isDigit(ch) or ch == '_') continue;
-            if (ch == '.') {
+            if (ch == '.' and !has_exp) {
                 if (self.index + 1 >= self.source.len or !std.ascii.isDigit(self.source[self.index + 1])) break;
                 dots += 1;
                 if (dots > 1) return error.InvalidNumber;
                 continue;
+            }
+            if ((ch == 'e' or ch == 'E') and !has_exp) {
+                var peek = self.index + 1;
+                if (peek < self.source.len and (self.source[peek] == '+' or self.source[peek] == '-')) peek += 1;
+                if (peek < self.source.len and std.ascii.isDigit(self.source[peek])) {
+                    has_exp = true;
+                    self.index = peek;
+                    continue;
+                }
+                break;
             }
             break;
         }
@@ -284,12 +318,43 @@ pub const Lexer = struct {
             '-' => if (self.index < self.source.len and self.source[self.index] == '>') blk: {
                 self.index += 1;
                 break :blk .arrow;
-            } else .operator,
-            '<', '>', '!' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '+', '*', '/', '%', '|', '?' => .operator,
+            '<' => if (self.index < self.source.len and (self.source[self.index] == '=' or self.source[self.index] == '<')) blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '>' => if (self.index < self.source.len and (self.source[self.index] == '=' or self.source[self.index] == '>')) blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '!' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '+' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '*' => if (self.index < self.source.len and (self.source[self.index] == '*' or self.source[self.index] == '=')) blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '/' => if (self.index < self.source.len and (self.source[self.index] == '/' or self.source[self.index] == '=')) blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '%' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '?' => if (self.index < self.source.len and self.source[self.index] == '?') blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '|', '&', '^', '~' => .operator,
             else => return error.InvalidCharacter,
         };
         try self.emit(kind, start, self.index - start);

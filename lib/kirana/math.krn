@@ -1,5 +1,9 @@
 # kirana: language=en
-# kirana.math — minimal numeric helpers (DRY single implementation).
+# kirana.math — numeric, floating-point, trigonometric, and random math utilities.
+
+PI = 3.141592653589793
+E = 2.718281828459045
+TAU = 6.283185307179586
 
 def abs(value):
     if value < 0:
@@ -39,3 +43,51 @@ def pow_int(base: int, exp: int):
         result = result * base
         i = i + 1
     return result
+
+def pow(base, exp):
+    return base ** exp
+
+def sqrt(x) -> float:
+    return __kirana_math_sqrt(x)
+
+def sin(x) -> float:
+    return __kirana_math_sin(x)
+
+def cos(x) -> float:
+    return __kirana_math_cos(x)
+
+def tan(x) -> float:
+    return __kirana_math_tan(x)
+
+def atan2(y, x) -> float:
+    return __kirana_math_atan2(y, x)
+
+def log(x) -> float:
+    return __kirana_math_log(x)
+
+def exp(x) -> float:
+    return __kirana_math_exp(x)
+
+def floor(x) -> int:
+    return __kirana_math_floor(x)
+
+def ceil(x) -> int:
+    return __kirana_math_ceil(x)
+
+def round(x) -> int:
+    return __kirana_math_round(x)
+
+def isnan(x) -> bool:
+    return __kirana_math_isnan(x)
+
+def isinf(x) -> bool:
+    return __kirana_math_isinf(x)
+
+def random() -> float:
+    return __kirana_math_random()
+
+def randint(low: int, high: int) -> int:
+    if low > high:
+        raise "randint: low exceeds high"
+    span = high - low + 1
+    return low + floor(random() * span) % span

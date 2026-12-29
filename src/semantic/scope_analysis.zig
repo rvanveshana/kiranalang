@@ -10,6 +10,7 @@ pub fn analyze(analyzer: anytype, module: *const ast.Module) Error!void {
     var context = Context(@TypeOf(analyzer)){ .analyzer = analyzer, .module = module };
     defer context.functions.deinit(analyzer.allocator);
     const root = try analyzer.symbols.pushScope(null);
+    for (module.enum_variants.items) |ev| try context.bindVariable(root, ev.enum_name, dynamic);
     try context.suite(root, 0, module.statements.items.len, null);
 }
 
@@ -90,7 +91,7 @@ fn Context(comptime Analyzer: type) type {
                     },
                     else => {},
                 }
-                index = next(statement, index);
+                index = next(self.module, statement, index);
             }
             index = first;
             while (index < end) {
@@ -108,7 +109,12 @@ fn Context(comptime Analyzer: type) type {
                         }
                         for (self.module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
                             self.analyzer.last_span = parameter.span;
-                            _ = try self.declare(child, parameter.name, try self.annotation(scope, parameter.annotation));
+                            const param_ty = try self.annotation(scope, parameter.annotation);
+                            if (parameter.default_expr) |def_id| {
+                                const def_ty = try self.expression(scope, def_id);
+                                if (!types.assignable(def_ty, param_ty)) return error.TypeMismatch;
+                            }
+                            _ = try self.declare(child, parameter.name, param_ty);
                         }
                         const expected = try self.annotation(scope, function.return_type);
                         try self.suite(child, function.body_first, function.body_count, expected);
@@ -135,9 +141,17 @@ fn Context(comptime Analyzer: type) type {
                     },
                     .try_stmt => |value| {
                         try self.suite(scope, value.body_first, value.body_count, return_type);
-                        if (value.except_binding) |binding| try self.bindVariable(scope, binding, dynamic);
-                        if (value.except_match) |id| _ = try self.expression(scope, id);
-                        try self.suite(scope, value.except_first, value.except_count, return_type);
+                        if (value.except_clauses_count > 0) {
+                            for (self.module.except_clauses.items[value.except_clauses_first .. value.except_clauses_first + value.except_clauses_count]) |cl| {
+                                if (cl.binding) |b| try self.bindVariable(scope, b, dynamic);
+                                if (cl.match_expr) |id| _ = try self.expression(scope, id);
+                                try self.suite(scope, cl.first, cl.count, return_type);
+                            }
+                        } else {
+                            if (value.except_binding) |binding| try self.bindVariable(scope, binding, dynamic);
+                            if (value.except_match) |id| _ = try self.expression(scope, id);
+                            try self.suite(scope, value.except_first, value.except_count, return_type);
+                        }
                         try self.suite(scope, value.finally_first, value.finally_count, return_type);
                     },
                     .context => |value| {
@@ -149,17 +163,21 @@ fn Context(comptime Analyzer: type) type {
                         // Bind imported symbols as dynamic so single-file semantic checks (e.g. LSP)
                         // can type-check files containing imports before module linking.
                         if (imp.names_count > 0 and imp.names_first + imp.names_count <= self.module.import_names.items.len) {
-                            for (self.module.import_names.items[imp.names_first .. imp.names_first + imp.names_count]) |raw_name| {
-                                if (!std.mem.eql(u8, raw_name, "*")) try self.bindVariable(scope, raw_name, dynamic);
+                            for (self.module.import_names.items[imp.names_first .. imp.names_first + imp.names_count], 0..) |raw_name, offset| {
+                                const local_name = if (imp.names_first + offset < self.module.import_aliases.items.len)
+                                    (self.module.import_aliases.items[imp.names_first + offset] orelse raw_name)
+                                else
+                                    raw_name;
+                                if (!std.mem.eql(u8, local_name, "*")) try self.bindVariable(scope, local_name, dynamic);
                             }
                         } else if (imp.module.len > 0) {
-                            const base = if (std.mem.lastIndexOfScalar(u8, imp.module, '.')) |dot| imp.module[dot + 1 ..] else imp.module;
+                            const base = imp.alias orelse (if (std.mem.lastIndexOfScalar(u8, imp.module, '.')) |dot| imp.module[dot + 1 ..] else imp.module);
                             if (base.len > 0) try self.bindVariable(scope, base, dynamic);
                         }
                     },
                     .transfer => {},
                 }
-                index = next(statement, index);
+                index = next(self.module, statement, index);
             }
         }
 
@@ -195,7 +213,14 @@ fn Context(comptime Analyzer: type) type {
                     if (value.target) |target| {
                         _ = try self.expression(scope, target);
                     } else {
-                        const ty = if (value.array_type) dynamic else if (value.annotation != null) expected else actual;
+                        if (value.annotation == null) {
+                            if (self.analyzer.symbols.resolve(scope, value.name)) |existing| {
+                                if (existing.type.kind != .dynamic and existing.type.kind != .function and !types.assignable(actual, existing.type)) {
+                                    return error.TypeMismatch;
+                                }
+                            }
+                        }
+                        const ty = if (value.array_type) dynamic else if (value.annotation != null) expected else dynamic;
                         try self.bindVariable(scope, value.name, ty);
                     }
                     break :blk actual;
@@ -208,9 +233,16 @@ fn Context(comptime Analyzer: type) type {
                     const lhs = try self.expression(scope, value.left);
                     const rhs = try self.expression(scope, value.right);
                     break :blk switch (value.op) {
-                        .add, .subtract, .multiply, .divide, .modulo => types.join(lhs, rhs),
+                        .add, .subtract, .multiply, .divide, .floor_div, .modulo, .power, .coalesce => types.join(lhs, rhs),
+                        .bit_and, .bit_or, .bit_xor, .shl, .shr => types.fromName("int"),
                         else => types.fromName("bool"),
                     };
+                },
+                .ternary => |value| blk: {
+                    _ = try self.expression(scope, value.cond);
+                    const t_ty = try self.expression(scope, value.then_expr);
+                    const e_ty = try self.expression(scope, value.else_expr);
+                    break :blk types.join(t_ty, e_ty);
                 },
                 .call => |call| blk: {
                     _ = try self.expression(scope, call.callee);
@@ -222,13 +254,28 @@ fn Context(comptime Analyzer: type) type {
                             break;
                         };
                     };
+                    const positional_count = call.arg_count -| call.keyword_count;
                     for (self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count], 0..) |argument, arg_index| {
                         const actual = try self.expression(scope, argument);
                         if (declaration) |statement_id| {
                             const function = self.module.statements.items[statement_id].kind.function;
-                            if (arg_index < function.params_count) {
-                                const parameter = self.module.parameters.items[function.params_first + arg_index];
-                                if (parameter.kind == .positional and !types.assignable(actual, try self.annotation(scope, parameter.annotation))) return error.TypeMismatch;
+                            if (arg_index < positional_count) {
+                                if (arg_index < function.params_count) {
+                                    const parameter = self.module.parameters.items[function.params_first + arg_index];
+                                    if (parameter.kind == .positional and !types.assignable(actual, try self.annotation(scope, parameter.annotation))) return error.TypeMismatch;
+                                }
+                            } else {
+                                const kw_idx = arg_index - positional_count;
+                                if (call.keyword_first + kw_idx < self.module.call_keywords.items.len) {
+                                    const kw_name = self.module.call_keywords.items[call.keyword_first + kw_idx];
+                                    for (self.module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
+                                        const bare = if (std.mem.startsWith(u8, parameter.name, "@m")) (if (std.mem.indexOfScalar(u8, parameter.name, ':')) |c| parameter.name[c + 1 ..] else parameter.name) else parameter.name;
+                                        if (parameter.kind == .positional and std.mem.eql(u8, bare, kw_name)) {
+                                            if (!types.assignable(actual, try self.annotation(scope, parameter.annotation))) return error.TypeMismatch;
+                                            break;
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -322,22 +369,48 @@ fn Context(comptime Analyzer: type) type {
                     else => {},
                 }
             } else if (base_tag == .tuple) {
-                const elem_expected = try self.annotation(scope, inner);
-                switch (rhs.kind) {
-                    .tuple => |t| {
-                        for (self.module.collection_items.items[t.first .. t.first + t.count]) |el_id| {
-                            const el_ty = try self.expression(scope, el_id);
-                            if (!types.assignable(el_ty, elem_expected)) {
-                                self.analyzer.last_span = self.module.expressions.items[el_id].span;
-                                return error.TypeMismatch;
+                if (std.mem.indexOfScalar(u8, inner, ',') != null) {
+                    // Heterogeneous tuple annotation e.g. `tuple[int, str]`
+                    switch (rhs.kind) {
+                        .tuple => |t| {
+                            var parts = std.mem.splitScalar(u8, inner, ',');
+                            var idx: usize = 0;
+                            while (parts.next()) |part| : (idx += 1) {
+                                const expected_el = try self.annotation(scope, std.mem.trim(u8, part, " \t"));
+                                if (idx < t.count) {
+                                    const el_id = self.module.collection_items.items[t.first + idx];
+                                    const el_ty = try self.expression(scope, el_id);
+                                    if (!types.assignable(el_ty, expected_el)) {
+                                        self.analyzer.last_span = self.module.expressions.items[el_id].span;
+                                        return error.TypeMismatch;
+                                    }
+                                }
                             }
-                        }
-                    },
-                    .integer, .float, .string, .boolean, .none, .array, .set, .map => {
-                        self.analyzer.last_span = rhs.span;
-                        return error.TypeMismatch;
-                    },
-                    else => {},
+                        },
+                        .integer, .float, .string, .boolean, .none, .array, .set, .map => {
+                            self.analyzer.last_span = rhs.span;
+                            return error.TypeMismatch;
+                        },
+                        else => {},
+                    }
+                } else {
+                    const elem_expected = try self.annotation(scope, inner);
+                    switch (rhs.kind) {
+                        .tuple => |t| {
+                            for (self.module.collection_items.items[t.first .. t.first + t.count]) |el_id| {
+                                const el_ty = try self.expression(scope, el_id);
+                                if (!types.assignable(el_ty, elem_expected)) {
+                                    self.analyzer.last_span = self.module.expressions.items[el_id].span;
+                                    return error.TypeMismatch;
+                                }
+                            }
+                        },
+                        .integer, .float, .string, .boolean, .none, .array, .set, .map => {
+                            self.analyzer.last_span = rhs.span;
+                            return error.TypeMismatch;
+                        },
+                        else => {},
+                    }
                 }
             } else if (std.mem.eql(u8, base, "dict")) {
                 if (std.mem.indexOfScalar(u8, inner, ',')) |comma| {
@@ -373,12 +446,21 @@ fn Context(comptime Analyzer: type) type {
     };
 }
 
-fn next(statement: ast.Stmt, index: usize) usize {
+fn next(module: *const ast.Module, statement: ast.Stmt, index: usize) usize {
     return switch (statement.kind) {
         .function => |v| @max(index + 1, v.body_first + v.body_count),
         .class_decl => |v| @max(index + 1, v.body_first + v.body_count),
         .control => |v| @max(index + 1, @max(v.body_first + v.body_count, if (v.else_count == 0) 0 else v.else_first + v.else_count)),
-        .try_stmt => |v| @max(index + 1, @max(v.body_first + v.body_count, @max(if (v.except_count == 0) 0 else v.except_first + v.except_count, if (v.finally_count == 0) 0 else v.finally_first + v.finally_count))),
+        .try_stmt => |v| blk: {
+            var end = @max(index + 1, v.body_first + v.body_count);
+            if (v.except_clauses_count > 0) {
+                for (module.except_clauses.items[v.except_clauses_first .. v.except_clauses_first + v.except_clauses_count]) |cl| {
+                    if (cl.count != 0) end = @max(end, cl.first + cl.count);
+                }
+            } else if (v.except_count != 0) end = @max(end, v.except_first + v.except_count);
+            if (v.finally_count != 0) end = @max(end, v.finally_first + v.finally_count);
+            break :blk end;
+        },
         .context => |v| @max(index + 1, v.body_first + v.body_count),
         else => index + 1,
     };

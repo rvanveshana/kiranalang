@@ -16,8 +16,9 @@ pub fn parseExpression(
     const start = parser.index;
     var left = try parsePrefix(parser, module, parseFormattedExpressionFn);
     while (true) {
-        if (parser.at(.operator) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "=")) {
+        if (parser.at(.operator) and isAssignOp(parser.tokens[parser.index].lexeme)) {
             if (min_bp > 1) break;
+            const op_lex = parser.tokens[parser.index].lexeme;
             const target = module.expressions.items[left].kind;
             const is_member_target = switch (target) {
                 .member, .index => true,
@@ -30,8 +31,21 @@ pub fn parseExpression(
                 else => return error.InvalidExpression,
             };
             parser.index += 1;
-            const value = try parseExpression(parser, module, 1, parseFormattedExpressionFn);
+            const rhs = try parseExpression(parser, module, 1, parseFormattedExpressionFn);
+            const value = if (compoundBinaryOp(op_lex)) |bin_op|
+                try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .binary = .{ .op = bin_op, .left = left, .right = rhs } } })
+            else
+                rhs;
             left = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .assignment = .{ .name = name, .value = value, .target = if (is_member_target) left else null } } });
+            continue;
+        }
+        if (parser.word("if") and min_bp <= 5) {
+            parser.index += 1;
+            const cond = try parseExpression(parser, module, 6, parseFormattedExpressionFn);
+            if (!parser.word("else")) return error.UnexpectedToken;
+            parser.index += 1;
+            const else_expr = try parseExpression(parser, module, 5, parseFormattedExpressionFn);
+            left = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .ternary = .{ .cond = cond, .then_expr = left, .else_expr = else_expr } } });
             continue;
         }
         if (parser.at(.dot)) {
@@ -118,11 +132,12 @@ fn parsePrefix(
         return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = if (is_spawn) .{ .spawn = operand } else .{ .wait = operand } });
     }
     if (parser.word("function")) return parseLambda(parser, module, start, parseFormattedExpressionFn);
-    if (parser.at(.operator) and (std.mem.eql(u8, token.lexeme, "-") or std.mem.eql(u8, token.lexeme, "+"))) {
+    if (parser.at(.operator) and (std.mem.eql(u8, token.lexeme, "-") or std.mem.eql(u8, token.lexeme, "+") or std.mem.eql(u8, token.lexeme, "~"))) {
         parser.index += 1;
         const operand = try parseExpression(parser, module, 80, parseFormattedExpressionFn);
         if (std.mem.eql(u8, token.lexeme, "+")) return operand;
-        return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = .{ .unary = .{ .op = .negate, .operand = operand } } });
+        const uop: ast.UnaryOp = if (std.mem.eql(u8, token.lexeme, "~")) .bit_not else .negate;
+        return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = .{ .unary = .{ .op = uop, .operand = operand } } });
     }
     if (parser.word("not")) {
         parser.index += 1;
@@ -233,18 +248,41 @@ fn parseLambda(
     return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .lambda = .{ .params_first = first, .params_count = module.parameters.items.len - first, .body = body } } });
 }
 
+fn isAssignOp(lex: []const u8) bool {
+    return std.mem.eql(u8, lex, "=") or std.mem.eql(u8, lex, "+=") or std.mem.eql(u8, lex, "-=") or std.mem.eql(u8, lex, "*=") or std.mem.eql(u8, lex, "/=") or std.mem.eql(u8, lex, "%=");
+}
+
+fn compoundBinaryOp(lex: []const u8) ?ast.BinaryOp {
+    if (std.mem.eql(u8, lex, "+=")) return .add;
+    if (std.mem.eql(u8, lex, "-=")) return .subtract;
+    if (std.mem.eql(u8, lex, "*=")) return .multiply;
+    if (std.mem.eql(u8, lex, "/=")) return .divide;
+    if (std.mem.eql(u8, lex, "%=")) return .modulo;
+    return null;
+}
+
 fn parseNumberLiteral(lexeme: []const u8) !ast.Expr.Kind {
     var buf: [128]u8 = undefined;
     var len: usize = 0;
     var is_float = false;
+    const has_radix = lexeme.len >= 2 and lexeme[0] == '0' and (lexeme[1] == 'x' or lexeme[1] == 'X' or lexeme[1] == 'b' or lexeme[1] == 'B' or lexeme[1] == 'o' or lexeme[1] == 'O');
     for (lexeme) |ch| {
         if (ch == '_') continue;
-        if (ch == '.') is_float = true;
+        if (!has_radix and (ch == '.' or ch == 'e' or ch == 'E')) is_float = true;
         if (len >= buf.len) return error.InvalidNumber;
         buf[len] = ch;
         len += 1;
     }
     const clean = buf[0..len];
+    if (has_radix) {
+        const radix: u8 = switch (clean[1]) {
+            'x', 'X' => 16,
+            'b', 'B' => 2,
+            'o', 'O' => 8,
+            else => return error.InvalidNumber,
+        };
+        return .{ .integer = try std.fmt.parseInt(i64, clean[2..], radix) };
+    }
     if (is_float) return .{ .float = try std.fmt.parseFloat(f64, clean) };
     return .{ .integer = try std.fmt.parseInt(i64, clean, 10) };
 }

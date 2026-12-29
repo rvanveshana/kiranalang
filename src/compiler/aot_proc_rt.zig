@@ -9,13 +9,16 @@ const rt = @import("kirana_aot_rt.zig");
 const max_buffer_bytes: usize = 4 * 1024 * 1024;
 const compact_threshold: usize = 64 * 1024;
 
-var shared_io_inited: std.atomic.Value(bool) = .init(false);
+var shared_io_state: std.atomic.Value(u8) = .init(0); // 0=uninit, 1=initing, 2=ready
 var shared_threaded: std.Io.Threaded = undefined;
 
 pub fn ensureIo() std.Io {
-    if (!shared_io_inited.load(.acquire)) {
+    if (shared_io_state.load(.acquire) == 2) return shared_threaded.io();
+    if (shared_io_state.cmpxchgStrong(0, 1, .acq_rel, .acquire) == null) {
         shared_threaded = std.Io.Threaded.init(std.heap.smp_allocator, .{});
-        shared_io_inited.store(true, .release);
+        shared_io_state.store(2, .release);
+    } else {
+        while (shared_io_state.load(.acquire) != 2) std.atomic.spinLoopHint();
     }
     return shared_threaded.io();
 }

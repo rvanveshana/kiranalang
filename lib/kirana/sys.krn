@@ -1,0 +1,17 @@
+# kirana: language=en
+# kirana.sys — OS platform, architecture, CLI arguments, stdin, and exit utilities.
+
+def argv() -> list[str]:
+    return __kirana_sys_argv()
+
+def platform() -> str:
+    return __kirana_sys_platform()
+
+def arch() -> str:
+    return __kirana_sys_arch()
+
+def exit(code: int = 0):
+    return __kirana_sys_exit(code)
+
+def stdin_read_line() -> str:
+    return __kirana_sys_stdin_line()

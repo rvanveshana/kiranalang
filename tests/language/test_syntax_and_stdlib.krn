@@ -1,0 +1,150 @@
+import kirana.math as m
+import kirana.sys as sys
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
+from kirana.files import read_bytes, write_bytes, remove, stat
+from kirana.buffers import bytes_alloc, set, get, length
+from kirana.tasks import channel, send, try_receive, close
+
+suite = TestSuite("phase1_language")
+
+def test_literals_and_operators():
+    assert_eq(0xFF, 255)
+    assert_eq(0b1010_0101, 165)
+    assert_eq(0o755, 493)
+    assert_true(1.5e2 == 150.0)
+    assert_eq(7 // 2, 3)
+    assert_eq(-7 // 2, -4)
+    assert_eq(2 ** 10, 1024)
+    assert_eq(0xF0 & 0x3C, 0x30)
+    assert_eq(0xF0 | 0x0F, 0xFF)
+    assert_eq(0xFF ^ 0x0F, 0xF0)
+    assert_eq(1 << 8, 256)
+    assert_eq(256 >> 4, 16)
+    assert_eq(~0, -1)
+    x = 10
+    x += 5
+    x -= 3
+    x *= 2
+    x /= 4
+    x %= 4
+    assert_eq(x, 2)
+    a = none
+    assert_eq(a ?? 99, 99)
+    assert_eq(42 ?? 99, 42)
+    label = "big" if 10 > 5 else "small"
+    assert_eq(label, "big")
+
+def make_button(label: str = "OK", width: int = 120, enabled: bool = true, tag = none) -> str:
+    state = "on" if enabled else "off"
+    extra = tag ?? "none"
+    return f"{label}:{width}:{state}:{extra}"
+
+class Panel:
+    public def init(title: str = "Untitled", padding: int = 16, dark: bool = true):
+        self.title = title
+        self.padding = padding
+        self.dark = dark
+
+    public def describe(prefix: str = "[") -> str:
+        return f"{prefix}{self.title}:{self.padding}]"
+
+def test_expression_defaults_and_named_args():
+    assert_eq(make_button(), "OK:120:on:none")
+    assert_eq(make_button(width=200, label="Save", tag="primary"), "Save:200:on:primary")
+    assert_eq(make_button("Cancel", enabled=false), "Cancel:120:off:none")
+    p1 = Panel()
+    assert_eq(p1.describe(), "[Untitled:16]")
+    p2 = Panel(padding=24, title="Main")
+    assert_eq(p2.describe(prefix="<"), "<Main:24]")
+
+enum Status:
+    Idle
+    Running = 10
+    Done
+
+def classify(code: int) -> str:
+    res = ""
+    match code:
+        case Status.Idle:
+            res = "idle"
+        case Status.Running | 11:
+            res = "active"
+        case _:
+            res = "other"
+    return res
+
+def test_enum_match_and_unpacking():
+    assert_eq(Status.Idle, 0)
+    assert_eq(Status.Running, 10)
+    assert_eq(Status.Done, 11)
+    assert_eq(classify(Status.Idle), "idle")
+    assert_eq(classify(Status.Running), "active")
+    assert_eq(classify(Status.Done), "active")
+    assert_eq(classify(999), "other")
+
+    a, b, c = (10, 20, 30)
+    assert_eq(a + b + c, 60)
+
+    total = 0
+    for k, v in [(1, 10), (2, 20), (3, 30)]:
+        total += k * v
+    assert_eq(total, 140)
+
+def test_multi_except_and_assert():
+    assert 1 + 1 == 2
+    hit = ""
+    try:
+        x = 1 / 0
+    except ValueError:
+        hit = "val"
+    except ZeroDivisionError:
+        hit = "zero"
+    except Exception:
+        hit = "other"
+    assert_eq(hit, "zero")
+
+    def bad_assert():
+        assert false, "boom"
+    assert_raises(bad_assert)
+
+def test_module_namespaces_and_stdlib():
+    assert_eq(m.abs(-7), 7)
+    assert_eq(m.floor(3.9), 3)
+    assert_eq(m.ceil(3.1), 4)
+    assert_eq(m.round(3.6), 4)
+    assert_true(m.sqrt(16) == 4.0)
+    assert_true(m.cos(0) == 1.0)
+    r = m.random()
+    assert_true(r >= 0.0 and r < 1.0)
+    assert_true(sys.platform().length() > 0)
+    assert_true(sys.arch().length() > 0)
+
+    ch = channel(4)
+    assert_eq(try_receive(ch), none)
+    send(ch, 123)
+    assert_eq(try_receive(ch), 123)
+    assert_eq(try_receive(ch), none)
+    close(ch)
+
+    buf = bytes_alloc(4)
+    set(buf, 0, 0x89)
+    set(buf, 1, 0x50)
+    set(buf, 2, 0x4E)
+    set(buf, 3, 0x47)
+    written = write_bytes("_phase1_bin.tmp", buf)
+    assert_eq(written, 4)
+    st = stat("_phase1_bin.tmp")
+    assert_eq(st["size"], 4)
+    assert_true(st["is_file"])
+    loaded = read_bytes("_phase1_bin.tmp")
+    assert_eq(length(loaded), 4)
+    assert_eq(get(loaded, 0), 0x89)
+    assert_eq(get(loaded, 3), 0x47)
+    remove("_phase1_bin.tmp")
+
+suite.test("literals_and_operators", test_literals_and_operators)
+suite.test("expression_defaults_and_named_args", test_expression_defaults_and_named_args)
+suite.test("enum_match_and_unpacking", test_enum_match_and_unpacking)
+suite.test("multi_except_and_assert", test_multi_except_and_assert)
+suite.test("module_namespaces_and_stdlib", test_module_namespaces_and_stdlib)
+suite.finish()

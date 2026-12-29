@@ -33,12 +33,20 @@ pub const Linker = struct {
             const module_id = @backingInt(id);
             var names = std.StringHashMap([]const u8).init(self.allocator);
             defer names.deinit();
+            for (source.enum_variants.items) |ev| try self.declare(&names, module_id, ev.enum_name);
             for (source.parameters.items) |parameter| try self.declare(&names, module_id, parameter.name);
             for (source.statements.items) |statement| switch (statement.kind) {
                 .function => |function| try self.declare(&names, module_id, function.name),
                 .class_decl => |class| try self.declare(&names, module_id, class.name),
                 .control => |control| if (control.target) |target| try self.declare(&names, module_id, target),
-                .try_stmt => |value| if (value.except_binding) |binding| try self.declare(&names, module_id, binding),
+                .try_stmt => |value| {
+                    if (value.except_binding) |binding| try self.declare(&names, module_id, binding);
+                    if (value.except_clauses_count > 0) {
+                        for (source.except_clauses.items[value.except_clauses_first .. value.except_clauses_first + value.except_clauses_count]) |cl| {
+                            if (cl.binding) |b| try self.declare(&names, module_id, b);
+                        }
+                    }
+                },
                 .context => |context| if (context.binding) |binding| try self.declare(&names, module_id, binding),
                 else => {},
             };
@@ -51,6 +59,8 @@ pub const Linker = struct {
             while (name_iterator.next()) |entry| try locals.put(entry.key_ptr.*, entry.value_ptr.*);
             var imports = std.StringHashMap(void).init(self.allocator);
             defer imports.deinit();
+            var module_aliases = std.StringHashMap(usize).init(self.allocator);
+            defer module_aliases.deinit();
             var import_index: usize = 0;
             for (source.statements.items) |statement| if (statement.kind == .import) {
                 if (import_index >= loaded.imports.items.len) return error.InvalidModule;
@@ -58,18 +68,21 @@ pub const Linker = struct {
                 import_index += 1;
                 const declaration = statement.kind.import;
                 if (declaration.names_count == 0) {
-                    for (loader.graph.moduleExports(dependency)) |symbol| {
-                        if (symbol.visibility != .public) continue;
-                        if (imports.contains(symbol.name)) continue;
-                        try imports.put(symbol.name, {});
-                        try names.put(symbol.name, try self.qualify(@backingInt(dependency), symbol.name));
-                    }
+                    const ns_name = declaration.alias orelse blk: {
+                        if (std.mem.lastIndexOfScalar(u8, declaration.module, '.')) |dot| break :blk declaration.module[dot + 1 ..];
+                        break :blk declaration.module;
+                    };
+                    if (ns_name.len > 0) try module_aliases.put(ns_name, @backingInt(dependency));
                 } else {
-                    for (source.import_names.items[declaration.names_first .. declaration.names_first + declaration.names_count]) |name| {
-                        if (imports.contains(name)) return error.DuplicateDeclaration;
-                        for (loader.graph.moduleExports(id)) |symbol| if (std.mem.eql(u8, symbol.name, name)) return error.DuplicateDeclaration;
-                        try imports.put(name, {});
-                        try names.put(name, try self.qualify(@backingInt(dependency), name));
+                    for (source.import_names.items[declaration.names_first .. declaration.names_first + declaration.names_count], 0..) |name, offset| {
+                        const local_name = if (declaration.names_first + offset < source.import_aliases.items.len)
+                            (source.import_aliases.items[declaration.names_first + offset] orelse name)
+                        else
+                            name;
+                        if (imports.contains(local_name)) return error.DuplicateDeclaration;
+                        for (loader.graph.moduleExports(id)) |symbol| if (std.mem.eql(u8, symbol.name, local_name)) return error.DuplicateDeclaration;
+                        try imports.put(local_name, {});
+                        try names.put(local_name, try self.qualify(@backingInt(dependency), name));
                     }
                 }
             };
@@ -82,11 +95,25 @@ pub const Linker = struct {
                 .keyword = result.call_keywords.items.len,
                 .parameter = result.parameters.items.len,
                 .decorator = result.decorators.items.len,
+                .except_clause = result.except_clauses.items.len,
             };
             for (source.expressions.items) |original| {
                 var expression = original;
                 expression.language = loaded.language;
                 expression.span.source_id = @intCast(module_id);
+                // Rewrite module namespace accesses (`math.sqrt` / `m.sqrt`) to qualified `@m<dep>:sqrt`
+                if (expression.kind == .member) {
+                    const obj_expr = source.expressions.items[expression.kind.member.object];
+                    if (obj_expr.kind == .name and !shadowed(source, original.span, obj_expr.kind.name)) {
+                        if (module_aliases.get(obj_expr.kind.name)) |dep_id| {
+                            const field_name = expression.kind.member.name;
+                            const qual = try self.qualify(dep_id, field_name);
+                            expression.kind = .{ .name = qual };
+                            try result.expressions.append(self.allocator, expression);
+                            continue;
+                        }
+                    }
+                }
                 if (expression.kind == .name and shadowed(source, original.span, expression.kind.name)) {
                     expression.kind.name = renamed(&locals, expression.kind.name);
                 }
@@ -121,6 +148,7 @@ pub const Linker = struct {
             for (source.parameters.items) |original| {
                 var parameter = original;
                 parameter.name = renamed(&locals, parameter.name);
+                if (parameter.default_expr) |*def_id| def_id.* += offsets.expression;
                 if (parameter.annotation) |ann| {
                     const owned = try self.allocator.dupe(u8, ann);
                     errdefer self.allocator.free(owned);
@@ -129,6 +157,20 @@ pub const Linker = struct {
                 }
                 parameter.span.source_id = @intCast(module_id);
                 try result.parameters.append(self.allocator, parameter);
+            }
+            for (source.except_clauses.items) |original| {
+                var cl = original;
+                cl.first += offsets.statement;
+                if (cl.binding) |*b| b.* = renamed(&locals, b.*);
+                if (cl.match_expr) |*m| m.* += offsets.expression;
+                if (cl.exc_type) |*t| t.* = renamed(&names, t.*);
+                try result.except_clauses.append(self.allocator, cl);
+            }
+            for (source.enum_variants.items) |original| {
+                var ev = original;
+                ev.enum_name = renamed(&locals, ev.enum_name);
+                ev.value += offsets.expression;
+                try result.enum_variants.append(self.allocator, ev);
             }
             for (source.collection_items.items) |id_value| try result.collection_items.append(self.allocator, id_value + offsets.expression);
             for (source.format_args.items) |id_value| try result.format_args.append(self.allocator, id_value + offsets.expression);
@@ -145,7 +187,7 @@ pub const Linker = struct {
     }
 };
 
-const Offsets = struct { expression: u32, statement: usize, collection: usize, format: usize, argument: usize, keyword: usize, parameter: usize, decorator: usize };
+const Offsets = struct { expression: u32, statement: usize, collection: usize, format: usize, argument: usize, keyword: usize, parameter: usize, decorator: usize, except_clause: usize };
 fn renamed(names: *const std.StringHashMap([]const u8), name: []const u8) []const u8 {
     return names.get(name) orelse name;
 }
@@ -192,6 +234,11 @@ fn relocateExpression(expression: *ast.Expr, o: Offsets, names: *const std.Strin
             if (v.start) |*id| id.* += o.expression;
             if (v.end) |*id| id.* += o.expression;
         },
+        .ternary => |*v| {
+            v.cond += o.expression;
+            v.then_expr += o.expression;
+            v.else_expr += o.expression;
+        },
         else => {},
     }
 }
@@ -225,10 +272,11 @@ fn relocateStatement(statement: *ast.Stmt, o: Offsets, names: *const std.StringH
         .try_stmt => |*v| {
             v.body_first += o.statement;
             v.except_first += o.statement;
+            v.except_clauses_first += o.except_clause;
             v.finally_first += o.statement;
             if (v.except_binding) |*binding| binding.* = renamed(names, binding.*);
             if (v.except_match) |*id| id.* += o.expression;
-            if (v.except_type) |*name| name.* = renamed(names, name.*);
+            if (v.except_type) |*name| name.* = renamed(globals, name.*);
         },
         .context => |*v| {
             v.value += o.expression;

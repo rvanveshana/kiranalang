@@ -97,6 +97,15 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
             try chunk.emit(.{ .op = .wait });
         },
         .member => |member| {
+            if (@as(usize, member.object) < module.expressions.items.len and module.expressions.items[member.object].kind == .name) {
+                const ename = module.expressions.items[member.object].kind.name;
+                for (module.enum_variants.items) |ev| {
+                    if (std.mem.eql(u8, ev.enum_name, ename) and std.mem.eql(u8, ev.variant_name, member.name)) {
+                        try expression(Error, self, chunk, module, ev.value, names);
+                        return;
+                    }
+                }
+            }
             try expression(Error, self, chunk, module, member.object, names);
             const property = try chunk.addString(member.name);
             try chunk.emit(.{ .op = .get_property, .operand = @intCast(property) });
@@ -119,10 +128,26 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 }
             }
             try expression(Error, self, chunk, module, unary.operand, names);
+            if (unary.op == .bit_not) {
+                try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.op_bit_not)) * 256 + 1 });
+                return;
+            }
             try chunk.emit(.{ .op = switch (unary.op) {
                 .negate => .negate,
                 .not => .not,
+                .bit_not => unreachable,
             } });
+        },
+        .ternary => |t| {
+            try expression(Error, self, chunk, module, t.cond, names);
+            const jump_else = chunk.code.items.len;
+            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+            try expression(Error, self, chunk, module, t.then_expr, names);
+            const jump_done = chunk.code.items.len;
+            try chunk.emit(.{ .op = .jump, .operand = 0 });
+            chunk.code.items[jump_else].operand = @intCast(chunk.code.items.len);
+            try expression(Error, self, chunk, module, t.else_expr, names);
+            chunk.code.items[jump_done].operand = @intCast(chunk.code.items.len);
         },
         .binary => |binary| try @import("ast_binary.zig").lower(Error, self, chunk, module, binary, names, expression),
         .array => |value| try @import("ast_collections.zig").lower(Error, self, chunk, module, value.first, value.count, .make_array, names, expression),
@@ -136,8 +161,8 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
         },
         .slice => |slice| {
             try expression(Error, self, chunk, module, slice.object, names);
-            if (slice.start) |start| try expression(Error, self, chunk, module, start, names) else try chunk.emit(.{ .op = .constant, .operand = -1 });
-            if (slice.end) |end| try expression(Error, self, chunk, module, end, names) else try chunk.emit(.{ .op = .constant, .operand = -1 });
+            if (slice.start) |start| try expression(Error, self, chunk, module, start, names) else try chunk.emit(.{ .op = .none_value });
+            if (slice.end) |end| try expression(Error, self, chunk, module, end, names) else try chunk.emit(.{ .op = .none_value });
             try chunk.emit(.{ .op = .slice });
         },
         .call => |call| {
@@ -247,32 +272,8 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     try chunk.emit(.{ .op = .load_local, .operand = @intCast(slot) });
                     if (self.findAstFunction(module, name)) |function_index| {
                         const function_info = chunk.functions.items[function_index];
-                        if (function_info.varargs_index != null or function_info.kwargs_index != null) {
-                            const positional_count = call.arg_count -| call.keyword_count;
-                            if (positional_count < function_info.fixed_count) return error.InvalidFunction;
-                            const positional_args = module.call_args.items[call.first_arg .. call.first_arg + positional_count];
-                            for (positional_args[0..function_info.fixed_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                            if (function_info.varargs_index) |varargs_index| {
-                                if (varargs_index != function_info.fixed_count) return error.InvalidFunction;
-                                for (positional_args[function_info.fixed_count..]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                                try chunk.emit(.{ .op = .make_tuple, .operand = @intCast(positional_count - function_info.fixed_count) });
-                            } else if (positional_count != function_info.fixed_count) return error.InvalidFunction;
-                            if (function_info.kwargs_index) |kwargs_index| {
-                                if (kwargs_index != function_info.fixed_count + @intFromBool(function_info.varargs_index != null)) return error.InvalidFunction;
-                                const keyword_values = module.call_args.items[call.first_arg + positional_count .. call.first_arg + call.arg_count];
-                                if (call.keyword_first + call.keyword_count > module.call_keywords.items.len) return error.InvalidExpression;
-                                for (module.call_keywords.items[call.keyword_first .. call.keyword_first + call.keyword_count], keyword_values) |keyword, argument_id| {
-                                    const quoted = try self.allocator.alloc(u8, keyword.len + 2);
-                                    defer self.allocator.free(quoted);
-                                    quoted[0] = '"';
-                                    @memcpy(quoted[1 .. quoted.len - 1], keyword);
-                                    quoted[quoted.len - 1] = '"';
-                                    const key = try chunk.addString(quoted);
-                                    try chunk.emit(.{ .op = .make_string, .operand = @intCast(key) });
-                                    try expression(Error, self, chunk, module, argument_id, names);
-                                }
-                                try chunk.emit(.{ .op = .make_dict, .operand = @intCast(call.keyword_count) });
-                            } else if (call.keyword_count != 0) return error.UnexpectedKeywordArgument;
+                        if (canBindCall(self, module, function_index, function_info, call)) {
+                            try emitBoundArgs(Error, self, chunk, module, function_index, function_info, call, names);
                             try chunk.emit(.{ .op = .call_value, .operand = @intCast(function_info.arity) });
                             return;
                         }
@@ -289,41 +290,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 }
                 if (self.findAstFunction(module, name)) |function_index| {
                     const function_info = chunk.functions.items[function_index];
-                    const positional_count = call.arg_count -| call.keyword_count;
-                    if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnexpectedKeywordArgument;
-                    const fixed_count = function_info.fixed_count;
-                    if (positional_count > fixed_count and function_info.varargs_index == null) return error.ArgumentCountMismatch;
-                    const positional_args = module.call_args.items[call.first_arg .. call.first_arg + positional_count];
-                    const provided_fixed = @min(positional_count, fixed_count);
-                    for (positional_args[0..provided_fixed]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                    if (provided_fixed < fixed_count) {
-                        for (provided_fixed..fixed_count) |param_idx| {
-                            const default_val = function_info.defaults[param_idx] orelse return error.ArgumentCountMismatch;
-                            try chunk.emit(.{ .op = .constant, .operand = default_val });
-                        }
-                    }
-                    if (function_info.varargs_index) |varargs_index| {
-                        const extra_count = positional_count -| fixed_count;
-                        if (varargs_index != fixed_count) return error.InvalidFunction;
-                        for (positional_args[provided_fixed..]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                        try chunk.emit(.{ .op = .make_tuple, .operand = @intCast(extra_count) });
-                    }
-                    if (function_info.kwargs_index) |kwargs_index| {
-                        if (kwargs_index != fixed_count + @intFromBool(function_info.varargs_index != null)) return error.InvalidFunction;
-                        const keyword_values = module.call_args.items[call.first_arg + positional_count .. call.first_arg + call.arg_count];
-                        if (call.keyword_first + call.keyword_count > module.call_keywords.items.len) return error.InvalidExpression;
-                        for (module.call_keywords.items[call.keyword_first .. call.keyword_first + call.keyword_count], keyword_values) |keyword, argument_id| {
-                            const quoted = try self.allocator.alloc(u8, keyword.len + 2);
-                            defer self.allocator.free(quoted);
-                            quoted[0] = '"';
-                            @memcpy(quoted[1 .. quoted.len - 1], keyword);
-                            quoted[quoted.len - 1] = '"';
-                            const key = try chunk.addString(quoted);
-                            try chunk.emit(.{ .op = .make_string, .operand = @intCast(key) });
-                            try expression(Error, self, chunk, module, argument_id, names);
-                        }
-                        try chunk.emit(.{ .op = .make_dict, .operand = @intCast(call.keyword_count) });
-                    } else if (call.keyword_count != 0) return error.UnsupportedOperator;
+                    try emitBoundArgs(Error, self, chunk, module, function_index, function_info, call, names);
                     try chunk.emit(.{ .op = .call, .operand = @intCast(function_index) });
                     return;
                 }
@@ -343,9 +310,9 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     while (ctor_class) |cid| : (ctor_steps += 1) {
                         if (cid >= chunk.classes.items.len or ctor_steps > chunk.classes.items.len) break;
                         for (chunk.methods.items) |method| if (method.class_index == cid and (std.mem.eql(u8, method.name, "huttu") or std.mem.eql(u8, method.name, "init"))) {
-                            if (call.arg_count != chunk.functions.items[method.function_index].arity) return error.InvalidFunction;
+                            const init_info = chunk.functions.items[method.function_index];
                             try chunk.emit(.{ .op = .dup });
-                            for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                            try emitBoundArgs(Error, self, chunk, module, method.function_index, init_info, call, names);
                             try chunk.emit(.{ .op = .call_method, .operand = @intCast(method.function_index) });
                             try chunk.emit(.{ .op = .pop });
                             return;
@@ -360,37 +327,73 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 const member = module.expressions.items[call.callee].kind.member;
                 try expression(Error, self, chunk, module, member.object, names);
                 const method = member.name;
-                if (call.keyword_count == 0) {
-                    if (method_catalog.resolve(method, language, call.arg_count)) |method_index| {
-                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                        const info = method_catalog.methods[method_index];
-                        try chunk.emit(.{ .op = std.meta.stringToEnum(bytecode.OpCode, info.opcode) orelse return error.InvalidFunction, .operand = if (std.mem.eql(u8, info.opcode, "pop_collection")) @intCast(info.arguments) else 0 });
-                        if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
-                        return;
-                    }
-                }
                 var method_index: ?usize = null;
+                var public_method_index: ?usize = null;
                 var method_name_exists = false;
-                const positional_count = call.arg_count -| call.keyword_count;
+                var all_matching_private = true;
                 for (chunk.methods.items) |method_info| {
                     if (std.mem.eql(u8, method_info.name, method)) {
                         method_name_exists = true;
                         const fn_info = chunk.functions.items[method_info.function_index];
-                        if (canBindCall(fn_info, positional_count, call.keyword_count)) {
-                            method_index = method_info.function_index;
-                            break;
+                        if (canBindCall(self, module, method_info.function_index, fn_info, call)) {
+                            if (method_index == null) method_index = method_info.function_index;
+                            if (method_info.visibility != 1) {
+                                all_matching_private = false;
+                                if (public_method_index == null) public_method_index = method_info.function_index;
+                            }
                         }
                     }
                 }
-                if (method_index) |function_index| {
-                    for (chunk.methods.items) |info| if (info.function_index == function_index and info.visibility == 1 and helpers.findLocal(names.items, config.canonical_receiver_name) == null) return error.PrivateAccess;
-                    try emitBoundArgs(Error, self, chunk, module, chunk.functions.items[function_index], call, names);
+                const resolved_method = public_method_index orelse method_index;
+                const builtin_index = if (call.keyword_count == 0) method_catalog.resolve(method, language, call.arg_count) else null;
+
+                if (builtin_index) |b_idx| {
+                    const info = method_catalog.methods[b_idx];
+                    const b_op = std.meta.stringToEnum(bytecode.OpCode, info.opcode) orelse return error.InvalidFunction;
+                    const b_operand: i64 = if (std.mem.eql(u8, info.opcode, "pop_collection")) @intCast(info.arguments) else 0;
+                    if (resolved_method) |fn_idx| {
+                        // Dynamically dispatch to user class method if the runtime receiver defines it; otherwise run builtin.
+                        try chunk.emit(.{ .op = .dup });
+                        const quoted = try std.fmt.allocPrint(self.allocator, "\"{s}\"", .{method});
+                        defer self.allocator.free(quoted);
+                        const s_idx = try chunk.addString(quoted);
+                        try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+                        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+                        const jump_builtin = chunk.code.items.len;
+                        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+                        try emitBoundArgs(Error, self, chunk, module, fn_idx, chunk.functions.items[fn_idx], call, names);
+                        const object = module.expressions.items[member.object].kind;
+                        const is_super = object == .name and config.isSuperName(object.name);
+                        try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(fn_idx) });
+                        const jump_done = chunk.code.items.len;
+                        try chunk.emit(.{ .op = .jump, .operand = 0 });
+                        chunk.code.items[jump_builtin].operand = @intCast(chunk.code.items.len);
+                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                        try chunk.emit(.{ .op = b_op, .operand = b_operand });
+                        if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
+                        chunk.code.items[jump_done].operand = @intCast(chunk.code.items.len);
+                        return;
+                    }
+                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    try chunk.emit(.{ .op = b_op, .operand = b_operand });
+                    if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
+                    return;
+                }
+                if (resolved_method) |function_index| {
+                    if (all_matching_private and helpers.findLocal(names.items, config.canonical_receiver_name) == null) return error.PrivateAccess;
+                    try emitBoundArgs(Error, self, chunk, module, function_index, chunk.functions.items[function_index], call, names);
                     const object = module.expressions.items[member.object].kind;
                     const is_super = object == .name and config.isSuperName(object.name);
                     try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(function_index) });
                 } else if (method_name_exists) {
                     self.last_error_detail = method;
                     return error.ArgumentCountMismatch;
+                } else if (call.keyword_count == 0) {
+                    // Support calling callable values stored on object fields (e.g. `self.on_click(evt)`).
+                    const property = try chunk.addString(method);
+                    try chunk.emit(.{ .op = .get_property, .operand = @intCast(property) });
+                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    try chunk.emit(.{ .op = .call_value, .operand = @intCast(call.arg_count) });
                 } else {
                     self.last_error_detail = method;
                     return error.UnknownMethod;
@@ -407,30 +410,101 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
     }
 }
 
-fn canBindCall(fn_info: anytype, positional_count: usize, keyword_count: usize) bool {
-    if (keyword_count != 0 and fn_info.kwargs_index == null) return false;
+fn bareParamName(raw: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, raw, "@m")) {
+        if (std.mem.indexOfScalar(u8, raw, ':')) |colon| return raw[colon + 1 ..];
+    }
+    return raw;
+}
+
+fn paramDefaultExpr(self: anytype, module: *const ast.Module, function_index: usize, param_idx: usize) ?ast.ExprId {
+    if (function_index >= self.ast_state.function_statements.len) return null;
+    const stmt = module.statements.items[self.ast_state.function_statements[function_index]];
+    if (stmt.kind != .function) return null;
+    const fn_decl = stmt.kind.function;
+    if (param_idx >= fn_decl.params_count) return null;
+    return module.parameters.items[fn_decl.params_first + param_idx].default_expr;
+}
+
+fn canBindCall(self: anytype, module: *const ast.Module, function_index: usize, fn_info: anytype, call: anytype) bool {
+    const positional_count = call.arg_count -| call.keyword_count;
     const fixed_count = fn_info.fixed_count;
     if (positional_count > fixed_count and fn_info.varargs_index == null) return false;
-    if (positional_count < fixed_count) {
-        for (positional_count..fixed_count) |idx| {
-            if (fn_info.defaults[idx] == null) return false;
+    var bound: [64]bool = @splat(false);
+    const provided_fixed = @min(positional_count, fixed_count);
+    for (0..provided_fixed) |i| bound[i] = true;
+    if (call.keyword_count != 0) {
+        if (call.keyword_first + call.keyword_count > module.call_keywords.items.len) return false;
+        for (module.call_keywords.items[call.keyword_first .. call.keyword_first + call.keyword_count]) |kw| {
+            var matched: ?usize = null;
+            for (0..fixed_count) |pi| {
+                if (std.mem.eql(u8, bareParamName(fn_info.param_names[pi]), kw)) {
+                    matched = pi;
+                    break;
+                }
+            }
+            if (matched) |pi| {
+                if (bound[pi]) return false;
+                bound[pi] = true;
+            } else if (fn_info.kwargs_index == null) {
+                return false;
+            }
         }
+    }
+    for (0..fixed_count) |pi| {
+        if (!bound[pi] and fn_info.defaults[pi] == null and paramDefaultExpr(self, module, function_index, pi) == null) return false;
     }
     return true;
 }
 
-fn emitBoundArgs(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, function_info: anytype, call: anytype, names: *std.ArrayListUnmanaged([]const u8)) Error!void {
+fn emitBoundArgs(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, function_index: usize, function_info: anytype, call: anytype, names: *std.ArrayListUnmanaged([]const u8)) Error!void {
     const positional_count = call.arg_count -| call.keyword_count;
-    if (call.keyword_count != 0 and function_info.kwargs_index == null) return error.UnexpectedKeywordArgument;
     const fixed_count = function_info.fixed_count;
     if (positional_count > fixed_count and function_info.varargs_index == null) return error.ArgumentCountMismatch;
     const positional_args = module.call_args.items[call.first_arg .. call.first_arg + positional_count];
     const provided_fixed = @min(positional_count, fixed_count);
-    for (positional_args[0..provided_fixed]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-    if (provided_fixed < fixed_count) {
-        for (provided_fixed..fixed_count) |param_idx| {
-            const default_val = function_info.defaults[param_idx] orelse return error.ArgumentCountMismatch;
+
+    var slot_expr: [64]?ast.ExprId = @splat(null);
+    for (0..provided_fixed) |i| slot_expr[i] = positional_args[i];
+
+    var extra_kw_names: [64][]const u8 = undefined;
+    var extra_kw_vals: [64]ast.ExprId = undefined;
+    var extra_kw_count: usize = 0;
+
+    if (call.keyword_count != 0) {
+        if (call.keyword_first + call.keyword_count > module.call_keywords.items.len) return error.InvalidExpression;
+        const keyword_values = module.call_args.items[call.first_arg + positional_count .. call.first_arg + call.arg_count];
+        for (module.call_keywords.items[call.keyword_first .. call.keyword_first + call.keyword_count], keyword_values) |keyword, arg_id| {
+            var matched: ?usize = null;
+            for (0..fixed_count) |pi| {
+                if (std.mem.eql(u8, bareParamName(function_info.param_names[pi]), keyword)) {
+                    matched = pi;
+                    break;
+                }
+            }
+            if (matched) |pi| {
+                if (slot_expr[pi] != null) return error.UnexpectedKeywordArgument;
+                slot_expr[pi] = arg_id;
+            } else if (function_info.kwargs_index != null) {
+                if (extra_kw_count >= 64) return error.InvalidExpression;
+                extra_kw_names[extra_kw_count] = keyword;
+                extra_kw_vals[extra_kw_count] = arg_id;
+                extra_kw_count += 1;
+            } else {
+                return error.UnexpectedKeywordArgument;
+            }
+        }
+    }
+
+    for (0..fixed_count) |pi| {
+        if (slot_expr[pi]) |arg_id| {
+            try expression(Error, self, chunk, module, arg_id, names);
+        } else if (paramDefaultExpr(self, module, function_index, pi)) |def_id| {
+            try expression(Error, self, chunk, module, def_id, names);
+        } else if (function_info.defaults[pi]) |default_val| {
             try chunk.emit(.{ .op = .constant, .operand = default_val });
+        } else {
+            return error.ArgumentCountMismatch;
         }
     }
     if (function_info.varargs_index) |varargs_index| {
@@ -441,9 +515,8 @@ fn emitBoundArgs(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, mo
     }
     if (function_info.kwargs_index) |kwargs_index| {
         if (kwargs_index != fixed_count + @intFromBool(function_info.varargs_index != null)) return error.InvalidFunction;
-        const keyword_values = module.call_args.items[call.first_arg + positional_count .. call.first_arg + call.arg_count];
-        if (call.keyword_first + call.keyword_count > module.call_keywords.items.len) return error.InvalidExpression;
-        for (module.call_keywords.items[call.keyword_first .. call.keyword_first + call.keyword_count], keyword_values) |keyword, argument_id| {
+        for (0..extra_kw_count) |ki| {
+            const keyword = extra_kw_names[ki];
             const quoted = try self.allocator.alloc(u8, keyword.len + 2);
             defer self.allocator.free(quoted);
             quoted[0] = '"';
@@ -451,8 +524,8 @@ fn emitBoundArgs(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, mo
             quoted[quoted.len - 1] = '"';
             const key = try chunk.addString(quoted);
             try chunk.emit(.{ .op = .make_string, .operand = @intCast(key) });
-            try expression(Error, self, chunk, module, argument_id, names);
+            try expression(Error, self, chunk, module, extra_kw_vals[ki], names);
         }
-        try chunk.emit(.{ .op = .make_dict, .operand = @intCast(call.keyword_count) });
+        try chunk.emit(.{ .op = .make_dict, .operand = @intCast(extra_kw_count) });
     }
 }

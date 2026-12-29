@@ -1,0 +1,34 @@
+# FFI 64-bit opaque pointers, zero-copy buffer pointers, and callback trampoline tests.
+
+from kirana.ffi import ptr_null, ptr_is_null, ptr_release, buf_ptr, callback_trampoline, poll_event, CallbackRegistry
+from kirana.buffers import bytes_alloc, set
+
+# 1. Null pointer semantics
+null_p = ptr_null()
+assert ptr_is_null(null_p) == true
+assert null_p == 0
+
+# 2. Zero-copy ManagedBuffer pointer exposure & handle release
+raw = bytes_alloc(16)
+set(raw, 0, 65)
+set(raw, 1, 66)
+bp = buf_ptr(raw)
+assert ptr_is_null(bp) == false
+ptr_release(bp)
+
+# 3. C-ABI callback trampoline pointer & empty event queue check
+tramp = callback_trampoline()
+assert ptr_is_null(tramp) == false
+ptr_release(tramp)
+assert poll_event() == none
+
+# 4. CallbackRegistry registration & empty dispatch
+reg = CallbackRegistry()
+hits = 0
+def on_event(a: int, b: int):
+    hits = hits + a + b
+cid = reg.register(on_event)
+assert cid == 1
+assert reg.dispatch_all() == 0
+
+print("test_ffi_pointers_and_callbacks: 4 passed, 0 failed")

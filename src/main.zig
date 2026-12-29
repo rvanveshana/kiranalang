@@ -51,6 +51,8 @@ pub fn main(init: std.process.Init) !void {
     var out_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
+    var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
+    var lib_dirs: std.ArrayListUnmanaged([]const u8) = .empty;
     var host: []const u8 = "127.0.0.1";
     var port: u16 = 8080;
     var break_line: ?usize = null;
@@ -62,7 +64,21 @@ pub fn main(init: std.process.Init) !void {
         if (cli_diagnostics.LogLevel.parse(env_level)) |parsed| logger.level = parsed;
     } else |_| {}
     var profile = @import("profiling.zig").Profile{ .io = init.io };
+    var script_args: std.ArrayListUnmanaged([]const u8) = .empty;
+    var passthrough_args = false;
     while (args.next()) |argument| {
+        if (passthrough_args) {
+            try script_args.append(collector.allocator(), argument);
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--")) {
+            passthrough_args = true;
+            continue;
+        }
+        if (path != null and !std.mem.startsWith(u8, argument, "-")) {
+            try script_args.append(collector.allocator(), argument);
+            continue;
+        }
         if (std.mem.eql(u8, argument, "--help") or std.mem.eql(u8, argument, "-h")) {
             printHelp(init.io);
             return;
@@ -113,6 +129,18 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--shared")) {
             build_shared = true;
+        } else if (std.mem.eql(u8, argument, "--link") or std.mem.eql(u8, argument, "-l")) {
+            const lib_name = args.next() orelse {
+                std.debug.print("missing library name after {s}\n", .{argument});
+                std.process.exit(2);
+            };
+            try link_libs.append(collector.allocator(), lib_name);
+        } else if (std.mem.eql(u8, argument, "-L") or std.mem.eql(u8, argument, "--lib-dir")) {
+            const dir_name = args.next() orelse {
+                std.debug.print("missing directory after {s}\n", .{argument});
+                std.process.exit(2);
+            };
+            try lib_dirs.append(collector.allocator(), dir_name);
         } else if (std.mem.eql(u8, argument, "--break")) {
             const raw_line = args.next() orelse {
                 std.debug.print("missing line number after --break\n", .{});
@@ -357,13 +385,29 @@ pub fn main(init: std.process.Init) !void {
             std.process.exit(1);
         };
         const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
-        const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_rt.zig", .data = aot_zig.runtime_source });
-        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_rt.zig") catch {};
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_proc_rt.zig", .data = aot_zig.proc_runtime_source });
-        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_proc_rt.zig") catch {};
+        const build_nonce: u64 = @bitCast(@as(i64, @truncate(std.Io.Clock.now(.awake, init.io).nanoseconds)));
+        const tmp_root_base = init.minimal.environ.getAlloc(collector.allocator(), "TEMP") catch
+            (init.minimal.environ.getAlloc(collector.allocator(), "TMPDIR") catch
+                (init.minimal.environ.getAlloc(collector.allocator(), "TMP") catch "."));
+        const tmp_dir_path = try std.fs.path.join(collector.allocator(), &.{ tmp_root_base, try std.fmt.allocPrint(collector.allocator(), "kirana_aot_{x}", .{build_nonce}) });
+        try std.Io.Dir.cwd().createDirPath(init.io, tmp_dir_path);
+        defer std.Io.Dir.cwd().deleteTree(init.io, tmp_dir_path) catch {};
+        const rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_rt.zig" });
+        const ops_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ops_rt.zig" });
+        const json_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_json_rt.zig" });
+        const proc_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_proc_rt.zig" });
+        const net_http_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_net_http_rt.zig" });
+        const task_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_task_rt.zig" });
+        const ffi_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ffi_rt.zig" });
+        const tmp_zig = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem}) });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rt_path, .data = aot_zig.runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ops_rt_path, .data = aot_zig.ops_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = json_rt_path, .data = aot_zig.json_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = proc_rt_path, .data = aot_zig.proc_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = net_http_rt_path, .data = aot_zig.net_http_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = task_rt_path, .data = aot_zig.task_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ffi_rt_path, .data = aot_zig.ffi_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
-        defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
         const target_is_win = if (build_target) |t| std.mem.indexOf(u8, t, "windows") != null else (@import("builtin").os.tag == .windows);
         const target_is_mac = if (build_target) |t| std.mem.indexOf(u8, t, "macos") != null else (@import("builtin").os.tag == .macos);
         const default_bin = if (build_shared)
@@ -381,15 +425,22 @@ pub fn main(init: std.process.Init) !void {
             stem;
         const final_out = out_path orelse default_bin;
         const emit_arg = try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{final_out});
-        var child = if (build_shared) (if (build_target) |t|
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-lib", "-dynamic", "-OReleaseFast", "-target", t, emit_arg, tmp_zig } })
-        else
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-lib", "-dynamic", "-OReleaseFast", emit_arg, tmp_zig } })) else if (is_wasm_target)
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic", emit_arg, tmp_zig } })
-        else if (build_target) |t|
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", "-target", t, emit_arg, tmp_zig } })
-        else
-            try std.process.spawn(init.io, .{ .argv = &.{ "zig", "build-exe", "-OReleaseFast", emit_arg, tmp_zig } });
+        var zig_argv: std.ArrayListUnmanaged([]const u8) = .empty;
+        try zig_argv.append(collector.allocator(), "zig");
+        if (build_shared) {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-lib", "-dynamic", "-OReleaseFast" });
+            if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
+        } else if (is_wasm_target) {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic" });
+        } else {
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast" });
+            if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
+        }
+        try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });
+        if (link_libs.items.len > 0) try zig_argv.append(collector.allocator(), "-lc");
+        for (lib_dirs.items) |d| try zig_argv.appendSlice(collector.allocator(), &.{ "-L", d });
+        for (link_libs.items) |l| try zig_argv.append(collector.allocator(), try std.fmt.allocPrint(collector.allocator(), "-l{s}", .{l}));
+        var child = try std.process.spawn(init.io, .{ .argv = zig_argv.items });
         const term = try child.wait(init.io);
         if (term != .exited or term.exited != 0) {
             std.debug.print("AOT native compilation failed\n", .{});
@@ -415,6 +466,7 @@ pub fn main(init: std.process.Init) !void {
         var vm = try Vm.init(std.heap.smp_allocator);
         vm.host_io = init.io;
         vm.environ = init.minimal.environ;
+        vm.script_args = script_args.items;
         vm.metrics.enabled = profile.enabled;
         vm.collector.profile_io = if (profile.enabled) init.io else null;
         defer vm.deinit();
@@ -455,6 +507,7 @@ fn printHelp(io: std.Io) void {
         \\  build       Compile a module AOT to a native binary via Zig/LLVM (-o out)
         \\  test        Run a KiranaLang test suite (.krn)
         \\  debug       Launch interactive source-level debugger
+        \\  dap         Launch Debug Adapter Protocol server over stdio (VS Code)
         \\  serve       Serve a module over HTTP/1.1 (compile once, run per request)
         \\  cgi         Execute a module as a serverless CGI HTTP handler
         \\  trace       Disassemble, then execute a module
