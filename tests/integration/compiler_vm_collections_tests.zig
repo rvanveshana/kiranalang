@@ -203,7 +203,7 @@ test "classes create instances and dispatch methods" {
 }
 
 test "single inheritance is recorded in class bytecode metadata" {
-    const source = "roopa Parent:\n    kodu none\nroopa Child(Parent):\n    kodu none\n";
+    const source = "roopa Parent:\n    kodu shunya\nroopa Child(Parent):\n    kodu shunya\n";
     var chunk = try helpers.compileSource(source, .kn);
     defer chunk.deinit();
     try std.testing.expectEqual(@as(usize, 2), chunk.classes.items.len);
@@ -248,12 +248,12 @@ test "multi-level inheritance and nested object composition execute" {
         "    kriya category():\n" ++
         "        kodu 3\n" ++
         "roopa Enterprise(Premium):\n" ++
-        "    kriya huttu(value: int):\n" ++
+        "    kriya __init__(value: int):\n" ++
         "        tanna.value = value\n" ++
         "    kriya category():\n" ++
         "        kodu 4\n" ++
         "roopa Invoice:\n" ++
-        "    kriya huttu(account):\n" ++
+        "    kriya __init__(account):\n" ++
         "        tanna.account = account\n" ++
         "    kriya category():\n" ++
         "        kodu tanna.account.category()\n" ++
@@ -264,22 +264,22 @@ test "multi-level inheritance and nested object composition execute" {
 }
 
 test "private methods cannot be called from external code" {
-    const source = "roopa Secret:\n    swanta kriya hidden():\n        kodu 1\nsecret = Secret()\nsecret.hidden()\n";
+    const source = "roopa Secret:\n    kriya _hidden():\n        kodu 1\nsecret = Secret()\nsecret._hidden()\n";
     try std.testing.expectError(error.PrivateAccess, helpers.compileSource(source, .kn));
 }
 
-test "protected methods reject unrelated external callers at runtime" {
-    const source = "roopa Secret:\n    vansha kriya guarded():\n        kodu 3\nsecret = Secret()\nsecret.guarded()\n";
-    try std.testing.expectError(error.InvalidFunction, helpers.run(source, .kn));
+test "private methods reject unrelated external callers" {
+    const source = "roopa Secret:\n    kriya _guarded():\n        kodu 3\nsecret = Secret()\nsecret._guarded()\n";
+    try std.testing.expectError(error.PrivateAccess, helpers.compileSource(source, .kn));
 }
 
-test "protected methods are callable from descendant methods" {
-    const source = "roopa Parent:\n    vansha kriya guarded():\n        kodu 8\nroopa Child(Parent):\n    kriya expose():\n        kodu tanna.guarded()\nchild = Child()\nchild.expose()\n";
+test "private methods are callable from descendant methods" {
+    const source = "roopa Parent:\n    kriya _guarded():\n        kodu 8\nroopa Child(Parent):\n    kriya expose():\n        kodu tanna._guarded()\nchild = Child()\nchild.expose()\n";
     try std.testing.expectEqual(@as(i64, 8), try helpers.run(source, .kn));
 }
 
 test "constructors initialize instance properties through tanna" {
-    const source = "roopa Box:\n    kriya huttu(value: int):\n        tanna.value = value\n    kriya read():\n        kodu tanna.value\n\nbox = Box(42)\nbox.read()\n";
+    const source = "roopa Box:\n    kriya __init__(value: int):\n        tanna.value = value\n    kriya read():\n        kodu tanna.value\n\nbox = Box(42)\nbox.read()\n";
     try std.testing.expectEqual(@as(i64, 42), try helpers.run(source, .kn));
 }
 

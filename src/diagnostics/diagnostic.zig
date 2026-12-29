@@ -120,7 +120,9 @@ pub fn renderHuman(allocator: std.mem.Allocator, source_name: []const u8, source
         }
     }
 
-    if (hasPythonErrorPrefix(diagnostic.message)) {
+    if (diagnostic.severity == .warning) {
+        try appendFmt(&out, allocator, "Warning[{s}]: {s}\n", .{ diagnostic.code, diagnostic.message });
+    } else if (hasPythonErrorPrefix(diagnostic.message)) {
         try appendFmt(&out, allocator, "{s}\n", .{diagnostic.message});
     } else {
         try appendFmt(&out, allocator, "{s}: {s}\n", .{ defaultErrorTypeForCode(diagnostic.code), diagnostic.message });

@@ -154,7 +154,8 @@ pub const Loader = struct {
                             present = true;
                             break;
                         };
-                        if (!present) try self.graph.exportSymbol(id, assignment.name, .public);
+                        const assign_vis: resolver.Visibility = if (config.isPrivateName(assignment.name)) .private else .public;
+                        if (!present) try self.graph.exportSymbol(id, assignment.name, assign_vis);
                     }
                 }
             },
@@ -200,8 +201,7 @@ pub const Loader = struct {
     fn resolverVisibility(visibility: ast.Visibility) resolver.Visibility {
         return switch (visibility) {
             .public => .public,
-            .internal => .internal,
-            .private, .protected => .private,
+            .private => .private,
         };
     }
 

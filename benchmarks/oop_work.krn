@@ -1,12 +1,12 @@
 # kirana: language=en
 class Base:
-    public def init(v: int):
-        tanna.v = v
-    public def compute():
-        return tanna.v * 2
+    def __init__(v: int):
+        self.v = v
+    def compute():
+        return self.v * 2
 
 class Child(Base):
-    public def compute():
+    def compute():
         return super.compute() + 1
 
 total = 0

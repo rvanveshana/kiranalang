@@ -13,24 +13,24 @@ const runAst = helpers.runAst;
 
 test "public host failures enter catch handlers across function calls" {
     const source =
-        "function receive(ch):\n    return __kirana_receive_for(ch, 0)\n" ++
+        "def receive(ch):\n    return __kirana_receive_for(ch, 0)\n" ++
         "ch = __kirana_channel(1)\nresult = 0\ntry:\n    receive(ch)\nexcept:\n    result = 7\nresult\n";
     try std.testing.expectEqual(@as(i64, 7), try helpers.run(source, .en));
 }
 
-test "spawn copies closure cells and transfers a rich raised collection" {
-    const closure = "factor = 3\nscale = function(value: int) => value * factor\ntask = spawn scale(3)\nwait task\n";
+test "async copies closure cells and transfers a rich raised collection" {
+    const closure = "factor = 3\nscale = lambda value: value * factor\ntask = async scale(3)\nawait task\n";
     try std.testing.expectEqual(@as(i64, 9), try helpers.run(closure, .en));
     const exception =
-        "function fail():\n    raise [7, \"ಕನ್ನಡ\"]\n" ++
-        "task = spawn fail()\nresult = 0\ntry:\n    wait task\nexcept value:\n    result = value[0]\nresult\n";
+        "def fail():\n    raise [7, \"ಕನ್ನಡ\"]\n" ++
+        "task = async fail()\nresult = 0\ntry:\n    await task\nexcept value:\n    result = value[0]\nresult\n";
     try std.testing.expectEqual(@as(i64, 7), try helpers.run(exception, .en));
 }
 
 test "single worker cancellation runs cleanup and channel waits release workers" {
     const source =
-        "function work(ch):\n    try:\n        __kirana_send(ch, 1)\n        sleep(60000)\n    except:\n        value = 0\n    finally:\n        __kirana_send(ch, 7)\n    return 9\n" ++
-        "ch = __kirana_channel(1)\ntask = spawn work(ch)\n__kirana_receive(ch)\n__kirana_task_cancel(task)\n__kirana_receive_for(ch, 5000) + wait task\n";
+        "def work(ch):\n    try:\n        __kirana_send(ch, 1)\n        sleep(60000)\n    except:\n        value = 0\n    finally:\n        __kirana_send(ch, 7)\n    return 9\n" ++
+        "ch = __kirana_channel(1)\ntask = async work(ch)\n__kirana_receive(ch)\n__kirana_task_cancel(task)\n__kirana_receive_for(ch, 5000) + await task\n";
     var chunk = try helpers.compileSource(source, .en);
     defer chunk.deinit();
     var vm = try vm_mod.Vm.init(std.testing.allocator);
@@ -41,9 +41,9 @@ test "single worker cancellation runs cleanup and channel waits release workers"
 
 test "failed task cancels parked descendants before propagating its error" {
     const source =
-        "function sleep_long():\n    sleep(60000)\n" ++
-        "function fail():\n    child = spawn sleep_long()\n    raise [7]\n" ++
-        "task = spawn fail()\nresult = 0\ntry:\n    __kirana_wait_for(task, 5000)\nexcept value:\n    result = value[0]\nresult\n";
+        "def sleep_long():\n    sleep(60000)\n" ++
+        "def fail():\n    child = async sleep_long()\n    raise [7]\n" ++
+        "task = async fail()\nresult = 0\ntry:\n    __kirana_wait_for(task, 5000)\nexcept value:\n    result = value[0]\nresult\n";
     var chunk = try helpers.compileSource(source, .en);
     defer chunk.deinit();
     var vm = try vm_mod.Vm.init(std.testing.allocator);
@@ -72,11 +72,11 @@ test "string indexing returns UTF-8 code points" {
 }
 
 test "capture-free anonymous functions are executable values" {
-    try std.testing.expectEqual(@as(i64, 8), try helpers.run("double = kriya(value: int) => value * 2\ndouble(4)\n", .kn));
+    try std.testing.expectEqual(@as(i64, 8), try helpers.run("double = lambda value: value * 2\ndouble(4)\n", .kn));
 }
 
 test "anonymous functions capture heap-backed environments" {
-    try std.testing.expectEqual(@as(i64, 9), try helpers.run("factor = 3\nscale = kriya(value: int) => value * factor\nscale(3)\n", .kn));
+    try std.testing.expectEqual(@as(i64, 9), try helpers.run("factor = 3\nscale = lambda value: value * factor\nscale(3)\n", .kn));
 }
 
 test "nested named functions capture enclosing parameters" {

@@ -3,7 +3,7 @@
 # short-circuit logic, higher-order closures, and recursion.
 
 def make_linear(m: int, b: int):
-    return fn(x: int) => m * x + b
+    return lambda x: m * x + b
 
 def ackermann(m: int, n: int):
     if m == 0:

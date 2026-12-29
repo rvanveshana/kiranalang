@@ -220,53 +220,38 @@ fn findZeroArityMethod(chunk: *const bytecode.Chunk, name: []const u8) ?usize {
 }
 
 fn emitContextEnter(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
-    const enter_names = [_][]const u8{ "enter", "__enter__" };
     const config = @import("kirana_config");
-    var done_jumps: [2]usize = undefined;
-    var done_count: usize = 0;
-    for (enter_names) |mname| {
-        if (findZeroArityMethod(chunk, mname)) |fn_idx| {
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-            const quoted = if (std.mem.eql(u8, mname, "enter")) "\"enter\"" else "\"__enter__\"";
-            const s_idx = try chunk.addString(quoted);
-            try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
-            try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
-            const skip = chunk.code.items.len;
-            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-            try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
-            done_jumps[done_count] = chunk.code.items.len;
-            done_count += 1;
-            try chunk.emit(.{ .op = .jump, .operand = 0 });
-            chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
-        }
+    if (findZeroArityMethod(chunk, "__enter__")) |fn_idx| {
+        try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+        const s_idx = try chunk.addString("\"__enter__\"");
+        try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+        const skip = chunk.code.items.len;
+        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+        try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+        try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
+        const done = chunk.code.items.len;
+        try chunk.emit(.{ .op = .jump, .operand = 0 });
+        chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
+        try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+        chunk.code.items[done].operand = @intCast(chunk.code.items.len);
+        return;
     }
     try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-    for (done_jumps[0..done_count]) |j| chunk.code.items[j].operand = @intCast(chunk.code.items.len);
 }
 
 pub fn emitContextExit(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
-    const exit_names = [_][]const u8{ "exit", "__exit__", "close" };
     const config = @import("kirana_config");
-    var done_jumps: [3]usize = undefined;
-    var done_count: usize = 0;
-    for (exit_names) |mname| {
-        if (findZeroArityMethod(chunk, mname)) |fn_idx| {
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-            const quoted = if (std.mem.eql(u8, mname, "exit")) "\"exit\"" else if (std.mem.eql(u8, mname, "__exit__")) "\"__exit__\"" else "\"close\"";
-            const s_idx = try chunk.addString(quoted);
-            try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
-            try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
-            const skip = chunk.code.items.len;
-            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-            try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
-            try chunk.emit(.{ .op = .pop });
-            done_jumps[done_count] = chunk.code.items.len;
-            done_count += 1;
-            try chunk.emit(.{ .op = .jump, .operand = 0 });
-            chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
-        }
+    if (findZeroArityMethod(chunk, "__exit__")) |fn_idx| {
+        try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+        const s_idx = try chunk.addString("\"__exit__\"");
+        try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+        const skip = chunk.code.items.len;
+        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+        try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+        try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
+        try chunk.emit(.{ .op = .pop });
+        chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
     }
-    for (done_jumps[0..done_count]) |j| chunk.code.items[j].operand = @intCast(chunk.code.items.len);
 }

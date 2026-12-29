@@ -94,8 +94,7 @@ pub fn callMethod(self: anytype, chunk: anytype, operand: i64, ip: *usize) !void
         break;
     };
     const caller = self.frames[self.frame_top].owner_class;
-    if (method_visibility == 1 and caller != declaring_class) return error.InvalidFunction;
-    if (method_visibility == 2 and !bytecode.canAccessProtected(chunk.classes.items, declaring_class orelse return error.InvalidFunction, caller)) return error.InvalidFunction;
+    if (method_visibility == 1 and !bytecode.canAccessProtected(chunk.classes.items, declaring_class orelse return error.InvalidFunction, caller)) return error.InvalidFunction;
     function = &chunk.functions.items[resolved];
     self.frame_top += 1;
     self.frames[self.frame_top] = .{ .return_ip = ip.*, .base = base, .owner_class = declaring_class orelse return error.InvalidFunction, .function_index = resolved };

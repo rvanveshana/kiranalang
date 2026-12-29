@@ -323,14 +323,20 @@ pub fn main(init: std.process.Init) !void {
         profile.end(.link);
     }
     profile.begin();
-    var pipeline = Pipeline{ .allocator = collector.allocator(), .profile_io = if (profile.enabled) init.io else null };
+    var pipeline = Pipeline{ .allocator = collector.allocator(), .profile_io = if (profile.enabled) init.io else null, .capture_warnings = true };
+    defer pipeline.deinit();
     var chunk = pipeline.compile(if (linked) |*value| value else &module) catch |err| {
         const location = pipeline.last_location;
         const origin = source_manager.get(@fromBackingInt(@intCast(location.source_id))) orelse managed_source;
-        cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-COMPILE-001", cli_diagnostics.compilerErrorMessage(err), cli_diagnostics.compilerErrorHint(err), location);
+        cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, origin.name, origin.text, "KIRANA-COMPILE-001", pipeline.lastMessage() orelse cli_diagnostics.compilerErrorMessage(err), pipeline.lastNote() orelse cli_diagnostics.compilerErrorHint(err), location);
         std.process.exit(1);
     };
     defer chunk.deinit();
+    for (pipeline.warnings.items) |w| {
+        const w_loc = @import("kirana_bytecode").SourceLocation{ .source_id = w.span.source_id, .start_offset = w.span.start_offset, .end_offset = w.span.end_offset, .line = w.span.line, .column = w.span.column };
+        const w_origin = source_manager.get(@fromBackingInt(@intCast(w.span.source_id))) orelse managed_source;
+        cli_diagnostics.printWarningWithNote(collector.allocator(), diagnostic_format, w_origin.name, w_origin.text, w.code, w.message, w.note, w_loc);
+    }
     profile.end(.compile);
     logger.log(.debug, "compile", "emitted {d} bytecode instructions ({d} functions)", .{ chunk.code.items.len, chunk.functions.items.len });
     if (std.mem.eql(u8, active_mode, "check")) {
@@ -478,6 +484,8 @@ pub fn main(init: std.process.Init) !void {
             const origin = source_manager.get(@fromBackingInt(@intCast(location.source_id))) orelse managed_source;
             const primary_msg = if (err == error.RaisedException and !vm.last_exception.isNil())
                 exception_diagnostics.formatRaised(&exception_message_buffer, vm, vm.last_exception)
+            else if (vm.errorDetail()) |detail|
+                detail
             else
                 exception_diagnostics.formatMessage(&exception_message_buffer, err);
             const hint = if (err == error.RaisedException) "handle this exception with try/except (nodu/tappu) or inspect the traceback above" else cli_diagnostics.runtimeErrorHint(err);

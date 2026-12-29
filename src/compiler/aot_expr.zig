@@ -572,7 +572,7 @@ fn findClassInitParams(module: *const ast.Module, class_name: []const u8) ?[]con
                 if (module.statements.items[i].kind == .function) {
                     const m = module.statements.items[i].kind.function;
                     const mn = m.method_name orelse m.name;
-                    if (std.mem.eql(u8, mn, "init") or std.mem.eql(u8, mn, "huttu")) {
+                    if (std.mem.eql(u8, mn, "__init__")) {
                         return module.parameters.items[m.params_first .. m.params_first + m.params_count];
                     }
                 }

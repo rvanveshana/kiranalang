@@ -21,8 +21,64 @@ fn Context(comptime Analyzer: type) type {
         functions: std.ArrayListUnmanaged(struct { symbol: symbols.SymbolId, statement: usize }) = .empty,
         const Self = @This();
 
+        fn stripRootModulePrefix(name: []const u8) ?[]const u8 {
+            if (std.mem.startsWith(u8, name, "@m")) {
+                if (!std.mem.startsWith(u8, name, "@m0:")) return null;
+                return name["@m0:".len..];
+            }
+            return name;
+        }
+
+        fn warnIfBuiltinShadowed(self: *Self, lang: ?config.SourceLanguage, kind: []const u8, name: []const u8, span: ast.Span) void {
+            if (span.source_id != 0) return;
+            const bare = stripRootModulePrefix(name) orelse return;
+            if (!config.isShadowableBuiltin(lang orelse self.module.language, bare)) return;
+            self.analyzer.addWarningFmt(
+                "KIRANA-W001",
+                span,
+                "{s} '{s}' shadows built-in '{s}'",
+                .{ kind, bare, bare },
+                "rename '{s}' so built-in '{s}' remains usable in this scope",
+                .{ bare, bare },
+            );
+        }
+
+        fn findClosestSymbol(self: *Self, scope: symbols.ScopeId, target: []const u8) ?[]const u8 {
+            if (target.len == 0 or target.len > 48) return null;
+            var best: ?[]const u8 = null;
+            var best_dist: usize = 3; // accept edit distance 1..2
+            var cur: ?symbols.ScopeId = scope;
+            while (cur) |sid| {
+                const sc = self.analyzer.symbols.scopes.items[@backingInt(sid)];
+                for (sc.symbols.items) |sym| {
+                    const bare = stripModuleAny(sym.name);
+                    if (bare.len == 0 or std.mem.startsWith(u8, bare, "__")) continue;
+                    const d = editDistance(target, bare);
+                    if (d > 0 and d < best_dist) {
+                        best_dist = d;
+                        best = bare;
+                    }
+                }
+                cur = sc.parent;
+            }
+            for (config.core_builtins) |b| {
+                const cand = switch (self.module.language) {
+                    .en => b.english,
+                    .kn => b.kanglish,
+                    .knu => b.kannada,
+                };
+                const d = editDistance(target, cand);
+                if (d > 0 and d < best_dist) {
+                    best_dist = d;
+                    best = cand;
+                }
+            }
+            return best;
+        }
+
         fn declare(self: *Self, scope: symbols.ScopeId, name: []const u8, ty: types.Type) Error!symbols.SymbolId {
-            return self.analyzer.symbols.declare(scope, name, ty, .internal);
+            const vis: symbols.Visibility = if (config.isPrivateName(name)) .private else .public;
+            return self.analyzer.symbols.declare(scope, name, ty, vis);
         }
 
         fn resolveClassType(self: *Self, scope: symbols.ScopeId, base: []const u8) bool {
@@ -52,10 +108,14 @@ fn Context(comptime Analyzer: type) type {
             while (parts.next()) |part| {
                 any_part = true;
                 const p = std.mem.trim(u8, part, " \t");
-                if (p.len == 0) return error.UnknownType;
+                if (p.len == 0) {
+                    self.analyzer.setErrorFmt(self.analyzer.last_span orelse .{ .first = 0, .last = 0, .line = 1 }, "TypeError: empty type in union annotation '{s}'", .{raw}, "remove stray '|' from the type annotation");
+                    return error.UnknownType;
+                }
                 if (types.isValid(types.fromName(p))) continue;
                 const base = types.baseTypeName(p);
                 if (self.resolveClassType(scope, base)) continue;
+                self.analyzer.setErrorFmt(self.analyzer.last_span orelse .{ .first = 0, .last = 0, .line = 1 }, "TypeError: unknown type annotation '{s}'", .{p}, "use a built-in type (int, float, str, bool, list, tuple, set, dict, any, none) or a declared class");
                 return error.UnknownType;
             }
             return if (any_part) dynamic else error.UnknownType;
@@ -83,10 +143,12 @@ fn Context(comptime Analyzer: type) type {
                 self.analyzer.last_span = statement.span;
                 switch (statement.kind) {
                     .function => |function| {
+                        self.warnIfBuiltinShadowed(statement.language, "function", function.name, statement.span);
                         const symbol = try self.declare(scope, function.name, .{ .kind = .function, .name = "function" });
                         try self.functions.append(self.analyzer.allocator, .{ .symbol = symbol, .statement = index });
                     },
                     .class_decl => |class| {
+                        self.warnIfBuiltinShadowed(statement.language, "class", class.name, statement.span);
                         _ = try self.declare(scope, class.name, dynamic);
                     },
                     else => {},
@@ -104,15 +166,25 @@ fn Context(comptime Analyzer: type) type {
                     .function => |function| {
                         try self.analyzeDecorators(scope, function.decorators_first, function.decorators_count);
                         const child = try self.analyzer.symbols.pushScope(scope);
-                        if (function.method_name != null or isMethod(self.module, index)) {
+                        const is_cls_method = function.method_name != null or isMethod(self.module, index);
+                        if (is_cls_method) {
                             for (config.receiver_names) |receiver_name| try self.bindVariable(child, receiver_name, dynamic);
                         }
                         for (self.module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
                             self.analyzer.last_span = parameter.span;
+                            const bare_p = stripModuleAny(parameter.name);
+                            if (is_cls_method and config.isReceiverName(bare_p)) {
+                                self.analyzer.setErrorFmtWithNoteFmt(parameter.span, "SyntaxError: '{s}' is passed implicitly to class methods", .{bare_p}, "remove '{s}' from the parameter list — use '{s}.field' directly in the method body", .{ bare_p, bare_p });
+                                return error.DuplicateDeclaration;
+                            }
+                            self.warnIfBuiltinShadowed(statement.language, "parameter", parameter.name, parameter.span);
                             const param_ty = try self.annotation(scope, parameter.annotation);
                             if (parameter.default_expr) |def_id| {
                                 const def_ty = try self.expression(scope, def_id);
-                                if (!types.assignable(def_ty, param_ty)) return error.TypeMismatch;
+                                if (!types.assignable(def_ty, param_ty)) {
+                                    self.analyzer.setErrorFmt(parameter.span, "TypeError: default value for parameter '{s}' has type '{s}', expected '{s}'", .{ stripModuleAny(parameter.name), def_ty.name, param_ty.name }, "change the default value or update the parameter type annotation");
+                                    return error.TypeMismatch;
+                                }
                             }
                             _ = try self.declare(child, parameter.name, param_ty);
                         }
@@ -121,13 +193,19 @@ fn Context(comptime Analyzer: type) type {
                     },
                     .class_decl => |class| {
                         try self.analyzeDecorators(scope, class.decorators_first, class.decorators_count);
-                        if (class.base) |base| if (self.analyzer.symbols.resolve(scope, base) == null and !std.mem.eql(u8, base, "Exception") and !std.mem.eql(u8, base, "BaseException")) return error.UnknownBaseClass;
+                        if (class.base) |base| if (self.analyzer.symbols.resolve(scope, base) == null and !std.mem.eql(u8, base, "Exception") and !std.mem.eql(u8, base, "BaseException")) {
+                            self.analyzer.setErrorFmtWithNoteFmt(statement.span, "NameError: base class '{s}' is not defined", .{stripModuleAny(base)}, "define class '{s}' before inheriting from it, or inherit from 'Exception'", .{stripModuleAny(base)});
+                            return error.UnknownBaseClass;
+                        };
                         const child = try self.analyzer.symbols.pushScope(scope);
                         try self.suite(child, class.body_first, class.body_count, null);
                     },
                     .return_stmt => |value| {
                         const actual = if (value) |id| try self.expression(scope, id) else types.fromName("none");
-                        if (return_type) |expected| if (!types.assignable(actual, expected)) return error.TypeMismatch;
+                        if (return_type) |expected| if (!types.assignable(actual, expected)) {
+                            self.analyzer.setErrorFmt(statement.span, "TypeError: return value has type '{s}', expected '{s}'", .{ actual.name, expected.name }, "return a value matching the function's '->' return type annotation");
+                            return error.TypeMismatch;
+                        };
                     },
                     .yield_stmt, .raise_stmt => |value| {
                         if (value) |id| _ = try self.expression(scope, id);
@@ -135,7 +213,10 @@ fn Context(comptime Analyzer: type) type {
                     .control => |control| {
                         if (control.condition) |id| _ = try self.expression(scope, id);
                         if (control.iterable) |id| _ = try self.expression(scope, id);
-                        if (control.target) |target| try self.bindVariable(scope, target, dynamic);
+                        if (control.target) |target| {
+                            self.warnIfBuiltinShadowed(statement.language, "loop variable", target, statement.span);
+                            try self.bindVariable(scope, target, dynamic);
+                        }
                         try self.suite(scope, control.body_first, control.body_count, return_type);
                         try self.suite(scope, control.else_first, control.else_count, return_type);
                     },
@@ -197,6 +278,12 @@ fn Context(comptime Analyzer: type) type {
                         break :blk symbol.type;
                     }
                     if (builtin(name)) break :blk dynamic;
+                    const bare = stripModuleAny(name);
+                    if (self.findClosestSymbol(scope, bare)) |suggestion| {
+                        self.analyzer.setErrorFmtWithNoteFmt(expr.span, "NameError: name '{s}' is not defined", .{bare}, "did you mean '{s}'?", .{suggestion});
+                    } else {
+                        self.analyzer.setErrorFmt(expr.span, "NameError: name '{s}' is not defined", .{bare}, "define it before use or import it from a module");
+                    }
                     return error.InvalidName;
                 },
                 .assignment => |value| blk: {
@@ -205,7 +292,10 @@ fn Context(comptime Analyzer: type) type {
                     if (value.array_type) {
                         try self.analyzer.validateTypedArray(self.module, value.value, value.annotation orelse "dynamic");
                     } else {
-                        if (!types.assignable(actual, expected)) return error.TypeMismatch;
+                        if (!types.assignable(actual, expected)) {
+                            self.analyzer.setErrorFmt(expr.span, "TypeError: cannot assign '{s}' to '{s}' (expected '{s}')", .{ actual.name, stripModuleAny(value.name), expected.name }, "convert the value or update the type annotation");
+                            return error.TypeMismatch;
+                        }
                         if (value.annotation) |ann| {
                             try self.validateGenericAnnotation(scope, value.value, ann);
                         }
@@ -213,9 +303,11 @@ fn Context(comptime Analyzer: type) type {
                     if (value.target) |target| {
                         _ = try self.expression(scope, target);
                     } else {
+                        self.warnIfBuiltinShadowed(expr.language, "variable", value.name, expr.span);
                         if (value.annotation == null) {
                             if (self.analyzer.symbols.resolve(scope, value.name)) |existing| {
                                 if (existing.type.kind != .dynamic and existing.type.kind != .function and !types.assignable(actual, existing.type)) {
+                                    self.analyzer.setErrorFmt(expr.span, "TypeError: cannot reassign '{s}' to variable '{s}' (declared as '{s}')", .{ actual.name, stripModuleAny(value.name), existing.type.name }, "keep the assigned value consistent with its declared type");
                                     return error.TypeMismatch;
                                 }
                             }
@@ -262,7 +354,11 @@ fn Context(comptime Analyzer: type) type {
                             if (arg_index < positional_count) {
                                 if (arg_index < function.params_count) {
                                     const parameter = self.module.parameters.items[function.params_first + arg_index];
-                                    if (parameter.kind == .positional and !types.assignable(actual, try self.annotation(scope, parameter.annotation))) return error.TypeMismatch;
+                                    const expected_param = try self.annotation(scope, parameter.annotation);
+                                    if (parameter.kind == .positional and !types.assignable(actual, expected_param)) {
+                                        self.analyzer.setErrorFmt(self.module.expressions.items[argument].span, "TypeError: argument {d} ('{s}') of '{s}()' expects '{s}', got '{s}'", .{ arg_index + 1, stripModuleAny(parameter.name), stripModuleAny(function.name), expected_param.name, actual.name }, "pass a value matching the parameter's declared type");
+                                        return error.TypeMismatch;
+                                    }
                                 }
                             } else {
                                 const kw_idx = arg_index - positional_count;
@@ -283,6 +379,14 @@ fn Context(comptime Analyzer: type) type {
                 },
                 .member => |value| blk: {
                     _ = try self.expression(scope, value.object);
+                    if (config.isPrivateName(value.name)) {
+                        const obj_kind = self.module.expressions.items[value.object].kind;
+                        const is_internal_access = obj_kind == .name and (config.isReceiverName(stripModuleAny(obj_kind.name)) or config.isSuperName(stripModuleAny(obj_kind.name)));
+                        if (!is_internal_access) {
+                            self.analyzer.setErrorFmtWithNoteFmt(expr.span, "AttributeError: '{s}' is private and cannot be accessed from outside its class", .{value.name}, "rename '{s}' without a leading '_' to make it public, or expose a public method", .{value.name});
+                            return error.PrivateAccess;
+                        }
+                    }
                     break :blk dynamic;
                 },
                 .index => |value| blk: {
@@ -314,7 +418,10 @@ fn Context(comptime Analyzer: type) type {
                 },
                 .lambda => |value| blk: {
                     const child = try self.analyzer.symbols.pushScope(scope);
-                    for (self.module.parameters.items[value.params_first .. value.params_first + value.params_count]) |parameter| _ = try self.declare(child, parameter.name, try self.annotation(scope, parameter.annotation));
+                    for (self.module.parameters.items[value.params_first .. value.params_first + value.params_count]) |parameter| {
+                        self.warnIfBuiltinShadowed(expr.language, "parameter", parameter.name, parameter.span);
+                        _ = try self.declare(child, parameter.name, try self.annotation(scope, parameter.annotation));
+                    }
                     _ = try self.expression(child, value.body);
                     break :blk types.fromName("function");
                 },
@@ -476,4 +583,29 @@ fn isMethod(module: *const ast.Module, index: usize) bool {
 
 fn builtin(name: []const u8) bool {
     return config.isBuiltinName(name);
+}
+
+fn stripModuleAny(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@m")) {
+        if (std.mem.indexOfScalar(u8, name, ':')) |colon| return name[colon + 1 ..];
+    }
+    return name;
+}
+
+fn editDistance(a: []const u8, b: []const u8) usize {
+    if (a.len > 48 or b.len > 48) return 99;
+    const diff = if (a.len > b.len) a.len - b.len else b.len - a.len;
+    if (diff > 2) return 99;
+    var prev: [49]usize = undefined;
+    var curr: [49]usize = undefined;
+    for (0..b.len + 1) |j| prev[j] = j;
+    for (a, 0..) |ca, i| {
+        curr[0] = i + 1;
+        for (b, 0..) |cb, j| {
+            const cost: usize = if (std.ascii.toLower(ca) == std.ascii.toLower(cb)) 0 else 1;
+            curr[j + 1] = @min(@min(prev[j + 1] + 1, curr[j] + 1), prev[j] + cost);
+        }
+        @memcpy(prev[0 .. b.len + 1], curr[0 .. b.len + 1]);
+    }
+    return prev[b.len];
 }

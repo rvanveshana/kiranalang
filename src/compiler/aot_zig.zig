@@ -257,6 +257,7 @@ const Emitter = struct {
     closure_locals: std.StringHashMapUnmanaged(void) = .empty,
     return_as_rtval: bool = false,
     current_ret_type: []const u8 = "void",
+    current_class_name: ?[]const u8 = null,
     current_class_ptr_type: ?[]const u8 = null,
     in_try_body: bool = false,
     active_ctx_name: []const u8 = "",
@@ -401,7 +402,10 @@ const Emitter = struct {
     }
 
     pub fn inheritedFieldSuperHops(self: *const Emitter, var_name: []const u8, field_name: []const u8) usize {
-        var cur = self.var_classes.get(var_name) orelse return 0;
+        var cur = if (self.isReceiverIdent(var_name))
+            (self.current_class_name orelse return 0)
+        else
+            (self.var_classes.get(var_name) orelse return 0);
         var hops: usize = 0;
         while (hops < 16) : (hops += 1) {
             if (self.class_fields.get(cur)) |fields| {

@@ -12,26 +12,21 @@ pub fn parseStatement(
     parseExpressionFn: fn (@TypeOf(parser), *ast.Module, u8) ParseError!ast.ExprId,
 ) ParseError!void {
     const start = parser.index;
-    var visibility: ast.Visibility = .public;
-    if (parser.word("public") or parser.word("private") or parser.word("protected") or parser.word("internal")) {
-        visibility = if (parser.word("private")) .private else if (parser.word("protected")) .protected else if (parser.word("internal")) .internal else .public;
-        parser.index += 1;
-    }
 
     if (parser.word("from")) {
         try parseFromImport(parser, module, out, start);
     } else if (parser.word("import")) {
         try parseDirectImport(parser, module, out, start);
     } else if (parser.word("class")) {
-        try parseClass(parser, module, out, start, visibility, parseExpressionFn);
+        try parseClass(parser, module, out, start, parseExpressionFn);
     } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "enum") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind == .identifier) {
-        try @import("parser_sugar.zig").parseEnum(parser, module, out, start, visibility, parseExpressionFn);
+        try @import("parser_sugar.zig").parseEnum(parser, module, out, start, .public, parseExpressionFn);
     } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "match") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .operator) {
         try @import("parser_sugar.zig").parseMatch(parser, module, out, start, parseExpressionFn, parseSuite);
     } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "assert") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .operator) {
         try @import("parser_sugar.zig").parseAssert(parser, module, out, start, parseExpressionFn);
     } else if (parser.word("function")) {
-        try parseFunction(parser, module, out, start, visibility, parseExpressionFn);
+        try parseFunction(parser, module, out, start, parseExpressionFn);
     } else if (parser.word("with")) {
         const statement_index = out.items.len;
         try out.append(parser.allocator, .{ .span = .{ .first = start, .last = start, .line = parser.tokens[start].line }, .kind = .{ .transfer = "pass" } });
@@ -40,9 +35,7 @@ pub fn parseStatement(
         var binding: ?[]const u8 = null;
         if (parser.word("as")) {
             parser.index += 1;
-            if (!parser.at(.identifier)) return error.MissingName;
-            binding = parser.tokens[parser.index].lexeme;
-            parser.index += 1;
+            binding = try parser.expectIdentifier(module, "context target variable");
         }
         const body = try parseSuite(parser, module, parseExpressionFn);
         out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .context = .{ .value = value, .binding = binding, .body_first = body.first, .body_count = body.count } } };
@@ -122,20 +115,16 @@ fn parseClass(
     module: *ast.Module,
     out: *std.ArrayListUnmanaged(ast.Stmt),
     start: usize,
-    visibility: ast.Visibility,
     parseExpressionFn: fn (@TypeOf(parser), *ast.Module, u8) ParseError!ast.ExprId,
 ) ParseError!void {
     parser.index += 1;
-    if (!parser.at(.identifier)) return error.MissingName;
-    const name = parser.tokens[parser.index].lexeme;
-    parser.index += 1;
+    const name = try parser.expectIdentifier(module, "class name");
+    const visibility: ast.Visibility = if (config.isPrivateName(name)) .private else .public;
     var base: ?[]const u8 = null;
     if (parser.at(.l_paren)) {
         parser.index += 1;
         if (!parser.at(.r_paren)) {
-            if (!parser.at(.identifier)) return error.MissingName;
-            base = parser.tokens[parser.index].lexeme;
-            parser.index += 1;
+            base = try parser.expectIdentifier(module, "base class name");
         }
         if (!parser.at(.r_paren)) return error.UnexpectedToken;
         parser.index += 1;
@@ -176,9 +165,7 @@ fn parseDirectImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUn
     var alias: ?[]const u8 = null;
     if (parser.word("as")) {
         parser.index += 1;
-        if (!parser.at(.identifier)) return error.MissingName;
-        alias = parser.tokens[parser.index].lexeme;
-        parser.index += 1;
+        alias = try parser.expectIdentifier(module, "module alias");
     }
     while (parser.at(.comment)) parser.index += 1;
     if (parser.at(.newline)) parser.index += 1;
@@ -239,13 +226,11 @@ fn parseFunction(
     module: *ast.Module,
     out: *std.ArrayListUnmanaged(ast.Stmt),
     start: usize,
-    visibility: ast.Visibility,
     parseExpressionFn: fn (@TypeOf(parser), *ast.Module, u8) ParseError!ast.ExprId,
 ) ParseError!void {
     parser.index += 1;
-    if (!parser.at(.identifier)) return error.MissingName;
-    const name = parser.tokens[parser.index].lexeme;
-    parser.index += 1;
+    const name = try parser.expectIdentifier(module, "function name");
+    const visibility: ast.Visibility = if (config.isPrivateName(name)) .private else .public;
     const params_first = module.parameters.items.len;
     if (parser.at(.l_paren)) {
         parser.index += 1;
@@ -262,10 +247,8 @@ fn parseFunction(
                     parser.index += 1;
                 }
             }
-            if (!parser.at(.identifier)) return error.MissingName;
             const pstart = parser.index;
-            const pname = parser.tokens[parser.index].lexeme;
-            parser.index += 1;
+            const pname = try parser.expectIdentifier(module, "parameter name");
             var annotation: ?[]const u8 = null;
             if (parser.at(.colon)) {
                 parser.index += 1;
@@ -377,16 +360,12 @@ fn parseControl(
         return;
     }
     if (std.mem.eql(u8, keyword, "for")) {
-        if (!parser.at(.identifier)) return error.MissingName;
         var targets: std.ArrayListUnmanaged([]const u8) = .empty;
         defer targets.deinit(parser.allocator);
-        try targets.append(parser.allocator, parser.tokens[parser.index].lexeme);
-        parser.index += 1;
+        try targets.append(parser.allocator, try parser.expectIdentifier(module, "loop variable"));
         while (parser.at(.comma)) {
             parser.index += 1;
-            if (!parser.at(.identifier)) return error.MissingName;
-            try targets.append(parser.allocator, parser.tokens[parser.index].lexeme);
-            parser.index += 1;
+            try targets.append(parser.allocator, try parser.expectIdentifier(module, "loop variable"));
         }
         if (!parser.word("in")) return error.UnexpectedToken;
         parser.index += 1;

@@ -36,7 +36,7 @@ from kirana.inspect import fn_meta
 from kirana.inspect import fn_meta
 
 class UserDto:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
 
 def create_user(payload: UserDto, retries: int = 3) -> dict[str, any] | none:

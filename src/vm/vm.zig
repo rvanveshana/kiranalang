@@ -111,6 +111,8 @@ pub const Vm = struct {
     trace_count: usize = 0,
     handlers: std.ArrayListUnmanaged(ExceptionHandler) = .empty,
     fault_ip: usize = 0,
+    last_error_detail: [192]u8 = undefined,
+    last_error_detail_len: usize = 0,
     debugger: ?*debug.Debugger = null,
     active_chunk: ?*const bytecode.Chunk = null,
     collector: gc.Collector,
@@ -312,6 +314,20 @@ pub const Vm = struct {
         if (slot >= self.strings.items.len) return null;
         if (!self.collector.isManaged(@ptrCast(self.strings.items[slot]))) return null;
         return self.strings.items[slot].bytes;
+    }
+    pub fn setErrorDetailFmt(self: *Vm, comptime fmt: []const u8, args: anytype) void {
+        const rendered = std.fmt.bufPrint(&self.last_error_detail, fmt, args) catch {
+            self.last_error_detail_len = 0;
+            return;
+        };
+        self.last_error_detail_len = rendered.len;
+    }
+    pub fn errorDetail(self: *const Vm) ?[]const u8 {
+        if (self.last_error_detail_len == 0) return null;
+        return self.last_error_detail[0..self.last_error_detail_len];
+    }
+    pub fn clearErrorDetail(self: *Vm) void {
+        self.last_error_detail_len = 0;
     }
     pub fn internString(self: *Vm, text: []const u8) RuntimeError!Value {
         return state_helpers.internString(self, text);

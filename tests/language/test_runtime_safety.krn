@@ -19,32 +19,36 @@ def test_try_return_no_stale_handler():
     assert_eq(caught, 1)
 
 class Widget:
-    public def init():
+    def __init__():
         self.items = []
-        self.on_click = def(x: int) => x * 10
+        self.on_click = lambda x: x * 10
 
-    public def append(v: int) -> int:
+    def append(v: int) -> int:
         self.items.append(v)
         return self.items.length()
 
-    public def clear() -> int:
+    def clear() -> int:
         self.items.clear()
         return 0
+
+    def __str__() -> str:
+        return f"Widget({self.items.length()})"
 
 def test_builtin_method_not_shadowed_and_callable_field():
     w = Widget()
     assert_eq(w.append(7), 1)
     assert_eq(w.append(9), 2)
+    assert_eq(str(w), "Widget(2)")
     assert_eq(w.on_click(5), 50)
     assert_eq(w.clear(), 0)
     assert_eq(w.items.length(), 0)
 
 class SecretHolder:
-    private def draw() -> int:
+    def _draw() -> int:
         return 1
 
 class PublicCanvas:
-    public def draw() -> int:
+    def draw() -> int:
         return 99
 
 def test_cross_class_private_not_blocking_public():
@@ -70,26 +74,16 @@ def test_negative_slicing_and_float_sort():
     assert_eq(fs[0], 0.5)
     assert_eq(fs[3], 3.5)
 
-class EnterA:
-    public def enter():
-        return 11
-    public def exit():
-        return 0
-
-class EnterB:
-    public def __enter__():
+class EnterCtx:
+    def __enter__():
         return 22
-    public def __exit__():
+    def __exit__():
         return 0
 
-def test_context_enter_and_dunder_enter():
-    a_val = 0
-    with EnterA() as a:
-        a_val = a
+def test_context_dunder_enter_exit():
     b_val = 0
-    with EnterB() as b:
+    with EnterCtx() as b:
         b_val = b
-    assert_eq(a_val, 11)
     assert_eq(b_val, 22)
 
 def test_range_zero_step_raises():
@@ -102,6 +96,6 @@ suite.test("try_return_no_stale_handler", test_try_return_no_stale_handler)
 suite.test("builtin_method_and_callable_field", test_builtin_method_not_shadowed_and_callable_field)
 suite.test("cross_class_private_visibility", test_cross_class_private_not_blocking_public)
 suite.test("negative_slicing_and_float_sort", test_negative_slicing_and_float_sort)
-suite.test("context_enter_and_dunder_enter", test_context_enter_and_dunder_enter)
+suite.test("context_dunder_enter_exit", test_context_dunder_enter_exit)
 suite.test("range_zero_step_raises", test_range_zero_step_raises)
 suite.finish()

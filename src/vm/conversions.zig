@@ -116,6 +116,36 @@ pub fn formatValueInto(vm: anytype, out: *std.ArrayListUnmanaged(u8), val: Value
             }
             out.append(vm.allocator, '}') catch return error.OutOfMemory;
         },
+        .instance => {
+            if (slot < vm.instance_count) {
+                if (vm.active_chunk) |chunk| {
+                    const cls_idx = vm.instances[slot].class_index;
+                    if (cls_idx < chunk.classes.items.len) {
+                        if (depth < 4) {
+                            if (@import("kirana_bytecode").lookupMethod(chunk.classes.items, chunk.methods.items, cls_idx, "__str__")) |fn_idx| {
+                                if (fn_idx < chunk.functions.items.len and chunk.functions.items[fn_idx].arity == 0) {
+                                    var decl_cls = cls_idx;
+                                    for (chunk.methods.items) |m| if (m.function_index == fn_idx) {
+                                        decl_cls = m.class_index;
+                                        break;
+                                    };
+                                    const str_val = try @import("execution.zig").invokeMethodZeroArg(vm, chunk, fn_idx, decl_cls, val);
+                                    try formatValueInto(vm, out, str_val, depth + 1);
+                                    return;
+                                }
+                            }
+                        }
+                        const raw_cls = chunk.classes.items[cls_idx].name;
+                        const clean_cls = if (std.mem.startsWith(u8, raw_cls, "@m")) (if (std.mem.indexOfScalar(u8, raw_cls, ':')) |c| raw_cls[c + 1 ..] else raw_cls) else raw_cls;
+                        out.append(vm.allocator, '<') catch return error.OutOfMemory;
+                        out.appendSlice(vm.allocator, clean_cls) catch return error.OutOfMemory;
+                        out.appendSlice(vm.allocator, " instance>") catch return error.OutOfMemory;
+                        return;
+                    }
+                }
+            }
+            out.appendSlice(vm.allocator, "<instance>") catch return error.OutOfMemory;
+        },
         else => {
             out.append(vm.allocator, '<') catch return error.OutOfMemory;
             out.appendSlice(vm.allocator, @tagName(kind)) catch return error.OutOfMemory;

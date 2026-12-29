@@ -155,8 +155,7 @@ fn parsePrefix(
         const operand = try parseExpression(parser, module, 80, parseFormattedExpressionFn);
         return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = if (is_spawn) .{ .spawn = operand } else .{ .wait = operand } });
     }
-    if (parser.word("function")) return parseLambda(parser, module, start, parseFormattedExpressionFn);
-    if (isPythonLambdaStart(parser)) return parsePythonLambda(parser, module, start, parseFormattedExpressionFn);
+    if (parser.word("lambda")) return parseLambda(parser, module, start, parseFormattedExpressionFn);
     if (parser.at(.operator) and (std.mem.eql(u8, token.lexeme, "-") or std.mem.eql(u8, token.lexeme, "+") or std.mem.eql(u8, token.lexeme, "~"))) {
         parser.index += 1;
         const operand = try parseExpression(parser, module, 80, parseFormattedExpressionFn);
@@ -237,24 +236,7 @@ fn parseFormattedString(
     return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = token.line }, .kind = .{ .formatted_string = .{ .template = raw, .first_arg = first_arg, .arg_count = argument_count } } });
 }
 
-fn isPythonLambdaStart(parser: anytype) bool {
-    const t = parser.tokens[parser.index];
-    if (t.kind != .identifier or !std.mem.eql(u8, t.lexeme, "lambda")) return false;
-    var i = parser.index + 1;
-    if (i < parser.tokens.len and parser.tokens[i].kind == .colon) return true;
-    while (i < parser.tokens.len) {
-        if (parser.tokens[i].kind != .identifier) return false;
-        i += 1;
-        if (i < parser.tokens.len and parser.tokens[i].kind == .comma) {
-            i += 1;
-            continue;
-        }
-        return i < parser.tokens.len and parser.tokens[i].kind == .colon;
-    }
-    return false;
-}
-
-fn parsePythonLambda(
+fn parseLambda(
     parser: anytype,
     module: *ast.Module,
     start: usize,
@@ -263,52 +245,18 @@ fn parsePythonLambda(
     parser.index += 1; // consume 'lambda'
     const first = module.parameters.items.len;
     while (!parser.at(.colon)) {
-        if (!parser.at(.identifier)) return error.MissingName;
-        const p = parser.tokens[parser.index];
-        parser.index += 1;
-        try module.parameters.append(parser.allocator, .{ .name = p.lexeme, .annotation = null, .span = .{ .first = parser.index - 1, .last = parser.index, .line = p.line } });
-        if (parser.at(.comma)) parser.index += 1 else if (!parser.at(.colon)) return error.ExpectedColon;
+        const p_name = try parser.expectIdentifier(module, "lambda parameter name");
+        const p = parser.tokens[parser.index - 1];
+        try module.parameters.append(parser.allocator, .{ .name = p_name, .annotation = null, .span = .{ .first = parser.index - 1, .last = parser.index, .line = p.line } });
+        if (parser.at(.comma)) parser.index += 1 else if (!parser.at(.colon)) {
+            parser.setError(parser.index, "expected ':' after lambda parameters", "write lambdas as `lambda x, y: x + y`");
+            return error.ExpectedColon;
+        }
     }
     parser.index += 1; // consume ':'
     const count = module.parameters.items.len - first;
     const body = try parseExpression(parser, module, 0, parseFormattedExpressionFn);
     return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .lambda = .{ .params_first = first, .params_count = count, .body = body } } });
-}
-
-fn parseLambda(
-    parser: anytype,
-    module: *ast.Module,
-    start: usize,
-    parseFormattedExpressionFn: fn (@TypeOf(parser), *ast.Module, []const u8, usize, usize) ParseError!ast.ExprId,
-) ParseError!ast.ExprId {
-    parser.index += 1;
-    const first = module.parameters.items.len;
-    if (!parser.at(.l_paren)) return error.UnexpectedToken;
-    parser.index += 1;
-    while (!parser.at(.r_paren)) {
-        if (!parser.at(.identifier)) return error.MissingName;
-        const p = parser.tokens[parser.index];
-        parser.index += 1;
-        var annotation: ?[]const u8 = null;
-        if (parser.at(.colon)) {
-            parser.index += 1;
-            if (!parser.at(.identifier)) return error.MissingName;
-            annotation = parser.tokens[parser.index].lexeme;
-            parser.index += 1;
-        }
-        try module.parameters.append(parser.allocator, .{ .name = p.lexeme, .annotation = annotation, .span = .{ .first = parser.index - 1, .last = parser.index, .line = p.line } });
-        if (parser.at(.comma)) parser.index += 1 else if (!parser.at(.r_paren)) return error.UnexpectedToken;
-    }
-    parser.index += 1;
-    if (parser.at(.arrow)) {
-        parser.index += 1;
-        if (!parser.at(.identifier)) return error.MissingName;
-        parser.index += 1;
-    }
-    if (!parser.at(.fat_arrow)) return error.MissingSuite;
-    parser.index += 1;
-    const body = try parseExpression(parser, module, 0, parseFormattedExpressionFn);
-    return appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .lambda = .{ .params_first = first, .params_count = module.parameters.items.len - first, .body = body } } });
 }
 
 fn isAssignOp(lex: []const u8) bool {

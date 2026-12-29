@@ -29,12 +29,6 @@ pub const ExportedSymbol = struct {
     is_class: bool = false,
 };
 
-pub const ClassMember = struct {
-    name: []u8,
-    signature: []u8,
-    class_name: []u8,
-};
-
 fn hexVal(c: u8) ?u8 {
     if (c >= '0' and c <= '9') return c - '0';
     if (c >= 'a' and c <= 'f') return c - 'a' + 10;
@@ -154,47 +148,44 @@ pub fn freeRoots(allocator: std.mem.Allocator, roots: *std.ArrayListUnmanaged([]
 }
 
 /// Detect whether the cursor is inside a `from ... import ...` or `import ...` line
-/// (supporting English `from`/`import`, Kanglish `inda`/`tago`, Kannada `ಇಂದ`/`ತಗೋ`).
+/// using the active language profile keywords (English, Kanglish, Kannada Unicode).
 pub fn detectImportContext(line_prefix: []const u8) ImportContext {
     const trimmed = std.mem.trimStart(u8, line_prefix, " \t");
-    // English: `from <mod> import <sym>, <sym2>`
-    if (std.mem.startsWith(u8, trimmed, "from ") or std.mem.startsWith(u8, trimmed, "from\t")) {
-        const after_from = std.mem.trimStart(u8, trimmed[5..], " \t");
-        if (std.mem.indexOf(u8, after_from, " import ")) |imp_idx| {
-            const mod = std.mem.trim(u8, after_from[0..imp_idx], " \t");
-            const syms_part = after_from[imp_idx + 8 ..];
-            const last_sep = std.mem.lastIndexOfAny(u8, syms_part, ", \t");
-            const partial = if (last_sep) |idx| syms_part[idx + 1 ..] else syms_part;
-            return .{ .import_symbol = .{ .module_path = mod, .partial = partial } };
-        }
-        if (std.mem.endsWith(u8, after_from, " import")) {
-            const mod = std.mem.trim(u8, after_from[0 .. after_from.len - 7], " \t");
-            return .{ .import_symbol = .{ .module_path = mod, .partial = "" } };
+    var tok = std.mem.tokenizeAny(u8, trimmed, " \t");
+    const first = tok.next() orelse return .none;
+    const is_from = isAnyLangCanonical(first, "from");
+    const is_import = isAnyLangCanonical(first, "import");
+    if (is_from) {
+        const after_from = std.mem.trimStart(u8, trimmed[first.len..], " \t");
+        // Look for the `import` keyword (`import` / `tago` / `ತಗೋ`) after the module path
+        var parts = std.mem.tokenizeAny(u8, after_from, " \t");
+        const mod_tok = parts.next() orelse return .{ .module_path = .{ .parent_pkg = "", .partial = "" } };
+        if (parts.next()) |second| {
+            if (isAnyLangCanonical(second, "import")) {
+                const imp_pos = std.mem.indexOf(u8, after_from, second) orelse after_from.len;
+                const syms_part = after_from[@min(imp_pos + second.len, after_from.len)..];
+                const last_sep = std.mem.lastIndexOfAny(u8, syms_part, ", \t");
+                const partial = if (last_sep) |idx| syms_part[idx + 1 ..] else syms_part;
+                return .{ .import_symbol = .{ .module_path = mod_tok, .partial = partial } };
+            }
         }
         return splitModulePartial(after_from);
     }
-    // English: `import <mod>`
-    if (std.mem.startsWith(u8, trimmed, "import ") or std.mem.startsWith(u8, trimmed, "import\t")) {
-        const after_imp = std.mem.trimStart(u8, trimmed[7..], " \t");
+    if (is_import) {
+        const after_imp = std.mem.trimStart(u8, trimmed[first.len..], " \t");
         return splitModulePartial(after_imp);
     }
-    // Kanglish: `<mod> inda <sym>` or `tago <mod>`
-    if (std.mem.indexOf(u8, trimmed, " inda ")) |inda_idx| {
-        const mod = std.mem.trim(u8, trimmed[0..inda_idx], " \t");
-        const rest = trimmed[inda_idx + 6 ..];
-        const last_sep = std.mem.lastIndexOfAny(u8, rest, ", \t");
-        const partial = if (last_sep) |idx| rest[idx + 1 ..] else rest;
-        return .{ .import_symbol = .{ .module_path = mod, .partial = partial } };
-    }
-    // Kannada Unicode: `<mod> ಇಂದ <sym>`
-    if (std.mem.indexOf(u8, trimmed, " ಇಂದ ")) |inda_idx| {
-        const mod = std.mem.trim(u8, trimmed[0..inda_idx], " \t");
-        const rest = trimmed[inda_idx + " ಇಂದ ".len ..];
-        const last_sep = std.mem.lastIndexOfAny(u8, rest, ", \t");
-        const partial = if (last_sep) |idx| rest[idx + 1 ..] else rest;
-        return .{ .import_symbol = .{ .module_path = mod, .partial = partial } };
-    }
     return .none;
+}
+
+fn isAnyLangCanonical(word: []const u8, canonical: []const u8) bool {
+    const langs = [_]config.SourceLanguage{ .en, .kn, .knu };
+    for (langs) |l| {
+        if (config.keywordCanonicalFor(l, word)) |c| {
+            if (std.mem.eql(u8, c, canonical)) return true;
+        }
+    }
+    return false;
 }
 
 fn splitModulePartial(raw: []const u8) ImportContext {
@@ -342,86 +333,17 @@ pub fn freeExports(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged(E
     list.deinit(allocator);
 }
 
-/// Extract `public` class methods from source text so dot-completions (`f.`, `suite.`, `res.`)
-/// suggest real class methods alongside built-in type methods.
-pub fn extractPublicClassMethods(allocator: std.mem.Allocator, source: []const u8, out: *std.ArrayListUnmanaged(ClassMember)) void {
-    const lang = (config.languageFromHeader(source) catch null) orelse config.default_language;
-    var current_class: ?[]const u8 = null;
-    var lines = std.mem.splitScalar(u8, source, '\n');
-    while (lines.next()) |raw| {
-        const trimmed = std.mem.trim(u8, raw, " \t\r");
-        if (trimmed.len == 0 or trimmed[0] == '#') continue;
-        const indented = raw[0] == ' ' or raw[0] == '\t';
-        if (!indented) {
-            current_class = null;
-            var words = std.mem.tokenizeAny(u8, trimmed, " \t(:");
-            const kw = words.next() orelse continue;
-            if (config.keywordCanonicalFor(lang, kw)) |canon| {
-                if (std.mem.eql(u8, canon, "class")) {
-                    current_class = words.next();
-                }
-            }
-            continue;
-        }
-        if (current_class) |cls| {
-            var words = std.mem.tokenizeAny(u8, trimmed, " \t(:");
-            var first = words.next() orelse continue;
-            const c1 = config.keywordCanonicalFor(lang, first) orelse continue;
-            if (std.mem.eql(u8, c1, "private")) continue;
-            if (std.mem.eql(u8, c1, "public") or std.mem.eql(u8, c1, "protected") or std.mem.eql(u8, c1, "internal")) {
-                first = words.next() orelse continue;
-            }
-            const c2 = config.keywordCanonicalFor(lang, first) orelse continue;
-            if (!std.mem.eql(u8, c2, "function")) continue;
-            const mname = words.next() orelse continue;
-            if (mname.len == 0 or std.mem.eql(u8, mname, "init") or std.mem.eql(u8, mname, "enter") or std.mem.eql(u8, mname, "exit")) continue;
-            const owned_name = allocator.dupe(u8, mname) catch continue;
-            const owned_sig = allocator.dupe(u8, trimmed) catch {
-                allocator.free(owned_name);
-                continue;
-            };
-            const owned_cls = allocator.dupe(u8, cls) catch {
-                allocator.free(owned_name);
-                allocator.free(owned_sig);
-                continue;
-            };
-            out.append(allocator, .{ .name = owned_name, .signature = owned_sig, .class_name = owned_cls }) catch {
-                allocator.free(owned_name);
-                allocator.free(owned_sig);
-                allocator.free(owned_cls);
-            };
-        }
-    }
-}
-
-pub fn freeClassMembers(allocator: std.mem.Allocator, list: *std.ArrayListUnmanaged(ClassMember)) void {
-    for (list.items) |it| {
-        allocator.free(it.name);
-        allocator.free(it.signature);
-        allocator.free(it.class_name);
-    }
-    list.deinit(allocator);
-}
-
 /// Extract dotted module names imported in `doc_text` (`from a.b import ...` or `import a.b`).
 pub fn collectImportedModuleNames(allocator: std.mem.Allocator, doc_text: []const u8) std.ArrayListUnmanaged([]u8) {
     var mods: std.ArrayListUnmanaged([]u8) = .empty;
     var lines = std.mem.splitScalar(u8, doc_text, '\n');
     while (lines.next()) |raw| {
         const line = std.mem.trim(u8, raw, " \t\r");
+        var words = std.mem.tokenizeAny(u8, line, " \t");
+        const first = words.next() orelse continue;
         var mod_slice: ?[]const u8 = null;
-        if (std.mem.startsWith(u8, line, "from ")) {
-            if (std.mem.indexOf(u8, line[5..], " import ")) |idx| {
-                mod_slice = std.mem.trim(u8, line[5 .. 5 + idx], " \t");
-            }
-        } else if (std.mem.startsWith(u8, line, "import ")) {
-            const rest = std.mem.trim(u8, line[7..], " \t");
-            const end = std.mem.indexOfAny(u8, rest, " \t#") orelse rest.len;
-            mod_slice = rest[0..end];
-        } else if (std.mem.indexOf(u8, line, " inda ")) |idx| {
-            mod_slice = std.mem.trim(u8, line[0..idx], " \t");
-        } else if (std.mem.indexOf(u8, line, " ಇಂದ ")) |idx| {
-            mod_slice = std.mem.trim(u8, line[0..idx], " \t");
+        if (isAnyLangCanonical(first, "from") or isAnyLangCanonical(first, "import")) {
+            mod_slice = words.next();
         }
         if (mod_slice) |m| {
             if (m.len == 0) continue;

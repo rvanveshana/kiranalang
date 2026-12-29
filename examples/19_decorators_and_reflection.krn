@@ -59,11 +59,11 @@ def register_model(meta):
 
 @register_model
 class Invoice:
-    public def init(code: str, amount: int):
+    def __init__(code: str, amount: int):
         self.code = code
         self.amount = amount
 
-    public def summary() -> str:
+    def summary() -> str:
         return f"{self.code}:{self.amount}"
 
 inv = Invoice("INV-01", 250)

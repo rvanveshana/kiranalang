@@ -7,7 +7,7 @@ from kirana.testing import TestSuite, assert_eq, assert_true
 suite = TestSuite("TypesAndPrint")
 
 class Box:
-    public def init(v: int):
+    def __init__(v: int):
         self.v = v
 
 def test_type_names():

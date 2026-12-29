@@ -25,7 +25,8 @@ pub const Linker = struct {
     }
 
     pub fn link(self: *Linker, loader: *const loader_mod.Loader, order: anytype) !ast.Module {
-        var result = ast.Module{ .allocator = self.allocator };
+        const root_lang = loader.root_language orelse (if (loader.modules.items.len > 0) loader.modules.items[0].language else .en);
+        var result = ast.Module{ .allocator = self.allocator, .language = root_lang };
         errdefer result.deinit();
         for (order) |id| {
             const loaded = loader.module(id) orelse return error.InvalidModule;
@@ -107,6 +108,7 @@ pub const Linker = struct {
                     if (obj_expr.kind == .name and !shadowed(source, original.span, obj_expr.kind.name)) {
                         if (module_aliases.get(obj_expr.kind.name)) |dep_id| {
                             const field_name = expression.kind.member.name;
+                            if (field_name.len > 1 and field_name[0] == '_' and !(field_name.len > 4 and std.mem.startsWith(u8, field_name, "__") and std.mem.endsWith(u8, field_name, "__"))) return error.PrivateSymbol;
                             const qual = try self.qualify(dep_id, field_name);
                             expression.kind = .{ .name = qual };
                             try result.expressions.append(self.allocator, expression);

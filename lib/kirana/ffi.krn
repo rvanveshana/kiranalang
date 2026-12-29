@@ -99,17 +99,17 @@ def call_ptr_cb(lib: int, symbol: string, p1: int, cb_ptr: int, user_id: int) ->
     return __kirana_ffi_call_ptr_cb(lib, symbol, p1, cb_ptr, user_id)
 
 class CallbackRegistry:
-    public def init():
+    def __init__():
         self.handlers = {}
         self.next_id = 1
 
-    public def register(handler) -> int:
+    def register(handler) -> int:
         cid = self.next_id
         self.next_id = self.next_id + 1
         self.handlers[cid] = handler
         return cid
 
-    public def dispatch_all() -> int:
+    def dispatch_all() -> int:
         count = 0
         while true:
             ev = poll_event()

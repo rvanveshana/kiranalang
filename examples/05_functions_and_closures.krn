@@ -11,7 +11,7 @@ def sum_all(first: int, *rest):
     return total
 
 def make_adder(base: int):
-    return fn(x: int) => base + x
+    return lambda x: base + x
 
 def fib(n: int):
     if n <= 1:

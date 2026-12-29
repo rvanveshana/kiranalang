@@ -71,7 +71,7 @@ def component(selector: str):
 
 @component("app-card")
 class Card:
-    public def render():
+    def render():
         return "ok"
 
 def test_decorators():
@@ -84,8 +84,8 @@ def test_decorators():
     assert_eq(card_meta.get("methods")[0], "render")
 
 class UserDto:
-    public def init(name: str):
-        tanna.name = name
+    def __init__(name: str):
+        self.name = name
 
 def greet_user(user: UserDto, count: int) -> str | none:
     return user.name

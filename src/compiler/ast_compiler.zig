@@ -261,13 +261,6 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     try chunk.emit(.{ .op = .make_exception });
                     return;
                 }
-                if (helpers.findLocal(names.items, name) == null and self.findAstFunction(module, name) == null and (std.mem.eql(u8, name, "add") or std.mem.eql(u8, name, "sub") or std.mem.eql(u8, name, "mul") or std.mem.eql(u8, name, "div") or std.mem.eql(u8, name, "mod"))) {
-                    if (call.arg_count != 2) return error.InvalidFunction;
-                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                    const op: bytecode.OpCode = if (std.mem.eql(u8, name, "add")) .add else if (std.mem.eql(u8, name, "sub")) .subtract else if (std.mem.eql(u8, name, "mul")) .multiply else if (std.mem.eql(u8, name, "div")) .divide else .modulo;
-                    try chunk.emit(.{ .op = op });
-                    return;
-                }
                 if (helpers.findLocal(names.items, name)) |slot| {
                     try chunk.emit(.{ .op = .load_local, .operand = @intCast(slot) });
                     if (self.findAstFunction(module, name)) |function_index| {
@@ -309,7 +302,7 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                     var ctor_steps: usize = 0;
                     while (ctor_class) |cid| : (ctor_steps += 1) {
                         if (cid >= chunk.classes.items.len or ctor_steps > chunk.classes.items.len) break;
-                        for (chunk.methods.items) |method| if (method.class_index == cid and (std.mem.eql(u8, method.name, "huttu") or std.mem.eql(u8, method.name, "init"))) {
+                        for (chunk.methods.items) |method| if (method.class_index == cid and std.mem.eql(u8, method.name, "__init__")) {
                             const init_info = chunk.functions.items[method.function_index];
                             try chunk.emit(.{ .op = .dup });
                             try emitBoundArgs(Error, self, chunk, module, method.function_index, init_info, call, names);

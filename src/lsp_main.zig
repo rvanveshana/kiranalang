@@ -16,6 +16,7 @@ const formatter = @import("kirana_formatter");
 const cli_diagnostics = @import("diagnostics/cli.zig");
 const lsp_nav = @import("lsp_navigation.zig");
 const lsp_modules = @import("lsp_modules.zig");
+const lsp_types = @import("lsp_types.zig");
 
 pub const DocumentStore = std.StringHashMapUnmanaged([]u8);
 
@@ -232,54 +233,16 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
             }
         },
         .none => {
-            const is_dot = isAfterDot(doc_text, cursor_line, cursor_char);
-            if (is_dot) {
-                var seen = std.StringHashMap(void).init(allocator);
-                defer seen.deinit();
-                // 1. Public methods from local & imported classes (e.g. File, Response, Session, TestSuite)
-                var members: std.ArrayListUnmanaged(lsp_modules.ClassMember) = .empty;
-                defer lsp_modules.freeClassMembers(allocator, &members);
-                lsp_modules.extractPublicClassMethods(allocator, doc_text, &members);
-                var imp_mods = lsp_modules.collectImportedModuleNames(allocator, doc_text);
-                defer {
-                    for (imp_mods.items) |m| allocator.free(m);
-                    imp_mods.deinit(allocator);
+            if (lsp_types.isDunderDefContext(line_prefix, lang)) {
+                for (lsp_types.dunder_hooks) |hook| {
+                    try appendCompletionItem(&out, allocator, &count, hook[0], 2, hook[1]);
                 }
-                for (imp_mods.items) |mname| {
-                    if (lsp_modules.resolveModuleFile(allocator, lsp_ctx, roots.items, mname)) |mpath| {
-                        defer allocator.free(mpath);
-                        if (std.Io.Dir.cwd().readFileAlloc(lsp_ctx.io, mpath, allocator, .limited(2 * 1024 * 1024))) |msrc| {
-                            defer allocator.free(msrc);
-                            lsp_modules.extractPublicClassMethods(allocator, msrc, &members);
-                        } else |_| {}
-                    }
-                }
-                for (members.items) |cm| {
-                    if (seen.contains(cm.name)) continue;
-                    seen.put(cm.name, {}) catch {};
-                    const detail = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ cm.class_name, cm.signature });
-                    defer allocator.free(detail);
-                    try appendCompletionItem(&out, allocator, &count, cm.name, 2, detail);
-                }
-                // 2. Built-in methods for the active language profile (deduplicated)
-                for (builtin_methods.methods) |m| {
-                    const label = switch (lang) {
-                        .kn => m.kannada,
-                        .knu => m.kannada_unicode,
-                        .en => m.english,
-                    };
-                    if (seen.contains(label)) continue;
-                    seen.put(label, {}) catch {};
-                    const detail = try std.fmt.allocPrint(allocator, "{s}({d} args)", .{ label, m.arguments });
-                    defer allocator.free(detail);
-                    try appendCompletionItem(&out, allocator, &count, label, 2, detail);
-                }
+            } else if (isAfterDot(doc_text, cursor_line, cursor_char)) {
+                try lsp_types.appendDotCompletions(@This(), allocator, &out, &count, doc_text, lang, cursor_line, line_prefix, lsp_ctx, roots.items);
             } else {
                 // Dynamically generated from config/constants.zig (strictly active language profile)
                 for (config.keywordsFor(lang)) |entry| {
-                    const detail = try std.fmt.allocPrint(allocator, "keyword ({s})", .{entry[1]});
-                    defer allocator.free(detail);
-                    try appendCompletionItem(&out, allocator, &count, entry[0], 14, detail);
+                    try appendCompletionItem(&out, allocator, &count, entry[0], 14, config.keywordDescription(entry[1]));
                 }
                 for (config.core_builtins) |b| {
                     const label = switch (lang) {
@@ -319,7 +282,7 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
     try writeMessage(writer, out.items);
 }
 
-fn appendCompletionItem(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, count: *usize, label: []const u8, kind: u8, detail: []const u8) !void {
+pub fn appendCompletionItem(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, count: *usize, label: []const u8, kind: u8, detail: []const u8) !void {
     if (count.* > 0) try out.append(allocator, ',');
     const esc_label = try escapeJson(allocator, label);
     defer allocator.free(esc_label);
@@ -343,11 +306,7 @@ fn appendDocumentSymbols(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Al
 
 pub fn extractDeclName(line: []const u8, lang: config.SourceLanguage) ?struct { name: []const u8, is_class: bool } {
     var words = std.mem.tokenizeAny(u8, line, " \t(:");
-    var first = words.next() orelse return null;
-    const first_canon = config.keywordCanonicalFor(lang, first) orelse return null;
-    if (std.mem.eql(u8, first_canon, "public") or std.mem.eql(u8, first_canon, "private") or std.mem.eql(u8, first_canon, "protected") or std.mem.eql(u8, first_canon, "internal")) {
-        first = words.next() orelse return null;
-    }
+    const first = words.next() orelse return null;
     const decl_canon = config.keywordCanonicalFor(lang, first) orelse return null;
     const is_class = std.mem.eql(u8, decl_canon, "class");
     if (!is_class and !std.mem.eql(u8, decl_canon, "function")) return null;
@@ -394,13 +353,13 @@ fn handleHover(allocator: std.mem.Allocator, writer: anytype, docs: *const Docum
 
 fn describeSymbol(allocator: std.mem.Allocator, lsp_ctx: lsp_modules.Context, doc_uri: []const u8, source: []const u8, word: []const u8) !?[]u8 {
     if (config.keywordCanonicalFor(.en, word)) |canonical| {
-        return try std.fmt.allocPrint(allocator, "**Keyword `{s}`** (canonical: `{s}`)", .{ word, canonical });
+        return try std.fmt.allocPrint(allocator, "**Keyword `{s}`** — {s}", .{ word, config.keywordDescription(canonical) });
     }
     if (config.keywordCanonicalFor(.kn, word)) |canonical| {
-        return try std.fmt.allocPrint(allocator, "**Kanglish Keyword `{s}`** -> `{s}`", .{ word, canonical });
+        return try std.fmt.allocPrint(allocator, "**Kanglish Keyword `{s}`** — {s}", .{ word, config.keywordDescription(canonical) });
     }
     if (config.keywordCanonicalFor(.knu, word)) |canonical| {
-        return try std.fmt.allocPrint(allocator, "**Kannada Unicode Keyword `{s}`** -> `{s}`", .{ word, canonical });
+        return try std.fmt.allocPrint(allocator, "**Kannada Keyword `{s}`** — {s}", .{ word, config.keywordDescription(canonical) });
     }
     if (config.findCoreBuiltin(word)) |b| {
         return try std.fmt.allocPrint(allocator, "**`{s}()`** (`{s}` / `{s}`) — {s}", .{ b.english, b.kanglish, b.kannada, b.doc });
@@ -486,7 +445,7 @@ fn clearDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const 
 }
 
 fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const u8, source: []const u8) !void {
-    const DiagItem = struct { line: usize, col: usize, end_col: usize, message: []const u8, owned: bool = false };
+    const DiagItem = struct { line: usize, col: usize, end_col: usize, severity: u8 = 1, code: ?[]const u8 = null, message: []const u8, owned: bool = false };
     var diags: std.ArrayListUnmanaged(DiagItem) = .empty;
     defer {
         for (diags.items) |d| if (d.owned) allocator.free(d.message);
@@ -494,7 +453,7 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
     }
 
     const lang: config.SourceLanguage = (config.languageFromHeader(source) catch blk: {
-        try diags.append(allocator, .{ .line = 0, .col = 0, .end_col = 1, .message = "Invalid language header (use `# kirana: language=en` or `# kirana: language=kn`)" });
+        try diags.append(allocator, .{ .line = 0, .col = 0, .end_col = 1, .message = "Invalid language header — use `# kirana: language=en|kn|knu`" });
         break :blk config.default_language;
     }) orelse config.default_language;
 
@@ -512,7 +471,10 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                         const line_idx = tok.line -| 1;
                         const col_u16 = byteColToUtf16(source, line_idx, tok.column -| 1);
                         const tok_u16 = @max(utf16Len(tok.lexeme), 1);
-                        const msg_copy = try allocator.dupe(u8, d.message);
+                        const msg_copy = if (d.note) |n|
+                            try std.fmt.allocPrint(allocator, "{s}\nHint: {s}", .{ d.message, n })
+                        else
+                            try allocator.dupe(u8, d.message);
                         try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = msg_copy, .owned = true });
                     }
                 } else {
@@ -525,7 +487,18 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                     }
                     var analyzer = Analyzer.init(allocator);
                     defer analyzer.deinit();
-                    if (analyzer.analyzeModule(&module)) |_| {
+                    const sem_res = analyzer.analyzeModule(&module);
+                    for (analyzer.warnings.items) |w| {
+                        const line_idx = w.span.line -| 1;
+                        const col_u16 = byteColToUtf16(source, line_idx, w.span.column -| 1);
+                        const span_len = @max(w.span.end_offset -| w.span.start_offset, 1);
+                        const wmsg = if (w.note) |n|
+                            try std.fmt.allocPrint(allocator, "{s}\nHint: {s}", .{ w.message, n })
+                        else
+                            try allocator.dupe(u8, w.message);
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .severity = 2, .code = w.code, .message = wmsg, .owned = true });
+                    }
+                    if (sem_res) |_| {
                         if (!has_imports) {
                             var compiler = Compiler.initWithLanguage(allocator, lang);
                             if (compiler.lowerModule(&module)) |*chunk_val| {
@@ -542,7 +515,12 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                         const line_idx = if (analyzer.last_span) |sp| sp.line -| 1 else 0;
                         const col_u16 = if (analyzer.last_span) |sp| byteColToUtf16(source, line_idx, sp.column -| 1) else 0;
                         const span_len: usize = if (analyzer.last_span) |sp| @max(sp.end_offset -| sp.start_offset, 1) else 1;
-                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .message = cli_diagnostics.compilerErrorMessage(err) });
+                        const base_msg = analyzer.last_message orelse cli_diagnostics.compilerErrorMessage(err);
+                        const full_msg = if (analyzer.last_note) |n|
+                            try std.fmt.allocPrint(allocator, "{s}\nHint: {s}", .{ base_msg, n })
+                        else
+                            try allocator.dupe(u8, base_msg);
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .message = full_msg, .owned = true });
                     }
                 }
             } else |err| {
@@ -569,7 +547,10 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
         if (i > 0) try out.append(allocator, ',');
         const esc_msg = try escapeJson(allocator, d.message);
         defer allocator.free(esc_msg);
-        const item = try std.fmt.allocPrint(allocator, "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":1,\"source\":\"kirana-lsp\",\"message\":\"{s}\"}}", .{ d.line, d.col, d.line, d.end_col, esc_msg });
+        const item = if (d.code) |code|
+            try std.fmt.allocPrint(allocator, "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":{d},\"code\":\"{s}\",\"source\":\"kirana-lsp\",\"message\":\"{s}\"}}", .{ d.line, d.col, d.line, d.end_col, d.severity, code, esc_msg })
+        else
+            try std.fmt.allocPrint(allocator, "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":{d},\"source\":\"kirana-lsp\",\"message\":\"{s}\"}}", .{ d.line, d.col, d.line, d.end_col, d.severity, esc_msg });
         defer allocator.free(item);
         try out.appendSlice(allocator, item);
     }

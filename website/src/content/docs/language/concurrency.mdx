@@ -7,7 +7,7 @@ description: Complete guide to multi-core concurrency in KiranaLang — colorles
 
 KiranaLang is designed to make parallel programming both simple and race-free:
 
-- **Colorless `async` / `await`**: Any normal function can be spawned concurrently with `async fn(...)` (or `spawn fn(...)`) and joined with `await handle` (or `wait handle`). You never have to duplicate functions into separate sync/async versions.
+- **Colorless `async` / `await`**: Any normal function can be spawned concurrently with `async func(...)` and joined with `await handle` (`asama` / `kaayu` in `kn`, `ಅಸಮ` / `ಕಾಯು` in `knu`). You never have to duplicate functions into separate sync/async versions.
 - **Isolated per-task heaps**: Each spawned task runs with its own isolated heap, eliminating accidental unsynchronized mutation of lists, dicts, and objects across threads.
 - **Structured communication**: Tasks communicate explicitly through:
   - **Bounded channels** (`kirana.tasks.channel(capacity)`) for message passing and backpressure

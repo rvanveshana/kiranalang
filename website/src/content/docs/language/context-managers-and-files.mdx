@@ -99,7 +99,7 @@ from kirana.files import open
 def read_first_line(path: str) -> str:
     with open(path, "r") as f:
         # Even though we return directly inside `with`,
-        # f.exit() -> f.close() runs automatically before returning!
+        # f.__exit__() -> f.close() runs automatically before returning!
         return f.readline().strip()
 
 try:
@@ -126,30 +126,30 @@ with expr as target:
 It follows a clean, deterministic lifecycle:
 
 1. Evaluates `expr` once to obtain the context manager object `mgr`.
-2. **Enter**: If `mgr` defines a zero-argument `enter()` (or `__enter__()`) method, KiranaLang calls it and binds the returned value to `target`. Otherwise, `mgr` itself is bound directly to `target`.
+2. **Enter**: If `mgr` defines a zero-argument `__enter__()` method, KiranaLang calls it and binds the returned value to `target`. Otherwise, `mgr` itself is bound directly to `target`.
 3. **Body**: Executes `body` inside an automatic cleanup guard.
-4. **Exit (Guaranteed)**: Whether `body` finishes normally, exits via `return`/`break`/`continue`, or raises an exception, KiranaLang calls `mgr.exit()` (or `__exit__()`, or `close()` if neither exit method exists). If an exception occurred, it is re-raised after cleanup finishes.
+4. **Exit (Guaranteed)**: Whether `body` finishes normally, exits via `return`/`break`/`continue`, or raises an exception, KiranaLang calls `mgr.__exit__()` if defined. If an exception occurred, it is re-raised after cleanup finishes.
 
 ---
 
 ## Writing Your Own Custom Context Manager
 
-Any class with `public def enter():` and `public def exit():` works automatically with `with`:
+Any class with `def __enter__():` and `def __exit__():` works automatically with `with`:
 
 ```kirana
 from kirana.time import monotonic_ms, elapsed_ms
 
 class Timer:
-    public def init(label: str):
+    def __init__(label: str):
         self.label = label
         self.start = 0
 
-    public def enter():
+    def __enter__():
         self.start = monotonic_ms()
         print(f"[start] {self.label}")
         return self
 
-    public def exit():
+    def __exit__():
         dt = elapsed_ms(self.start)
         print(f"[done]  {self.label} ({dt} ms)")
 
@@ -162,7 +162,7 @@ with Timer("Heavy calculation") as t:
 
 ### Scoped Plain Values
 
-Because `enter()` and `exit()` are optional, `with` also works with plain values like dictionaries for clean local scoping:
+Because `__enter__()` and `__exit__()` are optional, `with` also works with plain values like dictionaries for clean local scoping:
 
 ```kirana
 with {"host": "127.0.0.1", "port": 8080} as cfg:

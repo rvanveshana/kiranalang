@@ -94,16 +94,16 @@ def test_with_closes_on_exception_and_return():
     remove(p)
 
 class ManagedSession:
-    public def init(log):
+    def __init__(log):
         self.log = log
         self.active = false
 
-    public def enter():
+    def __enter__():
         self.active = true
         self.log.append("enter")
         return self
 
-    public def exit():
+    def __exit__():
         self.active = false
         self.log.append("exit")
 

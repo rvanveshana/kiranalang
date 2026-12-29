@@ -55,9 +55,9 @@ print("ನಮಸ್ಕಾರ ಕಿರಣ".find("ಕಿರಣ"))
 
 # 7. `self` receiver in English class methods
 class Counter:
-    public def init(start: int):
+    def __init__(start: int):
         self.value = start
-    public def add(n: int):
+    def add(n: int):
         self.value = self.value + n
         return self.value
 
