@@ -126,10 +126,14 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
             try self.write(switch (u.op) {
                 .negate => "(-",
                 .not => "(!rt.RtVal.from(",
-                .bit_not => "(~",
+                .bit_not => "(~rt.RtVal.from(",
             });
             try emitExpr(AotError, self, u.operand, super_base);
-            try self.write(if (u.op == .not) ").truthy())" else ")");
+            try self.write(switch (u.op) {
+                .not => ").truthy())",
+                .bit_not => ").asInt())",
+                .negate => ")",
+            });
         },
         .ternary => |t| {
             try self.write("(if (rt.RtVal.from(");

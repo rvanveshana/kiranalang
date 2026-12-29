@@ -1,0 +1,111 @@
+# 19: Decorators, Decorator Factories, Stacked Decorators, Class Decorators & Reflection
+
+from kirana.inspect import fn_meta
+
+# 1. Basic function decorator
+call_log = []
+
+def trace_calls(func):
+    def wrapped(x):
+        call_log.append(x)
+        return func(x)
+    return wrapped
+
+@trace_calls
+def double_num(n: int) -> int:
+    return n * 2
+
+assert double_num(7) == 14
+assert double_num(21) == 42
+assert call_log == [7, 21]
+
+# 2. Parameterized decorator factory
+def scale_output(factor: int):
+    def decorator(func):
+        def wrapped(x):
+            return func(x) * factor
+        return wrapped
+    return decorator
+
+@scale_output(10)
+def inc(n: int) -> int:
+    return n + 1
+
+assert inc(4) == 50
+
+# 3. Stacked decorators (applied bottom-up)
+def add_tag(func):
+    def wrapped(text):
+        return "[LOG] " + func(text)
+    return wrapped
+
+def make_upper(func):
+    def wrapped(text):
+        return func(text).upper()
+    return wrapped
+
+@add_tag
+@make_upper
+def banner(msg: str) -> str:
+    return f"hello {msg}"
+
+assert banner("kirana") == "[LOG] HELLO KIRANA"
+
+# 4. Class decorator inspecting class metadata
+registered = {}
+
+def register_model(meta):
+    registered.update(meta["name"], meta["methods"])
+
+@register_model
+class Invoice:
+    public def init(code: str, amount: int):
+        self.code = code
+        self.amount = amount
+
+    public def summary() -> str:
+        return f"{self.code}:{self.amount}"
+
+inv = Invoice("INV-01", 250)
+assert inv.summary() == "INV-01:250"
+assert "Invoice" in registered
+assert "summary" in registered["Invoice"]
+
+# 5. Stateful multi-level closure
+def make_accumulator(start: int, step: int):
+    total = start
+    def next_val() -> int:
+        total = total + step
+        return total
+    return next_val
+
+acc = make_accumulator(10, 5)
+assert acc() == 15
+assert acc() == 20
+assert acc() == 25
+
+# 6. Runtime function reflection via kirana.inspect.fn_meta
+def create_record(title: str, retries: int = 3, *tags, **opts) -> dict:
+    return {"title": title, "retries": retries, "tags": tags, "opts": opts}
+
+meta = fn_meta(create_record)
+assert meta["name"] == "create_record"
+assert meta["arity"] == 4
+assert meta["fixed_count"] == 2
+assert meta["return_type"] == "dict"
+assert meta["has_varargs"] == true
+assert meta["has_kwargs"] == true
+assert meta["params"][0] == "title"
+assert meta["param_types"]["title"] == "str"
+assert meta["param_types"]["retries"] == "int"
+
+# 7. Runtime TypeError guard caught cleanly via try/except TypeError
+type_caught = false
+try:
+    bad_val: any = "not-an-int"
+    _ = inc(bad_val)
+except TypeError:
+    type_caught = true
+assert type_caught == true
+
+print("19_decorators_and_reflection: PASS")

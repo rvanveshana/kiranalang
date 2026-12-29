@@ -26,13 +26,13 @@ def clamp(value, lower, upper):
     return minimum(maximum(value, lower), upper)
 
 def gcd(left: int, right: int):
-    left = abs(left)
-    right = abs(right)
-    while right != 0:
-        remainder = left % right
-        left = right
-        right = remainder
-    return left
+    a = abs(left)
+    b = abs(right)
+    while b != 0:
+        remainder = a % b
+        a = b
+        b = remainder
+    return a
 
 def pow_int(base: int, exp: int):
     if exp < 0:

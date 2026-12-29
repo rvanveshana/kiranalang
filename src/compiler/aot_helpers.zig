@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("kirana_ast");
+const config = @import("kirana_config");
 
 pub fn isRootExportFunction(raw_name: []const u8) bool {
     return !std.mem.startsWith(u8, raw_name, "@m") or std.mem.startsWith(u8, raw_name, "@m0:");
@@ -109,11 +110,8 @@ pub fn bodyUsesName(allocator: std.mem.Allocator, module: *const ast.Module, fir
     if (is_receiver) {
         var it = refs.keyIterator();
         while (it.next()) |k| {
-            const s = k.*;
-            if (std.mem.eql(u8, s, "tanna") or std.mem.endsWith(u8, s, ":tanna") or
-                std.mem.eql(u8, s, "self") or std.mem.endsWith(u8, s, ":self") or
-                std.mem.eql(u8, s, "ತನ್ನ") or std.mem.endsWith(u8, s, ":ತನ್ನ") or
-                std.mem.eql(u8, s, "super") or std.mem.endsWith(u8, s, ":super")) return true;
+            const bare = unprefix(k.*);
+            if (config.isReceiverName(bare) or config.isSuperName(bare)) return true;
         }
         return false;
     }

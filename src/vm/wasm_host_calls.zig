@@ -114,6 +114,8 @@ fn fnMetaDict(vm: anytype, target: Value) Error!Value {
     try collections.put(vm.dicts[dict_slot], try state.internString(vm, "params"), Value.fromHandle(.array, params_slot) catch return error.InvalidInstruction);
     try collections.put(vm.dicts[dict_slot], try state.internString(vm, "param_types"), Value.fromHandle(.dictionary, types_slot) catch return error.InvalidInstruction);
     try collections.put(vm.dicts[dict_slot], try state.internString(vm, "return_type"), try state.internString(vm, info.return_type));
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "has_varargs"), Value.fromBool(info.varargs_index != null));
+    try collections.put(vm.dicts[dict_slot], try state.internString(vm, "has_kwargs"), Value.fromBool(info.kwargs_index != null));
     return Value.fromHandle(.dictionary, dict_slot) catch return error.InvalidInstruction;
 }
 

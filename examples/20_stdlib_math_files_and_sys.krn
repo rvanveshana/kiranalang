@@ -1,0 +1,101 @@
+# 20: Standard Library Tour — Module Namespaces, Float Math, Buffers, Binary Files, Sys & Shared Tasks
+
+import kirana.math as m
+from kirana.buffers import alloc, from_string, to_string, length, set, get, sum, dot, slice, concat
+from kirana.files import write_bytes, read_bytes, stat, exists, remove
+from kirana.sys import platform, arch, argv
+from kirana.tasks import (
+    cpu_count,
+    channel,
+    send,
+    try_receive,
+    close,
+    shared_int,
+    shared_add,
+    shared_cas,
+    shared_get,
+    shared_dict,
+    shared_put,
+    shared_get_key,
+    shared_len,
+)
+
+# 1. Module namespace & floating-point math
+assert m.PI > 3.14 and m.PI < 3.15
+assert m.E > 2.71 and m.E < 2.72
+assert m.floor(3.9) == 3
+assert m.ceil(3.1) == 4
+assert m.round(3.6) == 4
+assert m.abs(m.sqrt(25.0) - 5.0) < 0.0001
+assert m.abs(m.sin(0.0)) < 0.0001
+assert m.abs(m.cos(0.0) - 1.0) < 0.0001
+assert m.abs(m.log(m.E) - 1.0) < 0.0001
+assert m.abs(m.exp(0.0) - 1.0) < 0.0001
+assert not m.isnan(1.0)
+assert not m.isinf(1.0)
+
+# 2. Zero-copy typed buffers & vector math
+v1 = alloc("f64", 3)
+v2 = alloc("f64", 3)
+set(v1, 0, 1.0)
+set(v1, 1, 2.0)
+set(v1, 2, 3.0)
+set(v2, 0, 4.0)
+set(v2, 1, 5.0)
+set(v2, 2, 6.0)
+assert m.abs(sum(v1) - 6.0) < 0.0001
+assert m.abs(dot(v1, v2) - 32.0) < 0.0001
+
+raw_a = from_string("Kirana")
+raw_b = from_string("Lang")
+joined = concat(raw_a, raw_b)
+assert length(joined) == 10
+assert to_string(joined) == "KiranaLang"
+assert to_string(slice(joined, 0, 6)) == "Kirana"
+
+# 3. Binary file I/O & stat (with deterministic cleanup in finally)
+tmp_path = ".kirana_ex20_binary.tmp"
+try:
+    written = write_bytes(tmp_path, joined)
+    assert written == 10
+    assert exists(tmp_path)
+    info = stat(tmp_path)
+    assert info["size"] == 10
+    assert info["is_file"] == true
+    loaded = read_bytes(tmp_path)
+    assert to_string(loaded) == "KiranaLang"
+    assert get(loaded, 0) == 75   # ASCII 'K'
+finally:
+    if exists(tmp_path):
+        remove(tmp_path)
+
+# 4. System inspection (kirana.sys)
+plat = platform()
+cpu_arch = arch()
+args = argv()
+assert plat.length() > 0
+assert cpu_arch.length() > 0
+assert args.length() >= 0
+
+# 5. Non-blocking channels (try_receive) & lock-free shared primitives
+assert cpu_count() >= 1
+ch = channel(4)
+assert try_receive(ch) is none
+send(ch, 42)
+assert try_receive(ch) == 42
+assert try_receive(ch) is none
+close(ch)
+
+counter = shared_int(10)
+assert shared_add(counter, 5) == 15
+assert shared_cas(counter, 15, 99) == true
+assert shared_cas(counter, 15, 200) == false
+assert shared_get(counter) == 99
+
+kv = shared_dict()
+shared_put(kv, "engine", "kirana")
+shared_put(kv, "workers", 4)
+assert shared_len(kv) == 2
+assert shared_get_key(kv, "engine") == "kirana"
+
+print("20_stdlib_math_files_and_sys: PASS")

@@ -8,10 +8,10 @@ description: Complete guide to function decorators, parameterized decorator fact
 A decorator wraps a function at definition time to add cross-cutting behavior—such as logging, caching, timing, or validation—without duplicating code inside the function itself:
 
 ```kirana
-def log_calls(fn):
+def log_calls(func):
     def wrapped(x):
         print(f"Calling with argument: {x}")
-        result = fn(x)
+        result = func(x)
         print(f"Returned: {result}")
         return result
     return wrapped
@@ -36,9 +36,9 @@ A decorator factory is a function that takes configuration arguments and returns
 
 ```kirana
 def multiply_result(factor: int):
-    def decorator(fn):
+    def decorator(func):
         def wrapped(x):
-            return fn(x) * factor
+            return func(x) * factor
         return wrapped
     return decorator
 
@@ -56,14 +56,14 @@ print(add_one(4))   # (4 + 1) * 10 = 50
 Decorators apply **bottom-up** (the closest decorator to `def` wraps the function first, and outer decorators wrap the result):
 
 ```kirana
-def add_prefix(fn):
+def add_prefix(func):
     def wrapped(name):
-        return "[INFO] " + fn(name)
+        return "[INFO] " + func(name)
     return wrapped
 
-def shout(fn):
+def shout(func):
     def wrapped(name):
-        return fn(name).upper()
+        return func(name).upper()
     return wrapped
 
 @add_prefix
@@ -106,7 +106,7 @@ print(registry)   # [User]
 
 ## Runtime Function Reflection (`kirana.inspect`)
 
-Use [`kirana.inspect.fn_meta(fn)`](../../stdlib/inspect/) to inspect any function's parameter names, types, default values, variadic flags, and return type at runtime:
+Use [`kirana.inspect.fn_meta(func)`](../../stdlib/inspect/) to inspect any function's parameter names, types, default values, variadic flags, and return type at runtime:
 
 ```kirana
 from kirana.inspect import fn_meta

@@ -72,6 +72,7 @@ jobs:
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1
           ./tools/test_aot_differential.ps1
+          node tools/test_docs_examples.mjs
 
   tests-macos:
     name: macos-latest / Debug (Optional)
@@ -96,3 +97,4 @@ jobs:
           ./tools/test_examples.ps1
           ./tools/test_cli.ps1
           ./tools/test_aot_differential.ps1
+          node tools/test_docs_examples.mjs

@@ -1,0 +1,209 @@
+# Complex Architecture Scenario: Desktop App Event Loop, State Reducer, OOP Widgets,
+# Decorators, Context Transactions, Async Worker Pool, JSON Snapshots & FFI Callbacks.
+
+from kirana.tasks import (
+    channel,
+    send,
+    receive,
+    try_receive,
+    close,
+    shared_int,
+    shared_add,
+    shared_get,
+    shared_dict,
+    shared_put,
+    shared_get_key,
+)
+from kirana.json import encode, decode
+from kirana.inspect import fn_meta
+from kirana.ffi import CallbackRegistry, ptr_null, ptr_is_null
+
+# 1. Domain Enums & Custom Exception Hierarchy
+enum AppMode:
+    IDLE = 0
+    EDITING = 1
+    SAVING = 2
+    ERROR = 3
+
+enum EventType:
+    CLICK = 10
+    INPUT = 11
+    COMMIT = 12
+    RESET = 13
+
+class AppError(Exception):
+    public def init(msg: str):
+        self.msg = msg
+
+class ValidationError(AppError):
+    public def init(msg: str):
+        super.init(msg)
+
+# 2. Component Registry Class Decorator + Action Middleware Function Decorator
+component_registry = []
+action_trace = []
+
+def register_component(meta):
+    component_registry.append(meta["name"])
+
+def trace_action(func):
+    def wrapped(state, payload):
+        action_trace.append(payload)
+        return func(state, payload)
+    return wrapped
+
+# 3. Custom Context Manager for Transactional State Updates
+class TransactionScope:
+    public def init(state: dict):
+        self.state = state
+        self.committed = false
+        self.rolled_back = false
+
+    public def enter():
+        self.snapshot_count = self.state["count"]
+        self.snapshot_mode = self.state["mode"]
+        return self
+
+    public def commit():
+        self.committed = true
+
+    public def exit():
+        if not self.committed:
+            self.state.update("count", self.snapshot_count)
+            self.state.update("mode", self.snapshot_mode)
+            self.rolled_back = true
+
+# 4. OOP Widget Hierarchy with Inheritance, Super & Callable Event Handlers
+@register_component
+class Widget:
+    public def init(id: str):
+        self.id = id
+        self.enabled = true
+
+    protected def base_label() -> str:
+        return f"#{self.id}"
+
+@register_component
+class ActionButton(Widget):
+    public def init(id: str, label: str, on_click):
+        super.init(id)
+        self.label = label
+        self.on_click = on_click
+
+    public def trigger(value: int) -> int:
+        if not self.enabled:
+            raise ValidationError("button disabled")
+        return self.on_click(value)
+
+    public def describe() -> str:
+        return f"{self.base_label()}:{self.label}"
+
+# 5. Pure Reducer using Match / Case & Decorated Action Dispatch
+@trace_action
+def apply_delta(state: dict, delta: int) -> int:
+    if delta < -100 or delta > 100:
+        raise ValidationError("delta out of range")
+    next_val = state["count"] + delta
+    state.update("count", next_val)
+    return next_val
+
+def reduce_event(state: dict, kind: int, payload: int) -> int:
+    match kind:
+        case EventType.CLICK | EventType.INPUT:
+            state.update("mode", AppMode.EDITING)
+            return apply_delta(state, payload)
+        case EventType.COMMIT:
+            state.update("mode", AppMode.SAVING)
+            return state["count"]
+        case EventType.RESET:
+            state.update("mode", AppMode.IDLE)
+            state.update("count", 0)
+            return 0
+        case _:
+            state.update("mode", AppMode.ERROR)
+            return -1
+
+# 6. Execute UI Event Flow + Transactional Rollback on ValidationError
+app_state = {"mode": AppMode.IDLE, "count": 10}
+
+# Successful transaction
+with TransactionScope(app_state) as tx:
+    btn = ActionButton("save-btn", "Save", lambda v: reduce_event(app_state, EventType.CLICK, v))
+    assert btn.describe() == "#save-btn:Save"
+    assert btn.trigger(15) == 25
+    assert reduce_event(app_state, EventType.COMMIT, 0) == 25
+    tx.commit()
+
+assert app_state["count"] == 25
+assert app_state["mode"] == AppMode.SAVING
+
+# Failed transaction rolls back automatically via `with` exit()
+caught_validation = false
+try:
+    with TransactionScope(app_state) as bad_tx:
+        _ = reduce_event(app_state, EventType.INPUT, 5)
+        _ = reduce_event(app_state, EventType.INPUT, 500)
+        bad_tx.commit()
+except ValidationError:
+    caught_validation = true
+
+assert caught_validation == true
+assert app_state["count"] == 25
+assert app_state["mode"] == AppMode.SAVING
+
+# 7. Concurrent Background Worker Pool + Atomic Aggregation
+jobs = channel(8)
+processed = shared_int(0)
+results_map = shared_dict()
+
+def worker(in_ch, counter, store):
+    while true:
+        try:
+            job = receive(in_ch)
+            key, val = job
+            shared_put(store, key, val * val)
+            shared_add(counter, val)
+        except:
+            break
+
+w1 = async worker(jobs, processed, results_map)
+w2 = async worker(jobs, processed, results_map)
+
+send(jobs, ("a", 3))
+send(jobs, ("b", 4))
+send(jobs, ("c", 5))
+close(jobs)
+
+await w1
+await w2
+
+assert try_receive(jobs) is none
+assert shared_get(processed) == 12
+assert shared_get_key(results_map, "a") == 9
+assert shared_get_key(results_map, "b") == 16
+assert shared_get_key(results_map, "c") == 25
+
+# 8. Reflection, JSON Snapshot Roundtrip & FFI CallbackRegistry Bridge
+meta = fn_meta(reduce_event)
+assert meta["name"] == "reduce_event"
+assert meta["arity"] == 3
+assert meta["return_type"] == "int"
+
+snapshot_json = encode({
+    "mode": app_state["mode"],
+    "count": app_state["count"],
+    "processed": shared_get(processed),
+    "components": component_registry.length(),
+})
+restored = decode(snapshot_json)
+assert restored["count"] == 25
+assert restored["processed"] == 12
+assert restored["components"] == 2
+
+reg = CallbackRegistry()
+cb_id = reg.register(lambda a, b: a + b)
+assert cb_id >= 1
+assert reg.dispatch_all() == 0
+assert ptr_is_null(ptr_null()) == true
+
+print(f"DESKTOP_ARCH:count={restored['count']}:processed={restored['processed']}:trace={action_trace.length()}:components={component_registry.length()}")

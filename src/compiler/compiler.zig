@@ -159,7 +159,7 @@ pub const Compiler = struct {
         }
         var lambdas: std.ArrayListUnmanaged(AstLambdaInfo) = .empty;
         defer lambdas.deinit(self.allocator);
-        try ast_helpers.collectLambdaInfos(self.allocator, module, &lambdas);
+        try ast_helpers.collectLambdaInfos(self.allocator, module, function_captures.items, &lambdas);
         for (lambdas.items) |lambda| _ = try chunk.addFunction(.{ .entry = 0, .arity = lambda.params_count, .name = "<lambda>", .capture_count = lambda.capture_count });
         self.ast_state.lambdas = lambdas.items;
         self.ast_state.function_count = function_statements.items.len;

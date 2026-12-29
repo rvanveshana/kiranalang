@@ -109,6 +109,30 @@ pub fn parseExpression(
             }
             continue;
         }
+        if (parser.word("not") and parser.index + 1 < parser.tokens.len) {
+            const next_tok = parser.tokens[parser.index + 1];
+            const next_kw = if (next_tok.kind == .keyword) config.keywordCanonicalFor(parser.language, next_tok.lexeme) orelse next_tok.lexeme else next_tok.lexeme;
+            if (std.mem.eql(u8, next_kw, "in")) {
+                if (30 < min_bp) break;
+                parser.index += 2;
+                const right = try parseExpression(parser, module, 31, parseFormattedExpressionFn);
+                const inner = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .binary = .{ .op = .in_op, .left = left, .right = right } } });
+                left = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .unary = .{ .op = .not, .operand = inner } } });
+                continue;
+            }
+        }
+        if (parser.word("is") and parser.index + 1 < parser.tokens.len) {
+            const next_tok = parser.tokens[parser.index + 1];
+            const next_kw = if (next_tok.kind == .keyword) config.keywordCanonicalFor(parser.language, next_tok.lexeme) orelse next_tok.lexeme else next_tok.lexeme;
+            if (std.mem.eql(u8, next_kw, "not")) {
+                if (30 < min_bp) break;
+                parser.index += 2;
+                const right = try parseExpression(parser, module, 31, parseFormattedExpressionFn);
+                const inner = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .binary = .{ .op = .is, .left = left, .right = right } } });
+                left = try appendExpr(module, .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .unary = .{ .op = .not, .operand = inner } } });
+                continue;
+            }
+        }
         const info = precedence.binaryInfo(parser) orelse break;
         if (info.left_bp < min_bp) break;
         parser.index += 1;
@@ -288,7 +312,7 @@ fn parseLambda(
 }
 
 fn isAssignOp(lex: []const u8) bool {
-    return std.mem.eql(u8, lex, "=") or std.mem.eql(u8, lex, "+=") or std.mem.eql(u8, lex, "-=") or std.mem.eql(u8, lex, "*=") or std.mem.eql(u8, lex, "/=") or std.mem.eql(u8, lex, "%=");
+    return std.mem.eql(u8, lex, "=") or compoundBinaryOp(lex) != null;
 }
 
 fn compoundBinaryOp(lex: []const u8) ?ast.BinaryOp {
@@ -296,7 +320,14 @@ fn compoundBinaryOp(lex: []const u8) ?ast.BinaryOp {
     if (std.mem.eql(u8, lex, "-=")) return .subtract;
     if (std.mem.eql(u8, lex, "*=")) return .multiply;
     if (std.mem.eql(u8, lex, "/=")) return .divide;
+    if (std.mem.eql(u8, lex, "//=")) return .floor_div;
     if (std.mem.eql(u8, lex, "%=")) return .modulo;
+    if (std.mem.eql(u8, lex, "**=")) return .power;
+    if (std.mem.eql(u8, lex, "|=")) return .bit_or;
+    if (std.mem.eql(u8, lex, "&=")) return .bit_and;
+    if (std.mem.eql(u8, lex, "^=")) return .bit_xor;
+    if (std.mem.eql(u8, lex, "<<=")) return .shl;
+    if (std.mem.eql(u8, lex, ">>=")) return .shr;
     return null;
 }
 

@@ -134,11 +134,19 @@ config = {
 }
 
 # Multi-line function call
+def compute_invoice(sub: float, tax: float, disc: float) -> float:
+    return (sub - disc) * (1.0 + tax)
+
+subtotal = 100.0
+tax_rate = 0.18
+discount = 10.0
+
 total = compute_invoice(
     subtotal,
     tax_rate,
     discount
 )
+print(total)
 ```
 
 ---

@@ -146,7 +146,7 @@ pub fn parseMatch(
     const bind_expr = try appendExpr(module, .{ .span = span, .kind = .{ .assignment = .{ .name = tmp_name, .value = subject } } });
     try out.append(parser.allocator, .{ .span = span, .kind = .{ .expression = bind_expr } });
 
-    const CaseArm = struct { cond: ?ast.ExprId, body_first: usize, body_count: usize, arm_line: usize };
+    const CaseArm = struct { stmt_idx: ?usize, cond: ?ast.ExprId, body_first: usize, body_count: usize, arm_line: usize };
     var arms: std.ArrayListUnmanaged(CaseArm) = .empty;
     defer arms.deinit(parser.allocator);
 
@@ -175,13 +175,20 @@ pub fn parseMatch(
                 break;
             }
         }
+        var stmt_idx: ?usize = null;
+        if (cond != null or arms.items.len == 0) {
+            stmt_idx = out.items.len;
+            try out.append(parser.allocator, .{ .span = .{ .first = start, .last = start, .line = arm_line }, .kind = .{ .transfer = "pass" } });
+        }
         const body = try parseSuiteFn(parser, module, parseExpressionFn);
-        try arms.append(parser.allocator, .{ .cond = cond, .body_first = body.first, .body_count = body.count, .arm_line = arm_line });
+        try arms.append(parser.allocator, .{ .stmt_idx = stmt_idx, .cond = cond, .body_first = body.first, .body_count = body.count, .arm_line = arm_line });
     }
     if (parser.at(.dedent)) parser.index += 1;
 
     if (arms.items.len == 0) return;
-    // Build nested if/elif/else chain from back to front into `module.statements`, then append root to `out`.
+    const match_end = out.items.len;
+    // Patch the reserved control slots from back to front so every `if`/`elif` precedes its body and else chain,
+    // matching `parseControl` layout identically for VM, AOT, and semantic passes.
     var next_else_first: usize = 0;
     var next_else_count: usize = 0;
     var i: usize = arms.items.len;
@@ -189,10 +196,21 @@ pub fn parseMatch(
         i -= 1;
         const arm = arms.items[i];
         if (arm.cond == null) {
-            next_else_first = arm.body_first;
-            next_else_count = arm.body_count;
+            if (i == 0) {
+                const t_expr = try appendExpr(module, .{ .span = span, .kind = .{ .boolean = true } });
+                out.items[arm.stmt_idx.?] = .{ .span = .{ .first = start, .last = parser.index, .line = arm.arm_line }, .kind = .{ .control = .{
+                    .keyword = "if",
+                    .condition = t_expr,
+                    .body_first = arm.body_first,
+                    .body_count = arm.body_count,
+                } } };
+            } else {
+                next_else_first = arm.body_first;
+                next_else_count = arm.body_count;
+            }
         } else {
-            const ctrl = ast.Stmt{ .span = .{ .first = start, .last = parser.index, .line = arm.arm_line }, .kind = .{ .control = .{
+            const idx = arm.stmt_idx.?;
+            out.items[idx] = .{ .span = .{ .first = start, .last = parser.index, .line = arm.arm_line }, .kind = .{ .control = .{
                 .keyword = if (i == 0) "if" else "elif",
                 .condition = arm.cond,
                 .body_first = arm.body_first,
@@ -200,25 +218,9 @@ pub fn parseMatch(
                 .else_first = next_else_first,
                 .else_count = next_else_count,
             } } };
-            if (i == 0) {
-                try out.append(parser.allocator, ctrl);
-            } else {
-                const idx = module.statements.items.len;
-                try module.statements.append(parser.allocator, ctrl);
-                next_else_first = idx;
-                next_else_count = 1;
-            }
+            next_else_first = idx;
+            next_else_count = match_end - idx;
         }
-    }
-    if (arms.items[0].cond == null) {
-        // Only a wildcard `case _:` arm existed — wrap in `if true:`
-        const t_expr = try appendExpr(module, .{ .span = span, .kind = .{ .boolean = true } });
-        try out.append(parser.allocator, .{ .span = span, .kind = .{ .control = .{
-            .keyword = "if",
-            .condition = t_expr,
-            .body_first = next_else_first,
-            .body_count = next_else_count,
-        } } });
     }
 }
 

@@ -163,6 +163,8 @@ pub const FnMeta = struct {
     params: []const []const u8,
     param_types: []const []const u8,
     return_type: []const u8,
+    has_varargs: bool = false,
+    has_kwargs: bool = false,
 };
 
 pub const RtCell = struct {
@@ -223,6 +225,8 @@ pub fn kiranaFnMeta(callee: anytype) *RtDict {
         dict.update("params", plist);
         dict.update("param_types", tdict);
         dict.update("return_type", m.return_type);
+        dict.update("has_varargs", m.has_varargs);
+        dict.update("has_kwargs", m.has_kwargs);
     }
     return dict;
 }
@@ -395,7 +399,12 @@ pub const RtVal = union(enum) {
             .int_v => |x| x == b.int_v,
             .float_v => |x| x == b.float_v,
             .str_v => |x| std.mem.eql(u8, x, b.str_v),
-            .list_v => |x| x == b.list_v,
+            .list_v => |x| blk: {
+                if (x == b.list_v) break :blk true;
+                if (x.items.items.len != b.list_v.items.items.len) break :blk false;
+                for (x.items.items, b.list_v.items.items) |av, bv| if (!av.eql(bv)) break :blk false;
+                break :blk true;
+            },
             .dict_v => |x| x == b.dict_v,
             .buf_v => |x| x == b.buf_v,
             .closure_v => |x| x == b.closure_v,

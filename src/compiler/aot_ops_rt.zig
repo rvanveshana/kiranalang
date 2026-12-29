@@ -48,32 +48,30 @@ pub fn kiranaAdd(a: anytype, b: anytype) AddReturn(@TypeOf(a), @TypeOf(b)) {
     }
 }
 
-pub fn kiranaSub(a: anytype, b: anytype) @TypeOf(a) {
-    const TA = @TypeOf(a);
-    const TB = @TypeOf(b);
-    if (TA == i64 and TB == i64) return a - b;
-    if (TA == f64 and TB == f64) return a - b;
-    if (TA == i64 and TB == RtVal) return a - b.asInt();
-    if (TA == f64 and TB == RtVal) return a - b.asFloat();
-    if (TA == RtVal) {
+pub fn kiranaSub(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
+    const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
+    if (comptime R == RtVal) {
+        const av = RtVal.from(a);
         const bv = RtVal.from(b);
-        return if (a == .float_v or bv == .float_v) .{ .float_v = a.asFloat() - bv.asFloat() } else .{ .int_v = a.asInt() - bv.asInt() };
+        return if (av == .float_v or bv == .float_v) .{ .float_v = av.asFloat() - bv.asFloat() } else .{ .int_v = av.asInt() - bv.asInt() };
+    } else if (comptime R == f64) {
+        return RtVal.from(a).asFloat() - RtVal.from(b).asFloat();
+    } else {
+        return RtVal.from(a).asInt() - RtVal.from(b).asInt();
     }
-    return a - b;
 }
 
-pub fn kiranaMul(a: anytype, b: anytype) @TypeOf(a) {
-    const TA = @TypeOf(a);
-    const TB = @TypeOf(b);
-    if (TA == i64 and TB == i64) return a * b;
-    if (TA == f64 and TB == f64) return a * b;
-    if (TA == i64 and TB == RtVal) return a * b.asInt();
-    if (TA == f64 and TB == RtVal) return a * b.asFloat();
-    if (TA == RtVal) {
+pub fn kiranaMul(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
+    const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
+    if (comptime R == RtVal) {
+        const av = RtVal.from(a);
         const bv = RtVal.from(b);
-        return if (a == .float_v or bv == .float_v) .{ .float_v = a.asFloat() * bv.asFloat() } else .{ .int_v = a.asInt() * bv.asInt() };
+        return if (av == .float_v or bv == .float_v) .{ .float_v = av.asFloat() * bv.asFloat() } else .{ .int_v = av.asInt() * bv.asInt() };
+    } else if (comptime R == f64) {
+        return RtVal.from(a).asFloat() * RtVal.from(b).asFloat();
+    } else {
+        return RtVal.from(a).asInt() * RtVal.from(b).asInt();
     }
-    return a * b;
 }
 
 pub fn kiranaLt(a: anytype, b: anytype) bool {
