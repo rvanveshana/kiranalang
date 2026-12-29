@@ -85,6 +85,10 @@ assert c1(1) == 11
 assert c1(5) == 16
 mul3 = fn(x: int) => x * 3
 assert mul3(7) == 21
+sq_lam = lambda x: x * x
+add_lam = lambda a, b: a + b
+assert sq_lam(9) == 81
+assert add_lam(15, 27) == 42
 
 # 4. Decorators + kirana.inspect.fn_meta
 def double_result(f):
@@ -172,7 +176,19 @@ with tcp_listen("127.0.0.1", 0) as hsrv:
     assert hres.status == 200
     assert hres.text == "ok-aot"
 
-# 7. Math check
+# 7. Math & nested range loops (including discard `_` and reused loop vars)
 assert floor(sqrt(81.0)) == 9
 
-print("test_phase2_aot_parity: 7 passed, 0 failed")
+nested_sum = 0
+for i in range(10):
+    for j in range(10):
+        nested_sum += 1
+assert nested_sum == 100
+
+discard_sum = 0
+for _ in range(5):
+    for _ in range(4):
+        discard_sum += 1
+assert discard_sum == 20
+
+print("test_aot_feature_parity: 7 passed, 0 failed")

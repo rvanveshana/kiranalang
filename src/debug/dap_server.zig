@@ -18,6 +18,7 @@ const Vm = @import("kirana_vm").Vm;
 const Value = @import("kirana_vm").RuntimeValue;
 const project_mod = @import("../modules/project.zig");
 const exception_diagnostics = @import("../vm/exception_diagnostics.zig");
+const inspector = @import("dap_inspector.zig");
 
 var g_dap_writer: ?*std.Io.File.Writer = null;
 var g_dap_allocator: ?std.mem.Allocator = null;
@@ -28,6 +29,8 @@ const Session = struct {
     io: std.Io,
     environ: std.process.Environ,
     sources: SourceManager,
+    linker_state: ?Linker = null,
+    linked_module: ?ast.Module = null,
     chunk: ?bytecode.Chunk = null,
     vm: ?Vm = null,
     debugger: debug_mod.Debugger,
@@ -35,6 +38,7 @@ const Session = struct {
     paused_ip: usize = 0,
     stop_on_entry: bool = true,
     program_path: ?[]u8 = null,
+    script_args: std.ArrayListUnmanaged([]u8) = .empty,
 
     fn init(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Environ) Session {
         return .{
@@ -49,9 +53,13 @@ const Session = struct {
     fn deinit(self: *Session) void {
         if (self.vm) |*v| v.deinit();
         if (self.chunk) |*c| c.deinit();
+        if (self.linked_module) |*m| m.deinit();
+        if (self.linker_state) |*lk| lk.deinit();
         self.debugger.deinit();
         self.sources.deinit();
         if (self.program_path) |p| self.allocator.free(p);
+        for (self.script_args.items) |a| self.allocator.free(a);
+        self.script_args.deinit(self.allocator);
     }
 
     fn loadProgram(self: *Session, program: []const u8, stop_on_entry: bool, lang_opt: ?[]const u8) !void {
@@ -63,15 +71,24 @@ const Session = struct {
             c.deinit();
             self.chunk = null;
         }
+        if (self.linked_module) |*m| {
+            m.deinit();
+            self.linked_module = null;
+        }
+        if (self.linker_state) |*lk| {
+            lk.deinit();
+            self.linker_state = null;
+        }
         self.debugger.clearBreakpoints();
         self.started = false;
         self.stop_on_entry = stop_on_entry;
         if (self.program_path) |p| self.allocator.free(p);
         self.program_path = try self.allocator.dupe(u8, program);
 
-        const source = try std.Io.Dir.cwd().readFileAlloc(self.io, program, self.allocator, .limited(16 * 1024 * 1024));
-        defer self.allocator.free(source);
-        _ = try self.sources.add(program, source);
+        const raw_source = try std.Io.Dir.cwd().readFileAlloc(self.io, program, self.allocator, .limited(16 * 1024 * 1024));
+        defer self.allocator.free(raw_source);
+        const root_sid = try self.sources.add(program, raw_source);
+        const source = self.sources.get(root_sid).?.text;
 
         var project_cfg = project_mod.discover(self.allocator, self.io, program);
         defer if (project_cfg) |*pc| pc.deinit();
@@ -134,15 +151,17 @@ const Session = struct {
             _ = try self.sources.add(loaded.path, loaded.source);
         }
         var linker = Linker{ .allocator = self.allocator };
-        defer linker.deinit();
+        errdefer linker.deinit();
         var linked = try linker.link(&loader, order);
-        defer linked.deinit();
-
+        errdefer linked.deinit();
         var pipeline = Pipeline{ .allocator = self.allocator };
         self.chunk = try pipeline.compile(&linked);
+        self.linked_module = linked;
+        self.linker_state = linker;
         var vm = try Vm.init(self.allocator);
         vm.host_io = self.io;
         vm.environ = self.environ;
+        vm.script_args = self.script_args.items;
         vm.output_hook = dapOutputHook;
         vm.attachDebugger(&self.debugger);
         self.vm = vm;
@@ -292,41 +311,6 @@ fn sendOutput(allocator: std.mem.Allocator, writer: *std.Io.File.Writer, categor
     try sendEvent(allocator, writer, "output", out.items);
 }
 
-fn formatVal(vm: *const Vm, val: Value, buf: []u8) []const u8 {
-    if (val.isInt()) return std.fmt.bufPrint(buf, "{d}", .{val.asInt()}) catch "<int>";
-    if (val.isFloat()) return std.fmt.bufPrint(buf, "{d}", .{val.asFloat()}) catch "<float>";
-    if (val.isBool()) return if (val.asBool()) "true" else "false";
-    if (val.isNil()) return "none";
-    if (vm.stringSlice(val)) |s| return std.fmt.bufPrint(buf, "\"{s}\"", .{s[0..@min(s.len, 120)]}) catch "\"...\"";
-    if (val.handleKind()) |k| {
-        const slot = val.handleIndex() orelse return @tagName(k);
-        return switch (k) {
-            .array => if (slot < vm.array_count) std.fmt.bufPrint(buf, "list(len={d})", .{vm.arrays[slot].len}) catch "<list>" else "<list>",
-            .tuple => if (slot < vm.array_count) std.fmt.bufPrint(buf, "tuple(len={d})", .{vm.arrays[slot].len}) catch "<tuple>" else "<tuple>",
-            .set => if (slot < vm.array_count) std.fmt.bufPrint(buf, "set(len={d})", .{vm.arrays[slot].len}) catch "<set>" else "<set>",
-            .dictionary => if (slot < vm.dict_count) std.fmt.bufPrint(buf, "dict(len={d})", .{vm.dicts[slot].len}) catch "<dict>" else "<dict>",
-            else => @tagName(k),
-        };
-    }
-    return "<value>";
-}
-
-fn valTypeName(val: Value) []const u8 {
-    if (val.isInt()) return "int";
-    if (val.isFloat()) return "float";
-    if (val.isBool()) return "bool";
-    if (val.isNil()) return "none";
-    if (val.handleKind()) |k| return switch (k) {
-        .string => "str",
-        .array => "list",
-        .tuple => "tuple",
-        .set => "set",
-        .dictionary => "dict",
-        else => @tagName(k),
-    };
-    return "any";
-}
-
 fn readDapMessage(allocator: std.mem.Allocator, reader: *std.Io.File.Reader) !?[]u8 {
     var content_length: ?usize = null;
     while (true) {
@@ -383,12 +367,21 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
         const args = if (root.object.get("arguments")) |a| (if (a == .object) a.object else null) else null;
 
         if (std.mem.eql(u8, command, "initialize")) {
-            try sendResponse(allocator, &writer, req_seq, command, true, "{\"supportsConfigurationDoneRequest\":true,\"supportsEvaluateForHovers\":true,\"supportsTerminateRequest\":true}", null);
+            try sendResponse(allocator, &writer, req_seq, command, true, "{\"supportsConfigurationDoneRequest\":true,\"supportsEvaluateForHovers\":true,\"supportsSetVariable\":true,\"supportsTerminateRequest\":true}", null);
             try sendEvent(allocator, &writer, "initialized", "{}");
         } else if (std.mem.eql(u8, command, "launch")) {
             const prog = if (args) |a| (if (a.get("program")) |p| (if (p == .string) p.string else null) else null) else null;
             const stop_on_entry = if (args) |a| (if (a.get("stopOnEntry")) |s| (if (s == .bool) s.bool else true) else true) else true;
             const lang_opt = if (args) |a| (if (a.get("lang")) |l| (if (l == .string) l.string else null) else null) else null;
+            for (session.script_args.items) |old_arg| allocator.free(old_arg);
+            session.script_args.clearRetainingCapacity();
+            if (args) |a| {
+                if (a.get("args")) |arr| if (arr == .array) {
+                    for (arr.array.items) |item| if (item == .string) {
+                        try session.script_args.append(allocator, try allocator.dupe(u8, item.string));
+                    };
+                };
+            }
             if (prog == null) {
                 try sendResponse(allocator, &writer, req_seq, command, false, null, "missing 'program' path in launch config");
                 continue;
@@ -467,70 +460,73 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
             } else try body.appendSlice(allocator, "],\"totalFrames\":0}");
             try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
         } else if (std.mem.eql(u8, command, "scopes")) {
-            const fid: i64 = if (args) |a| (if (a.get("frameId")) |f| (if (f == .integer) f.integer else 0) else 0) else 0;
-            var nb: [128]u8 = undefined;
-            const body = try std.fmt.bufPrint(&nb, "{{\"scopes\":[{{\"name\":\"Locals\",\"variablesReference\":{d},\"expensive\":false}}]}}", .{fid + 1});
-            try sendResponse(allocator, &writer, req_seq, command, true, body, null);
-        } else if (std.mem.eql(u8, command, "variables")) {
-            const vref: usize = if (args) |a| (if (a.get("variablesReference")) |v| (if (v == .integer and v.integer > 0) @intCast(v.integer - 1) else 0) else 0) else 0;
+            const fid: usize = if (args) |a| (if (a.get("frameId")) |f| (if (f == .integer and f.integer >= 0) @intCast(f.integer) else 0) else 0) else 0;
             var body: std.ArrayListUnmanaged(u8) = .empty;
             defer body.deinit(allocator);
-            try body.appendSlice(allocator, "{\"variables\":[");
+            try inspector.writeScopesJson(allocator, &body, fid);
+            try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
+        } else if (std.mem.eql(u8, command, "variables")) {
+            const vref: usize = if (args) |a| (if (a.get("variablesReference")) |v| (if (v == .integer and v.integer > 0) @intCast(v.integer) else 0) else 0) else 0;
+            var body: std.ArrayListUnmanaged(u8) = .empty;
+            defer body.deinit(allocator);
             if (session.vm) |*vm| {
                 if (session.chunk) |*chunk| {
-                    const frame_idx = @min(vref, vm.frame_top);
-                    const frame = &vm.frames[frame_idx];
-                    const locals = frame.localsConstSlice();
-                    var emitted: usize = 0;
-                    for (locals, 0..) |val, slot| {
-                        const raw_name = resolveLocalName(chunk, frame, slot) orelse continue;
-                        if (isInternalTempName(raw_name)) continue;
-                        if (emitted > 0) try body.append(allocator, ',');
-                        var val_buf: [160]u8 = undefined;
-                        const vstr = formatVal(vm, val, &val_buf);
-                        try body.appendSlice(allocator, "{\"name\":\"");
-                        try appendEscaped(&body, allocator, raw_name);
-                        try body.appendSlice(allocator, "\",\"value\":\"");
-                        try appendEscaped(&body, allocator, vstr);
+                    try inspector.writeVariablesJson(allocator, &body, vm, chunk, vref);
+                } else try body.appendSlice(allocator, "{\"variables\":[]}");
+            } else try body.appendSlice(allocator, "{\"variables\":[]}");
+            try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
+        } else if (std.mem.eql(u8, command, "setVariable")) {
+            const vref: usize = if (args) |a| (if (a.get("variablesReference")) |v| (if (v == .integer and v.integer > 0) @intCast(v.integer) else 0) else 0) else 0;
+            const vname = if (args) |a| (if (a.get("name")) |n| (if (n == .string) n.string else "") else "") else "";
+            const vval = if (args) |a| (if (a.get("value")) |v| (if (v == .string) v.string else "") else "") else "";
+            if (session.vm) |*vm| {
+                if (session.chunk) |*chunk| {
+                    if (inspector.setVariableValue(vm, chunk, vref, vname, vval)) |updated| {
+                        var vbuf: [200]u8 = undefined;
+                        var nb: [32]u8 = undefined;
+                        var body: std.ArrayListUnmanaged(u8) = .empty;
+                        defer body.deinit(allocator);
+                        try body.appendSlice(allocator, "{\"value\":\"");
+                        try appendEscaped(&body, allocator, inspector.formatValuePreview(vm, chunk, updated, &vbuf));
                         try body.appendSlice(allocator, "\",\"type\":\"");
-                        try appendEscaped(&body, allocator, valTypeName(val));
-                        try body.appendSlice(allocator, "\",\"variablesReference\":0}");
-                        emitted += 1;
+                        try appendEscaped(&body, allocator, inspector.valTypeName(vm, chunk, updated));
+                        try body.appendSlice(allocator, "\",\"variablesReference\":");
+                        try body.appendSlice(allocator, try std.fmt.bufPrint(&nb, "{d}", .{inspector.encodeValueRef(vm, updated)}));
+                        try body.append(allocator, '}');
+                        try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
+                        continue;
                     }
                 }
             }
-            try body.appendSlice(allocator, "]}");
-            try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
+            try sendResponse(allocator, &writer, req_seq, command, false, null, "unable to update variable (supports int, float, bool, str, none)");
         } else if (std.mem.eql(u8, command, "evaluate")) {
             const expr = if (args) |a| (if (a.get("expression")) |e| (if (e == .string) std.mem.trim(u8, e.string, " \t") else "") else "") else "";
+            const req_frame: ?usize = if (args) |a| (if (a.get("frameId")) |f| (if (f == .integer and f.integer >= 0) @intCast(f.integer) else null) else null) else null;
             var found_val: ?Value = null;
             if (session.vm) |*vm| {
                 if (session.chunk) |*chunk| {
-                    const frame = &vm.frames[vm.frame_top];
-                    const locals = frame.localsConstSlice();
-                    for (locals, 0..) |val, slot| {
-                        const vname = resolveLocalName(chunk, frame, slot) orelse continue;
-                        if (isInternalTempName(vname)) continue;
-                        if (std.mem.eql(u8, vname, expr)) {
-                            found_val = val;
-                            break;
-                        }
-                    }
+                    const frame_idx = req_frame orelse vm.frame_top;
+                    found_val = inspector.evaluatePath(vm, chunk, frame_idx, expr);
                 }
             }
             if (found_val) |val| {
-                var val_buf: [160]u8 = undefined;
-                const vstr = formatVal(&session.vm.?, val, &val_buf);
+                const vm = &session.vm.?;
+                const chunk = &session.chunk.?;
+                var val_buf: [200]u8 = undefined;
+                var nb: [32]u8 = undefined;
+                const vstr = inspector.formatValuePreview(vm, chunk, val, &val_buf);
                 var body: std.ArrayListUnmanaged(u8) = .empty;
                 defer body.deinit(allocator);
                 try body.appendSlice(allocator, "{\"result\":\"");
                 try appendEscaped(&body, allocator, vstr);
                 try body.appendSlice(allocator, "\",\"type\":\"");
-                try appendEscaped(&body, allocator, valTypeName(val));
-                try body.appendSlice(allocator, "\",\"variablesReference\":0}");
+                try appendEscaped(&body, allocator, inspector.valTypeName(vm, chunk, val));
+                try body.appendSlice(allocator, "\",\"variablesReference\":");
+                try body.appendSlice(allocator, try std.fmt.bufPrint(&nb, "{d}", .{inspector.encodeValueRef(vm, val)}));
+                try body.append(allocator, '}');
                 try sendResponse(allocator, &writer, req_seq, command, true, body.items, null);
             } else {
-                try sendResponse(allocator, &writer, req_seq, command, false, null, "variable not found in current frame");
+                try sendResponse(allocator, &writer, req_seq, command, false, null, "variable or expression not found in current frame");
             }
         } else if (std.mem.eql(u8, command, "next") or std.mem.eql(u8, command, "stepIn") or std.mem.eql(u8, command, "stepOut") or std.mem.eql(u8, command, "continue")) {
             try sendResponse(allocator, &writer, req_seq, command, true, "{}", null);
@@ -560,32 +556,6 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
             try sendResponse(allocator, &writer, req_seq, command, true, "{}", null);
         }
     }
-}
-
-fn resolveLocalName(chunk: *const bytecode.Chunk, frame: anytype, slot: usize) ?[]const u8 {
-    if (frame.function_index) |fi| {
-        if (fi < chunk.functions.items.len) {
-            const info = chunk.functions.items[fi];
-            if (slot < info.local_names.len and info.local_names[slot].len > 0) {
-                const raw = cleanFnName(info.local_names[slot]);
-                if (std.mem.eql(u8, raw, config.canonical_receiver_name)) return "self";
-                return raw;
-            }
-            const has_recv = frame.owner_class != null;
-            if (has_recv and slot == 0) return "self";
-            const p_idx = if (has_recv) slot - 1 else slot;
-            if (p_idx < info.arity and p_idx < info.param_names.len and info.param_names[p_idx].len > 0) {
-                return cleanFnName(info.param_names[p_idx]);
-            }
-        }
-    } else if (slot < chunk.top_level_locals.items.len and chunk.top_level_locals.items[slot].len > 0) {
-        return cleanFnName(chunk.top_level_locals.items[slot]);
-    }
-    return null;
-}
-
-fn isInternalTempName(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, "__") or std.mem.startsWith(u8, name, "$");
 }
 
 fn appendStackFrame(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, id: usize, name: []const u8, source_path: []const u8, line: usize, col: usize) !void {

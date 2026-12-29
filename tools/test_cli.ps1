@@ -176,6 +176,46 @@ try {
         } finally { $lspProc.Dispose() }
     }
 
+    # Verify kirana dap protocol (isolated Locals/Globals/Imported scopes, expandable objects, eval & setVariable)
+    $dapFixture = Write-Fixture 'dap_check.krn' "from kirana.time import now_ms`nclass Acc:`n    public def init(n: str, b: int):`n        self.name = n`n        self.balance = b`nx = 10`nnums = [10, 20, 30]`nacc = Acc(`"K`", 500)`nt0 = now_ms()`nprint(x)`n"
+    $dapEsc = $dapFixture.Replace('\', '\\')
+    $dapProc = [Diagnostics.Process]::new()
+    $dapProc.StartInfo.FileName = $binary
+    $dapProc.StartInfo.WorkingDirectory = $workspace
+    $dapProc.StartInfo.UseShellExecute = $false
+    $dapProc.StartInfo.CreateNoWindow = $true
+    $dapProc.StartInfo.RedirectStandardInput = $true
+    $dapProc.StartInfo.RedirectStandardOutput = $true
+    $dapProc.StartInfo.RedirectStandardError = $true
+    $dapProc.StartInfo.Arguments = 'dap'
+    try {
+        [void]$dapProc.Start()
+        $dapMsgs = @(
+            '{"seq":1,"type":"request","command":"initialize","arguments":{"adapterID":"kirana"}}',
+            "{`"seq`":2,`"type`":`"request`",`"command`":`"launch`",`"arguments`":{`"program`":`"$dapEsc`",`"stopOnEntry`":false}}",
+            "{`"seq`":3,`"type`":`"request`",`"command`":`"setBreakpoints`",`"arguments`":{`"source`":{`"path`":`"$dapEsc`"},`"breakpoints`":[{`"line`":10}]}}",
+            '{"seq":4,"type":"request","command":"configurationDone"}',
+            '{"seq":5,"type":"request","command":"scopes","arguments":{"frameId":0}}',
+            '{"seq":6,"type":"request","command":"variables","arguments":{"variablesReference":1}}',
+            '{"seq":7,"type":"request","command":"evaluate","arguments":{"expression":"acc.balance","frameId":0}}',
+            '{"seq":8,"type":"request","command":"setVariable","arguments":{"variablesReference":1,"name":"x","value":"999"}}',
+            '{"seq":9,"type":"request","command":"continue","arguments":{"threadId":1}}',
+            '{"seq":10,"type":"request","command":"disconnect"}'
+        )
+        foreach ($m in $dapMsgs) {
+            $b = [Text.Encoding]::UTF8.GetBytes($m)
+            $dapProc.StandardInput.Write("Content-Length: $($b.Length)`r`n`r`n$m")
+        }
+        $dapProc.StandardInput.Flush()
+        $dapProc.StandardInput.Close()
+        $dapOut = $dapProc.StandardOutput.ReadToEnd()
+        [void]$dapProc.WaitForExit(10000)
+        if ($dapProc.ExitCode -ne 0 -or !$dapOut.Contains('"Imported / Modules"') -or !$dapOut.Contains('Acc {') -or !$dapOut.Contains('"result":"500"') -or !$dapOut.Contains('999')) {
+            throw "DAP protocol regression failed (exit $($dapProc.ExitCode)): $dapOut"
+        }
+        $passed++
+    } finally { $dapProc.Dispose() }
+
     Write-Output "CLI & language test regressions: $passed passed"
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixtureRoot)

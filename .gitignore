@@ -9,6 +9,8 @@ website/node_modules/
 website/dist/
 website/.astro/
 website/public/kirana-playground.wasm
+website/src/content/docs/changelog.mdx
+editors/vscode/CHANGELOG.md
 
 # Local experiments and temporary publication drafts belong outside source.
 /.scratch/

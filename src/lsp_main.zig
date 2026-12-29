@@ -486,9 +486,12 @@ fn clearDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const 
 }
 
 fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []const u8, source: []const u8) !void {
-    const DiagItem = struct { line: usize, col: usize, end_col: usize, message: []const u8 };
+    const DiagItem = struct { line: usize, col: usize, end_col: usize, message: []const u8, owned: bool = false };
     var diags: std.ArrayListUnmanaged(DiagItem) = .empty;
-    defer diags.deinit(allocator);
+    defer {
+        for (diags.items) |d| if (d.owned) allocator.free(d.message);
+        diags.deinit(allocator);
+    }
 
     const lang: config.SourceLanguage = (config.languageFromHeader(source) catch blk: {
         try diags.append(allocator, .{ .line = 0, .col = 0, .end_col = 1, .message = "Invalid language header (use `# kirana: language=en` or `# kirana: language=kn`)" });
@@ -509,7 +512,8 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                         const line_idx = tok.line -| 1;
                         const col_u16 = byteColToUtf16(source, line_idx, tok.column -| 1);
                         const tok_u16 = @max(utf16Len(tok.lexeme), 1);
-                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = d.message });
+                        const msg_copy = try allocator.dupe(u8, d.message);
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = msg_copy, .owned = true });
                     }
                 } else {
                     var has_imports = false;

@@ -4,7 +4,9 @@
   "version": "0.2.0",
   "private": true,
   "scripts": {
+    "predev": "node ../tools/generate_changelog.mjs --docs",
     "dev": "astro dev",
+    "prebuild": "node ../tools/generate_changelog.mjs --docs",
     "build": "astro build",
     "preview": "astro preview"
   },

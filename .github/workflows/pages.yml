@@ -79,6 +79,7 @@ jobs:
           # 1. On main branch pushes (or manual runs without a specific release tag), refresh live /kiranalang/dev/
           if [[ "$EVENT_REF" == "refs/heads/main" ]] || [ -z "$RELEASE_VERSION" ]; then
             echo "Building dev (main) docs -> /kiranalang/dev/"
+            node tools/generate_changelog.mjs --docs
             DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
             rm -rf _site/dev
             mkdir -p _site/dev
@@ -88,6 +89,7 @@ jobs:
           # 2. On release tag push (v0.4, v0.5, ...), freeze /kiranalang/<tag>/ AND update canonical root /kiranalang/
           if [ -n "$RELEASE_VERSION" ]; then
             echo "Building frozen release docs -> /kiranalang/${RELEASE_VERSION}/"
+            node tools/generate_changelog.mjs --docs --release-tag "${RELEASE_VERSION}"
             DOCS_BASE="/kiranalang/${RELEASE_VERSION}" DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
             rm -rf "_site/${RELEASE_VERSION}"
             mkdir -p "_site/${RELEASE_VERSION}"

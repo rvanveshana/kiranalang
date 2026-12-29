@@ -97,35 +97,54 @@ const rootLabel =
   .kirana-nav-tools {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin-inline-end: 0.25rem;
+    gap: 0.45rem;
+    margin-inline-end: 0.2rem;
   }
   .kirana-play-btn {
     display: inline-flex;
     align-items: center;
-    padding: 0.25rem 0.65rem;
+    padding: 0.28rem 0.72rem;
     border-radius: 999px;
     background: var(--sl-color-accent);
-    color: #0f172a;
+    color: #09090b;
     font-size: 0.8rem;
     font-weight: 700;
     text-decoration: none;
     white-space: nowrap;
+    transition: filter 0.15s ease, transform 0.12s ease;
   }
   .kirana-play-btn:hover {
     filter: brightness(1.08);
+    transform: translateY(-1px);
   }
   .kirana-version-select {
-    background: var(--sl-color-bg-nav);
+    background: var(--kirana-surface, var(--sl-color-bg-nav));
     color: var(--sl-color-text);
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: 6px;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.82rem;
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 0.45rem;
+    padding: 0.24rem 0.5rem;
+    font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
+    max-width: 9.5rem;
   }
   .kirana-version-select:hover {
     border-color: var(--sl-color-accent);
+  }
+  .kirana-version-select:focus-visible,
+  .kirana-play-btn:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 2px;
+  }
+  @media (max-width: 40rem) {
+    .kirana-play-btn {
+      padding: 0.24rem 0.55rem;
+      font-size: 0.74rem;
+    }
+    .kirana-version-select {
+      font-size: 0.74rem;
+      max-width: 6.5rem;
+      padding: 0.22rem 0.35rem;
+    }
   }
 </style>
