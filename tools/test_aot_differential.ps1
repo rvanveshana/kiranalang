@@ -18,9 +18,14 @@ $exampleCases = @(
     "examples/02_variables_and_types.krn",
     "examples/03_conditions.krn",
     "examples/04_loops.krn",
+    "examples/05_functions_and_closures.krn",
     "examples/06_strings.krn",
     "examples/07_collections.krn",
-    "examples/08_classes_and_oop.krn"
+    "examples/08_classes_and_oop.krn",
+    "examples/09_exceptions.krn",
+    "examples/11_async_and_channels.krn",
+    "examples/16_edge_cases_and_context.krn",
+    "tests/language/test_phase2_aot_parity.krn"
 )
 
 # Timed / compute benchmark programs (compare first result token)
@@ -106,6 +111,40 @@ foreach ($rel in $benchCases) {
     $passed++
 }
 
-$total = $exampleCases.Count + 1 + $benchCases.Count
+# Verify kirana.ffi end-to-end in both VM and AOT using a Kirana-built shared library
+$libSrcPath = Join-Path $tmpDir "ffi_lib.krn"
+$libSrc = @"
+def add_nums(a: int, b: int) -> int:
+    return a * 10 + b
+"@
+[IO.File]::WriteAllText($libSrcPath, $libSrc, [Text.UTF8Encoding]::new($false))
+$shExt = if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) { ".dll" } elseif ($IsMacOS) { ".dylib" } else { ".so" }
+$libBin = Join-Path $tmpDir ("ffi_lib" + $shExt)
+& $kirana build --shared $libSrcPath -o $libBin | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Shared library build failed for AOT FFI test" }
+$libEsc = $libBin.Replace('\', '/')
+$ffiCallerPath = Join-Path $tmpDir "aot_ffi_caller.krn"
+$ffiCallerSrc = @"
+from kirana.ffi import open, close, has_symbol, call_i64_2
+h = open("$libEsc")
+ok = has_symbol(h, "add_nums")
+res = call_i64_2(h, "add_nums", 4, 2)
+close(h)
+print(ok, res)
+"@
+[IO.File]::WriteAllText($ffiCallerPath, $ffiCallerSrc, [Text.UTF8Encoding]::new($false))
+$vmFfi = (& $kirana run $ffiCallerPath | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) { throw "VM failed on aot_ffi_caller.krn" }
+$ffiBin = Join-Path $tmpDir ("aot_ffi_caller" + $ext)
+& $kirana build $ffiCallerPath -o $ffiBin | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "AOT build failed on aot_ffi_caller.krn" }
+$aotFfi = (& $ffiBin | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $vmFfi -ne $aotFfi -or $aotFfi -ne "true 42") {
+    throw "VM vs AOT mismatch on aot_ffi_caller: VM='$vmFfi' AOT='$aotFfi'"
+}
+Write-Host "PASS [VM == AOT] aot_ffi_caller -> $aotFfi"
+$passed++
+
+$total = $exampleCases.Count + 2 + $benchCases.Count
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmpDir
 Write-Host "AOT differential tests: $passed/$total passed"

@@ -53,7 +53,7 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
             }
             out.append(a, '}') catch {};
         },
-        .buf_v => out.appendSlice(a, "null") catch {},
+        .buf_v, .closure_v, .ptr_v => out.appendSlice(a, "null") catch {},
     }
 }
 
@@ -61,7 +61,9 @@ pub fn jsonEncode(v: anytype) []const u8 {
     const a = rt.allocator();
     var out: std.ArrayListUnmanaged(u8) = .empty;
     appendJsonVal(&out, a, RtVal.from(v));
-    return out.toOwnedSlice(a) catch "";
+    const owned = out.toOwnedSlice(a) catch return "";
+    rt.trackBytes(owned);
+    return owned;
 }
 
 const JsonParser = struct {
@@ -72,13 +74,13 @@ const JsonParser = struct {
         while (self.pos < self.src.len and (self.src[self.pos] == ' ' or self.src[self.pos] == '\t' or self.src[self.pos] == '\n' or self.src[self.pos] == '\r')) self.pos += 1;
     }
 
-    fn parseVal(self: *JsonParser) RtVal {
+    fn parseVal(self: *JsonParser) rt.KiranaError!RtVal {
         self.skipWs();
-        if (self.pos >= self.src.len) @panic("JsonError");
+        if (self.pos >= self.src.len) return rt.throwBuiltin("JsonError", "unexpected end of JSON");
         return switch (self.src[self.pos]) {
             '"' => .{ .str_v = self.parseStr() },
-            '[' => self.parseArr(),
-            '{' => self.parseObj(),
+            '[' => try self.parseArr(),
+            '{' => try self.parseObj(),
             't' => blk: {
                 self.pos += 4;
                 break :blk .{ .bool_v = true };
@@ -124,7 +126,7 @@ const JsonParser = struct {
         return .{ .int_v = std.fmt.parseInt(i64, slice, 10) catch 0 };
     }
 
-    fn parseArr(self: *JsonParser) RtVal {
+    fn parseArr(self: *JsonParser) rt.KiranaError!RtVal {
         self.pos += 1;
         const list = RtList.create(&.{});
         self.skipWs();
@@ -133,7 +135,7 @@ const JsonParser = struct {
             return .{ .list_v = list };
         }
         while (self.pos < self.src.len) {
-            list.append(self.parseVal());
+            list.append(try self.parseVal());
             self.skipWs();
             if (self.pos < self.src.len and self.src[self.pos] == ',') self.pos += 1 else break;
         }
@@ -141,7 +143,7 @@ const JsonParser = struct {
         return .{ .list_v = list };
     }
 
-    fn parseObj(self: *JsonParser) RtVal {
+    fn parseObj(self: *JsonParser) rt.KiranaError!RtVal {
         self.pos += 1;
         const dict = RtDict.create(&.{}, &.{});
         self.skipWs();
@@ -154,7 +156,7 @@ const JsonParser = struct {
             const k = self.parseStr();
             self.skipWs();
             if (self.pos < self.src.len and self.src[self.pos] == ':') self.pos += 1;
-            dict.update(k, self.parseVal());
+            dict.update(k, try self.parseVal());
             self.skipWs();
             if (self.pos < self.src.len and self.src[self.pos] == ',') self.pos += 1 else break;
         }
@@ -163,7 +165,7 @@ const JsonParser = struct {
     }
 };
 
-pub fn jsonDecode(s: []const u8) RtVal {
+pub fn jsonDecode(s: []const u8) rt.KiranaError!RtVal {
     var p = JsonParser{ .src = s };
     return p.parseVal();
 }

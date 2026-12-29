@@ -36,6 +36,7 @@ pub fn addRootImports(root: *std.Build.Module, modules: core.CoreModules, runtim
     root.addImport("kirana_linker", language_modules.linker);
     root.addImport("kirana_parser", language_modules.parser);
     root.addImport("kirana_semantic_symbols", compiler_modules.semantic_symbols);
+    root.addImport("kirana_ast_helpers", modules.ast_helpers);
 }
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, modules: core.CoreModules) LanguageModules {
