@@ -172,7 +172,19 @@ with tcp_listen("127.0.0.1", 0) as hsrv:
     assert hres.status == 200
     assert hres.text == "ok-aot"
 
-# 7. Math check
+# 7. Math & nested range loops (including discard `_` and reused loop vars)
 assert floor(sqrt(81.0)) == 9
 
-print("test_phase2_aot_parity: 7 passed, 0 failed")
+nested_sum = 0
+for i in range(10):
+    for j in range(10):
+        nested_sum += 1
+assert nested_sum == 100
+
+discard_sum = 0
+for _ in range(5):
+    for _ in range(4):
+        discard_sum += 1
+assert discard_sum == 20
+
+print("test_aot_feature_parity: 7 passed, 0 failed")

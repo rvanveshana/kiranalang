@@ -635,3 +635,148 @@ pub fn emitWithStmt(comptime AotError: type, self: anytype, ctx: anytype, depth:
     try self.indent(depth);
     try self.write("}\n");
 }
+
+pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: anytype, depth: usize, locals: *std.StringHashMap(void), super_base: ?[]const u8) AotError!void {
+    const config = @import("kirana_config");
+    const target = ctrl.target orelse return self.fail(line, "for loop missing target variable");
+    const iter_id = ctrl.iterable orelse return self.fail(line, "for loop missing iterable");
+    const iter_expr = self.module.expressions.items[iter_id];
+    const is_direct_range = iter_expr.kind == .call and
+        self.module.expressions.items[iter_expr.kind.call.callee].kind == .name and
+        config.isCoreBuiltinAny(self.module.expressions.items[iter_expr.kind.call.callee].kind.name, .range) and
+        iter_expr.kind.call.arg_count >= 1 and iter_expr.kind.call.arg_count <= 3;
+
+    const lid = self.loop_counter;
+    self.loop_counter += 1;
+    var lbuf: [32]u8 = undefined;
+    const ls = std.fmt.bufPrint(&lbuf, "{d}", .{lid}) catch unreachable;
+    const is_discard = std.mem.eql(u8, unprefix(target), "_");
+    const already_in_scope = !is_discard and (locals.contains(target) or self.module_globals.contains(target));
+
+    var body_locals = try locals.clone();
+    defer body_locals.deinit();
+
+    try self.write("{\n");
+    if (is_direct_range) {
+        const call = iter_expr.kind.call;
+        const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+        var idx_buf: [48]u8 = undefined;
+        const idx_name: ?[]const u8 = if (is_discard) (std.fmt.bufPrint(&idx_buf, "_k_idx_{d}", .{lid}) catch unreachable) else null;
+
+        try self.indent(depth + 1);
+        if (idx_name) |inm| {
+            try self.write("var ");
+            try self.write(inm);
+            try self.write(": i64 = ");
+        } else if (already_in_scope) {
+            try self.write("var _k_idx_");
+            try self.write(ls);
+            try self.write(": i64 = ");
+        } else {
+            try self.write("var ");
+            try self.writeIdent(target);
+            try self.write(": i64 = ");
+            try body_locals.put(target, {});
+        }
+        if (call.arg_count == 1) try self.write("0") else try aot_expr.emitExpr(AotError, self, args[0], super_base);
+        try self.write(";\n");
+
+        try self.indent(depth + 1);
+        try self.write("const _k_end_");
+        try self.write(ls);
+        try self.write(": i64 = ");
+        try aot_expr.emitExpr(AotError, self, if (call.arg_count == 1) args[0] else args[1], super_base);
+        try self.write(";\n");
+
+        try self.indent(depth + 1);
+        try self.write("const _k_step_");
+        try self.write(ls);
+        try self.write(": i64 = ");
+        if (call.arg_count == 3) try aot_expr.emitExpr(AotError, self, args[2], super_base) else try self.write("1");
+        try self.write(";\n");
+
+        try self.indent(depth + 1);
+        try self.write("if (_k_step_");
+        try self.write(ls);
+        try self.write(" == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
+
+        try self.indent(depth + 1);
+        try self.write("while (if (_k_step_");
+        try self.write(ls);
+        try self.write(" > 0) ");
+        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+            try self.write("_k_idx_");
+            try self.write(ls);
+        } else try self.writeIdent(target);
+        try self.write(" < _k_end_");
+        try self.write(ls);
+        try self.write(" else ");
+        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+            try self.write("_k_idx_");
+            try self.write(ls);
+        } else try self.writeIdent(target);
+        try self.write(" > _k_end_");
+        try self.write(ls);
+        try self.write(") : (");
+        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+            try self.write("_k_idx_");
+            try self.write(ls);
+        } else try self.writeIdent(target);
+        try self.write(" += _k_step_");
+        try self.write(ls);
+        try self.write(") {\n");
+        if (already_in_scope) {
+            try self.indent(depth + 2);
+            if (self.module_globals.contains(target) and !locals.contains(target)) {
+                try self.writeIdent(target);
+                try self.write(" = rt.RtVal.from(_k_idx_");
+                try self.write(ls);
+                try self.write(");\n");
+            } else {
+                try self.writeIdent(target);
+                try self.write(" = rt.coerce(@TypeOf(");
+                try self.writeIdent(target);
+                try self.write("), _k_idx_");
+                try self.write(ls);
+                try self.write(");\n");
+            }
+        }
+        try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, &body_locals, super_base);
+        try self.indent(depth + 1);
+        try self.write("}\n");
+    } else {
+        try self.indent(depth + 1);
+        try self.write("for (rt.kiranaIter(");
+        try aot_expr.emitExpr(AotError, self, iter_id, super_base);
+        try self.write(")) |_k_item_");
+        try self.write(ls);
+        try self.write("| {\n");
+        try self.indent(depth + 2);
+        if (is_discard) {
+            try self.write("_ = _k_item_");
+            try self.write(ls);
+            try self.write(";\n");
+        } else if (already_in_scope) {
+            try self.writeIdent(target);
+            try self.write(" = rt.coerce(@TypeOf(");
+            try self.writeIdent(target);
+            try self.write("), _k_item_");
+            try self.write(ls);
+            try self.write(");\n");
+        } else {
+            try self.write("var ");
+            try self.writeIdent(target);
+            try self.write(" = _k_item_");
+            try self.write(ls);
+            try self.write("; _ = &");
+            try self.writeIdent(target);
+            try self.write(";\n");
+            try body_locals.put(target, {});
+        }
+        try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, &body_locals, super_base);
+        try self.indent(depth + 1);
+        try self.write("}\n");
+    }
+    try self.indent(depth);
+    try self.write("}\n");
+}

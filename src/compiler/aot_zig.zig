@@ -576,71 +576,7 @@ const Emitter = struct {
                     try self.indent(depth);
                     try self.write("}\n");
                 } else if (std.mem.eql(u8, ctrl.keyword, "for")) {
-                    const target = ctrl.target orelse return self.fail(stmt.span.line, "for loop missing target variable");
-                    const iter_id = ctrl.iterable orelse return self.fail(stmt.span.line, "for loop missing iterable");
-                    const iter_expr = self.module.expressions.items[iter_id];
-                    const is_direct_range = iter_expr.kind == .call and
-                        self.module.expressions.items[iter_expr.kind.call.callee].kind == .name and
-                        config.isCoreBuiltinAny(self.module.expressions.items[iter_expr.kind.call.callee].kind.name, .range) and
-                        iter_expr.kind.call.arg_count >= 1 and iter_expr.kind.call.arg_count <= 3;
-                    try self.write("{\n");
-                    if (is_direct_range) {
-                        const call = iter_expr.kind.call;
-                        const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
-                        try self.indent(depth + 1);
-                        try self.write("var ");
-                        try self.writeIdent(target);
-                        try self.write(": i64 = ");
-                        if (call.arg_count == 1) try self.write("0") else try aot_expr.emitExpr(AotError, self, args[0], super_base);
-                        try self.write(";\n");
-                        try self.indent(depth + 1);
-                        try self.write("const _kirana_end: i64 = ");
-                        try aot_expr.emitExpr(AotError, self, if (call.arg_count == 1) args[0] else args[1], super_base);
-                        try self.write(";\n");
-                        try self.indent(depth + 1);
-                        try self.write("const _kirana_step: i64 = ");
-                        if (call.arg_count == 3) try aot_expr.emitExpr(AotError, self, args[2], super_base) else try self.write("1");
-                        try self.write(";\n");
-                        try self.indent(depth + 1);
-                        try self.write("if (_kirana_step == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
-                        try self.indent(depth + 1);
-                        try self.write("while (if (_kirana_step > 0) ");
-                        try self.writeIdent(target);
-                        try self.write(" < _kirana_end else ");
-                        try self.writeIdent(target);
-                        try self.write(" > _kirana_end) : (");
-                        try self.writeIdent(target);
-                        try self.write(" += _kirana_step) {\n");
-                        try locals.put(target, {});
-                        try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, locals, super_base);
-                        try self.indent(depth + 1);
-                        try self.write("}\n");
-                    } else {
-                        const lid = self.loop_counter;
-                        self.loop_counter += 1;
-                        var lbuf: [32]u8 = undefined;
-                        const item_name = std.fmt.bufPrint(&lbuf, "_k_item_{d}", .{lid}) catch unreachable;
-                        try self.indent(depth + 1);
-                        try self.write("for (rt.kiranaIter(");
-                        try aot_expr.emitExpr(AotError, self, iter_id, super_base);
-                        try self.write(")) |");
-                        try self.write(item_name);
-                        try self.write("| {\n");
-                        try self.indent(depth + 2);
-                        try self.write("var ");
-                        try self.writeIdent(target);
-                        try self.write(" = ");
-                        try self.write(item_name);
-                        try self.write("; _ = &");
-                        try self.writeIdent(target);
-                        try self.write(";\n");
-                        try locals.put(target, {});
-                        try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, locals, super_base);
-                        try self.indent(depth + 1);
-                        try self.write("}\n");
-                    }
-                    try self.indent(depth);
-                    try self.write("}\n");
+                    try aot_lower.emitForStmt(AotError, self, stmt.span.line, ctrl, depth, locals, super_base);
                 } else return self.fail(stmt.span.line, "unsupported control-flow construct in AOT mode");
             },
             .import => {},
