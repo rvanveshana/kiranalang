@@ -313,7 +313,7 @@ pub const Vm = struct {
         if (!self.collector.isManaged(@ptrCast(self.strings.items[slot]))) return null;
         return self.strings.items[slot].bytes;
     }
-    fn internString(self: *Vm, text: []const u8) RuntimeError!Value {
+    pub fn internString(self: *Vm, text: []const u8) RuntimeError!Value {
         return state_helpers.internString(self, text);
     }
     fn call(self: *Vm, chunk: *const bytecode.Chunk, operand: i64, ip: *usize) RuntimeError!void {

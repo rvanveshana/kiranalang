@@ -50,6 +50,11 @@
         "language": "kirana"
       }
     ],
+    "configurationDefaults": {
+      "[kirana]": {
+        "debug.inlineValues": "on"
+      }
+    },
     "debuggers": [
       {
         "type": "kirana",
@@ -68,6 +73,12 @@
                 "type": "boolean",
                 "description": "Pause automatically on the first executable line",
                 "default": true
+              },
+              "args": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Command-line arguments passed to kirana.sys.argv()",
+                "default": []
               },
               "lang": {
                 "type": "string",

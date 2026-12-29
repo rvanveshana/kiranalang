@@ -5,6 +5,7 @@ const { execFile } = require('child_process');
 const vscode = require('vscode');
 const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
 const toolchain = require('./toolchain');
+const { registerDebugger } = require('./debugger');
 
 let client;
 let outputChannel;
@@ -18,7 +19,8 @@ const STDLIB_MODULES = [
   { label: 'kirana.math', detail: 'Math utilities (abs, minimum, maximum, clamp, gcd, pow_int)' },
   { label: 'kirana.collections', detail: 'Collection utilities (sum, sum_from, all, any)' },
   { label: 'kirana.json', detail: 'JSON encode & decode' },
-  { label: 'kirana.files', detail: 'File I/O, paths, and environment variables' },
+  { label: 'kirana.files', detail: 'File I/O, binary read/write, paths, stat, and environment variables' },
+  { label: 'kirana.sys', detail: 'CLI argv, exit, platform, arch, stdin_read_line' },
   { label: 'kirana.tasks', detail: 'Concurrent tasks, channels, shared_int, shared_dict' },
   { label: 'kirana.testing', detail: 'TestSuite, assert_eq, assert_true, assert_false, assert_raises' },
   { label: 'kirana.http', detail: 'HTTP/TLS client, sessions, server, and CGI helpers' },
@@ -757,47 +759,6 @@ function activate(context) {
     vscode.commands.registerCommand('kirana.runProject', () => executeKiranaTask('run', true)),
     vscode.commands.registerCommand('kirana.testFile', () => executeKiranaTask('test', false)),
     vscode.commands.registerCommand('kirana.checkFile', () => executeKiranaTask('check', false)),
-    vscode.commands.registerCommand('kirana.debugFile', async () => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor || editor.document.languageId !== 'kirana') {
-        vscode.window.showWarningMessage('KiranaLang: Open a .krn file to debug.');
-        return;
-      }
-      if (editor.document.isUntitled) {
-        vscode.window.showWarningMessage('KiranaLang: Save the .krn file before debugging.');
-        return;
-      }
-      if (editor.document.isDirty) await editor.document.save();
-      const folder = vscode.workspace.getWorkspaceFolder(editor.document.uri);
-      await vscode.debug.startDebugging(folder, {
-        type: 'kirana',
-        name: `Debug ${path.basename(editor.document.fileName)}`,
-        request: 'launch',
-        program: editor.document.fileName,
-        stopOnEntry: true,
-      });
-    }),
-    vscode.debug.registerDebugAdapterDescriptorFactory('kirana', {
-      async createDebugAdapterDescriptor() {
-        const cli = await getCliPath();
-        return new vscode.DebugAdapterExecutable(cli, ['dap']);
-      },
-    }),
-    vscode.debug.registerDebugConfigurationProvider('kirana', {
-      resolveDebugConfiguration(_folder, config) {
-        if (!config.type && !config.request && !config.name) {
-          const editor = vscode.window.activeTextEditor;
-          if (editor && editor.document.languageId === 'kirana') {
-            config.type = 'kirana';
-            config.name = 'Debug KiranaLang File';
-            config.request = 'launch';
-            config.program = '${file}';
-            config.stopOnEntry = true;
-          }
-        }
-        return config;
-      },
-    }),
     vscode.commands.registerCommand('kirana.formatFile', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor || editor.document.languageId !== 'kirana') {
@@ -821,6 +782,7 @@ function activate(context) {
       vscode.window.showInformationMessage('KiranaLang Language Server restarted.');
     })
   );
+  registerDebugger(context, getCliPath);
 }
 
 function deactivate() {
