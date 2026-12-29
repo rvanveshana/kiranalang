@@ -689,9 +689,7 @@ const Emitter = struct {
     }
 
     pub fn isReceiverIdent(_: *const Emitter, n: []const u8) bool {
-        return std.mem.eql(u8, n, "tanna") or std.mem.endsWith(u8, n, ":tanna") or
-            std.mem.eql(u8, n, "self") or std.mem.endsWith(u8, n, ":self") or
-            std.mem.eql(u8, n, "ತನ್ನ") or std.mem.endsWith(u8, n, ":ತನ್ನ");
+        return config.isReceiverName(unprefix(n));
     }
 
     pub fn isClassName(self: *const Emitter, name: []const u8) bool {
