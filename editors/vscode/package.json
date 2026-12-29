@@ -44,6 +44,10 @@
   "activationEvents": ["onLanguage:kirana", "onDebug:kirana"],
   "main": "./src/extension.js",
   "browser": "./src/webExtension.js",
+  "scripts": {
+    "changelog": "node ../../tools/generate_changelog.mjs --vscode",
+    "vscode:prepublish": "node ../../tools/generate_changelog.mjs --vscode"
+  },
   "contributes": {
     "breakpoints": [
       {

@@ -12,8 +12,23 @@ const kiranaGrammar = {
   aliases: ['kiranalang', 'krn'],
 };
 
+const siteOrigin = 'https://rvanveshana.github.io';
 const docsBase = (process.env.DOCS_BASE || '/kiranalang').replace(/\/$/, '');
 const isLatest = docsBase === '/kiranalang';
+const ogImageUrl = `${siteOrigin}${docsBase}/og-card.svg`;
+
+const softwareSchema = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'KiranaLang',
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Windows, Linux, macOS, WebAssembly',
+  url: `${siteOrigin}/kiranalang/`,
+  codeRepository: 'https://github.com/rvanveshana/kiranalang',
+  license: 'https://opensource.org/licenses/MIT',
+  description:
+    'Pythonic programming language with gradual typing, 100% Native AOT parity, deterministic cleanup, C-ABI FFI, KiranaUI native desktop ecosystem, and English/Kannada/Kanglish syntax profiles.',
+});
 
 const headTags = [
   {
@@ -22,6 +37,44 @@ const headTags = [
       name: 'google-site-verification',
       content: '59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA',
     },
+  },
+  {
+    tag: 'meta',
+    attrs: { name: 'theme-color', content: '#0a0a0c' },
+  },
+  {
+    tag: 'meta',
+    attrs: { property: 'og:type', content: 'website' },
+  },
+  {
+    tag: 'meta',
+    attrs: { property: 'og:site_name', content: 'KiranaLang' },
+  },
+  {
+    tag: 'meta',
+    attrs: { property: 'og:image', content: ogImageUrl },
+  },
+  {
+    tag: 'meta',
+    attrs: { name: 'twitter:card', content: 'summary_large_image' },
+  },
+  {
+    tag: 'meta',
+    attrs: { name: 'twitter:image', content: ogImageUrl },
+  },
+  {
+    tag: 'link',
+    attrs: {
+      rel: 'alternate',
+      type: 'text/plain',
+      title: 'KiranaLang LLMs.txt',
+      href: `${docsBase}/llms.txt`,
+    },
+  },
+  {
+    tag: 'script',
+    attrs: { type: 'application/ld+json' },
+    content: softwareSchema,
   },
   {
     tag: 'script',
@@ -45,8 +98,10 @@ if (!isLatest) {
 }
 
 export default defineConfig({
-  site: 'https://rvanveshana.github.io',
+  site: siteOrigin,
   base: docsBase,
+  trailingSlash: 'always',
+  compressHTML: true,
   integrations: [
     starlight({
       title: 'KiranaLang',
@@ -138,6 +193,7 @@ export default defineConfig({
             { label: 'Building Binaries, Shared Libs & FFI', slug: 'tooling/building-and-targets' },
             { label: 'Native AOT & Benchmarks', slug: 'tooling/aot-and-benchmarks' },
             { label: 'WASM Playground', slug: 'tooling/wasm-playground' },
+            { label: 'Changelog', slug: 'changelog' },
           ],
         },
       ],
