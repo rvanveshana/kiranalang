@@ -85,6 +85,10 @@ assert c1(1) == 11
 assert c1(5) == 16
 mul3 = fn(x: int) => x * 3
 assert mul3(7) == 21
+sq_lam = lambda x: x * x
+add_lam = lambda a, b: a + b
+assert sq_lam(9) == 81
+assert add_lam(15, 27) == 42
 
 # 4. Decorators + kirana.inspect.fn_meta
 def double_result(f):
