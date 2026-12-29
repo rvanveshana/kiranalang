@@ -80,12 +80,12 @@ Define domain-specific exception hierarchies by inheriting from `Exception`:
 
 ```kirana
 class AppError(Exception):
-    public def init(message: str):
+    def __init__(message: str):
         self.message = message
 
 class AuthError(AppError):
-    public def init(message: str):
-        super.init(message)
+    def __init__(message: str):
+        super.__init__(message)
 
 def check_token(token: str):
     if token != "secret":

@@ -21,13 +21,13 @@ suite.before_each(on_before)
 suite.after_each(on_after)
 
 class Account:
-    protected def base_rate():
+    def _base_rate():
         return 10
-    public def rate():
-        return tanna.base_rate()
+    def rate():
+        return self._base_rate()
 
 class ProAccount(Account):
-    public def rate():
+    def rate():
         return super.rate() + 5
 
 def variadic_sum(first: int, *rest):
@@ -95,7 +95,7 @@ def test_variadics_defaults_and_lambdas():
     assert_eq(variadic_sum(1, 2, 3, 4), 10)
     assert_eq(with_default(5), 15)
     assert_eq(with_default(5, 4), 20)
-    cube = fn(n: int) => n * n * n
+    cube = lambda n: n * n * n
     assert_eq(cube(3), 27)
 
 def test_typed_except_and_finally():
@@ -124,7 +124,7 @@ suite.test("collection & string methods", test_collection_and_string_methods)
 suite.test("break, continue & pass", test_loop_control_and_pass)
 suite.test("variadics, defaults & lambdas", test_variadics_defaults_and_lambdas)
 suite.test("typed except & finally", test_typed_except_and_finally)
-suite.test("protected visibility & super", test_visibility_and_super)
+suite.test("strict _ privacy & super", test_visibility_and_super)
 suite.test("kirana.files & kirana.time", test_files_and_time)
 suite.finish()
 

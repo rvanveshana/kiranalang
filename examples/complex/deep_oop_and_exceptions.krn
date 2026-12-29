@@ -3,27 +3,27 @@
 # polymorphic dispatch over heterogeneous list, and multi-frame exception unwinding.
 
 class Node:
-    public def init(name: string):
-        tanna.name = name
-    protected def weight():
+    def __init__(name: string):
+        self.name = name
+    def _weight():
         return 1
-    public def score():
-        return tanna.weight()
+    def score():
+        return self._weight()
 
 class Service(Node):
-    public def score():
+    def score():
         return super.score() + 10
 
 class AuthService(Service):
-    public def score():
+    def score():
         return super.score() + 20
 
 class EnterpriseAuth(AuthService):
-    public def init(name: string, tier: int):
-        tanna.name = name
-        tanna.tier = tier
-    public def score():
-        return super.score() + tanna.tier * 5
+    def __init__(name: string, tier: int):
+        self.name = name
+        self.tier = tier
+    def score():
+        return super.score() + self.tier * 5
 
 # Polymorphic dispatch across heterogeneous objects
 nodes = [Node("n"), Service("s"), AuthService("a"), EnterpriseAuth("e", 4)]

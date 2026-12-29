@@ -46,11 +46,38 @@ pub fn executeResumable(self: anytype, chunk: *const bytecode.Chunk, machine: *a
     return executeInternal(self, chunk, machine, next_ip.*, next_ip, reset);
 }
 
+pub fn invokeMethodZeroArg(self: anytype, chunk: *const bytecode.Chunk, fn_idx: usize, declaring_class: usize, receiver: Value) RuntimeError!Value {
+    const saved_frames = self.frames;
+    const saved_frame_top = self.frame_top;
+    const saved_stack_top = self.stack_top;
+    const saved_trace_count = self.trace_count;
+    const saved_handlers_len = self.handlers.items.len;
+    if (saved_frame_top + 2 >= saved_frames.len) return error.CallStackOverflow;
+    self.frames = saved_frames[saved_frame_top + 1 ..];
+    self.frame_top = 0;
+    defer {
+        self.frames[0].deinit(self.allocator);
+        self.frames = saved_frames;
+        self.frame_top = saved_frame_top;
+        self.stack_top = saved_stack_top;
+        self.trace_count = saved_trace_count;
+        self.handlers.shrinkRetainingCapacity(saved_handlers_len);
+    }
+    self.frames[0] = .{ .return_ip = 0, .base = saved_stack_top, .owner_class = declaring_class, .function_index = fn_idx };
+    try self.frames[0].ensureLocals(self.allocator, 1);
+    self.frames[0].localsSlice()[0] = receiver;
+    const res = try executeInternal(self, chunk, null, chunk.functions.items[fn_idx].entry, null, false);
+    return switch (res) {
+        .completed => |val| val,
+        .suspended => error.InvalidInstruction,
+    };
+}
+
 pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, reset: bool) RuntimeError!ResumableResult {
     const prev_chunk = self.active_chunk;
     self.active_chunk = chunk;
     defer self.active_chunk = prev_chunk;
-    const verified = self.cooperative and self.task_program != null and chunk == &self.task_program.?.chunk;
+    const verified = (prev_chunk == chunk) or (self.cooperative and self.task_program != null and chunk == &self.task_program.?.chunk);
     const verification_started = self.metrics.now(self.host_io);
     if (!verified) chunk.verifyWithAllocator(self.allocator) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidInstruction;
     self.metrics.verification_ns += self.metrics.now(self.host_io) - verification_started;
@@ -63,6 +90,7 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         self.frames[0] = .{ .return_ip = 0, .base = 0 };
         self.frame_top = 0;
         self.pub_printed = false;
+        self.clearErrorDetail();
         self.stack_top = 0;
         state_helpers.clearContainers(self);
         state_helpers.clearStrings(self);

@@ -80,13 +80,16 @@ Every KiranaLang feature — `try`/`except`/`finally`, `with`, closures, decorat
 ```kirana
 # Account class with typed methods
 class Account:
-    public def init(name: str, balance: int):
+    def __init__(name: str, balance: int):
         self.name = name
         self.balance = balance
 
-    public def deposit(amount: int) -> int:
+    def deposit(amount: int) -> int:
         self.balance += amount
         return self.balance
+
+    def __str__() -> str:
+        return f"Account({self.name}, balance={self.balance})"
 
 acc = Account("Kirana", 1000)
 print(f"Account {acc.name}: balance={acc.deposit(500)}")
@@ -97,11 +100,11 @@ print(f"Account {acc.name}: balance={acc.deposit(500)}")
 # kirana: language=knu
 # ಖಾತೆ ರೂಪದ ಉದಾಹರಣೆ
 ರೂಪ ಖಾತೆ:
-    ಸಾರ್ವ ಕ್ರಿಯೆ init(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
+    ಕ್ರಿಯೆ __init__(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
         ತನ್ನ.ಹೆಸರು = ಹೆಸರು
         ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್
 
-    ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
+    ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
         ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ += ಮೊತ್ತ
         ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್
 
@@ -114,11 +117,11 @@ print(f"Account {acc.name}: balance={acc.deposit(500)}")
 # kirana: language=kn
 # Khate roopada udaharanegalu
 roopa Khate:
-    saarva kriya init(hesaru: padya, balance: sankhye):
+    kriya __init__(hesaru: padya, balance: sankhye):
         tanna.hesaru = hesaru
         tanna.balance = balance
 
-    saarva kriya jama(motta: sankhye) -> sankhye:
+    kriya jama(motta: sankhye) -> sankhye:
         tanna.balance += motta
         kodu tanna.balance
 

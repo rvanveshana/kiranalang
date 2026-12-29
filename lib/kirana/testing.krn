@@ -35,20 +35,20 @@ def assert_raises(fn_body):
     return true
 
 class TestSuite:
-    public def init(name: string):
-        tanna.name = name
-        tanna.passed = 0
-        tanna.failed = 0
-        tanna.before_hook = none
-        tanna.after_hook = none
+    def __init__(name: string):
+        self.name = name
+        self.passed = 0
+        self.failed = 0
+        self.before_hook = none
+        self.after_hook = none
 
-    public def before_each(hook):
-        tanna.before_hook = hook
+    def before_each(hook):
+        self.before_hook = hook
 
-    public def after_each(hook):
-        tanna.after_hook = hook
+    def after_each(hook):
+        self.after_hook = hook
 
-    public def test(label: string, fn_case):
+    def test(label: string, fn_case):
         try:
             if self.before_hook != none:
                 hook = self.before_hook
@@ -64,8 +64,8 @@ class TestSuite:
                 after = self.after_hook
                 after()
 
-    public def finish():
-        print(f"Suite [{tanna.name}]: {tanna.passed} passed, {tanna.failed} failed")
-        if tanna.failed > 0:
+    def finish():
+        print(f"Suite [{self.name}]: {self.passed} passed, {self.failed} failed")
+        if self.failed > 0:
             raise __kirana_exception("AssertionError")
-        return tanna.passed
+        return self.passed

@@ -105,7 +105,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(def|fn|function|kriya)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(def|kriya)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "keyword.declaration.function.kirana" },
             "2": { "name": "entity.name.function.kirana" }
@@ -122,15 +122,15 @@
     },
     "keywords": {
       "name": "keyword.control.kirana",
-      "match": "(\\b(def|fn|function|class|public|private|protected|internal|return|yield|if|elif|else|while|for|in|is|break|continue|pass|try|except|finally|raise|with|as|import|from|global|async|spawn|await|wait|and|or|not|self|super|kriya|roopa|saarva|swanta|vansha|olage|kodu|taru|adre|inadre|illa|vargu|prati|alli|ide|nillu|munde|bidu|nodu|tappu|kone|yese|jote|aagi|tago|inda|ella|asama|horabidu|kaayu|mattu|athva|alla|tanna|guru)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಸಾರ್ವ|ಸ್ವಂತ|ವಂಶ|ಒಳಗೆ|ಕೊಡು|ತರು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ಇದೆ|ನಿಲ್ಲು|ಮುಂದೆ|ಬಿಡು|ನೋಡು|ತಪ್ಪು|ಕೊನೆ|ಎಸೆ|ಜೊತೆ|ಆಗಿ|ತಗೋ|ಇಂದ|ಎಲ್ಲ|ಅಸಮ|ಹೊರಬಿಡು|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ|ತನ್ನ))"
+      "match": "(\\b(def|lambda|class|enum|match|case|assert|return|yield|if|elif|else|while|for|in|is|break|continue|pass|try|except|finally|raise|with|as|import|from|global|async|await|and|or|not|self|super|kriya|roopa|kodu|taru|adre|inadre|illa|vargu|prati|alli|ide|nillu|munde|bidu|nodu|tappu|kone|yese|jote|aagi|tago|inda|ella|asama|kaayu|mattu|athva|alla|tanna|guru)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಕೊಡು|ತರು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ಇದೆ|ನಿಲ್ಲು|ಮುಂದೆ|ಬಿಡು|ನೋಡು|ತಪ್ಪು|ಕೊನೆ|ಎಸೆ|ಜೊತೆ|ಆಗಿ|ತಗೋ|ಇಂದ|ಎಲ್ಲ|ಅಸಮ|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ|ತನ್ನ))"
     },
     "types": {
       "name": "storage.type.kirana",
-      "match": "(\\b(int|integer|float|bool|boolean|str|string|dynamic|never|sankhye|dashamsha|tarka|padya|dinamika)\\b|(ಸಂಖ್ಯೆ|ದಶಾಂಶ|ತರ್ಕ|ಪಠ್ಯ))"
+      "match": "(\\b(int|integer|float|bool|boolean|str|string|list|tuple|set|dict|any|dynamic|never|sankhye|dashamsha|tarka|padya|patti|gumpu|dinamika)\\b|(ಸಂಖ್ಯೆ|ದಶಾಂಶ|ತರ್ಕ|ಪಠ್ಯ|ಪಟ್ಟಿ|ಗುಂಪು))"
     },
     "builtins": {
       "name": "support.function.builtin.kirana",
-      "match": "(\\b(print|type|sleep|range|mudrisu|vidha|malagu|shreni|Exception|BaseException)\\b|(ಮುದ್ರಿಸು|ವಿಧ|ಮಲಗು|ಶ್ರೇಣಿ))"
+      "match": "(\\b(print|len|type|sleep|range|mudrisu|vidha|malagu|shreni|Exception|BaseException)\\b|(ಮುದ್ರಿಸು|ವಿಧ|ಮಲಗು|ಶ್ರೇಣಿ))"
     },
     "booleans": {
       "name": "constant.language.kirana",
@@ -138,7 +138,7 @@
     },
     "operators": {
       "name": "keyword.operator.kirana",
-      "match": "(==|!=|<=|>=|->|=>|[+\\-*/%=<>@])"
+      "match": "(==|!=|<=|>=|->|\\?\\?|//|\\*\\*|<<|>>|[+\\-*/%=<>@&|^~])"
     }
   }
 }

@@ -20,7 +20,7 @@ for i in range(1, 5, 1):
 
 # 2. Nested functions, closures & recursion
 def make_multiplier(k: int):
-    return fn(x: int) => x * k
+    return lambda x: x * k
 
 def fib(n: int):
     if n <= 1:
@@ -30,35 +30,35 @@ def fib(n: int):
 mul5 = make_multiplier(5)
 fn_score = mul5(7) + fib(10)
 
-# 3. 4-level OOP inheritance + protected + super + object composition
+# 3. 4-level OOP inheritance + _private + super + object composition
 class Entity:
-    public def init(id: int):
-        tanna.id = id
-    protected def tag():
+    def __init__(id: int):
+        self.id = id
+    def _tag():
         return 1
-    public def score():
-        return tanna.tag()
+    def score():
+        return self._tag()
 
 class Account(Entity):
-    public def score():
+    def score():
         return super.score() + 10
 
 class Premium(Account):
-    public def score():
+    def score():
         return super.score() + 20
 
 class Enterprise(Premium):
-    public def init(id: int, bonus: int):
-        tanna.id = id
-        tanna.bonus = bonus
-    public def score():
-        return super.score() + tanna.bonus
+    def __init__(id: int, bonus: int):
+        self.id = id
+        self.bonus = bonus
+    def score():
+        return super.score() + self.bonus
 
 class Invoice:
-    public def init(owner):
-        tanna.owner = owner
-    public def total():
-        return tanna.owner.score() + tanna.owner.id
+    def __init__(owner):
+        self.owner = owner
+    def total():
+        return self.owner.score() + self.owner.id
 
 ent = Enterprise(100, 50)
 inv = Invoice(ent)

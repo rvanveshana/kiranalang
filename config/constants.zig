@@ -493,14 +493,81 @@ pub fn conversionBuiltin(name: []const u8) ?HostBuiltin {
     };
 }
 
+pub fn isDunderName(name: []const u8) bool {
+    return name.len > 4 and std.mem.startsWith(u8, name, "__") and std.mem.endsWith(u8, name, "__");
+}
+
+/// Returns true if `name` uses single-leading-underscore privacy (`_helper`, `_value`),
+/// excluding the discard identifier `_` and `__dunder__` protocol hooks.
+pub fn isPrivateName(name: []const u8) bool {
+    return name.len > 1 and name[0] == '_' and !isDunderName(name);
+}
+
 pub fn isBuiltinName(name: []const u8) bool {
     if (hostBuiltin(name) != null) return true;
     if (findCoreBuiltin(name) != null) return true;
     if (conversionBuiltin(name) != null) return true;
     if (isSuperName(name)) return true;
-    const legacy = [_][]const u8{ "add", "sub", "mul", "div", "mod", "__kirana_exception" };
-    for (legacy) |entry| if (std.mem.eql(u8, name, entry)) return true;
-    return false;
+    return std.mem.eql(u8, name, "__kirana_exception");
+}
+
+/// Returns true if `name` is a user-visible built-in function or type constructor
+/// in the given language profile (used to warn when user code shadows a built-in).
+pub fn isShadowableBuiltin(language: SourceLanguage, name: []const u8) bool {
+    for (core_builtins) |b| {
+        const expected = switch (language) {
+            .en => b.english,
+            .kn => b.kanglish,
+            .knu => b.kannada,
+        };
+        if (std.mem.eql(u8, name, expected)) return true;
+    }
+    for (conversionItemsFor(language)) |item| {
+        if (isReceiverName(item[0]) or isSuperName(item[0])) continue;
+        if (std.mem.eql(u8, name, item[0])) return true;
+    }
+    const dict_name = switch (language) {
+        .en => "dict",
+        .kn => "kosha",
+        .knu => "ಕೋಶ",
+    };
+    return std.mem.eql(u8, name, dict_name);
+}
+
+pub fn keywordDescription(canonical: []const u8) []const u8 {
+    if (std.mem.eql(u8, canonical, "if")) return "conditional branch";
+    if (std.mem.eql(u8, canonical, "elif")) return "chained conditional branch";
+    if (std.mem.eql(u8, canonical, "else")) return "fallback conditional branch";
+    if (std.mem.eql(u8, canonical, "while")) return "condition-controlled loop";
+    if (std.mem.eql(u8, canonical, "for")) return "iterator loop";
+    if (std.mem.eql(u8, canonical, "break")) return "exit the nearest enclosing loop";
+    if (std.mem.eql(u8, canonical, "continue")) return "skip to the next loop iteration";
+    if (std.mem.eql(u8, canonical, "pass")) return "no-op placeholder statement";
+    if (std.mem.eql(u8, canonical, "function")) return "declare a named function or method";
+    if (std.mem.eql(u8, canonical, "lambda")) return "create an inline anonymous function";
+    if (std.mem.eql(u8, canonical, "spawn")) return "launch a concurrent task";
+    if (std.mem.eql(u8, canonical, "wait")) return "await the result of an async task";
+    if (std.mem.eql(u8, canonical, "return")) return "return a value from a function";
+    if (std.mem.eql(u8, canonical, "yield")) return "yield a value from a generator";
+    if (std.mem.eql(u8, canonical, "try")) return "start an exception-handling block";
+    if (std.mem.eql(u8, canonical, "except")) return "catch and handle an exception";
+    if (std.mem.eql(u8, canonical, "finally")) return "run cleanup code unconditionally";
+    if (std.mem.eql(u8, canonical, "raise")) return "raise an exception";
+    if (std.mem.eql(u8, canonical, "import")) return "import a module or symbols";
+    if (std.mem.eql(u8, canonical, "from")) return "specify the source module in an import";
+    if (std.mem.eql(u8, canonical, "with")) return "manage a resource with deterministic cleanup";
+    if (std.mem.eql(u8, canonical, "as")) return "bind an alias or target variable";
+    if (std.mem.eql(u8, canonical, "true")) return "boolean literal true";
+    if (std.mem.eql(u8, canonical, "false")) return "boolean literal false";
+    if (std.mem.eql(u8, canonical, "none")) return "null / absent value literal";
+    if (std.mem.eql(u8, canonical, "and")) return "short-circuit logical AND";
+    if (std.mem.eql(u8, canonical, "or")) return "short-circuit logical OR";
+    if (std.mem.eql(u8, canonical, "not")) return "logical negation";
+    if (std.mem.eql(u8, canonical, "in")) return "membership test or loop target";
+    if (std.mem.eql(u8, canonical, "is")) return "identity comparison";
+    if (std.mem.eql(u8, canonical, "class")) return "declare a class type";
+    if (std.mem.eql(u8, canonical, "global")) return "reference a module-level global";
+    return "language keyword";
 }
 
 pub fn conversionItemsFor(language: SourceLanguage) []const [2][]const u8 {
@@ -539,24 +606,22 @@ pub fn isBuiltinOrReceiver(name: []const u8) bool {
 pub const KeywordEntry = struct { []const u8, []const u8 };
 
 pub const kn_keywords = [_]KeywordEntry{
-    // Kanglish profile
-    .{ "adre", "if" },        .{ "inadre", "elif" },      .{ "illa", "else" },
-    .{ "vargu", "while" },    .{ "prati", "for" },        .{ "nillu", "break" },
-    .{ "munde", "continue" }, .{ "bidu", "pass" },        .{ "kriya", "function" },
-    .{ "asama", "spawn" },    .{ "horabidu", "spawn" },   .{ "kaayu", "wait" },
-    .{ "kodu", "return" },    .{ "taru", "yield" },       .{ "nodu", "try" },
-    .{ "tappu", "except" },   .{ "kone", "finally" },     .{ "yese", "raise" },
-    .{ "tago", "import" },    .{ "inda", "from" },        .{ "jote", "with" },
-    .{ "aagi", "as" },        .{ "true", "true" },        .{ "false", "false" },
-    .{ "none", "none" },      .{ "houdu", "true" },       .{ "sullu", "false" },
-    .{ "shunya", "none" },    .{ "mattu", "and" },        .{ "athva", "or" },
-    .{ "alla", "not" },       .{ "alli", "in" },          .{ "ide", "is" },
-    .{ "roopa", "class" },    .{ "ella", "global" },      .{ "saarva", "public" },
-    .{ "swanta", "private" }, .{ "vansha", "protected" }, .{ "olage", "internal" },
+    // Kanglish profile (one canonical keyword per concept)
+    .{ "adre", "if" },        .{ "inadre", "elif" },  .{ "illa", "else" },
+    .{ "vargu", "while" },    .{ "prati", "for" },    .{ "nillu", "break" },
+    .{ "munde", "continue" }, .{ "bidu", "pass" },    .{ "kriya", "function" },
+    .{ "lambda", "lambda" },  .{ "asama", "spawn" },  .{ "kaayu", "wait" },
+    .{ "kodu", "return" },    .{ "taru", "yield" },   .{ "nodu", "try" },
+    .{ "tappu", "except" },   .{ "kone", "finally" }, .{ "yese", "raise" },
+    .{ "tago", "import" },    .{ "inda", "from" },    .{ "jote", "with" },
+    .{ "aagi", "as" },        .{ "houdu", "true" },   .{ "sullu", "false" },
+    .{ "shunya", "none" },    .{ "mattu", "and" },    .{ "athva", "or" },
+    .{ "alla", "not" },       .{ "alli", "in" },      .{ "ide", "is" },
+    .{ "roopa", "class" },    .{ "ella", "global" },
 };
 
 pub const knu_keywords = [_]KeywordEntry{
-    // Kannada Unicode script profile (`# kirana: language=knu`)
+    // Kannada Unicode script profile (`# kirana: language=knu`, one canonical keyword per concept)
     .{ "ಆದರೆ", "if" },
     .{ "ಇಲ್ಲದಿದ್ದರೆ", "elif" },
     .{ "ಇಲ್ಲ", "else" },
@@ -566,8 +631,8 @@ pub const knu_keywords = [_]KeywordEntry{
     .{ "ಮುಂದೆ", "continue" },
     .{ "ಬಿಡು", "pass" },
     .{ "ಕ್ರಿಯೆ", "function" },
+    .{ "lambda", "lambda" },
     .{ "ಅಸಮ", "spawn" },
-    .{ "ಹೊರಬಿಡು", "spawn" },
     .{ "ಕಾಯು", "wait" },
     .{ "ಕೊಡು", "return" },
     .{ "ತರು", "yield" },
@@ -589,26 +654,21 @@ pub const knu_keywords = [_]KeywordEntry{
     .{ "ಇದೆ", "is" },
     .{ "ರೂಪ", "class" },
     .{ "ಎಲ್ಲ", "global" },
-    .{ "ಸಾರ್ವ", "public" },
-    .{ "ಸ್ವಂತ", "private" },
-    .{ "ವಂಶ", "protected" },
-    .{ "ಒಳಗೆ", "internal" },
 };
 
 pub const en_keywords = [_]KeywordEntry{
-    .{ "if", "if" },             .{ "elif", "elif" },           .{ "else", "else" },
-    .{ "while", "while" },       .{ "for", "for" },             .{ "break", "break" },
-    .{ "continue", "continue" }, .{ "pass", "pass" },           .{ "function", "function" },
-    .{ "fn", "function" },       .{ "def", "function" },        .{ "async", "spawn" },
-    .{ "spawn", "spawn" },       .{ "wait", "wait" },           .{ "await", "wait" },
-    .{ "return", "return" },     .{ "yield", "yield" },         .{ "try", "try" },
-    .{ "except", "except" },     .{ "finally", "finally" },     .{ "raise", "raise" },
-    .{ "import", "import" },     .{ "from", "from" },           .{ "with", "with" },
-    .{ "as", "as" },             .{ "true", "true" },           .{ "false", "false" },
-    .{ "none", "none" },         .{ "and", "and" },             .{ "or", "or" },
-    .{ "not", "not" },           .{ "in", "in" },               .{ "is", "is" },
-    .{ "class", "class" },       .{ "global", "global" },       .{ "public", "public" },
-    .{ "private", "private" },   .{ "protected", "protected" }, .{ "internal", "internal" },
+    // English profile (one canonical keyword per concept)
+    .{ "if", "if" },             .{ "elif", "elif" },       .{ "else", "else" },
+    .{ "while", "while" },       .{ "for", "for" },         .{ "break", "break" },
+    .{ "continue", "continue" }, .{ "pass", "pass" },       .{ "def", "function" },
+    .{ "lambda", "lambda" },     .{ "async", "spawn" },     .{ "await", "wait" },
+    .{ "return", "return" },     .{ "yield", "yield" },     .{ "try", "try" },
+    .{ "except", "except" },     .{ "finally", "finally" }, .{ "raise", "raise" },
+    .{ "import", "import" },     .{ "from", "from" },       .{ "with", "with" },
+    .{ "as", "as" },             .{ "true", "true" },       .{ "false", "false" },
+    .{ "none", "none" },         .{ "and", "and" },         .{ "or", "or" },
+    .{ "not", "not" },           .{ "in", "in" },           .{ "is", "is" },
+    .{ "class", "class" },       .{ "global", "global" },
 };
 
 const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(kn_keywords);

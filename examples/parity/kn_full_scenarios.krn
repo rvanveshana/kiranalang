@@ -20,7 +20,7 @@ prati i alli shreni(1, 5, 1):
 
 # 2. Nested functions, closures & recursion
 kriya make_multiplier(k: int):
-    kodu kriya(x: int) => x * k
+    kodu lambda x: x * k
 
 kriya fib(n: int):
     adre n <= 1:
@@ -30,34 +30,34 @@ kriya fib(n: int):
 mul5 = make_multiplier(5)
 fn_score = mul5(7) + fib(10)
 
-# 3. 4-level OOP inheritance + protected + super + object composition
+# 3. 4-level OOP inheritance + _private + super + object composition
 roopa Entity:
-    saarva kriya huttu(id: int):
+    kriya __init__(id: int):
         tanna.id = id
-    vansha kriya tag():
+    kriya _tag():
         kodu 1
-    saarva kriya score():
-        kodu tanna.tag()
+    kriya score():
+        kodu tanna._tag()
 
 roopa Account(Entity):
-    saarva kriya score():
+    kriya score():
         kodu super.score() + 10
 
 roopa Premium(Account):
-    saarva kriya score():
+    kriya score():
         kodu super.score() + 20
 
 roopa Enterprise(Premium):
-    saarva kriya huttu(id: int, bonus: int):
+    kriya __init__(id: int, bonus: int):
         tanna.id = id
         tanna.bonus = bonus
-    saarva kriya score():
+    kriya score():
         kodu super.score() + tanna.bonus
 
 roopa Invoice:
-    saarva kriya huttu(owner):
+    kriya __init__(owner):
         tanna.owner = owner
-    saarva kriya total():
+    kriya total():
         kodu tanna.owner.score() + tanna.owner.id
 
 ent = Enterprise(100, 50)

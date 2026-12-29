@@ -11,12 +11,13 @@
     "prefix": "class",
     "body": [
       "class ${1:Name}:",
-      "    public def init(${2:value: int}):",
-      "        self.${3:value} = ${2:value}",
-      "    public def ${4:describe}() -> str:",
-      "        return f\"${1:Name}({self.${3:value}})\""
+      "    def __init__(${2:value: int}):",
+      "        self._${3:value} = ${2:value}",
+      "",
+      "    def __str__() -> str:",
+      "        return f\"${1:Name}({self._${3:value}})\""
     ],
-    "description": "Define a KiranaLang class with constructor"
+    "description": "Define a KiranaLang class with __init__ and __str__"
   },
   "Test Suite": {
     "prefix": "suite",

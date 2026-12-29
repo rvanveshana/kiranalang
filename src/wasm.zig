@@ -202,6 +202,7 @@ fn appendJsonEscaped(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Alloca
 const DiagItem = struct {
     file: []const u8 = "main.krn",
     code: []const u8,
+    severity: []const u8 = "error",
     message: []const u8,
     note: ?[]const u8 = null,
     line: usize,
@@ -219,7 +220,9 @@ fn emitDiagJsonList(allocator: std.mem.Allocator, items: []const DiagItem) void 
         appendJsonEscaped(&out, allocator, item.file);
         out.appendSlice(allocator, "\",\"code\":\"") catch {};
         appendJsonEscaped(&out, allocator, item.code);
-        out.appendSlice(allocator, "\",\"severity\":\"error\",\"message\":\"") catch {};
+        out.appendSlice(allocator, "\",\"severity\":\"") catch {};
+        appendJsonEscaped(&out, allocator, item.severity);
+        out.appendSlice(allocator, "\",\"message\":\"") catch {};
         appendJsonEscaped(&out, allocator, item.message);
         out.appendSlice(allocator, "\",\"note\":") catch {};
         if (item.note) |n| {
@@ -383,10 +386,10 @@ fn friendlyCompileError(err: anyerror) struct { msg: []const u8, note: []const u
     return switch (err) {
         error.TypeMismatch => .{ .msg = "TypeError: value type does not match annotation", .note = "update the value or the declared type annotation so they match" },
         error.ArgumentCountMismatch => .{ .msg = "TypeError: wrong number of arguments passed to function or method", .note = "check the function/method parameter list and pass the required arguments" },
-        error.UnknownMethod => .{ .msg = "AttributeError: object has no such method", .note = "verify the method name and make sure it is declared with 'public def'" },
+        error.UnknownMethod => .{ .msg = "AttributeError: object has no such method", .note = "verify the method name on this type or class" },
         error.InvalidName, error.UndefinedVariable => .{ .msg = "NameError: undefined variable, function, or class name", .note = "check spelling or define the variable before using it" },
         error.DuplicateDeclaration, error.DuplicateParameter => .{ .msg = "SyntaxError: duplicate declaration in the same scope", .note = "rename the duplicate variable, function, class, or parameter" },
-        error.PrivateAccess => .{ .msg = "AttributeError: cannot call a private method from outside its class", .note = "change 'private' to 'public' ('saarva' / 'ಸಾರ್ವ') if external callers need it" },
+        error.PrivateAccess => .{ .msg = "AttributeError: cannot access a private '_'-prefixed member from outside its class or module", .note = "remove the leading '_' if this member should be part of the public API" },
         error.BreakOutsideLoop => .{ .msg = "SyntaxError: 'break' outside loop", .note = "place 'break' inside a while or for loop" },
         error.ContinueOutsideLoop => .{ .msg = "SyntaxError: 'continue' outside loop", .note = "place 'continue' inside a while or for loop" },
         error.ReturnOutsideFunction => .{ .msg = "SyntaxError: 'return' outside function", .note = "place 'return' inside a 'def' function body" },
@@ -510,9 +513,29 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         const line_no = if (analyzer.last_span) |sp| sp.line else 1;
         const col_no = if (analyzer.last_span) |sp| sp.column else 1;
         const width = if (analyzer.last_span) |sp| @max(sp.end_offset -| sp.start_offset, 1) else 1;
-        reportSingleDiagnostic(allocator, "main.krn", source, "KIRANA-SEMANTIC-001", info.msg, line_no, col_no, width, info.note);
+        const msg = analyzer.last_message orelse info.msg;
+        const note = analyzer.last_note orelse info.note;
+        reportSingleDiagnostic(allocator, "main.krn", source, "KIRANA-SEMANTIC-001", msg, line_no, col_no, width, note);
         return -6;
     };
+    if (analyzer.warnings.items.len != 0) {
+        var warn_items: std.ArrayListUnmanaged(DiagItem) = .empty;
+        defer warn_items.deinit(allocator);
+        for (analyzer.warnings.items) |w| {
+            const width = @max(w.span.end_offset -| w.span.start_offset, 1);
+            warn_items.append(allocator, .{
+                .file = "main.krn",
+                .code = w.code,
+                .severity = "warning",
+                .message = w.message,
+                .note = w.note,
+                .line = w.span.line,
+                .column = w.span.column,
+                .end_column = w.span.column + width,
+            }) catch {};
+        }
+        emitDiagJsonList(allocator, warn_items.items);
+    }
     var compiler = Compiler.initWithLanguage(allocator, lang);
     var chunk = compiler.lowerModule(target_mod) catch |err| {
         const info = friendlyCompileError(err);
@@ -550,6 +573,7 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         var out: std.ArrayListUnmanaged(u8) = .empty;
         defer out.deinit(diag_alloc);
         const info = friendlyRuntimeError(err);
+        const detail = vm.errorDetail() orelse info.msg;
         out.appendSlice(diag_alloc, "Traceback (most recent call last):\n") catch {};
         if (vm.trace_count == 0) {
             appendOut(&out, diag_alloc, "  File \"main.krn\", line {d}, in <module>\n", .{err_line});
@@ -599,12 +623,12 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
                 }
             }
         }
-        appendOut(&out, diag_alloc, "{s}\n  hint: {s}\n", .{ info.msg, info.note });
+        appendOut(&out, diag_alloc, "{s}\n  hint: {s}\n", .{ detail, info.note });
         writeOutput(out.items);
         const single = [_]DiagItem{.{
             .file = "main.krn",
             .code = "KIRANA-RUNTIME-001",
-            .message = info.msg,
+            .message = detail,
             .note = info.note,
             .line = err_line,
             .column = err_col,

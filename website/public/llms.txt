@@ -17,8 +17,8 @@
 - Gradual types (`int`, `float`, `bool`, `str`, `list`, `tuple`, `set`, `dict`, `none`, `dynamic`)
 - Full operators (`+`, `-`, `*`, `/`, `//`, `%`, `**`, `&`, `|`, `^`, `~`, `<<`, `>>`, `??`, ternary `a if cond else b`, compound `+=`, `-=`, `*=`, `/=`, `%=`)
 - Hex/binary/octal/scientific literals (`0xFF`, `0b1010`, `0o755`, `1.5e3`)
-- Functions with expression defaults, named arguments, `*args`, `**kwargs`, lambdas (`fn(x) => ...`), nested closures with mutable captures, and `@decorators`
-- Classes, single inheritance, `super`, visibility modifiers (`public`/`private`/`protected`), and `with` context managers
+- Functions with expression defaults, named arguments, `*args`, `**kwargs`, lambdas (`lambda x: ...`), nested closures with mutable captures, and `@decorators`
+- Classes with implicit `self`, `__init__`/`__str__`/`__enter__`/`__exit__` dunder protocols, single inheritance, `super`, strict `_`-prefix privacy, and `with` context managers
 - `try` / multiple `except` / `finally`, `raise`, `assert`, compile-time `enum`, `match`/`case` with `|` OR-patterns, and tuple unpacking
 - Colorless `async`/`await` with bounded channels (`kirana.tasks.channel`) and thread-safe `shared_int`/`shared_dict`
 - Three unified syntax profiles: English (`en`, default), Kanglish (`kn`), and Kannada Unicode (`knu`)

@@ -32,12 +32,12 @@ enum EventType:
     RESET = 13
 
 class AppError(Exception):
-    public def init(msg: str):
+    def __init__(msg: str):
         self.msg = msg
 
 class ValidationError(AppError):
-    public def init(msg: str):
-        super.init(msg)
+    def __init__(msg: str):
+        super.__init__(msg)
 
 # 2. Component Registry Class Decorator + Action Middleware Function Decorator
 component_registry = []
@@ -54,20 +54,20 @@ def trace_action(func):
 
 # 3. Custom Context Manager for Transactional State Updates
 class TransactionScope:
-    public def init(state: dict):
+    def __init__(state: dict):
         self.state = state
         self.committed = false
         self.rolled_back = false
 
-    public def enter():
+    def __enter__():
         self.snapshot_count = self.state["count"]
         self.snapshot_mode = self.state["mode"]
         return self
 
-    public def commit():
+    def commit():
         self.committed = true
 
-    public def exit():
+    def __exit__():
         if not self.committed:
             self.state.update("count", self.snapshot_count)
             self.state.update("mode", self.snapshot_mode)
@@ -76,27 +76,30 @@ class TransactionScope:
 # 4. OOP Widget Hierarchy with Inheritance, Super & Callable Event Handlers
 @register_component
 class Widget:
-    public def init(id: str):
+    def __init__(id: str):
         self.id = id
         self.enabled = true
 
-    protected def base_label() -> str:
+    def _base_label() -> str:
         return f"#{self.id}"
 
 @register_component
 class ActionButton(Widget):
-    public def init(id: str, label: str, on_click):
-        super.init(id)
+    def __init__(id: str, label: str, on_click):
+        super.__init__(id)
         self.label = label
         self.on_click = on_click
 
-    public def trigger(value: int) -> int:
+    def trigger(value: int) -> int:
         if not self.enabled:
             raise ValidationError("button disabled")
         return self.on_click(value)
 
-    public def describe() -> str:
-        return f"{self.base_label()}:{self.label}"
+    def describe() -> str:
+        return f"{self._base_label()}:{self.label}"
+
+    def __str__() -> str:
+        return f"ActionButton({self.id}, {self.label})"
 
 # 5. Pure Reducer using Match / Case & Decorated Action Dispatch
 @trace_action

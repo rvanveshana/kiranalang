@@ -6,14 +6,14 @@ from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_
 suite = TestSuite("CoreLanguage")
 
 class Shape:
-    public def init(label: string):
-        tanna.label = label
-    public def describe():
-        return "shape:" + tanna.label
+    def __init__(label: string):
+        self.label = label
+    def describe():
+        return "shape:" + self.label
 
 class Circle(Shape):
-    public def describe():
-        return "circle:" + tanna.label
+    def describe():
+        return "circle:" + self.label
 
 def test_arithmetic_and_underscores():
     assert_eq(1_000 + 2_500, 3500)
@@ -30,7 +30,7 @@ def boom():
     return 1 / 0
 
 def make_adder(base: int):
-    return fn(x: int) => base + x
+    return lambda x: base + x
 
 def test_closures_and_recursion():
     add10 = make_adder(10)

@@ -43,21 +43,25 @@ finally:
     log.append("fin")
 assert ",".join(log) == "idx,fin"
 
-# 2. `with` context manager (mutating self.closed on normal & exception paths)
+# 2. `with` context manager (`__enter__`/`__exit__`) & `__str__` hook
 class Resource:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
         self.opened = false
         self.closed = false
 
-    public def enter() -> str:
+    def __enter__() -> str:
         self.opened = true
         return self.name
 
-    public def exit():
+    def __exit__():
         self.closed = true
 
+    def __str__() -> str:
+        return f"Resource({self.name})"
+
 r1 = Resource("db")
+assert str(r1) == "Resource(db)"
 with r1 as handle:
     assert handle == "db"
 assert r1.opened == true
@@ -83,7 +87,7 @@ def make_counter(start: int):
 c1 = make_counter(10)
 assert c1(1) == 11
 assert c1(5) == 16
-mul3 = fn(x: int) => x * 3
+mul3 = lambda x: x * 3
 assert mul3(7) == 21
 sq_lam = lambda x: x * x
 add_lam = lambda a, b: a + b

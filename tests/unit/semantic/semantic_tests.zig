@@ -30,7 +30,7 @@ test "typed arrays reject mixed element types" {
 }
 
 test "class bases must resolve regardless of declaration order" {
-    const source = "roopa Child(Parent):\n    kodu none\nroopa Parent:\n    kodu none\n";
+    const source = "roopa Child(Parent):\n    kodu shunya\nroopa Parent:\n    kodu shunya\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -40,7 +40,7 @@ test "class bases must resolve regardless of declaration order" {
     var analyzer = semantic.Analyzer.init(std.testing.allocator);
     defer analyzer.deinit();
     try analyzer.analyzeModule(&module);
-    const missing = "roopa Child(Missing):\n    kodu none\n";
+    const missing = "roopa Child(Missing):\n    kodu shunya\n";
     var missing_scan = try lexer.Lexer.init(std.testing.allocator, missing);
     defer missing_scan.deinit();
     const missing_tokens = try missing_scan.tokenize();
@@ -63,4 +63,47 @@ test "duplicate methods in one class are rejected while overrides are allowed" {
     var analyzer = semantic.Analyzer.init(std.testing.allocator);
     defer analyzer.deinit();
     try std.testing.expectError(error.DuplicateDeclaration, analyzer.analyzeModule(&module));
+}
+
+test "shadowing built-in functions emits KIRANA-W001 warning" {
+    const source = "int = 3\n";
+    var scan = try lexer.Lexer.initWithLanguage(std.testing.allocator, source, .en);
+    defer scan.deinit();
+    const tokens = try scan.tokenize();
+    var instance = parser.Parser.initWithLanguage(std.testing.allocator, tokens, .en);
+    var module = try instance.parseRecovering();
+    defer module.deinit();
+    var analyzer = semantic.Analyzer.init(std.testing.allocator);
+    defer analyzer.deinit();
+    try analyzer.analyzeModule(&module);
+    try std.testing.expectEqual(@as(usize, 1), analyzer.warnings.items.len);
+    try std.testing.expectEqualStrings("KIRANA-W001", analyzer.warnings.items[0].code);
+}
+
+test "private underscore member access from outside class is rejected" {
+    const source = "class Box:\n    def __init__():\n        self._secret = 1\nb = Box()\nx = b._secret\n";
+    var scan = try lexer.Lexer.initWithLanguage(std.testing.allocator, source, .en);
+    defer scan.deinit();
+    const tokens = try scan.tokenize();
+    var instance = parser.Parser.initWithLanguage(std.testing.allocator, tokens, .en);
+    var module = try instance.parseRecovering();
+    defer module.deinit();
+    var analyzer = semantic.Analyzer.init(std.testing.allocator);
+    defer analyzer.deinit();
+    try std.testing.expectError(error.PrivateAccess, analyzer.analyzeModule(&module));
+}
+
+test "explicit self parameter in class method is rejected with clear hint" {
+    const source = "class Box:\n    def show(self):\n        return 1\n";
+    var scan = try lexer.Lexer.initWithLanguage(std.testing.allocator, source, .en);
+    defer scan.deinit();
+    const tokens = try scan.tokenize();
+    var instance = parser.Parser.initWithLanguage(std.testing.allocator, tokens, .en);
+    var module = try instance.parseRecovering();
+    defer module.deinit();
+    var analyzer = semantic.Analyzer.init(std.testing.allocator);
+    defer analyzer.deinit();
+    try std.testing.expectError(error.DuplicateDeclaration, analyzer.analyzeModule(&module));
+    try std.testing.expect(analyzer.last_message != null);
+    try std.testing.expect(std.mem.indexOf(u8, analyzer.last_message.?, "implicitly") != null);
 }

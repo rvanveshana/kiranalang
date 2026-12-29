@@ -1,7 +1,7 @@
 const std = @import("std");
 
 pub const ModuleId = enum(u32) { _ };
-pub const Visibility = enum { public, internal, private };
+pub const Visibility = enum { public, private };
 pub const Symbol = struct { name: []const u8, visibility: Visibility };
 
 const Module = struct {

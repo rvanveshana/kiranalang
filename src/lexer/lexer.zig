@@ -22,7 +22,6 @@ pub const TokenKind = enum {
     r_brace,
     operator,
     arrow,
-    fat_arrow,
 };
 
 pub const Token = struct {
@@ -308,10 +307,7 @@ pub const Lexer = struct {
                 else => unreachable,
             },
             '@' => .operator,
-            '=' => if (self.index < self.source.len and self.source[self.index] == '>') blk: {
-                self.index += 1;
-                break :blk .fat_arrow;
-            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+            '=' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,

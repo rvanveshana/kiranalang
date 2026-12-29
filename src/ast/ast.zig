@@ -7,7 +7,7 @@ pub const Span = struct { first: usize, last: usize, line: usize, column: usize 
 
 pub const UnaryOp = enum { negate, not, bit_not };
 pub const BinaryOp = enum { add, subtract, multiply, divide, floor_div, modulo, power, equal, not_equal, less, less_equal, greater, greater_equal, logic_and, logic_or, coalesce, bit_and, bit_or, bit_xor, shl, shr, in_op, is };
-pub const Visibility = enum { public, private, protected, internal };
+pub const Visibility = enum { public, private };
 
 pub const Expr = struct {
     language: ?@import("kirana_config").SourceLanguage = null,
@@ -69,7 +69,7 @@ pub const Stmt = struct {
 };
 
 pub const Module = struct {
-    language: @import("kirana_config").SourceLanguage = .kn,
+    language: @import("kirana_config").SourceLanguage = @import("kirana_config").default_language,
     allocator: std.mem.Allocator,
     expressions: std.ArrayListUnmanaged(Expr) = .empty,
     collection_items: std.ArrayListUnmanaged(ExprId) = .empty,

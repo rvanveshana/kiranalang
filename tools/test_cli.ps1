@@ -109,6 +109,16 @@ try {
     }
     $passed++
 
+    # Verify KIRANA-W001 built-in shadowing warning, strict _ privacy, implicit self, and __str__ protocol
+    $shadowWarn = Write-Fixture 'shadow_warn.krn' "int = 3`nprint(int)`n"
+    Assert-Result (Invoke-Kirana @('check', $shadowWarn)) 0 'KIRANA-W001' 'Built-in shadowing warning'
+    $explicitSelf = Write-Fixture 'explicit_self.krn' "class A:`n    def m(self):`n        pass`n"
+    Assert-Result (Invoke-Kirana @('check', $explicitSelf)) 1 'implicit' 'Explicit self parameter rejected with hint'
+    $privAccess = Write-Fixture 'priv_access.krn' "class A:`n    def _secret():`n        return 1`na = A()`nprint(a._secret())`n"
+    Assert-Result (Invoke-Kirana @('check', $privAccess)) 1 'private' 'Private _method access rejected'
+    $dunderStr = Write-Fixture 'dunder_str.krn' "class Box:`n    def __init__(v: int):`n        self.v = v`n    def __str__() -> str:`n        return f`"Box({self.v})`"`nprint(Box(42))`n"
+    Assert-Result (Invoke-Kirana @('run', $dunderStr)) 0 'Box(42)' 'Dunder __str__ protocol hook'
+
     # Run all KiranaLang-native test suites (`tests/language/*.krn`)
     $langTests = @(Get-ChildItem -LiteralPath (Join-Path $workspace 'tests/language') -Filter '*.krn' | Sort-Object FullName)
     foreach ($suite in $langTests) {
@@ -155,9 +165,14 @@ try {
                 '{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":0,"character":1}}}',
                 '{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///a.krn"},"position":{"line":1,"character":4}}}',
                 '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///type_err.krn","languageId":"kirana","version":1,"text":"from kirana.time import now_ms\ntags : tuple[str] = [1, 2, 4]\nprint(tags)\n"}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///warn.krn","languageId":"kirana","version":1,"text":"int = 3\nprint(int)\n"}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///oop.krn","languageId":"kirana","version":1,"text":"class A:\n    def __init__():\n        self.value = 0\n        self._hidden = 1\n    def increment():\n        self.value += 1\n    def _secret():\n        pass\na = A()\na.\n"}}}',
+                '{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///oop.krn"},"position":{"line":9,"character":2}}}',
                 '{"jsonrpc":"2.0","id":4,"method":"unknown/method","params":{}}',
                 '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///a.krn"}}}',
                 '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///type_err.krn"}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///warn.krn"}}}',
+                '{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///oop.krn"}}}',
                 '{"jsonrpc":"2.0","id":5,"method":"shutdown","params":null}',
                 '{"jsonrpc":"2.0","method":"exit","params":null}'
             )
@@ -169,15 +184,19 @@ try {
             $lspProc.StandardInput.Close()
             $lspOut = $lspProc.StandardOutput.ReadToEnd()
             [void]$lspProc.WaitForExit(10000)
-            if ($lspProc.ExitCode -ne 0 -or !$lspOut.Contains('"kirana-lsp"') -or !$lspOut.Contains('Keyword') -or !$lspOut.Contains('-32601') -or !$lspOut.Contains('TypeError')) {
+            if ($lspProc.ExitCode -ne 0 -or !$lspOut.Contains('"kirana-lsp"') -or !$lspOut.Contains('Keyword') -or !$lspOut.Contains('-32601') -or !$lspOut.Contains('TypeError') -or !$lspOut.Contains('"severity":2') -or !$lspOut.Contains('KIRANA-W001')) {
                 throw "LSP protocol regression failed (exit $($lspProc.ExitCode)): $lspOut"
+            }
+            $oopMatch = [regex]::Match($lspOut, '\{"jsonrpc":"2\.0","id":6,"result":\[[^\]]*\]\}')
+            if (!$oopMatch.Success -or !$oopMatch.Value.Contains('"increment"') -or !$oopMatch.Value.Contains('"value"') -or $oopMatch.Value.Contains('"_secret"') -or $oopMatch.Value.Contains('"_hidden"') -or $oopMatch.Value.Contains('"lower"') -or $oopMatch.Value.Contains('"keys"') -or $oopMatch.Value.Contains('"insert"') -or $oopMatch.Value.Contains('"intersection"')) {
+                throw "LSP type-aware dot completion failed: $($oopMatch.Value)"
             }
             $passed++
         } finally { $lspProc.Dispose() }
     }
 
     # Verify kirana dap protocol (isolated Locals/Globals/Imported scopes, expandable objects, eval & setVariable)
-    $dapFixture = Write-Fixture 'dap_check.krn' "from kirana.time import now_ms`nclass Acc:`n    public def init(n: str, b: int):`n        self.name = n`n        self.balance = b`nx = 10`nnums = [10, 20, 30]`nacc = Acc(`"K`", 500)`nt0 = now_ms()`nprint(x)`n"
+    $dapFixture = Write-Fixture 'dap_check.krn' "from kirana.time import now_ms`nclass Acc:`n    def __init__(n: str, b: int):`n        self.name = n`n        self.balance = b`nx = 10`nnums = [10, 20, 30]`nacc = Acc(`"K`", 500)`nt0 = now_ms()`nprint(x)`n"
     $dapEsc = $dapFixture.Replace('\', '\\')
     $dapProc = [Diagnostics.Process]::new()
     $dapProc.StartInfo.FileName = $binary

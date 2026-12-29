@@ -33,8 +33,14 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
     if (handle.handleKind() == .string) {
         const slot = handle.handleIndex().?;
         const position = try value_runtime.requireInteger(key);
-        if (slot >= self.strings.items.len or position < 0) return error.InvalidIndex;
-        const codepoint = string_runtime.at(self.strings.items[slot].bytes, @intCast(position)) orelse return error.InvalidIndex;
+        if (slot >= self.strings.items.len or position < 0) {
+            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{position});
+            return error.InvalidIndex;
+        }
+        const codepoint = string_runtime.at(self.strings.items[slot].bytes, @intCast(position)) orelse {
+            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{position});
+            return error.InvalidIndex;
+        };
         try state_helpers.push(self, try value_runtime.integer(codepoint));
     } else if (handle.handleKind() == .dictionary) {
         const slot = handle.handleIndex().?;
@@ -51,14 +57,24 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
             };
             break :blk found;
         } else null;
-        const result = value orelse return error.MissingKey;
+        const result = value orelse {
+            if (self.stringSlice(key)) |ks| {
+                self.setErrorDetailFmt("KeyError: key '{s}' not found in dict", .{ks});
+            } else if (key.isInt()) {
+                self.setErrorDetailFmt("KeyError: key {d} not found in dict", .{key.asInt()});
+            }
+            return error.MissingKey;
+        };
         try state_helpers.push(self, result);
     } else if (value_runtime.arraySlot(handle)) |slot| {
         if (slot >= self.array_count) return error.InvalidInstruction;
         const raw_pos = try value_runtime.requireInteger(key);
         const len: i64 = @intCast(self.arrays[slot].len);
         const pos = if (raw_pos < 0) len + raw_pos else raw_pos;
-        if (pos < 0 or pos >= len) return error.InvalidIndex;
+        if (pos < 0 or pos >= len) {
+            self.setErrorDetailFmt("IndexError: {s} index {d} out of range (length {d})", .{ if (handle.handleKind() == .tuple) "tuple" else "list", raw_pos, len });
+            return error.InvalidIndex;
+        }
         try state_helpers.push(self, self.arrays[slot].items[@intCast(pos)]);
     } else return error.InvalidInstruction;
 }

@@ -82,7 +82,7 @@ test "parser preserves member assignment targets" {
 }
 
 test "parser accepts none return annotations" {
-    const source = "kriya run(limit: int) -> none:\n    munde\n";
+    const source = "kriya run(limit: int) -> shunya:\n    munde\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -172,7 +172,7 @@ test "parser retains context manager binding and suite" {
 }
 
 test "parser rejects context binding without aagi" {
-    const source = "jote file_open('data.txt') file:\n    kodu none\n";
+    const source = "jote file_open('data.txt') file:\n    kodu shunya\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -183,7 +183,7 @@ test "parser rejects context binding without aagi" {
 }
 
 test "parser retains optional class base names" {
-    const source = "roopa Child(Parent):\n    kodu none\n";
+    const source = "roopa Child(Parent):\n    kodu shunya\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -197,8 +197,8 @@ test "parser retains optional class base names" {
     }
 }
 
-test "parser preserves visibility modifiers" {
-    const source = "swanta roopa Hidden:\n    saarva kriya open():\n        kodu none\n";
+test "parser derives visibility from leading underscore" {
+    const source = "roopa _Hidden:\n    kriya open():\n        kodu shunya\n    kriya _secret():\n        kodu shunya\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -234,7 +234,7 @@ test "parser keeps elif suites separate from following top-level statements" {
 }
 
 test "parser keeps conditional example top-level statements reachable" {
-    const source = "x = 4\nadre x > 5:\n    mudrisu(0)\ninadre x == 4:\n    mudrisu(2)\nilla:\n    mudrisu(1)\nadre x > 2 mattu x < 10:\n    mudrisu(10)\nadre x == 4 athva x == 5:\n    mudrisu(20)\nmudrisu(4 alli [1, 4, 6])\nmudrisu(none ide none)\nadre x >= 4:\n    adre x <= 4:\n        mudrisu(30)\n    illa:\n        mudrisu(0)\n";
+    const source = "x = 4\nadre x > 5:\n    mudrisu(0)\ninadre x == 4:\n    mudrisu(2)\nilla:\n    mudrisu(1)\nadre x > 2 mattu x < 10:\n    mudrisu(10)\nadre x == 4 athva x == 5:\n    mudrisu(20)\nmudrisu(4 alli [1, 4, 6])\nmudrisu(shunya ide shunya)\nadre x >= 4:\n    adre x <= 4:\n        mudrisu(30)\n    illa:\n        mudrisu(0)\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();

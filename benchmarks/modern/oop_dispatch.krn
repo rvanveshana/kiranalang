@@ -2,13 +2,13 @@
 from kirana.time import monotonic_ms
 
 class Base:
-    public def init(v: int):
+    def __init__(v: int):
         self.v = v
-    public def compute() -> int:
+    def compute() -> int:
         return self.v * 2
 
 class Child(Base):
-    public def compute() -> int:
+    def compute() -> int:
         return super.compute() + 1
 
 t0 = monotonic_ms()

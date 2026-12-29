@@ -12,7 +12,7 @@ const run = helpers.run;
 const runAst = helpers.runAst;
 
 test "parsed AST nested closures forward enclosing captures" {
-    const source = "value = 7\nouter = kriya() => kriya() => value\ninner = outer()\ninner()\n";
+    const source = "value = 7\nouter = lambda: lambda: value\ninner = outer()\ninner()\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();

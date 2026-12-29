@@ -235,11 +235,6 @@ pub fn kiranaFnMeta(callee: anytype) *RtDict {
 
 fn ContextEnterRet(comptime T: type) type {
     if (@typeInfo(T) == .@"struct") {
-        if (@hasDecl(T, "enter")) {
-            const R = @TypeOf(@as(*T, undefined).enter());
-            const P = if (@typeInfo(R) == .error_union) @typeInfo(R).error_union.payload else R;
-            return if (P == void) T else P;
-        }
         if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(@as(*T, undefined).__enter__());
             const P = if (@typeInfo(R) == .error_union) @typeInfo(R).error_union.payload else R;
@@ -252,17 +247,7 @@ fn ContextEnterRet(comptime T: type) type {
 pub fn kiranaContextEnter(mgr: anytype) KiranaError!ContextEnterRet(@TypeOf(mgr.*)) {
     const T = @TypeOf(mgr.*);
     if (@typeInfo(T) == .@"struct") {
-        if (@hasDecl(T, "enter")) {
-            const R = @TypeOf(mgr.enter());
-            if (@typeInfo(R) == .error_union) {
-                const res = try mgr.enter();
-                if (@TypeOf(res) != void) return res;
-            } else if (R != void) {
-                return mgr.enter();
-            } else {
-                mgr.enter();
-            }
-        } else if (@hasDecl(T, "__enter__")) {
+        if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(mgr.__enter__());
             if (@typeInfo(R) == .error_union) {
                 const res = try mgr.__enter__();
@@ -294,21 +279,11 @@ pub fn coerce(comptime T: type, v: anytype) T {
 pub fn kiranaContextExit(mgr: anytype) void {
     const T = @TypeOf(mgr.*);
     if (@typeInfo(T) == .@"struct") {
-        if (@hasDecl(T, "exit")) {
-            const R = @TypeOf(mgr.exit());
-            if (@typeInfo(R) == .error_union) {
-                _ = mgr.exit() catch {};
-            } else _ = mgr.exit();
-        } else if (@hasDecl(T, "__exit__")) {
+        if (@hasDecl(T, "__exit__")) {
             const R = @TypeOf(mgr.__exit__());
             if (@typeInfo(R) == .error_union) {
                 _ = mgr.__exit__() catch {};
             } else _ = mgr.__exit__();
-        } else if (@hasDecl(T, "close")) {
-            const R = @TypeOf(mgr.close());
-            if (@typeInfo(R) == .error_union) {
-                _ = mgr.close() catch {};
-            } else _ = mgr.close();
         }
     }
 }

@@ -3,23 +3,25 @@ const lexer = @import("kirana_lexer");
 const config = @import("kirana_config");
 
 test "language profiles and mixed keywords" {
-    try std.testing.expectEqual(config.SourceLanguage.en, (try config.languageFromHeader("# kirana: language=en\nfunction x():\n")).?);
-    try std.testing.expect((try config.languageFromHeader("function x():\n")) == null);
-    var english = try lexer.Lexer.initWithLanguage(std.testing.allocator, "function value():\n    return 1\n", .en);
+    try std.testing.expectEqual(config.SourceLanguage.en, (try config.languageFromHeader("# kirana: language=en\ndef x():\n")).?);
+    try std.testing.expect((try config.languageFromHeader("def x():\n")) == null);
+    var english = try lexer.Lexer.initWithLanguage(std.testing.allocator, "def value():\n    return 1\n", .en);
     defer english.deinit();
     const tokens = try english.tokenize();
     try std.testing.expectEqual(lexer.TokenKind.keyword, tokens[0].kind);
     try std.testing.expectEqualStrings("function", config.keywordCanonicalFor(.en, tokens[0].lexeme).?);
-    var mixed = try lexer.Lexer.initWithLanguage(std.testing.allocator, "function kriya\n", .en);
+    var mixed = try lexer.Lexer.initWithLanguage(std.testing.allocator, "def kriya\n", .en);
     defer mixed.deinit();
     try std.testing.expectError(error.MixedLanguageKeyword, mixed.tokenize());
 }
 
 test "keyword canonical matching is restricted to the active language" {
-    try std.testing.expect(config.keywordIsCanonical(.en, "function", "function"));
+    try std.testing.expect(config.keywordIsCanonical(.en, "def", "function"));
+    try std.testing.expect(!config.keywordIsCanonical(.en, "fn", "function"));
+    try std.testing.expect(!config.keywordIsCanonical(.en, "function", "function"));
     try std.testing.expect(!config.keywordIsCanonical(.en, "kriya", "function"));
     try std.testing.expect(config.keywordIsCanonical(.kn, "kriya", "function"));
-    try std.testing.expect(!config.keywordIsCanonical(.kn, "function", "function"));
+    try std.testing.expect(!config.keywordIsCanonical(.kn, "def", "function"));
 }
 
 test "keyword spellings remain valid member names" {

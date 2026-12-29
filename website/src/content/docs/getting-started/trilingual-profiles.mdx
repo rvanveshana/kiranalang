@@ -28,21 +28,23 @@ Every profile has **100% feature parity** and identical runtime performance:
 | Conditional | `if`, `elif`, `else` | `adre`, `inadre`, `illa` | `ಆದರೆ`, `ಇಲ್ಲದಿದ್ದರೆ`, `ಇಲ್ಲ` |
 | Loops | `while`, `for` | `vargu`, `prati` | `ವರೆಗೆ`, `ಪ್ರತಿ` |
 | Loop control | `break`, `continue`, `pass` | `nillu`, `munde`, `bidu` | `ನಿಲ್ಲು`, `ಮುಂದೆ`, `ಬಿಡು` |
-| Function | `def`, `fn`, `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| Function | `def`, `lambda` | `kriya`, `lambda` | `ಕ್ರಿಯೆ`, `lambda` |
 | Return / Yield | `return`, `yield` | `kodu`, `taru` | `ಕೊಡು`, `ತರು` |
-| Concurrency | `async`, `spawn`, `await`, `wait` | `asama`, `horabidu`, `kaayu` | `ಅಸಮ`, `ಹೊರಬಿಡು`, `ಕಾಯು` |
-| Exceptions | `try`, `except`, `finally`, `raise` | `nodu`, `tappu`, `kone`, `yese` | `ನೋಡು`, `ತಪ್ಪು`, `ಕೊನೆ`, `ಎಸೆ` |
+| Concurrency | `async`, `await` | `asama`, `kaayu` | `ಅಸಮ`, `ಕಾಯು` |
+| Exceptions | `try`, `except`, `finally`, `raise`, `assert` | `nodu`, `tappu`, `kone`, `yese`, `assert` | `ನೋಡು`, `ತಪ್ಪು`, `ಕೊನೆ`, `ಎಸೆ`, `assert` |
 | Imports | `import`, `from`, `as` | `tago`, `inda`, `aagi` | `ತಗೋ`, `ಇಂದ`, `ಆಗಿ` |
 | Context manager | `with`, `as` | `jote`, `aagi` | `ಜೊತೆ`, `ಆಗಿ` |
-| Boolean literals | `true`, `false` | `houdu`, `sullu` *(or `true`/`false`)* | `ಸರಿ`, `ಸುಳ್ಳು` |
-| Null literal | `none` | `shunya` *(or `none`)* | `ಶೂನ್ಯ` |
+| Enums & Matching | `enum`, `match`, `case` | `enum`, `match`, `case` | `enum`, `match`, `case` |
+| Boolean literals | `true`, `false` | `houdu`, `sullu` | `ಸರಿ`, `ಸುಳ್ಳು` |
+| Null literal | `none` | `shunya` | `ಶೂನ್ಯ` |
 | Logical operators | `and`, `or`, `not` | `mattu`, `athva`, `alla` | `ಮತ್ತು`, `ಅಥವಾ`, `ಅಲ್ಲ` |
 | Membership / Identity | `in`, `is` | `alli`, `ide` | `ಅಲ್ಲಿ`, `ಇದೆ` |
 | Classes | `class` | `roopa` | `ರೂಪ` |
 | Instance receiver | `self` | `tanna` | `ತನ್ನ` |
 | Base class call | `super` | `guru` | `super` |
-| Visibility | `public`, `private`, `protected`, `internal` | `saarva`, `swanta`, `vansha`, `olage` | `ಸಾರ್ವ`, `ಸ್ವಂತ`, `ವಂಶ`, `ಒಳಗೆ` |
 | Global scope | `global` | `ella` | `ಎಲ್ಲ` |
+
+> **One canonical keyword per concept**: KiranaLang intentionally avoids duplicate keyword aliases (`def` only, `async`/`await` only) and replaces visibility keywords with **strict `_` prefix privacy** (no leading `_` = public; leading `_` = private to the class or module).
 
 ---
 

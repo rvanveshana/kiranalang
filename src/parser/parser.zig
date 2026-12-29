@@ -53,6 +53,24 @@ pub const Parser = struct {
         self.setError(token_index, owned, note);
     }
 
+    pub fn expectIdentifier(self: *Parser, module: *ast.Module, role: []const u8) ParseError![]const u8 {
+        if (self.at(.identifier)) {
+            const lex = self.tokens[self.index].lexeme;
+            self.index += 1;
+            return lex;
+        }
+        const idx = if (self.tokens.len == 0) 0 else @min(self.index, self.tokens.len - 1);
+        const tok = self.tokens[idx];
+        if (tok.kind == .keyword) {
+            self.setErrorFmt(module, idx, "'{s}' is a reserved keyword and cannot be used as a {s}", .{ tok.lexeme, role }, "choose a different name that is not a reserved keyword");
+        } else if (tok.kind == .newline or tok.kind == .eof) {
+            self.setErrorFmt(module, idx, "expected a {s}, but reached end of line", .{role}, "provide a valid identifier name here");
+        } else {
+            self.setErrorFmt(module, idx, "expected a {s}, but found '{s}'", .{ role, tok.lexeme }, "replace this token with a valid identifier name");
+        }
+        return error.MissingName;
+    }
+
     pub fn appendCapturedDiagnostic(self: *Parser, module: *ast.Module, err: ParseError) !void {
         const idx = self.error_index orelse if (self.tokens.len == 0) 0 else @min(self.index, self.tokens.len - 1);
         const tok = self.tokens[idx];
@@ -60,11 +78,31 @@ pub const Parser = struct {
             error.ExpectedColon => "expected ':' at the end of block header",
             error.ExpectedIndent => "expected an indented block after ':'",
             error.MissingSuite => "expected ':' and an indented block",
-            error.MissingName => "expected an identifier (variable, function, or parameter name)",
+            error.MissingName => blk: {
+                if (tok.kind == .keyword) {
+                    const owned = std.fmt.allocPrint(self.allocator, "'{s}' is a reserved keyword and cannot be used as an identifier", .{tok.lexeme}) catch break :blk "reserved keyword cannot be used as an identifier";
+                    module.diag_messages.append(self.allocator, owned) catch {
+                        self.allocator.free(owned);
+                        break :blk "reserved keyword cannot be used as an identifier";
+                    };
+                    break :blk owned;
+                }
+                break :blk "expected an identifier (variable, function, or parameter name)";
+            },
             error.UnterminatedCall => "missing closing ')' in function call",
             error.InvalidNumber => "invalid numeric literal",
             error.InvalidImportOrder => "invalid import statement syntax",
-            error.InvalidExpression => "expected a valid expression",
+            error.InvalidExpression => blk: {
+                if (tok.kind == .keyword) {
+                    const owned = std.fmt.allocPrint(self.allocator, "unexpected keyword '{s}' in expression", .{tok.lexeme}) catch break :blk "expected a valid expression";
+                    module.diag_messages.append(self.allocator, owned) catch {
+                        self.allocator.free(owned);
+                        break :blk "expected a valid expression";
+                    };
+                    break :blk owned;
+                }
+                break :blk "expected a valid expression";
+            },
             else => blk: {
                 if (tok.lexeme.len > 0 and tok.kind != .newline and tok.kind != .eof) {
                     const owned = std.fmt.allocPrint(self.allocator, "unexpected token '{s}'", .{tok.lexeme}) catch break :blk @errorName(err);
@@ -80,7 +118,7 @@ pub const Parser = struct {
         const note = self.error_note orelse switch (err) {
             error.ExpectedColon => "add ':' at the end of if/elif/else/while/for/def/class/try/with headers",
             error.ExpectedIndent, error.MissingSuite => "indent the block body by 4 spaces (or add 'pass')",
-            error.MissingName => "provide a valid identifier name here",
+            error.MissingName => if (tok.kind == .keyword) "choose a different name that is not a reserved keyword" else "provide a valid identifier name here",
             error.UnterminatedCall => "add the matching ')' to close the call arguments",
             error.InvalidImportOrder => "use `from module import name` or `import module`",
             else => "check for a stray token, missing operator, or mismatched language profile",

@@ -99,11 +99,11 @@ test "parsed AST typed function with comments and builtin call" {
 
 test "parsed AST lowers membership and identity expressions" {
     try std.testing.expectEqual(@as(i64, 0), try helpers.runAst("mudrisu(4 alli [1, 4, 6])\n", .kn));
-    try std.testing.expectEqual(@as(i64, 0), try helpers.runAst("mudrisu(none ide none)\n", .kn));
+    try std.testing.expectEqual(@as(i64, 0), try helpers.runAst("mudrisu(shunya ide shunya)\n", .kn));
 }
 
 test "parsed AST lambdas produce callable function values" {
-    const source = "add = kriya(a, b) => a + b\nadd(4, 6)\n";
+    const source = "add = lambda a, b: a + b\nadd(4, 6)\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -135,15 +135,15 @@ test "parsed AST sleep blocks without changing sequential results" {
     try std.testing.expectError(error.TypeGuardFailed, helpers.runAst("malagu(-1)\n42\n", .kn));
 }
 
-test "spawn and wait execute a function in isolated VM state" {
-    const kannada_source = "kriya add(a, b):\n    kodu a + b\ntask = horabidu add(2, 3)\nkaayu task\n";
+test "async and await execute a function in isolated VM state" {
+    const kannada_source = "kriya add(a, b):\n    kodu a + b\ntask = asama add(2, 3)\nkaayu task\n";
     try std.testing.expectEqual(@as(i64, 5), try helpers.runAst(kannada_source, .kn));
-    const english_source = "function add(a, b):\n    return a + b\ntask = spawn add(2, 3)\nwait task\n";
+    const english_source = "def add(a, b):\n    return a + b\ntask = async add(2, 3)\nawait task\n";
     try std.testing.expectEqual(@as(i64, 5), try helpers.runAst(english_source, .en));
 }
 
 test "parsed AST lambdas capture outer locals" {
-    const source = "value = 7\nread = kriya() => value\nread()\n";
+    const source = "value = 7\nread = lambda: value\nread()\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -160,7 +160,7 @@ test "parsed AST lambdas capture outer locals" {
 }
 
 test "parsed AST closures preserve multiple capture slots" {
-    const source = "left = 4\nright = 9\ncombine = kriya() => left + right\ncombine()\n";
+    const source = "left = 4\nright = 9\ncombine = lambda: left + right\ncombine()\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -194,7 +194,7 @@ test "parsed AST nested functions execute only through their own entry" {
 }
 
 test "parsed AST closures mutate shared captured cells" {
-    const source = "value = 0\ninc = kriya() => value = value + 1\ninc()\ninc()\n";
+    const source = "value = 0\ninc = lambda: value = value + 1\ninc()\ninc()\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -267,7 +267,7 @@ test "parsed AST finally runs before function return" {
 }
 
 test "sibling closures and outer assignments share captured storage" {
-    const source = "value = 1\nread = kriya() => value\nwrite = kriya() => value = 9\nwrite()\nvalue = value + 1\nread()\n";
+    const source = "value = 1\nread = lambda: value\nwrite = lambda: value = 9\nwrite()\nvalue = value + 1\nread()\n";
     try std.testing.expectEqual(@as(i64, 10), try helpers.runAst(source, .kn));
 }
 

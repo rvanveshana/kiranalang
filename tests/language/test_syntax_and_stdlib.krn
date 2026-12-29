@@ -40,12 +40,12 @@ def make_button(label: str = "OK", width: int = 120, enabled: bool = true, tag =
     return f"{label}:{width}:{state}:{extra}"
 
 class Panel:
-    public def init(title: str = "Untitled", padding: int = 16, dark: bool = true):
+    def __init__(title: str = "Untitled", padding: int = 16, dark: bool = true):
         self.title = title
         self.padding = padding
         self.dark = dark
 
-    public def describe(prefix: str = "[") -> str:
+    def describe(prefix: str = "[") -> str:
         return f"{prefix}{self.title}:{self.padding}]"
 
 def test_expression_defaults_and_named_args():

@@ -13,7 +13,7 @@ pub const Symbol = struct {
 };
 pub const Reference = struct { scope: ScopeId, name: []const u8, symbol: SymbolId };
 
-pub const Visibility = enum { public, private, protected, internal };
+pub const Visibility = enum { public, private };
 
 pub const Scope = struct {
     id: ScopeId,
@@ -108,7 +108,7 @@ test "symbol graph assigns stable ids and resolves lexical shadowing" {
     var graph = Graph.init(std.testing.allocator);
     defer graph.deinit();
     const root = try graph.pushScope(null);
-    const outer = try graph.declare(root, "value", types.fromName("int"), .internal);
+    const outer = try graph.declare(root, "value", types.fromName("int"), .public);
     const child = try graph.pushScope(root);
     const inner = try graph.declare(child, "value", types.fromName("float"), .private);
     try std.testing.expect(@backingInt(inner) != @backingInt(outer));

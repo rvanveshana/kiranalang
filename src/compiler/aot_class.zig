@@ -135,13 +135,16 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
     }
     try self.class_fields.put(self.allocator, c.name, fields);
     fields_stored = true;
+    const saved_cname = self.current_class_name;
+    self.current_class_name = c.name;
+    defer self.current_class_name = saved_cname;
     i = c.body_first;
     while (i < c.body_first + c.body_count) {
         const st = self.module.statements.items[i];
         if (st.kind == .function) {
             const m = st.kind.function;
             const mname = m.method_name orelse m.name;
-            if (std.mem.eql(u8, mname, "init") or std.mem.eql(u8, mname, "huttu")) {
+            if (std.mem.eql(u8, mname, "__init__")) {
                 try self.write("    pub fn init(");
                 for (self.module.parameters.items[m.params_first .. m.params_first + m.params_count], 0..) |p, pi| {
                     if (pi > 0) try self.write(", ");
@@ -230,7 +233,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
         while (j < c.body_first + c.body_count) : (j += 1) {
             if (self.module.statements.items[j].kind == .function) {
                 const mn = self.module.statements.items[j].kind.function.method_name orelse self.module.statements.items[j].kind.function.name;
-                if (std.mem.eql(u8, mn, "init") or std.mem.eql(u8, mn, "huttu")) has_init = true;
+                if (std.mem.eql(u8, mn, "__init__")) has_init = true;
             }
         }
         if (!has_init) {
@@ -314,7 +317,7 @@ fn findInitParams(self: anytype, class_name: []const u8) ?[]const ast.Parameter 
                 if (self.module.statements.items[j].kind == .function) {
                     const m = self.module.statements.items[j].kind.function;
                     const mn = m.method_name orelse m.name;
-                    if (std.mem.eql(u8, mn, "init") or std.mem.eql(u8, mn, "huttu")) {
+                    if (std.mem.eql(u8, mn, "__init__")) {
                         return self.module.parameters.items[m.params_first .. m.params_first + m.params_count];
                     }
                 }

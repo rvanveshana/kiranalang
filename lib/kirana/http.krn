@@ -47,17 +47,17 @@ def _merge_headers(base_headers, extra_headers, has_json: bool, bearer):
     return out
 
 class Response:
-    public def init(status: int, text: str, headers, url: str):
+    def __init__(status: int, text: str, headers, url: str):
         self.status = status
         self.ok = status >= 200 and status < 300
         self.text = text
         self.headers = headers
         self.url = url
 
-    public def json():
+    def json():
         return __kirana_json_decode(self.text)
 
-    public def header(name: str):
+    def header(name: str):
         if self.headers is none:
             return none
         val = self.headers.get(name.lower())
@@ -65,19 +65,19 @@ class Response:
             return val
         return self.headers.get(name)
 
-    public def raise_for_status():
+    def raise_for_status():
         if self.status >= 400:
             raise f"HTTP {self.status} error for {self.url}"
         return self
 
-    public def send():
+    def send():
         if self.headers != none:
             for item in self.headers.items():
                 __kirana_http_set_header(str(item[0]), str(item[1]))
         return __kirana_http_respond(self.status, self.text)
 
 class Request:
-    public def init(method: str, raw_path: str, headers, query, text: str):
+    def __init__(method: str, raw_path: str, headers, query, text: str):
         self.method = method
         self.raw_path = raw_path
         q = raw_path.find("?")
@@ -89,15 +89,15 @@ class Request:
         self.query = query
         self.text = text
 
-    public def json():
+    def json():
         return __kirana_json_decode(self.text)
 
-    public def header(name: str):
+    def header(name: str):
         if self.headers is none:
             return none
         return self.headers.get(name.lower())
 
-    public def param(name: str):
+    def param(name: str):
         if self.query is none:
             return none
         return self.query.get(name)
@@ -166,46 +166,46 @@ def options(url: str, **opts) -> Response:
     return _dispatch(0, "OPTIONS", url, none, 5000, opts)
 
 class HttpSession:
-    public def init(base_url: str, headers, timeout: int):
+    def __init__(base_url: str, headers, timeout: int):
         self.handle = __kirana_http_session_open()
         self.closed = false
         self.base_url = base_url
         self.headers = headers
         self.timeout = timeout
 
-    public def enter():
+    def __enter__():
         return self
 
-    public def exit():
+    def __exit__():
         self.close()
 
-    private def _resolve(path_or_url: str) -> str:
+    def _resolve(path_or_url: str) -> str:
         if path_or_url.find("http://") == 0 or path_or_url.find("https://") == 0:
             return path_or_url
         return self.base_url + path_or_url
 
-    public def request(method: str, path_or_url: str, **opts) -> Response:
+    def request(method: str, path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, method, self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def get(path_or_url: str, **opts) -> Response:
+    def get(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "GET", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def post(path_or_url: str, **opts) -> Response:
+    def post(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "POST", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def put(path_or_url: str, **opts) -> Response:
+    def put(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "PUT", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def patch(path_or_url: str, **opts) -> Response:
+    def patch(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "PATCH", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def delete(path_or_url: str, **opts) -> Response:
+    def delete(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "DELETE", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def head(path_or_url: str, **opts) -> Response:
+    def head(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "HEAD", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    public def close():
+    def close():
         if not self.closed:
             __kirana_http_session_close(self.handle)
             self.closed = true

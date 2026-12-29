@@ -93,10 +93,10 @@ def register_model(meta):
 
 @register_model
 class User:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
 
-    public def display() -> str:
+    def display() -> str:
         return self.name
 
 print(registry)   # [User]

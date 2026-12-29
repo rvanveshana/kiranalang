@@ -6,22 +6,22 @@ kriya gunisu(x: int, y: int):
     kodu x * y
 
 roopa Vahana:
-    vansha kriya vega():
+    kriya _vega():
         kodu 60
-    saarva kriya torisu():
-        kodu tanna.vega()
+    kriya torisu():
+        kodu tanna._vega()
 
 roopa Railu(Vahana):
-    saarva kriya torisu():
+    kriya torisu():
         kodu super.torisu() + 40
 
 motta = kaayu asama gunisu(6, 7) + kaayu asama gunisu(3, 5)
 r = Railu()
 
-patti = [30, 10, 20]
-patti.serisu(40)
-patti.jodisu()
-patti.ultha()
+ankigalu = [30, 10, 20]
+ankigalu.serisu(40)
+ankigalu.jodisu()
+ankigalu.ultha()
 
 count = 0
 prati i alli shreni(1, 6):
@@ -39,7 +39,7 @@ tappu ZeroDivisionError aagi e:
 kone:
     kone_ran = houdu
 
-adre motta == 57 mattu r.torisu() == 100 mattu patti[0] == 40 mattu count == 7 mattu kone_ran:
+adre motta == 57 mattu r.torisu() == 100 mattu ankigalu[0] == 40 mattu count == 7 mattu kone_ran:
     mudrisu("15_kanglish_tour: PASS")
 illa:
     yese "kanglish tour failed"

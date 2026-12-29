@@ -2,74 +2,74 @@
 # kirana.net — Thin, high-performance TCP and UDP sockets with `with` context manager support.
 
 class TcpSocket:
-    public def init(handle: int):
+    def __init__(handle: int):
         self.handle = handle
         self.closed = false
 
-    public def enter():
+    def __enter__():
         return self
 
-    public def exit():
+    def __exit__():
         self.close()
 
-    public def read(max_bytes: int = 4096) -> str:
+    def read(max_bytes: int = 4096) -> str:
         return __kirana_net_tcp_read(self.handle, max_bytes)
 
-    public def read_line() -> str:
+    def read_line() -> str:
         return __kirana_net_tcp_readline(self.handle)
 
-    public def write(data: str) -> int:
+    def write(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data)
 
-    public def write_line(data: str) -> int:
+    def write_line(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data + "\n")
 
-    public def close():
+    def close():
         if not self.closed:
             __kirana_net_tcp_close(self.handle)
             self.closed = true
 
 class TcpListener:
-    public def init(host: str, port: int):
+    def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_tcp_listen(host, port)
         self.port = __kirana_net_listener_port(self.handle)
         self.closed = false
 
-    public def enter():
+    def __enter__():
         return self
 
-    public def exit():
+    def __exit__():
         self.close()
 
-    public def accept() -> TcpSocket:
+    def accept() -> TcpSocket:
         return TcpSocket(__kirana_net_tcp_accept(self.handle))
 
-    public def close():
+    def close():
         if not self.closed:
             __kirana_net_listener_close(self.handle)
             self.closed = true
 
 class UdpSocket:
-    public def init(host: str, port: int):
+    def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_udp_bind(host, port)
         self.port = __kirana_net_udp_port(self.handle)
         self.closed = false
 
-    public def enter():
+    def __enter__():
         return self
 
-    public def exit():
+    def __exit__():
         self.close()
 
-    public def send_to(host: str, port: int, data: str) -> int:
+    def send_to(host: str, port: int, data: str) -> int:
         return __kirana_net_udp_send_to(self.handle, host, port, data)
 
-    public def recv_from(max_bytes: int = 4096) -> dict:
+    def recv_from(max_bytes: int = 4096) -> dict:
         return __kirana_net_udp_recv_from(self.handle, max_bytes)
 
-    public def close():
+    def close():
         if not self.closed:
             __kirana_net_udp_close(self.handle)
             self.closed = true

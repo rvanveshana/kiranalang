@@ -192,6 +192,29 @@ pub fn kiranaToBool(v: anytype) bool {
     return RtVal.from(v).truthy();
 }
 pub fn kiranaToStr(v: anytype) []const u8 {
+    const T = @TypeOf(v);
+    if (comptime @typeInfo(T) == .@"struct" and T != RtVal) {
+        if (comptime @hasDecl(T, "__str__")) {
+            var copy = v;
+            const R = @TypeOf(copy.__str__());
+            if (@typeInfo(R) == .error_union) {
+                if (copy.__str__()) |res| return kiranaToStr(res) else |_| return "<error>";
+            } else return kiranaToStr(copy.__str__());
+        }
+        return "<" ++ @typeName(T) ++ " instance>";
+    }
+    if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one and @typeInfo(@typeInfo(T).pointer.child) == .@"struct") {
+        const C = @typeInfo(T).pointer.child;
+        if (comptime C != RtList and C != RtDict and C != rt.RtBuf and C != rt.RtClosure and C != rt.RtCell) {
+            if (comptime @hasDecl(C, "__str__")) {
+                const R = @TypeOf(v.__str__());
+                if (@typeInfo(R) == .error_union) {
+                    if (v.__str__()) |res| return kiranaToStr(res) else |_| return "<error>";
+                } else return kiranaToStr(v.__str__());
+            }
+            return "<" ++ @typeName(C) ++ " instance>";
+        }
+    }
     const rv = RtVal.from(v);
     return switch (rv) {
         .str_v => |s| s,

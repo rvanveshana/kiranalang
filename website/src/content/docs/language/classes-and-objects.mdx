@@ -1,70 +1,91 @@
 ---
 title: Classes & Objects
-description: Complete guide to object-oriented programming in KiranaLang — classes, constructors (init), self/tanna/ತನ್ನ, visibility modifiers, inheritance, super, and polymorphism.
+description: Complete guide to object-oriented programming in KiranaLang — classes, __init__ and __str__ dunder protocols, implicit self, strict underscore privacy, inheritance, super, and polymorphism.
 ---
 
 ## Defining Classes & Creating Instances
 
-Define a class with `class` (`roopa` in `kn`, `ರೂಪ` in `knu`). Use `init(...)` as the constructor and `self` (`tanna` in `kn`, `ತನ್ನ` in `knu`) to access fields and methods—note that **`self` is implicit and is NOT listed in the parameter list**:
+Define a class with `class` (`roopa` in `kn`, `ರೂಪ` in `knu`). KiranaLang uses **`__dunder__`** names for built-in class protocol hooks (`__init__`, `__str__`, `__enter__`, `__exit__`) so your own methods like `init()`, `enter()`, or `close()` never collide with language hooks.
+
+Access fields and methods through `self` (`tanna` in `kn`, `ತನ್ನ` in `knu`). **`self` is bound automatically by the runtime and is never written in the parameter list** (writing `def method(self):` is a compile-time error with a clear hint):
 
 ```kirana
 class BankAccount:
-    public def init(owner: str, balance: int):
+    def __init__(owner: str, balance: int):
         self.owner = owner
         self.balance = balance
 
-    public def deposit(amount: int) -> int:
+    def deposit(amount: int) -> int:
         if amount <= 0:
             raise "Deposit amount must be positive"
         self.balance = self.balance + amount
         return self.balance
 
-    public def withdraw(amount: int) -> int:
+    def withdraw(amount: int) -> int:
         if amount > self.balance:
             raise "Insufficient funds"
         self.balance = self.balance - amount
         return self.balance
 
-    public def summary() -> str:
-        return f"{self.owner}: {self.balance}"
+    def __str__() -> str:
+        return f"BankAccount({self.owner}: {self.balance})"
 
 acct = BankAccount("Asha", 1000)
 acct.deposit(500)
 acct.withdraw(200)
-print(acct.summary())   # Asha: 1300
+print(acct)   # BankAccount(Asha: 1300)
 ```
 
 ---
 
-## Method Visibility Modifiers
+## Built-In Class Protocol Methods (`__dunder__`)
 
-Every method in a class can declare an explicit visibility level:
+| Method | Triggered By | Default Behavior |
+| :--- | :--- | :--- |
+| `def __init__(...):` | Constructing `ClassName(...)` | No-op constructor |
+| `def __str__() -> str:` | `print(obj)`, `str(obj)`, `f"{obj}"` | `"<ClassName instance>"` |
+| `def __enter__():` | Entering `with obj as x:` | Binds `obj` itself to `x` |
+| `def __exit__():` | Leaving `with obj as x:` (normal, `return`, `break`, or exception) | No-op |
 
-| Modifier (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Accessible From |
-| :--- | :--- | :--- | :--- |
-| `public` | `saarva` | `ಸಾರ್ವ` | Anywhere (same module and importing modules) |
-| `private` | `swanta` | `ಸ್ವಂತ` | Only inside the defining class itself |
-| `protected` | `vansha` | `ವಂಶ` | The defining class and its subclasses |
-| `internal` | `olage` | `ಒಳಗೆ` | Any code within the same module |
+Double-underscore (`__name__`) methods are reserved for language protocols and are always public.
+
+---
+
+## Strict Underscore Privacy (`_name`)
+
+Instead of verbose visibility keywords, KiranaLang enforces **strict `_` prefix privacy** at compile time, runtime, module import time, and in IDE autocomplete (`kirana-lsp`):
+
+| Naming Pattern | Visibility | Accessible From |
+| :--- | :--- | :--- |
+| `deposit`, `balance`, `User` | **Public** | Anywhere (same module, subclasses, importing modules) |
+| `_secret`, `_record_attempt`, `_helper` | **Private** | Only inside the defining class (via `self._...` / `super._...`) or defining module |
+| `__init__`, `__str__`, `__enter__`, `__exit__` | **Protocol (Public)** | Invoked by KiranaLang runtime hooks |
+| `_` (single underscore) | **Discard** | Ignored throwaway variable (not private) |
 
 ```kirana
 class Vault:
-    public def init(secret: str):
-        self.secret = secret
-        self.attempts = 0
+    def __init__(secret: str):
+        self._secret = secret
+        self._attempts = 0
 
-    private def record_attempt():
-        self.attempts = self.attempts + 1
+    def _record_attempt():
+        self._attempts = self._attempts + 1
 
-    public def verify(guess: str) -> bool:
-        self.record_attempt()
-        return guess == self.secret
+    def verify(guess: str) -> bool:
+        self._record_attempt()
+        return guess == self._secret
+
+    def attempts() -> int:
+        return self._attempts
 
 v = Vault("sunbeam")
 print(v.verify("wrong"))     # false
 print(v.verify("sunbeam"))   # true
-# Calling v.record_attempt() outside Vault fails at compile time!
+print(v.attempts())          # 2
+# v._record_attempt() and v._secret fail at compile time with PrivateAccess!
 ```
+
+The same rule applies at module level: top-level functions, classes, and variables starting with `_` (like `def _internal_parse():`) cannot be imported by other modules and are hidden from cross-module autocomplete.
 
 ---
 
@@ -74,22 +95,22 @@ Subclass another class with `class Derived(Base):`. Override methods freely and 
 
 ```kirana
 class Shape:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
 
-    public def describe() -> str:
+    def describe() -> str:
         return f"Shape({self.name})"
 
 class Rectangle(Shape):
-    public def init(width: int, height: int):
-        super.init("Rectangle")
+    def __init__(width: int, height: int):
+        super.__init__("Rectangle")
         self.width = width
         self.height = height
 
-    public def area() -> int:
+    def area() -> int:
         return self.width * self.height
 
-    public def describe() -> str:
+    def describe() -> str:
         base = super.describe()
         return f"{base}: {self.width}x{self.height}, area={self.area()}"
 
@@ -101,19 +122,19 @@ print(rect.describe())   # Shape(Rectangle): 10x4, area=40
 
 ## Polymorphism
 
-Because method calls dispatch dynamically based on the runtime class of the receiver, lists of mixed subclasses work cleanly:
+Because method calls dispatch dynamically based on the runtime class of the receiver, lists of mixed objects work cleanly:
 
 ```kirana
 class Dog:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
-    public def speak() -> str:
+    def speak() -> str:
         return f"{self.name}: Woof!"
 
 class Cat:
-    public def init(name: str):
+    def __init__(name: str):
         self.name = name
-    public def speak() -> str:
+    def speak() -> str:
         return f"{self.name}: Meow!"
 
 pets = [Dog("Bruno"), Cat("Milo")]
@@ -125,6 +146,6 @@ for pet in pets:
 
 ## Special Class Patterns
 
-- **Context Manager Classes**: Implement `public def enter():` and `public def exit():` (or `close()`) to use your class with `with ... as ...:`. See [Context Managers & File Handling](../context-managers-and-files/).
+- **Context Manager Classes**: Implement `def __enter__():` and `def __exit__():` to use your class with `with ... as ...:`. See [Context Managers & File Handling](../context-managers-and-files/).
 - **Custom Exception Classes**: Inherit from `Exception` (`class ValidationError(Exception):`). See [Errors & Exceptions](../errors-and-exceptions/).
 - **Class Decorators**: Annotate classes with `@decorator` to inspect class metadata (`name`, `base`, `methods`). See [Decorators & Reflection](../decorators-and-reflection/).

@@ -153,8 +153,8 @@ pub fn compilerErrorHint(err: anyerror) ?[]const u8 {
         error.InvalidName => "check spelling, define the name before use, or import it from a module",
         error.TypeMismatch => "ensure the assigned or passed value matches the annotated type",
         error.ArgumentCountMismatch => "check the function/method signature and pass the expected number of arguments",
-        error.UnknownMethod => "verify the method name and ensure it is declared with 'public def' / 'saarva kriya' / 'ಸಾರ್ವ ಕ್ರಿಯೆ'",
-        error.PrivateAccess => "mark the method 'public' ('saarva' / 'ಸಾರ್ವ') to call it from outside the class",
+        error.UnknownMethod => "verify the method name and ensure it is declared on the class without a leading '_' if called externally",
+        error.PrivateAccess => "members starting with '_' are private to their class — rename without '_' or expose a public method",
         error.BreakOutsideLoop, error.ContinueOutsideLoop => "move this statement inside a 'while' or 'for' loop",
         else => null,
     };
@@ -184,12 +184,20 @@ pub fn print(allocator: std.mem.Allocator, format: DiagnosticFormat, source_name
 }
 
 pub fn printWithNote(allocator: std.mem.Allocator, format: DiagnosticFormat, source_name: []const u8, source: []const u8, code: []const u8, message: []const u8, note: ?[]const u8, location: bytecode.SourceLocation) void {
+    printWithSeverity(allocator, format, .err, source_name, source, code, message, note, location);
+}
+
+pub fn printWarningWithNote(allocator: std.mem.Allocator, format: DiagnosticFormat, source_name: []const u8, source: []const u8, code: []const u8, message: []const u8, note: ?[]const u8, location: bytecode.SourceLocation) void {
+    printWithSeverity(allocator, format, .warning, source_name, source, code, message, note, location);
+}
+
+fn printWithSeverity(allocator: std.mem.Allocator, format: DiagnosticFormat, severity: diagnostics.Severity, source_name: []const u8, source: []const u8, code: []const u8, message: []const u8, note: ?[]const u8, location: bytecode.SourceLocation) void {
     const line = if (location.line == 0) 1 else location.line;
     const offset = sourceOffsetForLine(source, line, location.start_offset);
     const line_start = if (std.mem.lastIndexOfScalar(u8, source[0..offset], '\n')) |index| index + 1 else 0;
     const diagnostic = diagnostics.Diagnostic{
         .code = code,
-        .severity = .err,
+        .severity = severity,
         .message = message,
         .note = note,
         .primary = .{
@@ -204,7 +212,7 @@ pub fn printWithNote(allocator: std.mem.Allocator, format: DiagnosticFormat, sou
         .compact => diagnostics.renderCompact(allocator, source_name, diagnostic),
         .json => diagnostics.renderJson(allocator, source_name, diagnostic),
     } catch {
-        std.debug.print("{s}[{s}]: {s}\n", .{ diagnostics.severityName(.err), code, message });
+        std.debug.print("{s}[{s}]: {s}\n", .{ diagnostics.severityName(severity), code, message });
         return;
     };
     defer allocator.free(rendered);
@@ -284,7 +292,7 @@ pub fn printPythonRuntimeError(vm: anytype, chunk: *const bytecode.Chunk, source
         printFrameCaret(raw, fault_loc.column, span_w);
     } else {
         var idx: usize = 0;
-        while (idx < vm.trace_count) : (idx += 1) {
+        while (idx < vm.trace_count) {
             const frame = vm.trace[idx];
             const loc = if (frame.instruction < chunk.source_map.items.len)
                 chunk.source_map.items[frame.instruction]
@@ -292,16 +300,28 @@ pub fn printPythonRuntimeError(vm: anytype, chunk: *const bytecode.Chunk, source
                 fault_loc;
             const origin = sources.get(@fromBackingInt(@intCast(loc.source_id))) orelse fallback_source;
             const line_no = @max(loc.line, 1);
-            std.debug.print("  File \"{s}\", line {d}, in {s}\n", .{ origin.name, line_no, cleanFunctionName(frame.function) });
+            const fname = cleanFunctionName(frame.function);
+            // Collapse consecutive identical recursive frames (Python 3.11+ style)
+            var repeat_count: usize = 1;
+            while (idx + repeat_count < vm.trace_count) : (repeat_count += 1) {
+                const next_f = vm.trace[idx + repeat_count];
+                const next_loc = if (next_f.instruction < chunk.source_map.items.len) chunk.source_map.items[next_f.instruction] else fault_loc;
+                if (@max(next_loc.line, 1) != line_no or !std.mem.eql(u8, cleanFunctionName(next_f.function), fname)) break;
+            }
+            std.debug.print("  File \"{s}\", line {d}, in {s}\n", .{ origin.name, line_no, fname });
             const raw = rawLineForLine(origin.text, line_no);
-            const is_last = (idx + 1 == vm.trace_count);
-            if (is_last) {
+            const is_last = (idx + repeat_count == vm.trace_count);
+            if (is_last and repeat_count == 1) {
                 const span_w = @max(loc.end_offset -| loc.start_offset, 1);
                 printFrameCaret(raw, loc.column, span_w);
             } else {
                 const trimmed = std.mem.trim(u8, raw, " \t\r");
                 if (trimmed.len > 0) std.debug.print("    {s}\n", .{trimmed});
+                if (repeat_count > 1) {
+                    std.debug.print("  [Previous line repeated {d} more time{s}]\n", .{ repeat_count - 1, if (repeat_count - 1 == 1) "" else "s" });
+                }
             }
+            idx += repeat_count;
         }
     }
     std.debug.print("{s}\n", .{primary_msg});
@@ -348,13 +368,19 @@ fn printLocalsSnapshot(vm: anytype, chunk: *const bytecode.Chunk) void {
         std.debug.print("  locals:", .{});
         for (locals, 0..) |val, slot| {
             var slot_name: ?[]const u8 = null;
-            if (has_receiver and slot == 0) {
-                slot_name = "self";
-            } else if (fn_info) |fi| {
-                const param_idx = if (has_receiver) slot - 1 else slot;
-                if (param_idx < fi.arity and param_idx < fi.param_names.len and fi.param_names[param_idx].len > 0) {
-                    slot_name = fi.param_names[param_idx];
+            if (fn_info) |fi| {
+                if (slot < fi.local_names.len and fi.local_names[slot].len > 0) {
+                    slot_name = cleanFunctionName(fi.local_names[slot]);
+                } else if (has_receiver and slot == 0) {
+                    slot_name = "self";
+                } else {
+                    const param_idx = if (has_receiver) slot - 1 else slot;
+                    if (param_idx < fi.arity and param_idx < fi.param_names.len and fi.param_names[param_idx].len > 0) {
+                        slot_name = cleanFunctionName(fi.param_names[param_idx]);
+                    }
                 }
+            } else if (slot < chunk.top_level_locals.items.len and chunk.top_level_locals.items[slot].len > 0) {
+                slot_name = cleanFunctionName(chunk.top_level_locals.items[slot]);
             }
             if (slot_name) |sname| {
                 std.debug.print(" {s}=", .{sname});

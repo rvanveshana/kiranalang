@@ -53,14 +53,15 @@ test "missing modules symbols and private imports are compilation errors" {
     try files.put("app.krn", "# kirana: language=kn\ninda math tago x\n1\n");
     try files.put("math.krn", "# kirana: language=kn\nmudrisu(1)\n");
     try std.testing.expectError(error.MissingSymbol, execute(&files, "app.krn"));
-    try files.put("math.krn", "# kirana: language=kn\nswanta kriya x():\n    kodu 1\n");
+    try files.put("app.krn", "# kirana: language=kn\ninda math tago _x\n1\n");
+    try files.put("math.krn", "# kirana: language=kn\nkriya _x():\n    kodu 1\n");
     try std.testing.expectError(error.PrivateSymbol, execute(&files, "app.krn"));
 }
 
 test "root profile overrides are respected by module loading" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "function square(x: int):\n    return x * x\nsquare(6)\n");
+    try files.put("app.krn", "def square(x: int):\n    return x * x\nsquare(6)\n");
     var loader = Loader.init(std.testing.allocator, Files.read, @ptrCast(&files));
     defer loader.deinit();
     loader.root_language = .en;
@@ -108,9 +109,9 @@ test "diamond dependencies initialize once and retain source identities" {
 test "forward inheritance resolves without reading unpublished class metadata" {
     var files = std.StringHashMap([]const u8).init(std.testing.allocator);
     defer files.deinit();
-    try files.put("app.krn", "# kirana: language=kn\nroopa Child(Parent):\n    kodu none\nroopa Parent:\n    kriya answer():\n        kodu 42\nchild = Child()\nchild.answer()\n");
+    try files.put("app.krn", "# kirana: language=kn\nroopa Child(Parent):\n    kodu shunya\nroopa Parent:\n    kriya answer():\n        kodu 42\nchild = Child()\nchild.answer()\n");
     try std.testing.expectEqual(@as(i64, 42), try execute(&files, "app.krn"));
-    try files.put("app.krn", "# kirana: language=kn\nroopa A(B):\n    kodu none\nroopa B(A):\n    kodu none\n");
+    try files.put("app.krn", "# kirana: language=kn\nroopa A(B):\n    kodu shunya\nroopa B(A):\n    kodu shunya\n");
     try std.testing.expectError(error.InvalidFunction, execute(&files, "app.krn"));
 }
 
