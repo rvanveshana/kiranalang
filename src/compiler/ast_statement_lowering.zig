@@ -72,47 +72,79 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 const skip_handler = chunk.code.items.len;
                 try chunk.emit(.{ .op = .jump, .operand = 0 });
                 chunk.code.items[begin_try].operand = @intCast(chunk.code.items.len);
-                var no_match: ?usize = null;
-                if (try_stmt.except_type) |exception_type| {
-                    try chunk.emit(.{ .op = .dup });
-                    const quoted = try std.fmt.allocPrint(self.allocator, "\"{s}\"", .{exception_type});
-                    defer self.allocator.free(quoted);
-                    const type_name = try chunk.addString(quoted);
-                    try chunk.emit(.{ .op = .make_string, .operand = @intCast(type_name) });
-                    try chunk.emit(.{ .op = .exception_match });
-                    no_match = chunk.code.items.len;
-                    try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-                } else if (try_stmt.except_match) |match| {
-                    try chunk.emit(.{ .op = .dup });
-                    try self.compileAstExpression(chunk, module, match, names);
-                    try chunk.emit(.{ .op = .equal });
-                    const match_jump = chunk.code.items.len;
-                    try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
-                    no_match = match_jump;
-                }
-                if (try_stmt.except_binding) |binding| {
-                    const slot = try helpers.localSlot(names, self.allocator, binding);
-                    try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
-                }
-                if (try_stmt.except_count != 0) {
-                    try chunk.emit(.{ .op = .pop });
-                    try self.compileAstStatements(chunk, module, try_stmt.except_first, try_stmt.except_count, names, true, loops, break_targets);
+
+                var single_fallback = [_]ast.ExceptClause{.{
+                    .first = try_stmt.except_first,
+                    .count = try_stmt.except_count,
+                    .binding = try_stmt.except_binding,
+                    .match_expr = try_stmt.except_match,
+                    .exc_type = try_stmt.except_type,
+                }};
+                const clauses: []const ast.ExceptClause = if (try_stmt.except_clauses_count > 0)
+                    module.except_clauses.items[try_stmt.except_clauses_first .. try_stmt.except_clauses_first + try_stmt.except_clauses_count]
+                else if (try_stmt.except_count != 0)
+                    &single_fallback
+                else
+                    &.{};
+
+                var matched_exits: std.ArrayListUnmanaged(usize) = .empty;
+                defer matched_exits.deinit(self.allocator);
+
+                if (clauses.len == 0) {
                     if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
+                    try chunk.emit(.{ .op = .raise_value });
                 } else {
-                    if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
-                    try chunk.emit(.{ .op = .raise_value });
+                    var any_conditional = false;
+                    for (clauses) |clause| {
+                        var no_match: ?usize = null;
+                        if (clause.exc_type) |exception_type| {
+                            any_conditional = true;
+                            try chunk.emit(.{ .op = .dup });
+                            const quoted = try std.fmt.allocPrint(self.allocator, "\"{s}\"", .{exception_type});
+                            defer self.allocator.free(quoted);
+                            const type_name = try chunk.addString(quoted);
+                            try chunk.emit(.{ .op = .make_string, .operand = @intCast(type_name) });
+                            try chunk.emit(.{ .op = .exception_match });
+                            no_match = chunk.code.items.len;
+                            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+                        } else if (clause.match_expr) |match| {
+                            any_conditional = true;
+                            try chunk.emit(.{ .op = .dup });
+                            try self.compileAstExpression(chunk, module, match, names);
+                            try chunk.emit(.{ .op = .equal });
+                            no_match = chunk.code.items.len;
+                            try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+                        } else {
+                            any_conditional = false;
+                        }
+                        if (clause.binding) |binding| {
+                            const slot = try helpers.localSlot(names, self.allocator, binding);
+                            try chunk.emit(.{ .op = .store_local, .operand = @intCast(slot) });
+                        }
+                        try chunk.emit(.{ .op = .pop });
+                        try self.compileAstStatements(chunk, module, clause.first, clause.count, names, true, loops, break_targets);
+                        if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
+                        try matched_exits.append(self.allocator, chunk.code.items.len);
+                        try chunk.emit(.{ .op = .jump, .operand = 0 });
+                        if (no_match) |jump_idx| {
+                            chunk.code.items[jump_idx].operand = @intCast(chunk.code.items.len);
+                        } else {
+                            break;
+                        }
+                    }
+                    if (any_conditional) {
+                        if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
+                        try chunk.emit(.{ .op = .raise_value });
+                    }
                 }
-                if (no_match) |match_jump| {
-                    const matched_end = chunk.code.items.len;
-                    try chunk.emit(.{ .op = .jump, .operand = 0 });
-                    chunk.code.items[match_jump].operand = @intCast(chunk.code.items.len);
-                    if (try_stmt.finally_count != 0) try self.compileAstStatements(chunk, module, try_stmt.finally_first, try_stmt.finally_count, names, true, loops, break_targets);
-                    try chunk.emit(.{ .op = .raise_value });
-                    chunk.code.items[matched_end].operand = @intCast(chunk.code.items.len);
-                }
-                chunk.code.items[skip_handler].operand = @intCast(chunk.code.items.len);
+                const end_ip: i64 = @intCast(chunk.code.items.len);
+                for (matched_exits.items) |j| chunk.code.items[j].operand = end_ip;
+                chunk.code.items[skip_handler].operand = end_ip;
+
                 statement_index = @max(statement_index + 1, try_stmt.body_first + try_stmt.body_count);
-                if (try_stmt.except_count != 0) statement_index = @max(statement_index, try_stmt.except_first + try_stmt.except_count);
+                for (clauses) |clause| if (clause.count != 0) {
+                    statement_index = @max(statement_index, clause.first + clause.count);
+                };
                 if (try_stmt.finally_count != 0) statement_index = @max(statement_index, try_stmt.finally_first + try_stmt.finally_count);
                 statement_index -= 1;
             },

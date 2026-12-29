@@ -140,6 +140,7 @@ pub const Vm = struct {
     pending_io: ?*TaskFuture = null,
     pending_io_ip: usize = 0,
     environ: std.process.Environ = .empty,
+    script_args: []const []const u8 = &.{},
     http_method: []const u8 = "GET",
     http_path: []const u8 = "/",
     http_body: []const u8 = "",

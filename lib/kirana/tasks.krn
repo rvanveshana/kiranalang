@@ -37,6 +37,9 @@ def send_for(ch, value, timeout_ms: int):
 def receive_for(ch, timeout_ms: int):
     return __kirana_receive_for(ch, timeout_ms)
 
+def try_receive(ch):
+    return __kirana_try_receive(ch)
+
 # Thread-safe shared memory primitives (zero data races across threads)
 def shared_int(initial: int = 0):
     return __kirana_shared_int(initial)

@@ -70,7 +70,7 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
         .conv_set => try @import("conversions.zig").toSet(vm, args[0]),
         .range_list => try @import("conversions.zig").rangeList(vm, args[0], args[1], args[2]),
         .has_method => hasMethod(vm, args[0], try text(vm, args[1])),
-        else => return error.IoError,
+        else => (try @import("math_ops_runtime.zig").eval(vm, id, args)) orelse return error.IoError,
     };
     vm.stack_top -= count;
     try state.push(vm, result);

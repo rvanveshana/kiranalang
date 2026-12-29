@@ -79,6 +79,14 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
         },
         .member => |m| {
             const obj = self.module.expressions.items[m.object];
+            if (obj.kind == .name) {
+                for (self.module.enum_variants.items) |ev| {
+                    if (std.mem.eql(u8, ev.enum_name, obj.kind.name) and std.mem.eql(u8, ev.variant_name, m.name)) {
+                        try emitExpr(AotError, self, ev.value, super_base);
+                        return;
+                    }
+                }
+            }
             if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "super") or std.mem.endsWith(u8, obj.kind.name, ":super")) and super_base != null) {
                 try self.write("tanna._super.");
                 try self.writeIdent(m.name);
@@ -93,8 +101,21 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
             }
         },
         .unary => |u| {
-            try self.write(if (u.op == .negate) "(-" else "(!");
+            try self.write(switch (u.op) {
+                .negate => "(-",
+                .not => "(!",
+                .bit_not => "(~",
+            });
             try emitExpr(AotError, self, u.operand, super_base);
+            try self.write(")");
+        },
+        .ternary => |t| {
+            try self.write("(if (rt.RtVal.from(");
+            try emitExpr(AotError, self, t.cond, super_base);
+            try self.write(").truthy()) ");
+            try emitExpr(AotError, self, t.then_expr, super_base);
+            try self.write(" else ");
+            try emitExpr(AotError, self, t.else_expr, super_base);
             try self.write(")");
         },
         .binary => |b| {
@@ -116,6 +137,37 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                 try self.write(", ");
                 try emitExpr(AotError, self, b.right, super_base);
                 try self.write(")");
+            } else if (b.op == .floor_div) {
+                try self.write("rt.kiranaFloorDiv(");
+                try emitExpr(AotError, self, b.left, super_base);
+                try self.write(", ");
+                try emitExpr(AotError, self, b.right, super_base);
+                try self.write(")");
+            } else if (b.op == .power) {
+                try self.write("rt.kiranaPow(");
+                try emitExpr(AotError, self, b.left, super_base);
+                try self.write(", ");
+                try emitExpr(AotError, self, b.right, super_base);
+                try self.write(")");
+            } else if (b.op == .coalesce) {
+                try self.write("rt.kiranaCoalesce(");
+                try emitExpr(AotError, self, b.left, super_base);
+                try self.write(", ");
+                try emitExpr(AotError, self, b.right, super_base);
+                try self.write(")");
+            } else if (b.op == .bit_and or b.op == .bit_or or b.op == .bit_xor or b.op == .shl or b.op == .shr) {
+                try self.write("(");
+                try emitExpr(AotError, self, b.left, super_base);
+                try self.write(switch (b.op) {
+                    .bit_and => " & ",
+                    .bit_or => " | ",
+                    .bit_xor => " ^ ",
+                    .shl => " << @intCast(",
+                    .shr => " >> @intCast(",
+                    else => unreachable,
+                });
+                try emitExpr(AotError, self, b.right, super_base);
+                try self.write(if (b.op == .shl or b.op == .shr) "))" else ")");
             } else if (b.op == .equal or b.op == .is) {
                 try self.write("rt.kiranaEq(");
                 try emitExpr(AotError, self, b.left, super_base);

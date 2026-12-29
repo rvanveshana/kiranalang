@@ -62,7 +62,21 @@ pub fn main(init: std.process.Init) !void {
         if (cli_diagnostics.LogLevel.parse(env_level)) |parsed| logger.level = parsed;
     } else |_| {}
     var profile = @import("profiling.zig").Profile{ .io = init.io };
+    var script_args: std.ArrayListUnmanaged([]const u8) = .empty;
+    var passthrough_args = false;
     while (args.next()) |argument| {
+        if (passthrough_args) {
+            try script_args.append(collector.allocator(), argument);
+            continue;
+        }
+        if (std.mem.eql(u8, argument, "--")) {
+            passthrough_args = true;
+            continue;
+        }
+        if (path != null and !std.mem.startsWith(u8, argument, "-")) {
+            try script_args.append(collector.allocator(), argument);
+            continue;
+        }
         if (std.mem.eql(u8, argument, "--help") or std.mem.eql(u8, argument, "-h")) {
             printHelp(init.io);
             return;
@@ -423,6 +437,7 @@ pub fn main(init: std.process.Init) !void {
         var vm = try Vm.init(std.heap.smp_allocator);
         vm.host_io = init.io;
         vm.environ = init.minimal.environ;
+        vm.script_args = script_args.items;
         vm.metrics.enabled = profile.enabled;
         vm.collector.profile_io = if (profile.enabled) init.io else null;
         defer vm.deinit();

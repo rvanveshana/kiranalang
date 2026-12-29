@@ -73,6 +73,17 @@ pub fn operate(vm: anytype, id: @import("kirana_config").HostBuiltin, args: []co
     const shared = try resolve(vm, args[0]);
     shared.lock();
     defer shared.unlock();
+    if (id == .channel_try_recv) {
+        if (shared.channel.count == 0) return Value.nil();
+        const raw = shared.channel.values.items[shared.channel.head].?;
+        const packet: *Packet = @ptrCast(@alignCast(raw));
+        const values = try packet.restore(vm);
+        defer vm.allocator.free(values);
+        _ = shared.channel.receiveState();
+        packet.destroy();
+        shared.notify();
+        return values[0];
+    }
     if (id == .channel_close) {
         shared.channel.close();
         shared.notify();

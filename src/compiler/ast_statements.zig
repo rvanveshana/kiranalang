@@ -118,7 +118,11 @@ pub fn topLevel(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, mod
             .try_stmt => |try_stmt| {
                 try self.compileAstStatements(chunk, module, index, 1, names, false, loops, break_targets);
                 index = @max(index + 1, try_stmt.body_first + try_stmt.body_count);
-                if (try_stmt.except_count != 0) index = @max(index, try_stmt.except_first + try_stmt.except_count);
+                if (try_stmt.except_clauses_count > 0) {
+                    for (module.except_clauses.items[try_stmt.except_clauses_first .. try_stmt.except_clauses_first + try_stmt.except_clauses_count]) |cl| {
+                        if (cl.count != 0) index = @max(index, cl.first + cl.count);
+                    }
+                } else if (try_stmt.except_count != 0) index = @max(index, try_stmt.except_first + try_stmt.except_count);
                 if (try_stmt.finally_count != 0) index = @max(index, try_stmt.finally_first + try_stmt.finally_count);
             },
             .context => |ctx| {

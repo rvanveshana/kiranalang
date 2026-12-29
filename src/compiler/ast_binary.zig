@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("kirana_ast");
 const bytecode = @import("kirana_bytecode");
+const config = @import("kirana_config");
 
 fn comparison(op: ast.BinaryOp) bool {
     return switch (op) {
@@ -24,11 +25,35 @@ fn opcode(op: ast.BinaryOp) !bytecode.OpCode {
         else => error.UnsupportedOperator,
     };
 }
+fn hostBinaryOp(op: ast.BinaryOp) ?config.HostBuiltin {
+    return switch (op) {
+        .floor_div => .op_floordiv,
+        .power => .op_pow,
+        .bit_and => .op_bit_and,
+        .bit_or => .op_bit_or,
+        .bit_xor => .op_bit_xor,
+        .shl => .op_bit_shl,
+        .shr => .op_bit_shr,
+        else => null,
+    };
+}
 pub fn lower(comptime Error: type, compiler: anytype, chunk: *bytecode.Chunk, module: *const ast.Module, binary: anytype, names: anytype, expression: anytype) Error!void {
     if (binary.op == .in_op) {
         try expression(Error, compiler, chunk, module, binary.right, names);
         try expression(Error, compiler, chunk, module, binary.left, names);
         try chunk.emit(.{ .op = .contains_collection });
+        return;
+    }
+    if (binary.op == .coalesce) {
+        try expression(Error, compiler, chunk, module, binary.left, names);
+        try chunk.emit(.{ .op = .dup });
+        try chunk.emit(.{ .op = .none_value });
+        try chunk.emit(.{ .op = .equal });
+        const finish = chunk.code.items.len;
+        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+        try chunk.emit(.{ .op = .pop });
+        try expression(Error, compiler, chunk, module, binary.right, names);
+        chunk.code.items[finish].operand = @intCast(chunk.code.items.len);
         return;
     }
     if (binary.op == .logic_and or binary.op == .logic_or) {
@@ -76,6 +101,10 @@ pub fn lower(comptime Error: type, compiler: anytype, chunk: *bytecode.Chunk, mo
     if (try foldConstantBinary(chunk, module, binary)) return;
     try expression(Error, compiler, chunk, module, binary.left, names);
     try expression(Error, compiler, chunk, module, binary.right, names);
+    if (hostBinaryOp(binary.op)) |hid| {
+        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(hid)) * 256 + 2 });
+        return;
+    }
     try chunk.emit(.{ .op = try opcode(binary.op) });
 }
 

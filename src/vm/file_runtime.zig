@@ -370,3 +370,51 @@ pub fn absPath(vm: anytype, path_val: Value) Error!Value {
     defer vm.allocator.free(resolved);
     return state.internString(vm, resolved);
 }
+
+pub fn readBytes(vm: anytype, path_val: Value) Error!Value {
+    const sub_path = try validPath(vm, path_val);
+    const io = try io_runtime.runtime(vm);
+    const raw = std.Io.Dir.cwd().readFileAlloc(io, sub_path, vm.allocator, .limited(64 * 1024 * 1024)) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.IoError;
+    defer vm.allocator.free(raw);
+    const slot = try storage.newBuffer(vm, .u8, raw.len);
+    if (raw.len != 0) @memcpy(vm.buffers[slot].data, raw);
+    return Value.fromHandle(.buffer, slot) catch return error.InvalidInstruction;
+}
+
+pub fn writeBytes(vm: anytype, path_val: Value, buf_val: Value) Error!Value {
+    const sub_path = try validPath(vm, path_val);
+    const buf = try @import("buffer_runtime.zig").resolve(vm, buf_val);
+    const io = try io_runtime.runtime(vm);
+    std.Io.Dir.cwd().writeFile(io, .{ .sub_path = sub_path, .data = buf.data }) catch return error.IoError;
+    return Value.tryFromInt(@intCast(buf.data.len)) catch return error.IntegerOutOfRange;
+}
+
+pub fn rmdir(vm: anytype, path_val: Value) Error!Value {
+    const sub_path = try validPath(vm, path_val);
+    const io = try io_runtime.runtime(vm);
+    std.Io.Dir.cwd().deleteDir(io, sub_path) catch return error.IoError;
+    return Value.nil();
+}
+
+pub fn stat(vm: anytype, path_val: Value) Error!Value {
+    const sub_path = try validPath(vm, path_val);
+    const io = try io_runtime.runtime(vm);
+    var is_f = false;
+    var is_d = false;
+    var sz: i64 = 0;
+    if (std.Io.Dir.cwd().statFile(io, sub_path, .{})) |st| {
+        is_f = st.kind == .file;
+        is_d = st.kind == .directory;
+        sz = @intCast(st.size);
+    } else |_| {
+        if (std.Io.Dir.cwd().openDir(io, sub_path, .{})) |d| {
+            d.close(io);
+            is_d = true;
+        } else |_| return error.IoError;
+    }
+    const dslot = try storage.newDict(vm);
+    try collections.put(vm.dicts[dslot], try state.internString(vm, "size"), Value.tryFromInt(sz) catch return error.IntegerOutOfRange);
+    try collections.put(vm.dicts[dslot], try state.internString(vm, "is_file"), Value.fromBool(is_f));
+    try collections.put(vm.dicts[dslot], try state.internString(vm, "is_dir"), Value.fromBool(is_d));
+    return Value.fromHandle(.dictionary, dslot) catch return error.InvalidInstruction;
+}

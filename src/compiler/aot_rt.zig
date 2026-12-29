@@ -555,6 +555,18 @@ pub fn kiranaMod(a: anytype, b: anytype) @TypeOf(a) {
     if (a == std.math.minInt(i64) and b == -1) return 0;
     return @rem(a, b);
 }
+pub fn kiranaFloorDiv(a: anytype, b: anytype) @TypeOf(a) {
+    if (@typeInfo(@TypeOf(a)) == .float or @typeInfo(@TypeOf(b)) == .float) return @floor(a / b);
+    if (b == 0) @panic("ZeroDivisionError");
+    return @divFloor(a, b);
+}
+pub fn kiranaPow(a: anytype, b: anytype) f64 {
+    return std.math.pow(f64, RtVal.from(a).asFloat(), RtVal.from(b).asFloat());
+}
+pub fn kiranaCoalesce(a: anytype, b: anytype) RtVal {
+    const av = RtVal.from(a);
+    return if (av == .none) RtVal.from(b) else av;
+}
 
 pub fn kiranaGet(obj: anytype, key: anytype) RtVal {
     const T = @TypeOf(obj);

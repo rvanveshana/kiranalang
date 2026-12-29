@@ -139,7 +139,14 @@ fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, o
             .try_stmt => |try_stmt| {
                 if (try_stmt.except_binding) |binding| out.add(binding);
                 collectDeclaredNames(module, try_stmt.body_first, try_stmt.body_count, out);
-                if (try_stmt.except_count != 0) collectDeclaredNames(module, try_stmt.except_first, try_stmt.except_count, out);
+                if (try_stmt.except_clauses_count > 0) {
+                    for (module.except_clauses.items[try_stmt.except_clauses_first .. try_stmt.except_clauses_first + try_stmt.except_clauses_count]) |cl| {
+                        if (cl.binding) |b| out.add(b);
+                        if (cl.count != 0) collectDeclaredNames(module, cl.first, cl.count, out);
+                    }
+                } else if (try_stmt.except_count != 0) {
+                    collectDeclaredNames(module, try_stmt.except_first, try_stmt.except_count, out);
+                }
                 if (try_stmt.finally_count != 0) collectDeclaredNames(module, try_stmt.finally_first, try_stmt.finally_count, out);
             },
             .context => |context| {
@@ -187,7 +194,14 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
             while (bi < function.body_first + function.body_count) : (bi += 1) {
                 switch (module.statements.items[bi].kind) {
                     .context => |ctx| if (ctx.binding) |b| own_scoped_bindings.add(b),
-                    .try_stmt => |ts| if (ts.except_binding) |b| own_scoped_bindings.add(b),
+                    .try_stmt => |ts| {
+                        if (ts.except_binding) |b| own_scoped_bindings.add(b);
+                        if (ts.except_clauses_count > 0) {
+                            for (module.except_clauses.items[ts.except_clauses_first .. ts.except_clauses_first + ts.except_clauses_count]) |cl| {
+                                if (cl.binding) |b| own_scoped_bindings.add(b);
+                            }
+                        }
+                    },
                     .control => |ctrl| if (ctrl.target) |t| own_scoped_bindings.add(t),
                     .function => |nested| bi = nested.body_first + nested.body_count,
                     .class_decl => |nested| bi = nested.body_first + nested.body_count,
@@ -198,6 +212,10 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
         var write_index: usize = 0;
         for (info.captures[0..info.capture_count]) |capture| {
             var exclude = own_scoped_bindings.contains(capture) or config.isBuiltinOrReceiver(capture);
+            for (module.enum_variants.items) |ev| if (std.mem.eql(u8, ev.enum_name, capture)) {
+                exclude = true;
+                break;
+            };
             for (module.statements.items) |candidate| if (candidate.kind == .function and candidate.kind.function.decorators_count == 0 and std.mem.eql(u8, candidate.kind.function.name, capture)) {
                 exclude = true;
                 break;
@@ -307,6 +325,11 @@ pub fn collectLambdaCaptures(module: *const ast.Module, expression_id: ast.ExprI
             if (value.start) |start| try collectLambdaCaptures(module, start, parameters, info);
             if (value.end) |end| try collectLambdaCaptures(module, end, parameters, info);
             try collectLambdaCaptures(module, value.object, parameters, info);
+        },
+        .ternary => |value| {
+            try collectLambdaCaptures(module, value.cond, parameters, info);
+            try collectLambdaCaptures(module, value.then_expr, parameters, info);
+            try collectLambdaCaptures(module, value.else_expr, parameters, info);
         },
         .lambda => |value| try collectLambdaCaptures(module, value.body, parameters, info),
         else => {},
