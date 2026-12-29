@@ -529,8 +529,27 @@ pub fn sysArch() []const u8 {
     return @tagName(builtin.cpu.arch);
 }
 
+var saved_argv: std.ArrayListUnmanaged([]u8) = .empty;
+pub fn initArgs(args_raw: anytype) void {
+    if (is_wasm) return;
+    var it = std.process.Args.Iterator.initAllocator(args_raw, std.heap.smp_allocator) catch return;
+    defer it.deinit();
+    _ = it.next(); // skip executable name to match VM script_args
+    while (it.next()) |arg| {
+        const dup = std.heap.smp_allocator.dupe(u8, arg) catch continue;
+        saved_argv.append(std.heap.smp_allocator, dup) catch std.heap.smp_allocator.free(dup);
+    }
+}
+pub fn sysArgv() *rt.RtList {
+    const out = rt.RtList.create(&.{});
+    for (saved_argv.items) |arg| out.append(@as([]const u8, arg));
+    return out;
+}
+
 pub fn deinitNetHttp() void {
     if (is_wasm) return;
+    for (saved_argv.items) |arg| std.heap.smp_allocator.free(arg);
+    saved_argv.deinit(std.heap.smp_allocator);
     for (1..max_sessions + 1) |i| httpSessionClose(@intCast(i));
     for (1..max_tcp + 1) |i| tcpClose(@intCast(i));
     for (1..max_srv + 1) |i| listenerClose(@intCast(i));

@@ -99,6 +99,7 @@ pub fn emitHostIntrinsic(comptime AotError: type, self: anytype, line: usize, n:
         .{ .k = "__kirana_math_round", .z = "net_http_rt.mathRound(" },
         .{ .k = "__kirana_sys_platform", .z = "net_http_rt.sysPlatform(" },
         .{ .k = "__kirana_sys_arch", .z = "net_http_rt.sysArch(" },
+        .{ .k = "__kirana_sys_argv", .z = "net_http_rt.sysArgv(" },
     };
     for (table) |e| if (std.mem.eql(u8, n, e.k)) {
         if (e.is_try) try self.write("(try ");
@@ -127,6 +128,7 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
             .{ .k = "shared_dict", .z = "task_rt.RtSharedDict.create()" },
             .{ .k = "platform", .z = "net_http_rt.sysPlatform()" },
             .{ .k = "arch", .z = "net_http_rt.sysArch()" },
+            .{ .k = "argv", .z = "net_http_rt.sysArgv()" },
         };
         for (map0) |m| if (std.mem.eql(u8, name, m.k)) {
             try self.write(m.z);

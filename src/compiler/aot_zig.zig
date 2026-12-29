@@ -220,6 +220,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
         try out.appendSlice(allocator,
             \\pub fn main(init: std.process.Init) void {
             \\    rt.kirana_io = init.io;
+            \\    net_http_rt.initArgs(init.minimal.args);
             \\    defer {
             \\        task_rt.deinitTasks();
             \\        net_http_rt.deinitNetHttp();

@@ -1,17 +1,17 @@
 ---
-title: KiranaLang Documentation
-description: Official documentation for KiranaLang — dedicated guides for every data type, language feature, Pythonic file handling, all 13 standard library modules, VS Code IDE support, and native AOT builds.
+title: KiranaLang
+description: Native cross-platform desktop apps, CLI tools, and services with Pythonic clarity, 100% Native AOT parity, deterministic cleanup, and a decoupled CSS-styled native UI engine (KiranaUI).
 template: splash
 hero:
-  tagline: A clean, expressive programming language with gradual typing, Pythonic file handling, multi-core concurrency, C-ABI FFI, built-in HTTP/TLS runtime, native AOT compilation, and English/Kannada/Kanglish syntax profiles.
+  tagline: Pythonic clarity. Native AOT speed. Open-source cross-platform desktop apps without WebView or Electron — plus English, Kannada Unicode, and Kanglish syntax profiles.
   actions:
     - text: Quickstart
       link: ./getting-started/quickstart/
       icon: right-arrow
       variant: primary
-    - text: Explore Data Types
-      link: ./types/overview/
-      icon: open-book
+    - text: Native AOT & Benchmarks
+      link: ./tooling/aot-and-benchmarks/
+      icon: rocket
     - text: WASM Playground
       link: ./playground/
       icon: laptop
@@ -19,11 +19,42 @@ hero:
 
 import { LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Language Overview
+## Get Started (Agent-Ready or Terminal)
 
-KiranaLang is an indentation-delimited programming language built for clarity, safety, and speed. Write readable `.krn` programs and run them immediately with `kirana run`, debug them line by line in VS Code, serve them over HTTP with `kirana serve`, or compile supported workloads ahead of time into standalone native executables, C-ABI shared libraries, or WebAssembly modules with `kirana build`.
+<Tabs>
+  <TabItem label="AGENT">
+Give your AI coding agent the single-file KiranaLang + KiranaUI specification:
 
-Source files default to the **English** (`en`) keyword profile. Add `# kirana: language=kn` for **Kanglish** (romanized Kannada) or `# kirana: language=knu` for **Kannada Unicode** (or pass `--lang kn|knu`). All three profiles compile to identical behavior and performance, and modules written in different profiles can import each other seamlessly.
+```text
+Read /llms.txt to learn KiranaLang syntax, CLI commands, 14 stdlib modules,
+100% Native AOT compilation (`kirana build`), `kirana.ffi`, and KiranaUI bindings.
+```
+  </TabItem>
+  <TabItem label="TERMINAL">
+```bash
+# Run immediately on the bytecode VM
+kirana run app.krn
+
+# Compile to a standalone native binary with full AOT parity & deterministic cleanup
+kirana build app.krn -o app_native
+
+# Link external C-ABI libraries (e.g. KiranaUI)
+kirana build desktop_app.krn -L ./lib --link kiranaui -o desktop_app
+```
+  </TabItem>
+</Tabs>
+
+## Built for Native Desktop Apps — Without Electron or Qt Bloat
+
+KiranaLang keeps its core binary small and headless-clean while powering **KiranaUI**, a standalone, MIT-licensed native UI engine written from scratch in Zig:
+
+- **Zero WebView / Zero OS Widget Libraries**: 99% OS-independent Flexbox/Grid layout + CSS styling + 2D vector/SDF rasterizer over a 1% raw OS blank surface — identical look & pixels on Windows, Linux, macOS, and WebAssembly.
+- **CSS-Like Styling, Native Speed**: Style native desktop apps with `display: flex`, `grid-template-columns`, `var(--accent)`, `border-radius`, `box-shadow`, and `:hover` states — compiled to a tiny native binary in milliseconds.
+- **Ecosystem-First Flat C-ABI**: Powered by `kirana.ffi` (lossless 64-bit pointers, zero-copy `kirana.buffers`, and C-to-Kirana `CallbackRegistry`), and reusable directly from **Python** (`ctypes`), C, Rust, and Go.
+
+## Three Profiles, One Language, 100% AOT Parity
+
+Every KiranaLang feature — `try`/`except`/`finally`, `with`, closures, decorators, `enum`/`match`, `async`/`await`, `kirana.http`, `kirana.net`, and `kirana.ffi` — runs identically under both `kirana run` (VM) and `kirana build` (Native AOT) with deterministic heap and handle cleanup.
 
 <Tabs>
   <TabItem label="English (Default)">
@@ -35,7 +66,7 @@ class Account:
         self.balance = balance
 
     public def deposit(amount: int) -> int:
-        self.balance = self.balance + amount
+        self.balance += amount
         return self.balance
 
 acc = Account("Kirana", 1000)
@@ -52,7 +83,7 @@ print(f"Account {acc.name}: balance={acc.deposit(500)}")
         ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್
 
     ಸಾರ್ವ ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
-        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ
+        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ += ಮೊತ್ತ
         ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್
 
 ಗ್ರಾಹಕ = ಖಾತೆ("ಕಿರಣ", 1000)
@@ -69,7 +100,7 @@ roopa Khate:
         tanna.balance = balance
 
     saarva kriya jama(motta: sankhye) -> sankhye:
-        tanna.balance = tanna.balance + motta
+        tanna.balance += motta
         kodu tanna.balance
 
 grahaka = Khate("Kirana", 1000)
@@ -80,13 +111,11 @@ mudrisu(f"Khate {grahaka.hesaru}: balance={grahaka.jama(500)}")
 
 ## Why KiranaLang
 
-KiranaLang combines Python-level readability with native performance and modern tooling:
-
-- **Readable & Pythonic**: Clean 4-space indentation, `#` comments, f-strings, gradual types, and automatic resource cleanup with `with open("data.txt", "r") as f:`.
-- **Instant Execution & Native AOT**: Run scripts immediately with `kirana run`, or compile compute-heavy tools and C-ABI libraries to native binaries with `kirana build`.
-- **Safe Multi-Core Concurrency**: Colorless `async`/`await` tasks run with isolated per-task heaps and communicate through bounded channels (`kirana.tasks.channel`) and thread-safe shared primitives (`shared_int`, `shared_dict`).
-- **First-Class IDE & Browser Tooling**: Official VS Code extension with custom `.krn` file icons, line-by-line debugger, syntax-aware formatter, per-project toolchain manager, and a zero-install WebAssembly playground.
-- **Built-In Web & Native Interop**: Serve HTTP/1.1 endpoints directly with `kirana serve` or `kirana cgi`, and interoperate with C/Python/Rust libraries via zero-copy `kirana.buffers` and `kirana.ffi`.
+- **100% Native AOT Parity**: Compile full apps (exceptions, closures, decorators, HTTP/TLS, TCP/UDP, async tasks, FFI) to fast native executables, shared libraries (`--shared`), or WebAssembly (`--target wasm`).
+- **Deterministic Cleanup**: Automatic heap, file, socket, HTTP session, and FFI cleanup on exit in both VM and AOT.
+- **Safe Multi-Core Concurrency**: Colorless `async`/`await` tasks with bounded channels (`kirana.tasks.channel`, `try_receive`) and race-free `shared_int`/`shared_dict`.
+- **Native Interop Built In**: Load any C-ABI shared library with lossless 64-bit pointers, zero-copy `kirana.buffers`, and C-to-Kirana `CallbackRegistry`.
+- **First-Class IDE & Browser Tooling**: Official VS Code extension, standalone `kirana-lsp`, DAP line-by-line debugger, canonical formatter, and zero-install WebAssembly playground.
 
 ## Documentation Sections
 
@@ -94,26 +123,26 @@ KiranaLang combines Python-level readability with native performance and modern 
   <LinkCard
     title="Getting Started"
     href="./getting-started/installation/"
-    description="Install KiranaLang on Windows, Linux, or macOS, write your first program, learn comments and syntax rules, and explore English, Kannada Unicode, and Kanglish profiles."
+    description="Install KiranaLang on Windows, Linux, or macOS, write your first program, and explore English, Kannada Unicode, and Kanglish profiles."
   />
   <LinkCard
     title="Data Types"
     href="./types/overview/"
-    description="Dedicated, method-by-method guides for every KiranaLang data type: Numbers, Booleans & None, Strings, Lists, Tuples, Sets, and Dictionaries."
+    description="Dedicated, method-by-method guides for Numbers, Booleans & None, Strings, Lists, Tuples, Sets, and Dictionaries."
   />
   <LinkCard
     title="Language Features"
     href="./language/operators/"
-    description="In-depth guides for operators, control flow, functions and closures, classes and objects, context managers and file handling, decorators, exceptions, concurrency, and modules."
+    description="Operators, control flow, enums & match, functions & closures, OOP, context managers, decorators, exceptions, concurrency, and module namespaces."
   />
   <LinkCard
     title="Standard Library"
     href="./stdlib/overview/"
-    description="Complete API references for all 13 built-in modules: files, time, math, collections, json, tasks, testing, http, net, process, buffers, ffi, and inspect."
+    description="Complete API references for all 14 built-in modules: files, sys, time, math, collections, json, tasks, test, http, net, process, buffers, ffi, and inspect."
   />
   <LinkCard
-    title="Tooling & Ecosystem"
-    href="./tooling/vscode-extension/"
-    description="Official VS Code extension & line-by-line debugger, CLI commands, native AOT & C-ABI shared library builds, performance benchmarks, and the browser WASM playground."
+    title="Tooling & Native AOT"
+    href="./tooling/aot-and-benchmarks/"
+    description="100% VM/AOT parity matrix, benchmarks, C-ABI shared libraries, native linking, VS Code extension & debugger, and the WASM playground."
   />
 </CardGrid>
