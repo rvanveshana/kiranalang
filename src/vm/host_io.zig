@@ -22,6 +22,7 @@ const Job = struct {
     pool: *Scheduler,
     id: Builtin,
     environ: std.process.Environ,
+    owner_id: usize,
     fn run(raw: ?*anyopaque) void {
         const self: *Job = @ptrCast(@alignCast(raw.?));
         defer std.heap.smp_allocator.destroy(self);
@@ -31,6 +32,7 @@ const Job = struct {
             return;
         };
         defer vm.deinit();
+        vm.resource_owner_id = self.owner_id;
         vm.host_io = self.pool.io();
         vm.environ = self.environ;
         const values = self.input.restore(&vm) catch |err| {
@@ -58,7 +60,7 @@ pub fn start(vm: anytype, id: Builtin, values: []const Value, ip: usize) Error!v
     future.* = .{};
     const job = std.heap.smp_allocator.create(Job) catch return error.OutOfMemory;
     errdefer std.heap.smp_allocator.destroy(job);
-    job.* = .{ .input = packet, .future = future, .pool = pool, .id = id, .environ = vm.environ };
+    job.* = .{ .input = packet, .future = future, .pool = pool, .id = id, .environ = vm.environ, .owner_id = vm.resourceOwnerId() };
     const blocking = pool.blocking() catch return error.OutOfMemory;
     blocking.spawnTask(Job.run, job) catch return error.TaskQueueFull;
     vm.pending_io = future;

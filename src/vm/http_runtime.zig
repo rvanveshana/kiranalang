@@ -206,6 +206,10 @@ pub fn statusText(code: u16) []const u8 {
 const max_http_sessions: usize = 64;
 const HttpSessionSlot = struct {
     in_use: bool = false,
+    closing: bool = false,
+    in_flight: usize = 0,
+    owner: usize = 0,
+    busy: std.atomic.Value(bool) = .init(false),
     client: *std.http.Client = undefined,
     allocator: std.mem.Allocator = undefined,
 };
@@ -218,6 +222,12 @@ fn acquireSessions() void {
 fn releaseSessions() void {
     session_lock.store(false, .release);
 }
+fn acquireSlotBusy(slot: *HttpSessionSlot) void {
+    while (slot.busy.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+}
+fn releaseSlotBusy(slot: *HttpSessionSlot) void {
+    slot.busy.store(false, .release);
+}
 
 pub fn sessionOpen(vm: anytype) Error!Value {
     const io = try io_runtime.runtime(vm);
@@ -228,7 +238,7 @@ pub fn sessionOpen(vm: anytype) Error!Value {
     defer releaseSessions();
     for (&session_slots, 0..) |*slot, i| {
         if (!slot.in_use) {
-            slot.* = .{ .in_use = true, .client = client, .allocator = alloc };
+            slot.* = .{ .in_use = true, .owner = vm.resourceOwnerId(), .client = client, .allocator = alloc };
             return Value.fromInt(@intCast(i + 1));
         }
     }
@@ -247,13 +257,44 @@ pub fn sessionClose(session_val: Value) Error!Value {
         releaseSessions();
         return Value.nil();
     }
+    if (session_slots[idx].in_flight > 0) {
+        session_slots[idx].closing = true;
+        releaseSessions();
+        return Value.nil();
+    }
     const client = session_slots[idx].client;
     const alloc = session_slots[idx].allocator;
-    session_slots[idx].in_use = false;
+    session_slots[idx] = .{};
     releaseSessions();
     client.deinit();
     alloc.destroy(client);
     return Value.nil();
+}
+
+pub fn closeOwned(vm: anytype) void {
+    const owner = @intFromPtr(vm);
+    var to_destroy_clients: [max_http_sessions]*std.http.Client = undefined;
+    var to_destroy_allocs: [max_http_sessions]std.mem.Allocator = undefined;
+    var count: usize = 0;
+    acquireSessions();
+    for (&session_slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            if (slot.in_flight > 0) {
+                slot.closing = true;
+                slot.owner = 0;
+            } else {
+                to_destroy_clients[count] = slot.client;
+                to_destroy_allocs[count] = slot.allocator;
+                count += 1;
+                slot.* = .{};
+            }
+        }
+    }
+    releaseSessions();
+    for (0..count) |i| {
+        to_destroy_clients[i].deinit();
+        to_destroy_allocs[i].destroy(to_destroy_clients[i]);
+    }
 }
 
 fn parseHttpMethod(method: []const u8) ?std.http.Method {
@@ -297,18 +338,39 @@ pub fn clientSend(vm: anytype, session_id: i64, method: []const u8, url: []const
     defer if (owned_client) |*c| c.deinit();
     var client_ptr: *std.http.Client = undefined;
     var use_keep_alive = false;
+    var active_slot: ?*HttpSessionSlot = null;
+    defer if (active_slot) |slot| {
+        releaseSlotBusy(slot);
+        acquireSessions();
+        slot.in_flight -= 1;
+        var dead_client: ?*std.http.Client = null;
+        var dead_alloc: std.mem.Allocator = undefined;
+        if (slot.closing and slot.in_flight == 0) {
+            dead_client = slot.client;
+            dead_alloc = slot.allocator;
+            slot.* = .{};
+        }
+        releaseSessions();
+        if (dead_client) |c| {
+            c.deinit();
+            dead_alloc.destroy(c);
+        }
+    };
 
     if (session_id > 0) {
         if (session_id > @as(i64, @intCast(max_http_sessions))) return error.IoError;
         acquireSessions();
         const slot = &session_slots[@intCast(session_id - 1)];
-        if (!slot.in_use) {
+        if (!slot.in_use or slot.closing) {
             releaseSessions();
             return error.IoError;
         }
+        slot.in_flight += 1;
         client_ptr = slot.client;
         use_keep_alive = true;
         releaseSessions();
+        acquireSlotBusy(slot);
+        active_slot = slot;
     } else {
         owned_client = .{ .allocator = vm.allocator, .io = io };
         client_ptr = &owned_client.?;

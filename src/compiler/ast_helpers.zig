@@ -3,7 +3,7 @@ const ast = @import("kirana_ast");
 const config = @import("kirana_config");
 
 pub const LoopContext = struct { continue_target: usize, breaks_first: usize, continues_first: usize = 0, finalizers_first: usize = 0 };
-pub const FinallyContext = struct { first: usize = 0, count: usize = 0, context_mgr_slot: ?usize = null };
+pub const FinallyContext = struct { first: usize = 0, count: usize = 0, context_mgr_slot: ?usize = null, is_try: bool = false };
 pub const LambdaInfo = struct {
     expression: ast.ExprId,
     params_first: usize,

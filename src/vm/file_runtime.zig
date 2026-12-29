@@ -15,6 +15,7 @@ const max_open_files: usize = 256;
 
 const OpenSlot = struct {
     in_use: bool = false,
+    owner: usize = 0,
     file: std.Io.File = undefined,
     pos: u64 = 0,
     can_read: bool = false,
@@ -94,6 +95,7 @@ pub fn open(vm: anytype, path_val: Value, mode_val: Value) Error!Value {
         if (!slot.in_use) {
             slot.* = .{
                 .in_use = true,
+                .owner = vm.resourceOwnerId(),
                 .file = file,
                 .pos = start_pos,
                 .can_read = can_read,
@@ -265,6 +267,23 @@ pub fn close(vm: anytype, handle_val: Value) Error!Value {
     release();
     file.close(io);
     return Value.nil();
+}
+
+pub fn closeOwned(vm: anytype) void {
+    const owner = @intFromPtr(vm);
+    const io = vm.host_io orelse (if (vm.host_backend) |b| b.io() else return);
+    var to_close: [max_open_files]std.Io.File = undefined;
+    var count: usize = 0;
+    acquire();
+    for (&slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            to_close[count] = slot.file;
+            count += 1;
+            slot.* = .{};
+        }
+    }
+    release();
+    for (to_close[0..count]) |file| file.close(io);
 }
 
 pub fn exists(vm: anytype, path_val: Value) Error!Value {

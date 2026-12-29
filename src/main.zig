@@ -357,13 +357,21 @@ pub fn main(init: std.process.Init) !void {
             std.process.exit(1);
         };
         const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
-        const tmp_zig = try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem});
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_rt.zig", .data = aot_zig.runtime_source });
-        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_rt.zig") catch {};
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "kirana_aot_proc_rt.zig", .data = aot_zig.proc_runtime_source });
-        defer std.Io.Dir.cwd().deleteFile(init.io, "kirana_aot_proc_rt.zig") catch {};
+        const build_nonce: u64 = @bitCast(@as(i64, @truncate(std.Io.Clock.now(.awake, init.io).nanoseconds)));
+        const tmp_root_base = init.minimal.environ.getAlloc(collector.allocator(), "TEMP") catch
+            (init.minimal.environ.getAlloc(collector.allocator(), "TMPDIR") catch
+                (init.minimal.environ.getAlloc(collector.allocator(), "TMP") catch "."));
+        const tmp_dir_path = try std.fs.path.join(collector.allocator(), &.{ tmp_root_base, try std.fmt.allocPrint(collector.allocator(), "kirana_aot_{x}", .{build_nonce}) });
+        try std.Io.Dir.cwd().createDirPath(init.io, tmp_dir_path);
+        defer std.Io.Dir.cwd().deleteTree(init.io, tmp_dir_path) catch {};
+        const rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_rt.zig" });
+        const json_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_json_rt.zig" });
+        const proc_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_proc_rt.zig" });
+        const tmp_zig = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem}) });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rt_path, .data = aot_zig.runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = json_rt_path, .data = aot_zig.json_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = proc_rt_path, .data = aot_zig.proc_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
-        defer std.Io.Dir.cwd().deleteFile(init.io, tmp_zig) catch {};
         const target_is_win = if (build_target) |t| std.mem.indexOf(u8, t, "windows") != null else (@import("builtin").os.tag == .windows);
         const target_is_mac = if (build_target) |t| std.mem.indexOf(u8, t, "macos") != null else (@import("builtin").os.tag == .macos);
         const default_bin = if (build_shared)
@@ -455,6 +463,7 @@ fn printHelp(io: std.Io) void {
         \\  build       Compile a module AOT to a native binary via Zig/LLVM (-o out)
         \\  test        Run a KiranaLang test suite (.krn)
         \\  debug       Launch interactive source-level debugger
+        \\  dap         Launch Debug Adapter Protocol server over stdio (VS Code)
         \\  serve       Serve a module over HTTP/1.1 (compile once, run per request)
         \\  cgi         Execute a module as a serverless CGI HTTP handler
         \\  trace       Disassemble, then execute a module

@@ -1,0 +1,107 @@
+from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
+
+suite = TestSuite("phase0_regression")
+
+def return_inside_try() -> int:
+    try:
+        return 42
+    except Exception:
+        return -1
+
+def test_try_return_no_stale_handler():
+    val = return_inside_try()
+    assert_eq(val, 42)
+    caught = 0
+    try:
+        raise "outer_boom"
+    except e:
+        caught = 1
+    assert_eq(caught, 1)
+
+class Widget:
+    public def init():
+        self.items = []
+        self.on_click = def(x: int) => x * 10
+
+    public def append(v: int) -> int:
+        self.items.append(v)
+        return self.items.length()
+
+    public def clear() -> int:
+        self.items.clear()
+        return 0
+
+def test_builtin_method_not_shadowed_and_callable_field():
+    w = Widget()
+    assert_eq(w.append(7), 1)
+    assert_eq(w.append(9), 2)
+    assert_eq(w.on_click(5), 50)
+    assert_eq(w.clear(), 0)
+    assert_eq(w.items.length(), 0)
+
+class SecretHolder:
+    private def draw() -> int:
+        return 1
+
+class PublicCanvas:
+    public def draw() -> int:
+        return 99
+
+def test_cross_class_private_not_blocking_public():
+    c = PublicCanvas()
+    assert_eq(c.draw(), 99)
+
+def test_negative_slicing_and_float_sort():
+    s = "KiranaLang"
+    assert_eq(s[:-4], "Kirana")
+    assert_eq(s[-4:], "Lang")
+    assert_eq(s[-6:-2], "naLa")
+    xs = [10, 20, 30, 40, 50]
+    tail = xs[-2:]
+    assert_eq(tail.length(), 2)
+    assert_eq(tail[0], 40)
+    assert_eq(tail[1], 50)
+    head = xs[:-3]
+    assert_eq(head.length(), 2)
+    assert_eq(head[0], 10)
+    assert_eq(head[1], 20)
+    fs = [3.5, 1.2, 2.8, 0.5]
+    fs.sort()
+    assert_eq(fs[0], 0.5)
+    assert_eq(fs[3], 3.5)
+
+class EnterA:
+    public def enter():
+        return 11
+    public def exit():
+        return 0
+
+class EnterB:
+    public def __enter__():
+        return 22
+    public def __exit__():
+        return 0
+
+def test_context_enter_and_dunder_enter():
+    a_val = 0
+    with EnterA() as a:
+        a_val = a
+    b_val = 0
+    with EnterB() as b:
+        b_val = b
+    assert_eq(a_val, 11)
+    assert_eq(b_val, 22)
+
+def test_range_zero_step_raises():
+    def bad_loop():
+        for i in range(0, 5, 0):
+            pass
+    assert_raises(bad_loop)
+
+suite.test("try_return_no_stale_handler", test_try_return_no_stale_handler)
+suite.test("builtin_method_and_callable_field", test_builtin_method_not_shadowed_and_callable_field)
+suite.test("cross_class_private_visibility", test_cross_class_private_not_blocking_public)
+suite.test("negative_slicing_and_float_sort", test_negative_slicing_and_float_sort)
+suite.test("context_enter_and_dunder_enter", test_context_enter_and_dunder_enter)
+suite.test("range_zero_step_raises", test_range_zero_step_raises)
+suite.finish()

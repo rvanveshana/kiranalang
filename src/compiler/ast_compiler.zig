@@ -136,8 +136,8 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
         },
         .slice => |slice| {
             try expression(Error, self, chunk, module, slice.object, names);
-            if (slice.start) |start| try expression(Error, self, chunk, module, start, names) else try chunk.emit(.{ .op = .constant, .operand = -1 });
-            if (slice.end) |end| try expression(Error, self, chunk, module, end, names) else try chunk.emit(.{ .op = .constant, .operand = -1 });
+            if (slice.start) |start| try expression(Error, self, chunk, module, start, names) else try chunk.emit(.{ .op = .none_value });
+            if (slice.end) |end| try expression(Error, self, chunk, module, end, names) else try chunk.emit(.{ .op = .none_value });
             try chunk.emit(.{ .op = .slice });
         },
         .call => |call| {
@@ -360,30 +360,61 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 const member = module.expressions.items[call.callee].kind.member;
                 try expression(Error, self, chunk, module, member.object, names);
                 const method = member.name;
-                if (call.keyword_count == 0) {
-                    if (method_catalog.resolve(method, language, call.arg_count)) |method_index| {
-                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
-                        const info = method_catalog.methods[method_index];
-                        try chunk.emit(.{ .op = std.meta.stringToEnum(bytecode.OpCode, info.opcode) orelse return error.InvalidFunction, .operand = if (std.mem.eql(u8, info.opcode, "pop_collection")) @intCast(info.arguments) else 0 });
-                        if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
-                        return;
-                    }
-                }
-                var method_index: ?usize = null;
-                var method_name_exists = false;
                 const positional_count = call.arg_count -| call.keyword_count;
+                var method_index: ?usize = null;
+                var public_method_index: ?usize = null;
+                var method_name_exists = false;
+                var all_matching_private = true;
                 for (chunk.methods.items) |method_info| {
                     if (std.mem.eql(u8, method_info.name, method)) {
                         method_name_exists = true;
                         const fn_info = chunk.functions.items[method_info.function_index];
                         if (canBindCall(fn_info, positional_count, call.keyword_count)) {
-                            method_index = method_info.function_index;
-                            break;
+                            if (method_index == null) method_index = method_info.function_index;
+                            if (method_info.visibility != 1) {
+                                all_matching_private = false;
+                                if (public_method_index == null) public_method_index = method_info.function_index;
+                            }
                         }
                     }
                 }
-                if (method_index) |function_index| {
-                    for (chunk.methods.items) |info| if (info.function_index == function_index and info.visibility == 1 and helpers.findLocal(names.items, config.canonical_receiver_name) == null) return error.PrivateAccess;
+                const resolved_method = public_method_index orelse method_index;
+                const builtin_index = if (call.keyword_count == 0) method_catalog.resolve(method, language, call.arg_count) else null;
+
+                if (builtin_index) |b_idx| {
+                    const info = method_catalog.methods[b_idx];
+                    const b_op = std.meta.stringToEnum(bytecode.OpCode, info.opcode) orelse return error.InvalidFunction;
+                    const b_operand: i64 = if (std.mem.eql(u8, info.opcode, "pop_collection")) @intCast(info.arguments) else 0;
+                    if (resolved_method) |fn_idx| {
+                        // Dynamically dispatch to user class method if the runtime receiver defines it; otherwise run builtin.
+                        try chunk.emit(.{ .op = .dup });
+                        const quoted = try std.fmt.allocPrint(self.allocator, "\"{s}\"", .{method});
+                        defer self.allocator.free(quoted);
+                        const s_idx = try chunk.addString(quoted);
+                        try chunk.emit(.{ .op = .make_string, .operand = @intCast(s_idx) });
+                        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.has_method)) * 256 + 2 });
+                        const jump_builtin = chunk.code.items.len;
+                        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+                        try emitBoundArgs(Error, self, chunk, module, chunk.functions.items[fn_idx], call, names);
+                        const object = module.expressions.items[member.object].kind;
+                        const is_super = object == .name and config.isSuperName(object.name);
+                        try chunk.emit(.{ .op = if (is_super) .call_super else .call_method, .operand = @intCast(fn_idx) });
+                        const jump_done = chunk.code.items.len;
+                        try chunk.emit(.{ .op = .jump, .operand = 0 });
+                        chunk.code.items[jump_builtin].operand = @intCast(chunk.code.items.len);
+                        for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                        try chunk.emit(.{ .op = b_op, .operand = b_operand });
+                        if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
+                        chunk.code.items[jump_done].operand = @intCast(chunk.code.items.len);
+                        return;
+                    }
+                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    try chunk.emit(.{ .op = b_op, .operand = b_operand });
+                    if (info.mutates) try chunk.emit(.{ .op = .constant, .operand = 0 });
+                    return;
+                }
+                if (resolved_method) |function_index| {
+                    if (all_matching_private and helpers.findLocal(names.items, config.canonical_receiver_name) == null) return error.PrivateAccess;
                     try emitBoundArgs(Error, self, chunk, module, chunk.functions.items[function_index], call, names);
                     const object = module.expressions.items[member.object].kind;
                     const is_super = object == .name and config.isSuperName(object.name);
@@ -391,6 +422,12 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 } else if (method_name_exists) {
                     self.last_error_detail = method;
                     return error.ArgumentCountMismatch;
+                } else if (call.keyword_count == 0) {
+                    // Support calling callable values stored on object fields (e.g. `self.on_click(evt)`).
+                    const property = try chunk.addString(method);
+                    try chunk.emit(.{ .op = .get_property, .operand = @intCast(property) });
+                    for (module.call_args.items[call.first_arg .. call.first_arg + call.arg_count]) |argument_id| try expression(Error, self, chunk, module, argument_id, names);
+                    try chunk.emit(.{ .op = .call_value, .operand = @intCast(call.arg_count) });
                 } else {
                     self.last_error_detail = method;
                     return error.UnknownMethod;

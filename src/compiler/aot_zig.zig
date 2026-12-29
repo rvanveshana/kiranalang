@@ -15,6 +15,7 @@ pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
 pub const BuildKind = enum { executable, wasm, shared };
 pub const AotDiag = struct { line: usize = 0, reason: []const u8 = "" };
 pub const runtime_source = @embedFile("aot_rt.zig");
+pub const json_runtime_source = @embedFile("aot_json_rt.zig");
 pub const proc_runtime_source = @embedFile("aot_proc_rt.zig");
 
 pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError![]u8 {
@@ -54,6 +55,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
         const stmt = module.statements.items[idx];
         switch (stmt.kind) {
             .function => |f| {
+                if (f.decorators_count != 0 and isRootExportFunction(f.name)) return emitter.fail(stmt.span.line, "decorators ('@...') are not supported in AOT mode");
                 if (!isBuiltinStdlibWrapper(f.name) and (isRootExportFunction(f.name) or reachable.contains(f.name))) {
                     const saved = out.items.len;
                     emitter.emitFunction(f) catch |err| if (err == error.UnsupportedAotConstruct and !isRootExportFunction(f.name)) {
@@ -64,6 +66,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
                 idx = @max(idx + 1, f.body_first + f.body_count);
             },
             .class_decl => |c| {
+                if (c.decorators_count != 0) return emitter.fail(stmt.span.line, "class decorators ('@...') are not supported in AOT mode");
                 try emitter.emitClass(c);
                 idx = @max(idx + 1, c.body_first + c.body_count);
             },

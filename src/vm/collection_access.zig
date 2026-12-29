@@ -39,7 +39,7 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
     } else if (handle.handleKind() == .dictionary) {
         const slot = handle.handleIndex().?;
         if (slot >= self.dict_count) return error.InvalidInstruction;
-        const value = if (key.handleKind() == .string) blk: {
+        const value = collections.get(self.dicts[slot], key) orelse if (key.handleKind() == .string) blk: {
             const requested = self.stringSlice(key) orelse return error.InvalidInstruction;
             var found: ?Value = null;
             for (self.dicts[slot].occupied, 0..) |occupied, dict_index| if (occupied) {
@@ -50,7 +50,7 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
                 }
             };
             break :blk found;
-        } else collections.get(self.dicts[slot], key);
+        } else null;
         const result = value orelse return error.InvalidInstruction;
         try state_helpers.push(self, result);
     } else if (value_runtime.arraySlot(handle)) |slot| {

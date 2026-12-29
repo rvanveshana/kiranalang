@@ -17,7 +17,8 @@ pub fn finalizers(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
             try chunk.emit(.{ .op = .try_end });
             try @import("ast_statement_lowering.zig").emitContextExit(chunk, mgr_slot);
         } else {
-            try self.compileAstStatements(chunk, module, finalizer.first, finalizer.count, names, true, loops, break_targets);
+            if (finalizer.is_try) try chunk.emit(.{ .op = .try_end });
+            if (finalizer.count != 0) try self.compileAstStatements(chunk, module, finalizer.first, finalizer.count, names, true, loops, break_targets);
         }
     }
     self.ast_state.finalizer_limit = original_limit;

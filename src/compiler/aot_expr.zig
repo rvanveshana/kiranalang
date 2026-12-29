@@ -68,17 +68,12 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
             try self.write("rt.kiranaSlice(");
             try emitExpr(AotError, self, sl.object, super_base);
             try self.write(", ");
-            if (sl.start) |s| try emitExpr(AotError, self, s, super_base) else try self.write("-1");
+            if (sl.start) |s| try emitExpr(AotError, self, s, super_base) else try self.write("null");
             try self.write(", ");
-            if (sl.end) |e| try emitExpr(AotError, self, e, super_base) else try self.write("-1");
+            if (sl.end) |e| try emitExpr(AotError, self, e, super_base) else try self.write("null");
             try self.write(")");
         },
-        .string => |raw| {
-            try self.write("\"");
-            const inner = if (raw.len >= 2) raw[1 .. raw.len - 1] else raw;
-            try self.write(inner);
-            try self.write("\"");
-        },
+        .string => |raw| try emitDecodedZigString(AotError, self, raw),
         .name => |n| {
             if (self.isReceiverIdent(n)) try self.write("tanna") else try self.writeIdent(n);
         },
@@ -116,7 +111,7 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                 try emitExpr(AotError, self, b.right, super_base);
                 try self.write(")");
             } else if (b.op == .modulo) {
-                try self.write("@rem(");
+                try self.write("rt.kiranaMod(");
                 try emitExpr(AotError, self, b.left, super_base);
                 try self.write(", ");
                 try emitExpr(AotError, self, b.right, super_base);
@@ -341,6 +336,63 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
     try self.write(")");
 }
 
+fn emitZigEscapedBytes(comptime AotError: type, self: anytype, bytes: []const u8) AotError!void {
+    try self.write("\"");
+    for (bytes) |ch| switch (ch) {
+        '\\' => try self.write("\\\\"),
+        '"' => try self.write("\\\""),
+        '\n' => try self.write("\\n"),
+        '\r' => try self.write("\\r"),
+        '\t' => try self.write("\\t"),
+        0 => try self.write("\\x00"),
+        else => try self.write(&.{ch}),
+    };
+    try self.write("\"");
+}
+
+fn emitDecodedZigString(comptime AotError: type, self: anytype, raw: []const u8) AotError!void {
+    if (raw.len < 2) {
+        try self.write("\"\"");
+        return;
+    }
+    const is_raw = raw[0] == 'r' or raw[0] == 'R';
+    const content_start: usize = if (is_raw) 1 else 0;
+    const quote = raw[content_start];
+    const triple = raw.len >= content_start + 6 and raw[content_start] == quote and raw[content_start + 1] == quote and raw[content_start + 2] == quote;
+    const start = content_start + @as(usize, if (triple) 3 else 1);
+    const end = raw.len - @as(usize, if (triple) 3 else 1);
+    if (start >= end) {
+        try self.write("\"\"");
+        return;
+    }
+    try self.write("\"");
+    var i = start;
+    while (i < end) : (i += 1) {
+        const ch = if (!is_raw and raw[i] == '\\' and i + 1 < end) blk: {
+            i += 1;
+            break :blk switch (raw[i]) {
+                'n' => @as(u8, '\n'),
+                'r' => '\r',
+                't' => '\t',
+                '\\' => '\\',
+                '\'' => '\'',
+                '"' => '"',
+                else => raw[i],
+            };
+        } else raw[i];
+        switch (ch) {
+            '\\' => try self.write("\\\\"),
+            '"' => try self.write("\\\""),
+            '\n' => try self.write("\\n"),
+            '\r' => try self.write("\\r"),
+            '\t' => try self.write("\\t"),
+            0 => try self.write("\\x00"),
+            else => try self.write(&.{ch}),
+        }
+    }
+    try self.write("\"");
+}
+
 fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, fmt: anytype, super_base: ?[]const u8) AotError!void {
     const tmpl = fmt.template;
     if (tmpl.len < 3) return self.fail(line, "malformed f-string in AOT mode");
@@ -350,11 +402,29 @@ fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, fmt: 
     var arg_idx: usize = 0;
     var lit_start: usize = 0;
     while (i < inner.len) {
-        if (inner[i] == '{') {
+        if (inner[i] == '{' and i + 1 < inner.len and inner[i + 1] == '{') {
             if (i > lit_start) {
-                try self.write("kiranaWriteStr(\"");
-                try self.write(inner[lit_start..i]);
-                try self.write("\"); ");
+                try self.write("kiranaWriteStr(");
+                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try self.write("); ");
+            }
+            try self.write("kiranaWriteStr(\"{\"); ");
+            i += 2;
+            lit_start = i;
+        } else if (inner[i] == '}' and i + 1 < inner.len and inner[i + 1] == '}') {
+            if (i > lit_start) {
+                try self.write("kiranaWriteStr(");
+                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try self.write("); ");
+            }
+            try self.write("kiranaWriteStr(\"}\"); ");
+            i += 2;
+            lit_start = i;
+        } else if (inner[i] == '{') {
+            if (i > lit_start) {
+                try self.write("kiranaWriteStr(");
+                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try self.write("); ");
             }
             const close = std.mem.indexOfScalarPos(u8, inner, i + 1, '}') orelse return self.fail(line, "unclosed '{' in f-string");
             if (arg_idx >= fmt.arg_count) return self.fail(line, "f-string placeholder count mismatch");
@@ -367,9 +437,9 @@ fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, fmt: 
         } else i += 1;
     }
     if (lit_start < inner.len) {
-        try self.write("kiranaWriteStr(\"");
-        try self.write(inner[lit_start..]);
-        try self.write("\"); ");
+        try self.write("kiranaWriteStr(");
+        try emitZigEscapedBytes(AotError, self, inner[lit_start..]);
+        try self.write("); ");
     }
     try self.write("kiranaWriteStr(\"\\n\"); break :blk_fmt; }");
 }

@@ -69,9 +69,9 @@ zig build test
 Full documentation lives in [`website/src/content/docs/`](website/src/content/docs/) (see [`docs/README.md`](docs/README.md) for the local index):
 
 - [Installation & Quickstart](https://rvanveshana.github.io/kiranalang/getting-started/installation/)
-- [Language Guide](https://rvanveshana.github.io/kiranalang/guide/variables-and-types/)
-- [Language Reference (Memory Model, C-ABI, Precedence)](https://rvanveshana.github.io/kiranalang/reference/memory-model/)
-- [Standard Library API (`http`, `buffers`, `ffi`, `inspect`, core modules)](https://rvanveshana.github.io/kiranalang/stdlib/standard-library/)
+- [Data Types](https://rvanveshana.github.io/kiranalang/types/overview/)
+- [Language Features](https://rvanveshana.github.io/kiranalang/language/operators/)
+- [Standard Library API (All 13 Built-In Modules)](https://rvanveshana.github.io/kiranalang/stdlib/overview/)
 - [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)
 - [24 Runnable Examples](examples/)
 

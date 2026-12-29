@@ -228,7 +228,7 @@ fn relocateStatement(statement: *ast.Stmt, o: Offsets, names: *const std.StringH
             v.finally_first += o.statement;
             if (v.except_binding) |*binding| binding.* = renamed(names, binding.*);
             if (v.except_match) |*id| id.* += o.expression;
-            if (v.except_type) |*name| name.* = renamed(names, name.*);
+            if (v.except_type) |*name| name.* = renamed(globals, name.*);
         },
         .context => |*v| {
             v.value += o.expression;

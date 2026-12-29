@@ -17,15 +17,21 @@ const max_chunk_bytes: usize = 4 * 1024 * 1024;
 
 const TcpSlot = struct {
     in_use: bool = false,
+    owner: usize = 0,
     stream: std.Io.net.Stream = undefined,
+    read_buf: [4096]u8 = undefined,
+    read_pos: usize = 0,
+    read_len: usize = 0,
 };
 const ListenerSlot = struct {
     in_use: bool = false,
+    owner: usize = 0,
     server: std.Io.net.Server = undefined,
     port: u16 = 0,
 };
 const UdpSlot = struct {
     in_use: bool = false,
+    owner: usize = 0,
     socket: std.Io.net.Socket = undefined,
     port: u16 = 0,
 };
@@ -57,12 +63,12 @@ fn resolveAddress(host: []const u8, port: u16) Error!std.Io.net.IpAddress {
         (std.Io.net.IpAddress.parseIp6(host, port) catch return error.IoError);
 }
 
-fn allocTcpSlot(stream: std.Io.net.Stream, io: std.Io) Error!Value {
+fn allocTcpSlot(owner: usize, stream: std.Io.net.Stream, io: std.Io) Error!Value {
     acquire();
     defer release();
     for (&tcp_slots, 0..) |*slot, i| {
         if (!slot.in_use) {
-            slot.* = .{ .in_use = true, .stream = stream };
+            slot.* = .{ .in_use = true, .owner = owner, .stream = stream };
             return Value.fromInt(@intCast(i + 1));
         }
     }
@@ -82,7 +88,7 @@ pub fn tcpConnect(vm: anytype, host_val: Value, port_val: Value) Error!Value {
         const hn = std.Io.net.HostName.init(host) catch return error.IoError;
         break :blk hn.connect(io, port, .{ .mode = .stream }) catch return error.IoError;
     };
-    return allocTcpSlot(stream, io);
+    return allocTcpSlot(vm.resourceOwnerId(), stream, io);
 }
 
 pub fn tcpListen(vm: anytype, host_val: Value, port_val: Value) Error!Value {
@@ -97,7 +103,7 @@ pub fn tcpListen(vm: anytype, host_val: Value, port_val: Value) Error!Value {
     defer release();
     for (&listener_slots, 0..) |*slot, i| {
         if (!slot.in_use) {
-            slot.* = .{ .in_use = true, .server = server, .port = bound_port };
+            slot.* = .{ .in_use = true, .owner = vm.resourceOwnerId(), .server = server, .port = bound_port };
             return Value.fromInt(@intCast(i + 1));
         }
     }
@@ -131,7 +137,7 @@ pub fn tcpAccept(vm: anytype, handle_val: Value) Error!Value {
     var server = listener_slots[idx].server;
     release();
     const stream = server.accept(io) catch return error.IoError;
-    return allocTcpSlot(stream, io);
+    return allocTcpSlot(vm.resourceOwnerId(), stream, io);
 }
 
 pub fn listenerClose(vm: anytype, handle_val: Value) Error!Value {
@@ -167,6 +173,23 @@ pub fn tcpRead(vm: anytype, handle_val: Value, max_val: Value) Error!Value {
         release();
         return error.IoError;
     }
+    if (tcp_slots[idx].read_pos < tcp_slots[idx].read_len) {
+        const avail = tcp_slots[idx].read_len - tcp_slots[idx].read_pos;
+        const take = @min(avail, limit);
+        const dup = vm.allocator.dupe(u8, tcp_slots[idx].read_buf[tcp_slots[idx].read_pos .. tcp_slots[idx].read_pos + take]) catch {
+            release();
+            return error.OutOfMemory;
+        };
+        tcp_slots[idx].read_pos += take;
+        if (tcp_slots[idx].read_pos >= tcp_slots[idx].read_len) {
+            tcp_slots[idx].read_pos = 0;
+            tcp_slots[idx].read_len = 0;
+        }
+        release();
+        defer vm.allocator.free(dup);
+        if (!std.unicode.utf8ValidateSlice(dup)) return error.InvalidUtf8;
+        return state.internString(vm, dup);
+    }
     const stream = tcp_slots[idx].stream;
     release();
 
@@ -185,25 +208,64 @@ pub fn tcpReadLine(vm: anytype, handle_val: Value) Error!Value {
     if (raw <= 0 or raw > @as(i64, @intCast(max_tcp_sockets))) return error.IoError;
     const io = try io_runtime.runtime(vm);
 
-    acquire();
     const idx: usize = @intCast(raw - 1);
-    if (!tcp_slots[idx].in_use) {
-        release();
-        return error.IoError;
-    }
-    const stream = tcp_slots[idx].stream;
-    release();
-
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(vm.allocator);
-    var one: [1]u8 = undefined;
+
     while (out.items.len < max_chunk_bytes) {
-        var reader = stream.reader(io, &one);
+        acquire();
+        if (!tcp_slots[idx].in_use) {
+            release();
+            return error.IoError;
+        }
+        if (tcp_slots[idx].read_pos < tcp_slots[idx].read_len) {
+            const slice = tcp_slots[idx].read_buf[tcp_slots[idx].read_pos..tcp_slots[idx].read_len];
+            if (std.mem.indexOfScalar(u8, slice, '\n')) |nl| {
+                const take = nl + 1;
+                out.appendSlice(vm.allocator, slice[0..take]) catch {
+                    release();
+                    return error.OutOfMemory;
+                };
+                tcp_slots[idx].read_pos += take;
+                if (tcp_slots[idx].read_pos >= tcp_slots[idx].read_len) {
+                    tcp_slots[idx].read_pos = 0;
+                    tcp_slots[idx].read_len = 0;
+                }
+                release();
+                break;
+            }
+            out.appendSlice(vm.allocator, slice) catch {
+                release();
+                return error.OutOfMemory;
+            };
+            tcp_slots[idx].read_pos = 0;
+            tcp_slots[idx].read_len = 0;
+            release();
+            continue;
+        }
+        const stream = tcp_slots[idx].stream;
+        release();
+
+        var tmp: [4096]u8 = undefined;
+        var reader = stream.reader(io, &tmp);
         const bytes = reader.interface.peekGreedy(1) catch break;
         if (bytes.len == 0) break;
-        const b = bytes[0];
-        out.append(vm.allocator, b) catch return error.OutOfMemory;
-        if (b == '\n') break;
+        if (std.mem.indexOfScalar(u8, bytes, '\n')) |nl| {
+            const take = nl + 1;
+            out.appendSlice(vm.allocator, bytes[0..take]) catch return error.OutOfMemory;
+            if (take < bytes.len) {
+                const rem = bytes[take..];
+                acquire();
+                if (tcp_slots[idx].in_use and rem.len <= tcp_slots[idx].read_buf.len) {
+                    @memcpy(tcp_slots[idx].read_buf[0..rem.len], rem);
+                    tcp_slots[idx].read_pos = 0;
+                    tcp_slots[idx].read_len = rem.len;
+                }
+                release();
+            }
+            break;
+        }
+        out.appendSlice(vm.allocator, bytes) catch return error.OutOfMemory;
     }
     if (!std.unicode.utf8ValidateSlice(out.items)) return error.InvalidUtf8;
     return state.internString(vm, out.items);
@@ -262,7 +324,7 @@ pub fn udpBind(vm: anytype, host_val: Value, port_val: Value) Error!Value {
     defer release();
     for (&udp_slots, 0..) |*slot, i| {
         if (!slot.in_use) {
-            slot.* = .{ .in_use = true, .socket = sock, .port = bound_port };
+            slot.* = .{ .in_use = true, .owner = vm.resourceOwnerId(), .socket = sock, .port = bound_port };
             return Value.fromInt(@intCast(i + 1));
         }
     }
@@ -330,7 +392,16 @@ pub fn udpRecvFrom(vm: anytype, handle_val: Value, max_val: Value) Error!Value {
     var host_buf: [64]u8 = undefined;
     const host_str = switch (msg.from) {
         .ip4 => |ip4| std.fmt.bufPrint(&host_buf, "{d}.{d}.{d}.{d}", .{ ip4.bytes[0], ip4.bytes[1], ip4.bytes[2], ip4.bytes[3] }) catch "0.0.0.0",
-        .ip6 => "::1",
+        .ip6 => |ip6| std.fmt.bufPrint(&host_buf, "{x}:{x}:{x}:{x}:{x}:{x}:{x}:{x}", .{
+            std.mem.readInt(u16, ip6.bytes[0..2], .big),
+            std.mem.readInt(u16, ip6.bytes[2..4], .big),
+            std.mem.readInt(u16, ip6.bytes[4..6], .big),
+            std.mem.readInt(u16, ip6.bytes[6..8], .big),
+            std.mem.readInt(u16, ip6.bytes[8..10], .big),
+            std.mem.readInt(u16, ip6.bytes[10..12], .big),
+            std.mem.readInt(u16, ip6.bytes[12..14], .big),
+            std.mem.readInt(u16, ip6.bytes[14..16], .big),
+        }) catch "::1",
     };
 
     const transaction = @import("allocation_transaction.zig").Snapshot.begin(vm);
@@ -358,4 +429,41 @@ pub fn udpClose(vm: anytype, handle_val: Value) Error!Value {
     release();
     sock.close(io);
     return Value.nil();
+}
+
+pub fn closeOwned(vm: anytype) void {
+    const owner = @intFromPtr(vm);
+    const io = vm.host_io orelse (if (vm.host_backend) |b| b.io() else return);
+    var dead_tcp: [max_tcp_sockets]std.Io.net.Stream = undefined;
+    var dead_tcp_n: usize = 0;
+    var dead_srv: [max_listeners]std.Io.net.Server = undefined;
+    var dead_srv_n: usize = 0;
+    var dead_udp: [max_udp_sockets]std.Io.net.Socket = undefined;
+    var dead_udp_n: usize = 0;
+    acquire();
+    for (&tcp_slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            dead_tcp[dead_tcp_n] = slot.stream;
+            dead_tcp_n += 1;
+            slot.* = .{};
+        }
+    }
+    for (&listener_slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            dead_srv[dead_srv_n] = slot.server;
+            dead_srv_n += 1;
+            slot.* = .{};
+        }
+    }
+    for (&udp_slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            dead_udp[dead_udp_n] = slot.socket;
+            dead_udp_n += 1;
+            slot.* = .{};
+        }
+    }
+    release();
+    for (dead_tcp[0..dead_tcp_n]) |s| s.close(io);
+    for (dead_srv[0..dead_srv_n]) |*s| s.deinit(io);
+    for (dead_udp[0..dead_udp_n]) |s| s.close(io);
 }

@@ -64,7 +64,7 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 const begin_try = chunk.code.items.len;
                 try chunk.emit(.{ .op = .try_begin, .operand = 0 });
                 const finalizer_first = if (self.ast_state.finalizers) |finalizer_list| finalizer_list.items.len else 0;
-                if (try_stmt.finally_count != 0) if (self.ast_state.finalizers) |finalizer_list| try finalizer_list.append(self.allocator, .{ .first = try_stmt.finally_first, .count = try_stmt.finally_count });
+                if (self.ast_state.finalizers) |finalizer_list| try finalizer_list.append(self.allocator, .{ .first = try_stmt.finally_first, .count = try_stmt.finally_count, .is_try = true });
                 try self.compileAstStatements(chunk, module, try_stmt.body_first, try_stmt.body_count, names, true, loops, break_targets);
                 if (self.ast_state.finalizers) |finalizer_list| finalizer_list.shrinkRetainingCapacity(finalizer_first);
                 try chunk.emit(.{ .op = .try_end });
@@ -190,6 +190,8 @@ fn findZeroArityMethod(chunk: *const bytecode.Chunk, name: []const u8) ?usize {
 fn emitContextEnter(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
     const enter_names = [_][]const u8{ "enter", "__enter__" };
     const config = @import("kirana_config");
+    var done_jumps: [2]usize = undefined;
+    var done_count: usize = 0;
     for (enter_names) |mname| {
         if (findZeroArityMethod(chunk, mname)) |fn_idx| {
             try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
@@ -201,15 +203,14 @@ fn emitContextEnter(chunk: *bytecode.Chunk, mgr_slot: usize) !void {
             try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
             try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
             try chunk.emit(.{ .op = .call_method, .operand = @intCast(fn_idx) });
-            const done = chunk.code.items.len;
+            done_jumps[done_count] = chunk.code.items.len;
+            done_count += 1;
             try chunk.emit(.{ .op = .jump, .operand = 0 });
             chunk.code.items[skip].operand = @intCast(chunk.code.items.len);
-            try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
-            chunk.code.items[done].operand = @intCast(chunk.code.items.len);
-            return;
         }
     }
     try chunk.emit(.{ .op = .load_local, .operand = @intCast(mgr_slot) });
+    for (done_jumps[0..done_count]) |j| chunk.code.items[j].operand = @intCast(chunk.code.items.len);
 }
 
 pub fn emitContextExit(chunk: *bytecode.Chunk, mgr_slot: usize) !void {

@@ -15,15 +15,16 @@ let activeToolchain = null;
 
 const STDLIB_MODULES = [
   { label: 'kirana.time', detail: 'Clocks, sleep_ms/sleep_s, deadlines, UTC calendar, ISO-8601, format_duration' },
-  { label: 'kirana.math', detail: 'Math utilities (abs, min, max, clamp, pow, sqrt, gcd, lcm)' },
-  { label: 'kirana.collections', detail: 'Functional collection utilities (sum, range_list, reverse, unique)' },
+  { label: 'kirana.math', detail: 'Math utilities (abs, minimum, maximum, clamp, gcd, pow_int)' },
+  { label: 'kirana.collections', detail: 'Collection utilities (sum, sum_from, all, any)' },
   { label: 'kirana.json', detail: 'JSON encode & decode' },
   { label: 'kirana.files', detail: 'File I/O, paths, and environment variables' },
   { label: 'kirana.tasks', detail: 'Concurrent tasks, channels, shared_int, shared_dict' },
   { label: 'kirana.testing', detail: 'TestSuite, assert_eq, assert_true, assert_false, assert_raises' },
-  { label: 'kirana.http', detail: 'HTTP client, server, and CGI helpers' },
+  { label: 'kirana.http', detail: 'HTTP/TLS client, sessions, server, and CGI helpers' },
+  { label: 'kirana.net', detail: 'Native TCP/UDP sockets and listeners' },
   { label: 'kirana.process', detail: 'Interactive subprocesses (start, write_line, read_line, read_until, kill)' },
-  { label: 'kirana.buffers', detail: 'Contiguous numeric/binary buffers (i64, f64, u8)' },
+  { label: 'kirana.buffers', detail: 'Contiguous numeric/binary buffers (u8, i32, i64, f32, f64)' },
   { label: 'kirana.ffi', detail: 'Native shared library FFI loader' },
   { label: 'kirana.inspect', detail: 'Runtime reflection metadata (fn_meta)' },
 ];
