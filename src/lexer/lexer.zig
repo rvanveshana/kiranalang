@@ -322,11 +322,19 @@ pub const Lexer = struct {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '<' => if (self.index < self.source.len and (self.source[self.index] == '=' or self.source[self.index] == '<')) blk: {
+            '<' => if (self.index < self.source.len and self.source[self.index] == '<') blk: {
+                self.index += 1;
+                if (self.index < self.source.len and self.source[self.index] == '=') self.index += 1;
+                break :blk .operator;
+            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '>' => if (self.index < self.source.len and (self.source[self.index] == '=' or self.source[self.index] == '>')) blk: {
+            '>' => if (self.index < self.source.len and self.source[self.index] == '>') blk: {
+                self.index += 1;
+                if (self.index < self.source.len and self.source[self.index] == '=') self.index += 1;
+                break :blk .operator;
+            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
@@ -338,11 +346,19 @@ pub const Lexer = struct {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '*' => if (self.index < self.source.len and (self.source[self.index] == '*' or self.source[self.index] == '=')) blk: {
+            '*' => if (self.index < self.source.len and self.source[self.index] == '*') blk: {
+                self.index += 1;
+                if (self.index < self.source.len and self.source[self.index] == '=') self.index += 1;
+                break :blk .operator;
+            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '/' => if (self.index < self.source.len and (self.source[self.index] == '/' or self.source[self.index] == '=')) blk: {
+            '/' => if (self.index < self.source.len and self.source[self.index] == '/') blk: {
+                self.index += 1;
+                if (self.index < self.source.len and self.source[self.index] == '=') self.index += 1;
+                break :blk .operator;
+            } else if (self.index < self.source.len and self.source[self.index] == '=') blk: {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
@@ -354,7 +370,11 @@ pub const Lexer = struct {
                 self.index += 1;
                 break :blk .operator;
             } else .operator,
-            '|', '&', '^', '~' => .operator,
+            '|', '&', '^' => if (self.index < self.source.len and self.source[self.index] == '=') blk: {
+                self.index += 1;
+                break :blk .operator;
+            } else .operator,
+            '~' => .operator,
             else => return error.InvalidCharacter,
         };
         try self.emit(kind, start, self.index - start);

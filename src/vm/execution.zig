@@ -595,10 +595,10 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                         }
                     }
                     switch (g_op) {
-                        .unbox_integer, .guard_integer => try stack_operations.guardInteger(RuntimeError, self),
-                        .guard_float => try stack_operations.guardFloat(RuntimeError, self),
-                        .guard_boolean => try stack_operations.guardBoolean(RuntimeError, self),
-                        .guard_string => try stack_operations.guardString(RuntimeError, self),
+                        .unbox_integer, .guard_integer => stack_operations.guardInteger(RuntimeError, self) catch |err| break :blk err,
+                        .guard_float => stack_operations.guardFloat(RuntimeError, self) catch |err| break :blk err,
+                        .guard_boolean => stack_operations.guardBoolean(RuntimeError, self) catch |err| break :blk err,
+                        .guard_string => stack_operations.guardString(RuntimeError, self) catch |err| break :blk err,
                         else => unreachable,
                     }
                 },

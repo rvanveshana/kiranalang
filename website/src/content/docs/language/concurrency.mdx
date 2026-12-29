@@ -47,14 +47,14 @@ Inside concurrent tasks, `sleep(ms)`, `kirana.files.read_text`, `kirana.files.wr
 Use `channel(capacity)` from [`kirana.tasks`](../../stdlib/tasks/) to send values safely between producer and consumer tasks:
 
 ```kirana
-from kirana.tasks import channel, send, receive, close_channel
+from kirana.tasks import channel, send, receive, close
 
 ch = channel(4)
 
 def producer(out_ch):
     for i in range(1, 6):
         send(out_ch, i * 10)
-    close_channel(out_ch)
+    close(out_ch)
 
 worker = async producer(ch)
 
@@ -121,7 +121,7 @@ print(shared_get_key(cache, "alpha"))   # 100
 ## Timeouts, Cancellation & CPU Count
 
 ```kirana
-from kirana.tasks import cpu_count, wait_for, cancel_task, is_cancelled
+from kirana.tasks import cpu_count, wait_for, cancel, is_cancelled
 
 print(f"Available CPU cores: {cpu_count()}")
 
@@ -134,8 +134,11 @@ def long_worker():
 
 task = async long_worker()
 sleep(35)
-cancel_task(task)
-print(await task)
+cancel(task)
+try:
+    print(await task)
+except:
+    print("Task cancelled cleanly")
 ```
 
-For the full function reference (`wait_for`, `send_for`, `receive_for`, `task_done`, `release_task`, `shared_cas`, `shared_has`, `shared_del`), see [`kirana.tasks`](../../stdlib/tasks/).
+For the full function reference (`wait_for`, `send_for`, `receive_for`, `try_receive`, `done`, `release`, `shared_cas`, `shared_has`, `shared_del`), see [`kirana.tasks`](../../stdlib/tasks/).

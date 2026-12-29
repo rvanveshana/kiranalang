@@ -28,7 +28,7 @@ pub fn parseStatement(
         try @import("parser_sugar.zig").parseEnum(parser, module, out, start, visibility, parseExpressionFn);
     } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "match") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .operator) {
         try @import("parser_sugar.zig").parseMatch(parser, module, out, start, parseExpressionFn, parseSuite);
-    } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "assert") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .l_paren and parser.tokens[parser.index + 1].kind != .operator) {
+    } else if (parser.at(.identifier) and std.mem.eql(u8, parser.tokens[parser.index].lexeme, "assert") and parser.index + 1 < parser.tokens.len and parser.tokens[parser.index + 1].kind != .operator) {
         try @import("parser_sugar.zig").parseAssert(parser, module, out, start, parseExpressionFn);
     } else if (parser.word("function")) {
         try parseFunction(parser, module, out, start, visibility, parseExpressionFn);
@@ -191,7 +191,13 @@ fn parseFromImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnma
     if (!parser.word("import")) return error.InvalidImportOrder;
     parser.index += 1;
     const first = module.import_names.items.len;
-    while (!parser.at(.newline) and !parser.at(.eof) and !parser.at(.comment)) {
+    const parenthesized = parser.at(.l_paren);
+    if (parenthesized) parser.index += 1;
+    while (if (parenthesized) (!parser.at(.r_paren) and !parser.at(.eof)) else (!parser.at(.newline) and !parser.at(.eof) and !parser.at(.comment))) {
+        if (parenthesized) {
+            while (parser.at(.newline) or parser.at(.comment) or parser.at(.indent) or parser.at(.dedent)) parser.index += 1;
+            if (parser.at(.r_paren) or parser.at(.eof)) break;
+        }
         if (!parser.at(.identifier)) return error.InvalidImportOrder;
         const sym_name = parser.tokens[parser.index].lexeme;
         parser.index += 1;
@@ -204,12 +210,23 @@ fn parseFromImport(parser: anytype, module: *ast.Module, out: *std.ArrayListUnma
         }
         try module.import_names.append(parser.allocator, sym_name);
         try module.import_aliases.append(parser.allocator, sym_alias);
-        if (parser.at(.comma)) {
+        if (parenthesized) {
+            while (parser.at(.newline) or parser.at(.comment) or parser.at(.indent) or parser.at(.dedent)) parser.index += 1;
+            if (parser.at(.comma)) {
+                parser.index += 1;
+            } else if (!parser.at(.r_paren)) {
+                return error.InvalidImportOrder;
+            }
+        } else if (parser.at(.comma)) {
             parser.index += 1;
             if (parser.at(.newline) or parser.at(.eof) or parser.at(.comment)) break;
         } else if (!parser.at(.newline) and !parser.at(.eof) and !parser.at(.comment)) {
             return error.InvalidImportOrder;
         }
+    }
+    if (parenthesized) {
+        if (!parser.at(.r_paren)) return error.InvalidImportOrder;
+        parser.index += 1;
     }
     while (parser.at(.comment)) parser.index += 1;
     if (module.import_names.items.len == first) return error.InvalidImportOrder;
@@ -308,6 +325,11 @@ fn parseControl(
             var clause_type: ?[]const u8 = null;
             if (parser.at(.number)) {
                 clause_match = try parseExpressionFn(parser, module, 0);
+            } else if (parser.word("as")) {
+                parser.index += 1;
+                if (!parser.at(.identifier)) return error.MissingName;
+                clause_binding = parser.tokens[parser.index].lexeme;
+                parser.index += 1;
             } else if (parser.at(.identifier)) {
                 const name = parser.tokens[parser.index].lexeme;
                 parser.index += 1;

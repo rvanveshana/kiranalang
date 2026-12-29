@@ -27,6 +27,8 @@ from kirana.inspect import fn_meta
 | `"params"` | `list[str]` | Parameter names in declaration order (up to 64) |
 | `"param_types"` | `dict[str, str]` | Mapping from parameter name to its declared type annotation string |
 | `"return_type"` | `string` | Declared return type annotation string (or `""` if omitted) |
+| `"has_varargs"` | `bool` | `true` if the function accepts variadic `*args` |
+| `"has_kwargs"` | `bool` | `true` if the function accepts keyword variadic `**kwargs` |
 
 ## Runnable Example
 

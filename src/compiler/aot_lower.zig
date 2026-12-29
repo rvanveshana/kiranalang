@@ -20,9 +20,21 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     try self.write(unprefix(f.name));
     try self.write("\", .arity = ");
     var nbuf: [32]u8 = undefined;
+    var fixed_count: usize = params.len;
+    var has_varargs = false;
+    var has_kwargs = false;
+    for (params, 0..) |p, pi| {
+        if (p.kind == .variadic) {
+            has_varargs = true;
+            if (pi < fixed_count) fixed_count = pi;
+        } else if (p.kind == .keyword_variadic) {
+            has_kwargs = true;
+            if (pi < fixed_count) fixed_count = pi;
+        }
+    }
     try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{params.len}) catch unreachable);
     try self.write(", .fixed_count = ");
-    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{params.len}) catch unreachable);
+    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{fixed_count}) catch unreachable);
     try self.write(", .params = &.{");
     for (params, 0..) |p, pi| {
         if (pi > 0) try self.write(", ");
@@ -39,7 +51,11 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     }
     try self.write("}, .return_type = \"");
     try self.write(f.return_type orelse "dynamic");
-    try self.write("\" };\n");
+    try self.write("\", .has_varargs = ");
+    try self.write(if (has_varargs) "true" else "false");
+    try self.write(", .has_kwargs = ");
+    try self.write(if (has_kwargs) "true" else "false");
+    try self.write(" };\n");
 
     // Emit uniform trampoline fn(?*anyopaque, []const rt.RtVal) rt.KiranaError!rt.RtVal
     try self.write("fn _tramp_");

@@ -25,6 +25,7 @@ $exampleCases = @(
     "examples/09_exceptions.krn",
     "examples/11_async_and_channels.krn",
     "examples/16_edge_cases_and_context.krn",
+    "examples/18_modern_operators_and_match.krn",
     "tests/language/test_aot_feature_parity.krn",
     "tests/language/test_ffi_pointers_and_callbacks.krn"
 )

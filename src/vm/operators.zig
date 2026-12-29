@@ -51,15 +51,39 @@ pub fn binary(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
     self.stack_top -= 1;
 }
 
+fn valuesEqual(self: anytype, lhs: Value, rhs: Value, depth: usize) bool {
+    if (Value.eql(lhs, rhs)) return true;
+    if (depth > 16) return false;
+    if ((lhs.isFloat() or lhs.isInt()) and (rhs.isFloat() or rhs.isInt()) and (lhs.isFloat() or rhs.isFloat())) {
+        const l = if (lhs.isFloat()) lhs.asFloat() else @as(f64, @floatFromInt(lhs.asInt()));
+        const r = if (rhs.isFloat()) rhs.asFloat() else @as(f64, @floatFromInt(rhs.asInt()));
+        return l == r;
+    }
+    const lk = lhs.handleKind() orelse return false;
+    const rk = rhs.handleKind() orelse return false;
+    if (lk != rk) return false;
+    const li = lhs.handleIndex() orelse return false;
+    const ri = rhs.handleIndex() orelse return false;
+    return switch (lk) {
+        .string => li < self.strings.items.len and ri < self.strings.items.len and std.mem.eql(u8, self.strings.items[li].bytes, self.strings.items[ri].bytes),
+        .array, .tuple => blk: {
+            if (li >= self.array_count or ri >= self.array_count) break :blk false;
+            const a = self.arrays[li].items[0..self.arrays[li].len];
+            const b = self.arrays[ri].items[0..self.arrays[ri].len];
+            if (a.len != b.len) break :blk false;
+            for (a, b) |av, bv| if (!valuesEqual(self, av, bv, depth + 1)) break :blk false;
+            break :blk true;
+        },
+        else => false,
+    };
+}
+
 pub fn compare(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
     if (self.stack_top < 2) return error.StackUnderflow;
     const rhs = self.stack[self.stack_top - 1];
     const lhs = self.stack[self.stack_top - 2];
-    if ((op == .equal or op == .not_equal) and lhs.handleKind() == .string and rhs.handleKind() == .string) {
-        const left_slot = lhs.handleIndex().?;
-        const right_slot = rhs.handleIndex().?;
-        if (left_slot >= self.strings.items.len or right_slot >= self.strings.items.len) return error.InvalidInstruction;
-        const same = std.mem.eql(u8, self.strings.items[left_slot].bytes, self.strings.items[right_slot].bytes);
+    if (op == .equal or op == .not_equal) {
+        const same = valuesEqual(self, lhs, rhs, 0);
         self.stack[self.stack_top - 2] = Value.fromBool(if (op == .equal) same else !same);
         self.stack_top -= 1;
         return;

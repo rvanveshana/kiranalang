@@ -75,14 +75,14 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
         try emitter.write(": rt.RtVal = .none;\n");
     }
 
-    // Collect lambdas, nested functions, and escaped capture variables.
-    ast_helpers.collectLambdaInfos(allocator, module, &emitter.lambdas) catch return error.UnsupportedAotConstruct;
+    // Collect functions, captures, lambdas, and escaped capture variables.
     var all_fn_stmts: std.ArrayListUnmanaged(usize) = .empty;
     defer all_fn_stmts.deinit(allocator);
     try ast_helpers.collectFunctionStatements(allocator, module, &all_fn_stmts);
     var all_fn_caps: std.ArrayListUnmanaged(ast_helpers.FunctionCaptureInfo) = .empty;
     defer all_fn_caps.deinit(allocator);
     ast_helpers.collectFunctionCaptures(allocator, module, all_fn_stmts.items, &all_fn_caps) catch return error.UnsupportedAotConstruct;
+    ast_helpers.collectLambdaInfos(allocator, module, all_fn_caps.items, &emitter.lambdas) catch return error.UnsupportedAotConstruct;
 
     for (emitter.lambdas.items) |lam| {
         for (lam.captures[0..lam.capture_count]) |cap| try emitter.escaped_vars.put(allocator, cap, {});

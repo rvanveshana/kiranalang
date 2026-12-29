@@ -32,11 +32,42 @@ pub const State = struct {
     finalizer_limit: ?usize = null,
 };
 
-pub fn collectLambdaInfos(allocator: std.mem.Allocator, module: *const ast.Module, lambdas: *std.ArrayListUnmanaged(LambdaInfo)) !void {
+fn isTopLevelStatement(module: *const ast.Module, stmt_idx: usize) bool {
+    for (module.statements.items) |stmt| switch (stmt.kind) {
+        .function => |f| if (stmt_idx >= f.body_first and stmt_idx < f.body_first + f.body_count) return false,
+        .class_decl => |c| if (stmt_idx >= c.body_first and stmt_idx < c.body_first + c.body_count) return false,
+        else => {},
+    };
+    return true;
+}
+
+fn isStaticGlobalSymbol(module: *const ast.Module, function_captures: []const FunctionCaptureInfo, name: []const u8) bool {
+    if (config.isBuiltinName(name)) return true;
+    for (module.enum_variants.items) |ev| if (std.mem.eql(u8, ev.enum_name, name)) return true;
+    for (module.statements.items, 0..) |candidate, idx| switch (candidate.kind) {
+        .function => |f| if (f.decorators_count == 0 and std.mem.eql(u8, f.name, name) and isTopLevelStatement(module, idx)) {
+            for (function_captures) |fc| if (fc.statement == idx and fc.capture_count > 0) return false;
+            return true;
+        },
+        .class_decl => |c| if (std.mem.eql(u8, c.name, name)) return true,
+        else => {},
+    };
+    return false;
+}
+
+pub fn collectLambdaInfos(allocator: std.mem.Allocator, module: *const ast.Module, function_captures: []const FunctionCaptureInfo, lambdas: *std.ArrayListUnmanaged(LambdaInfo)) !void {
     for (module.expressions.items, 0..) |expression, expression_id| switch (expression.kind) {
         .lambda => |lambda| {
             var info = LambdaInfo{ .expression = @intCast(expression_id), .params_first = lambda.params_first, .params_count = lambda.params_count, .body = lambda.body };
             try collectLambdaCaptures(module, lambda.body, module.parameters.items[lambda.params_first .. lambda.params_first + lambda.params_count], &info);
+            var write_idx: usize = 0;
+            for (info.captures[0..info.capture_count]) |cap| {
+                if (!isStaticGlobalSymbol(module, function_captures, cap)) {
+                    info.captures[write_idx] = cap;
+                    write_idx += 1;
+                }
+            }
+            info.capture_count = write_idx;
             try lambdas.append(allocator, info);
         },
         else => {},
@@ -216,9 +247,16 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
                 exclude = true;
                 break;
             };
-            for (module.statements.items) |candidate| if (candidate.kind == .function and candidate.kind.function.decorators_count == 0 and std.mem.eql(u8, candidate.kind.function.name, capture)) {
-                exclude = true;
-                break;
+            for (module.statements.items, 0..) |candidate, cidx| if (candidate.kind == .function and candidate.kind.function.decorators_count == 0 and std.mem.eql(u8, candidate.kind.function.name, capture)) {
+                var has_caps = false;
+                for (captures.items) |prev| if (prev.statement == cidx and prev.capture_count > 0) {
+                    has_caps = true;
+                    break;
+                };
+                if (!has_caps) {
+                    exclude = true;
+                    break;
+                }
             };
             // A name only needs to be captured when it is actually visible in
             // an enclosing scope; otherwise it is a fresh local of this function.
@@ -331,7 +369,26 @@ pub fn collectLambdaCaptures(module: *const ast.Module, expression_id: ast.ExprI
             try collectLambdaCaptures(module, value.then_expr, parameters, info);
             try collectLambdaCaptures(module, value.else_expr, parameters, info);
         },
-        .lambda => |value| try collectLambdaCaptures(module, value.body, parameters, info),
+        .formatted_string => |value| for (module.format_args.items[value.first_arg .. value.first_arg + value.arg_count]) |arg_id| try collectLambdaCaptures(module, arg_id, parameters, info),
+        .spawn, .wait => |value| try collectLambdaCaptures(module, value, parameters, info),
+        .lambda => |value| {
+            const inner_params = module.parameters.items[value.params_first .. value.params_first + value.params_count];
+            const before = info.capture_count;
+            try collectLambdaCaptures(module, value.body, parameters, info);
+            var w = before;
+            for (info.captures[before..info.capture_count]) |cap| {
+                var is_inner = false;
+                for (inner_params) |p| if (std.mem.eql(u8, p.name, cap)) {
+                    is_inner = true;
+                    break;
+                };
+                if (!is_inner) {
+                    info.captures[w] = cap;
+                    w += 1;
+                }
+            }
+            info.capture_count = w;
+        },
         else => {},
     }
 }
