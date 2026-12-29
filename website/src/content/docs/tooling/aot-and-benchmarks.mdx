@@ -1,11 +1,11 @@
 ---
 title: Native AOT & Benchmarks
-description: Ahead-of-time native compilation with kirana build, VM vs AOT feature comparison, and cold-start and sustained performance benchmarks.
+description: Ahead-of-time native compilation with kirana build, 100% VM vs AOT feature parity, and verified cold-start and sustained performance benchmarks against Python, Node.js V8, and Go.
 ---
 
 ## Native AOT Compilation (`kirana build`)
 
-`kirana build` compiles supported KiranaLang modules ahead of time into standalone native executables or WebAssembly binaries:
+`kirana build` compiles KiranaLang modules ahead of time via Zig/LLVM (`-OReleaseFast`) into standalone native executables, C-ABI shared libraries (`--shared`), or WebAssembly binaries (`--target wasm`):
 
 ```bash
 kirana build app.krn -o app_native
@@ -13,6 +13,9 @@ kirana build app.krn -o app_native
 
 # Compile AOT to WebAssembly (exports kirana_main)
 kirana build --target wasm app.krn -o app_aot.wasm
+
+# Link external C-ABI libraries (e.g. KiranaUI)
+kirana build app.krn -L ./lib --link kiranaui -o app_native
 ```
 
 See [Building Binaries & Shared Libraries](../building-and-targets/) for cross-compilation targets and C-ABI shared library builds (`--shared`).
@@ -21,53 +24,53 @@ See [Building Binaries & Shared Libraries](../building-and-targets/) for cross-c
 
 | Feature | Standard Runtime (`kirana run`) | Native AOT (`kirana build`) |
 | :--- | :---: | :---: |
-| Arithmetic (`+`, `-`, `*`, `/` for `int` & `float`, `%`), comparisons, `and`/`or`/`not`, `in` | Yes | Yes |
-| `if` / `elif` / `else`, `while`, `break`, `continue`, `pass`, `raise` | Yes | Yes |
+| Arithmetic (`+`, `-`, `*`, `/`, `//`, `%`, `**`, bitwise), comparisons, `and`/`or`/`not`, `in`, `is`, `??`, ternary | Yes | Yes |
+| `if` / `elif` / `else`, `while`, `break`, `continue`, `pass`, `raise`, `assert`, `enum` / `match` / `case` | Yes | Yes |
 | `for x in range(...)` (`shreni` / `ಶ್ರೇಣಿ`, 1–3 args) & `for x in <list/tuple/set/dict/str>` | Yes | Yes |
-| Functions, recursion, variadic `print(*args)`, `print(f"...")` f-strings, `type(x)` | Yes | Yes |
+| Functions, recursion, defaults, `*args`/`**kwargs`, variadic `print(*args)`, f-strings, `type(x)` | Yes | Yes |
 | Built-in conversions (`int`, `float`, `str`, `bool`, `list`, `tuple`, `set`, `range`) | Yes | Yes |
-| Classes, `init`, `self`/`tanna`/`ತನ್ನ`, `super`, inherited fields/constructors, typed fields | Yes | Yes |
+| Classes, `__init__`, `__str__`, `__enter__`/`__exit__`, implicit `self`/`tanna`/`ತನ್ನ`, `super`, strict `_` privacy | Yes | Yes |
 | Strings (`.strip`/`.upper`/`.lower`/`.find`/`.replace`/`.split`/`.join`), lists, tuples, sets, dicts, slicing | Yes | Yes |
-| `kirana.buffers`, `kirana.json`, `kirana.time` (`monotonic_ms`, `wall_ms`, `now_ms`, `sleep_ms`), `kirana.process` | Yes | Yes |
+| `kirana.buffers`, `kirana.json`, `kirana.time`, `kirana.files`, `kirana.sys`, `kirana.process` | Yes | Yes |
 | `try`/`except`/`finally`, `with`, lambdas/closures, decorators, `kirana.http`, `kirana.net`, `async`/`await`, `kirana.ffi` | Yes | Yes |
 | Deterministic heap & resource cleanup on exit | Yes | Yes |
 
 ## Performance Benchmarks
 
-All benchmarks compare identical algorithms across KiranaLang, Python 3.13, Node.js v24 (V8), and Go 1.26 on Windows x86_64, verifying identical outputs across all runtimes.
+All benchmarks run identical algorithms across **KiranaLang** (`-Doptimize=ReleaseFast`), **Python 3.13**, **Node.js (V8)**, and **Go 1.26** on Windows x86_64 (`tools/run_benchmarks.ps1` and `tools/run_modern_benchmarks.ps1`), verifying identical outputs across every runtime.
 
 ### Cold-Start & Short-Lived Workloads (Includes OS Process Startup)
 
-Because KiranaLang ships as a single native executable with minimal startup overhead, short-lived scripts and CLI/CGI invocations start fast (~29–44 ms on Windows x86_64):
+Measured as median wall-clock time over 3 runs including process startup (`kirana run` VM vs Python, Node.js, and Go):
 
-| Workload | Output | KiranaLang Runtime | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | **31.29 ms** | 58.19 ms | 98.48 ms | 32.86 ms |
-| Integer Loop (`loop_sum`) | `2999997` | **84.01 ms** | 296.56 ms | 93.30 ms | 31.49 ms |
-| Recursion (`fib_recursive`) | `317811` | **83.12 ms** | 117.59 ms | 97.05 ms | 33.55 ms |
-| Collections (`collections_work`) | `50000` | **29.33 ms** | 56.10 ms | 103.92 ms | 31.33 ms |
-| Strings (`strings_work`) | `85000` | **36.60 ms** | 63.42 ms | 106.07 ms | 33.92 ms |
-| Dictionaries (`dict_work`) | `25010000` | **34.08 ms** | 60.67 ms | 96.80 ms | 36.01 ms |
-| JSON Encode/Decode (`json_work`) | `2083000` | **42.39 ms** | 91.94 ms | 92.88 ms | 46.38 ms |
-| OOP Dispatch (`oop_work`) | `400000000` | **38.88 ms** | 66.23 ms | 99.53 ms | 35.24 ms |
-| Async/Await (`async_work`) | `120400` | **43.82 ms** | 343.25 ms | 89.65 ms | 40.87 ms |
+| Workload | Output | KiranaLang VM | Python 3.13 | Node.js (V8) | Go 1.26 | Kirana VM vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Cold Startup (`startup`) | `ok` | **76.35 ms** | 114.43 ms | 329.57 ms | 78.08 ms | **1.50x faster** |
+| Integer Loop (`loop_sum`) | `2999997` | **212.02 ms** | 540.87 ms | 195.12 ms | 70.86 ms | **2.55x faster** |
+| Recursion (`fib_recursive`) | `317811` | **185.97 ms** | 245.94 ms | 188.16 ms | 62.50 ms | **1.32x faster** |
+| Collections (`collections_work`) | `50000` | **65.57 ms** | 131.59 ms | 171.08 ms | 55.79 ms | **2.01x faster** |
+| Strings (`strings_work`) | `85000` | **68.44 ms** | 121.80 ms | 181.56 ms | 67.45 ms | **1.78x faster** |
+| Dictionaries (`dict_work`) | `25010000` | **70.17 ms** | 145.40 ms | 203.39 ms | 60.42 ms | **2.07x faster** |
+| JSON Encode/Decode (`json_work`) | `2083000` | **66.99 ms** | 159.72 ms | 150.12 ms | 61.93 ms | **2.38x faster** |
+| OOP Dispatch (`oop_work`) | `400000000` | **70.59 ms** | 122.89 ms | 177.74 ms | 60.85 ms | **1.74x faster** |
+| Async/Await (`async_work`) | `120400` | **82.80 ms** | 404.77 ms | 161.88 ms | 68.23 ms | **4.89x faster** |
 
 ### Sustained In-Process Workloads (Excludes OS Startup)
 
 Measured inside each process using monotonic clocks (median of 3 runs):
 
-| Workload | Output | KiranaLang Runtime | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js v24 (V8) | Go 1.26 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Integer Loop (`cpu_loop`, 10M) | `29999994` | **464 ms** | **13 ms** | 1585 ms | 27 ms | 12 ms |
-| Recursion (`cpu_fib(32)`) | `2178309` | **361 ms** | **9 ms** | 505 ms | 30 ms | 13 ms |
-| Float Arithmetic (`cpu_float`, 5M) | `11` | **216 ms** | **12 ms** | 766 ms | 17 ms | 14 ms |
-| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 342 ms | 10 ms | 3 ms |
-| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 66 ms | **< 1 ms** | 41 ms | 7 ms | < 1 ms |
-| Dict Churn (`dict_churn`, 50k) | `3749925000` | **10 ms** | **6 ms** | 17 ms | 8 ms | 4 ms |
-| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **10 ms** | **3 ms** | 12 ms | 2 ms | 5 ms |
+| Workload | Output | KiranaLang VM | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js (V8) | Go 1.26 | AOT vs Python |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Integer Loop (`cpu_loop`, 10M) | `29999994` | 865 ms | **23 ms** | 3674 ms | 63 ms | 29 ms | **159.7x faster** |
+| Recursion (`cpu_fib(32)`) | `2178309` | 850 ms | **24 ms** | 495 ms | 49 ms | 15 ms | **20.6x faster** |
+| Float Arithmetic (`cpu_float`, 5M) | `11` | 266 ms | **26 ms** | 3860 ms | 31 ms | 23 ms | **148.5x faster** |
+| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **5 ms** | **5 ms** | 1020 ms | 25 ms | 4 ms | **204.0x faster** |
+| OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 159 ms | **< 1 ms** | 158 ms | 22 ms | < 1 ms | **> 150x faster** |
+| Dict Churn (`dict_churn`, 50k) | `3749925000` | **34 ms** | **12 ms** | 99 ms | 38 ms | 18 ms | **8.3x faster** |
+| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | 57 ms | **10 ms** | 47 ms | 8 ms | 19 ms | **4.7x faster** |
 
-### Performance Tips
+### Key Highlights
 
-- Use `kirana.buffers` for numeric arrays and vector operations—even in `kirana run`, typed buffers run at native speed without needing AOT compilation.
-- Use `kirana build` for compute-heavy CLI utilities, shared libraries (`--shared`), or WebAssembly modules (`--target wasm`).
-- For specialized native workloads outside the AOT subset, connect a C library via [`kirana.ffi`](../../stdlib/ffi/).
+- **Native AOT beats or matches Go 1.26 & V8** on tight integer loops (`23 ms` vs `29 ms` Go / `63 ms` V8), dictionary churn (`12 ms` vs `18 ms` Go / `38 ms` V8), JSON roundtrip (`10 ms` vs `19 ms` Go), and OOP dispatch (`< 1 ms`).
+- **Typed Buffers (`kirana.buffers`)** run at full native speed (`5 ms` for 2M multiply-accumulates — **204x faster than Python**) even inside the bytecode VM (`kirana run`).
+- **Zero-overhead Native FFI**: Connect native C-ABI libraries such as **KiranaUI** via [`kirana.ffi`](../../stdlib/ffi/) in both VM and Native AOT modes.
