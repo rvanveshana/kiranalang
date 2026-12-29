@@ -1,0 +1,51 @@
+# kirana: language=en
+# AOT & VM parity test: heap-boxed RtObject classes, inheritance (super),
+# dynamic method dispatch, self-capturing lambdas, with context managers, and try/finally.
+
+class BaseCounter:
+    def __init__(start: int = 10):
+        self.value = start
+        self.hooks = []
+
+    def bump(delta: int = 1) -> int:
+        self.value = self.value + delta
+        return self.value
+
+    def find(needle: str) -> str:
+        return "found:" + needle
+
+class SmartCounter(BaseCounter):
+    def __init__(start: int = 10, label: str = "main"):
+        super.__init__(start)
+        self.label = label
+        self.closed = false
+        self.hooks.append(lambda x: self.bump(x))
+
+    def __enter__():
+        return self
+
+    def __exit__():
+        self.closed = true
+
+    def run_hook(arg: int) -> int:
+        try:
+            fn = self.hooks[0]
+            return fn(arg)
+        finally:
+            self.label = self.label + "!"
+
+def invoke_dynamic(obj, name: str) -> str:
+    return obj.find(name)
+
+def test_branch_hoist(flag: bool) -> str:
+    if flag:
+        res = "yes"
+        return res
+    res = "no"
+    return res
+
+with SmartCounter(5, "aot") as sc:
+    v1 = sc.run_hook(7)
+    v2 = invoke_dynamic(sc, "ok")
+    v3 = test_branch_hoist(false)
+    print(f"AOT_OOP_OK|v1={v1}|v2={v2}|v3={v3}|lbl={sc.label}|type={type(sc)}")

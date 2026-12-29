@@ -205,7 +205,7 @@ pub fn kiranaToStr(v: anytype) []const u8 {
     }
     if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one and @typeInfo(@typeInfo(T).pointer.child) == .@"struct") {
         const C = @typeInfo(T).pointer.child;
-        if (comptime C != RtList and C != RtDict and C != rt.RtBuf and C != rt.RtClosure and C != rt.RtCell) {
+        if (comptime C != RtList and C != RtDict and C != rt.RtBuf and C != rt.RtClosure and C != rt.RtCell and C != rt.RtObject) {
             if (comptime @hasDecl(C, "__str__")) {
                 const R = @TypeOf(v.__str__());
                 if (@typeInfo(R) == .error_union) {
@@ -234,6 +234,12 @@ pub fn kiranaToStr(v: anytype) []const u8 {
         .dict_v => "<dict>",
         .buf_v => "<buffer>",
         .closure_v => "<function>",
+        .object_v => |o| blk: {
+            if (o.call("__str__", &.{})) |res| {
+                if (res == .str_v) break :blk res.str_v;
+            } else |_| {}
+            break :blk o.class_name;
+        },
         .ptr_v => "<ptr>",
     };
 }
@@ -254,6 +260,7 @@ pub fn kiranaTypeName(v: anytype) []const u8 {
         .dict_v => "dict",
         .buf_v => "buffer",
         .closure_v => "function",
+        .object_v => |o| o.class_name,
         .ptr_v => "ptr",
     };
 }
@@ -427,9 +434,23 @@ pub fn kiranaGet(obj: anytype, key: anytype) KiranaError!RtVal {
     const T = @TypeOf(obj);
     if (T == *RtDict) return obj.getRequired(key);
     if (T == *RtList) return obj.get(RtVal.from(key).asInt());
+    if (T == []const u8 or T == []u8) {
+        const len: i64 = @intCast(obj.len);
+        const raw_i = RtVal.from(key).asInt();
+        const idx = if (raw_i < 0) len + raw_i else raw_i;
+        if (idx < 0 or idx >= len) return rt.throwBuiltin("IndexError", "string index out of range");
+        return .{ .int_v = obj[@intCast(idx)] };
+    }
     if (T == RtVal) return switch (obj) {
         .dict_v => |d| d.getRequired(key),
         .list_v => |l| l.get(RtVal.from(key).asInt()),
+        .str_v => |s| blk: {
+            const len: i64 = @intCast(s.len);
+            const raw_i = RtVal.from(key).asInt();
+            const idx = if (raw_i < 0) len + raw_i else raw_i;
+            if (idx < 0 or idx >= len) return rt.throwBuiltin("IndexError", "string index out of range");
+            break :blk .{ .int_v = s[@intCast(idx)] };
+        },
         else => .none,
     };
     return .none;
@@ -516,8 +537,13 @@ pub fn kiranaWriteVal(v: anytype) void {
             },
             .buf_v => kiranaWriteStr("<buffer>"),
             .closure_v => kiranaWriteStr("<function>"),
+            .object_v => |o| kiranaWriteStr(kiranaToStr(RtVal{ .object_v = o })),
             .ptr_v => kiranaWriteStr("<ptr>"),
         }
+        return;
+    }
+    if (T == *rt.RtObject or T == *const rt.RtObject) {
+        kiranaWriteStr(kiranaToStr(RtVal{ .object_v = @constCast(v) }));
         return;
     }
     if (T == *RtList or T == *const RtList) {

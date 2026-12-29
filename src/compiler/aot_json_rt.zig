@@ -165,7 +165,8 @@ const JsonParser = struct {
     }
 };
 
-pub fn jsonDecode(s: []const u8) rt.KiranaError!RtVal {
+pub fn jsonDecode(s_in: anytype) rt.KiranaError!RtVal {
+    const s = rt.kiranaToStr(s_in);
     var p = JsonParser{ .src = s };
     return p.parseVal();
 }

@@ -16,7 +16,7 @@ pub fn allocator() std.mem.Allocator {
 
 // --- Deterministic Heap Tracking & Cleanup ---
 
-pub const CleanupKind = enum { list, dict, buf, cell, closure, bytes };
+pub const CleanupKind = enum { list, dict, buf, cell, closure, object, bytes };
 const TrackedEntry = struct {
     ptr: usize,
     len: usize = 0,
@@ -86,6 +86,11 @@ pub fn deinitRuntime() void {
                 const cl: *RtClosure = @ptrFromInt(entry.ptr);
                 if (cl.env_free) |free_fn| if (cl.env) |env| free_fn(env);
                 std.heap.smp_allocator.destroy(cl);
+            },
+            .object => {
+                const obj: *RtObject = @ptrFromInt(entry.ptr);
+                obj.fields.deinit(std.heap.smp_allocator);
+                std.heap.smp_allocator.destroy(obj);
             },
             .bytes => {
                 const p: [*]u8 = @ptrFromInt(entry.ptr);
@@ -231,9 +236,132 @@ pub fn kiranaFnMeta(callee: anytype) *RtDict {
     return dict;
 }
 
+pub const MethodDispatchFn = *const fn (*RtObject, []const u8, []const RtVal) KiranaError!RtVal;
+
+pub const RtObject = struct {
+    class_name: []const u8,
+    fields: std.StringHashMapUnmanaged(RtVal) = .empty,
+    dispatch: MethodDispatchFn,
+
+    pub fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
+        const obj = allocator().create(RtObject) catch @panic("OOM");
+        obj.* = .{ .class_name = class_name, .dispatch = dispatch };
+        trackObject(obj, .object);
+        return obj;
+    }
+
+    pub fn getField(self: *const RtObject, name: []const u8) RtVal {
+        return self.fields.get(name) orelse .none;
+    }
+
+    pub fn setField(self: *RtObject, name: []const u8, val: anytype) void {
+        self.fields.put(allocator(), name, RtVal.from(val)) catch @panic("OOM");
+    }
+
+    pub fn call(self: *RtObject, method: []const u8, args: []const RtVal) KiranaError!RtVal {
+        return self.dispatch(self, method, args);
+    }
+};
+
+pub fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
+    const T = @TypeOf(obj);
+    if (T == *RtObject or T == *const RtObject) return obj.getField(name);
+    if (T == RtVal and obj == .object_v) return obj.object_v.getField(name);
+    return .none;
+}
+
+pub fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
+    const T = @TypeOf(obj);
+    if (T == *RtObject) {
+        obj.setField(name, val);
+    } else if (T == RtVal and obj == .object_v) {
+        obj.object_v.setField(name, val);
+    }
+}
+
+pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) KiranaError!RtVal {
+    const rv = RtVal.from(recv);
+    switch (rv) {
+        .object_v => |obj| return obj.call(name, args),
+        .str_v => |s| {
+            if (std.mem.eql(u8, name, "strip")) return .{ .str_v = kiranaStrStrip(s) };
+            if (std.mem.eql(u8, name, "upper")) return .{ .str_v = kiranaStrUpper(s) };
+            if (std.mem.eql(u8, name, "lower")) return .{ .str_v = kiranaStrLower(s) };
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = kiranaLen(s) };
+            if (std.mem.eql(u8, name, "find") and args.len >= 1) return .{ .int_v = kiranaStrFind(s, kiranaToStr(args[0])) };
+            if (std.mem.eql(u8, name, "split") and args.len >= 1) return .{ .list_v = kiranaStrSplit(s, kiranaToStr(args[0])) };
+            if (std.mem.eql(u8, name, "join") and args.len >= 1) return .{ .str_v = kiranaStrJoin(s, if (args[0] == .list_v) args[0].list_v else RtList.create(&.{})) };
+            if (std.mem.eql(u8, name, "replace") and args.len >= 2) return .{ .str_v = kiranaStrReplace(s, kiranaToStr(args[0]), kiranaToStr(args[1])) };
+            if ((std.mem.eql(u8, name, "startswith") or std.mem.eql(u8, name, "starts_with")) and args.len >= 1) return .{ .bool_v = std.mem.startsWith(u8, s, kiranaToStr(args[0])) };
+            if ((std.mem.eql(u8, name, "endswith") or std.mem.eql(u8, name, "ends_with")) and args.len >= 1) return .{ .bool_v = std.mem.endsWith(u8, s, kiranaToStr(args[0])) };
+            return throwBuiltin("AttributeError", name);
+        },
+        .list_v => |l| {
+            if (std.mem.eql(u8, name, "append") and args.len >= 1) {
+                l.append(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "insert") and args.len >= 2) {
+                l.insert(args[0].asInt(), args[1]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
+                l.remove(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "clear")) {
+                l.clear();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "pop")) return try l.pop();
+            if (std.mem.eql(u8, name, "reverse")) {
+                l.reverse();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "sort")) {
+                l.sort();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = l.length() };
+            if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = l.contains(args[0]) };
+            if (std.mem.eql(u8, name, "union") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.unionSet(args[0].list_v) };
+            if (std.mem.eql(u8, name, "intersection") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.intersectionSet(args[0].list_v) };
+            if (std.mem.eql(u8, name, "difference") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.differenceSet(args[0].list_v) };
+            return throwBuiltin("AttributeError", name);
+        },
+        .dict_v => |d| {
+            if (std.mem.eql(u8, name, "get") and args.len >= 1) {
+                if (d.contains(args[0])) return d.get(args[0]);
+                return if (args.len >= 2) args[1] else .none;
+            }
+            if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
+                d.remove(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "clear")) {
+                d.clear();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "update") and args.len >= 2) {
+                d.update(args[0], args[1]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "pop") and args.len >= 1) return try d.pop(args[0]);
+            if (std.mem.eql(u8, name, "keys")) return .{ .list_v = d.keys() };
+            if (std.mem.eql(u8, name, "values")) return .{ .list_v = d.values() };
+            if (std.mem.eql(u8, name, "items")) return .{ .list_v = d.items() };
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = d.length() };
+            return throwBuiltin("AttributeError", name);
+        },
+        else => return throwBuiltin("AttributeError", name),
+    }
+}
+
 // --- Context Manager Helpers (`with`) ---
 
 fn ContextEnterRet(comptime T: type) type {
+    if (T == *RtObject or T == RtVal) return RtVal;
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(@as(*T, undefined).__enter__());
@@ -246,6 +374,17 @@ fn ContextEnterRet(comptime T: type) type {
 
 pub fn kiranaContextEnter(mgr: anytype) KiranaError!ContextEnterRet(@TypeOf(mgr.*)) {
     const T = @TypeOf(mgr.*);
+    if (T == *RtObject) {
+        const res = mgr.*.call("__enter__", &.{}) catch return RtVal.from(mgr.*);
+        return if (res == .none) RtVal.from(mgr.*) else res;
+    }
+    if (T == RtVal) {
+        if (mgr.* == .object_v) {
+            const res = mgr.*.object_v.call("__enter__", &.{}) catch return mgr.*;
+            return if (res == .none) mgr.* else res;
+        }
+        return mgr.*;
+    }
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(mgr.__enter__());
@@ -273,11 +412,20 @@ pub fn coerce(comptime T: type, v: anytype) T {
     if (T == *RtList) return if (V == RtVal and v == .list_v) v.list_v else RtList.create(&.{});
     if (T == *RtDict) return if (V == RtVal and v == .dict_v) v.dict_v else RtDict.create(&.{}, &.{});
     if (T == *RtClosure) return if (V == RtVal and v == .closure_v) v.closure_v else @panic("expected callable");
+    if (T == *RtObject) return if (V == RtVal and v == .object_v) v.object_v else @panic("expected object");
     return v;
 }
 
 pub fn kiranaContextExit(mgr: anytype) void {
     const T = @TypeOf(mgr.*);
+    if (T == *RtObject) {
+        _ = mgr.*.call("__exit__", &.{}) catch {};
+        return;
+    }
+    if (T == RtVal) {
+        if (mgr.* == .object_v) _ = mgr.*.object_v.call("__exit__", &.{}) catch {};
+        return;
+    }
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__exit__")) {
             const R = @TypeOf(mgr.__exit__());
@@ -300,6 +448,7 @@ pub const RtVal = union(enum) {
     dict_v: *RtDict,
     buf_v: *RtBuf,
     closure_v: *RtClosure,
+    object_v: *RtObject,
     ptr_v: ?*anyopaque,
 
     pub fn from(v: anytype) RtVal {
@@ -314,6 +463,7 @@ pub const RtVal = union(enum) {
         if (T == *RtDict) return .{ .dict_v = v };
         if (T == *RtBuf) return .{ .buf_v = v };
         if (T == *RtClosure) return .{ .closure_v = v };
+        if (T == *RtObject) return .{ .object_v = v };
         if (T == ?*anyopaque) return .{ .ptr_v = v };
         if (@typeInfo(T) == .pointer) {
             const child = @typeInfo(T).pointer.child;
@@ -383,6 +533,7 @@ pub const RtVal = union(enum) {
             .dict_v => |x| x == b.dict_v,
             .buf_v => |x| x == b.buf_v,
             .closure_v => |x| x == b.closure_v,
+            .object_v => |x| x == b.object_v,
             .ptr_v => |x| x == b.ptr_v,
         };
     }
@@ -432,6 +583,7 @@ pub const RtVal = union(enum) {
             .dict_v => |p| @intFromPtr(p),
             .buf_v => |p| @intFromPtr(p),
             .closure_v => |p| @intFromPtr(p),
+            .object_v => |p| @intFromPtr(p),
             .ptr_v => |p| if (p) |ptr| @intFromPtr(ptr) else 0,
         };
     }
@@ -484,7 +636,8 @@ pub const RtList = struct {
         return self.items.items[@intCast(i)];
     }
 
-    pub fn set(self: *RtList, idx: i64, v: anytype) KiranaError!void {
+    pub fn set(self: *RtList, idx_in: anytype, v: anytype) KiranaError!void {
+        const idx = RtVal.from(idx_in).asInt();
         const len: i64 = @intCast(self.items.items.len);
         const i = if (idx < 0) len + idx else idx;
         if (i < 0 or i >= len) return throwBuiltin("IndexError", "list assignment index out of range");
@@ -595,6 +748,12 @@ pub const RtDict = struct {
         const kv = self.map.fetchRemove(RtVal.from(k)) orelse return throwBuiltin("KeyError", "key not found");
         return kv.value;
     }
+    pub fn remove(self: *RtDict, k: anytype) void {
+        _ = self.map.remove(RtVal.from(k));
+    }
+    pub fn clear(self: *RtDict) void {
+        self.map.clearRetainingCapacity();
+    }
     pub fn keys(self: *const RtDict) *RtList {
         const out = RtList.create(&.{});
         var it = self.map.keyIterator();
@@ -646,7 +805,8 @@ pub const RtBuf = struct {
     len: usize,
     data: []u8,
 
-    pub fn alloc(dtype_s: []const u8, count_i: i64) *RtBuf {
+    pub fn alloc(dtype_s: []const u8, count_in: anytype) *RtBuf {
+        const count_i = RtVal.from(count_in).asInt();
         const a = allocator();
         const dt = DType.parse(dtype_s);
         const cnt: usize = @intCast(@max(0, count_i));

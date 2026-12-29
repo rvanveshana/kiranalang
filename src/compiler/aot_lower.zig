@@ -310,6 +310,7 @@ pub fn emitAllNestedFunctions(comptime AotError: type, self: anytype) AotError!v
             self.return_as_rtval = saved_ret_val;
             self.current_ret_type = saved_ret_t;
         }
+        try self.hoistSuiteLocals(f.body_first, f.body_count, 2, &locals);
         try self.emitSuite(f.body_first, f.body_count, 2, &locals, null);
         if (!aot_helpers.suiteEndsWithTerminator(self.module, f.body_first, f.body_count)) {
             try self.write("        return .none;\n");
@@ -410,8 +411,18 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         try self.write("_Fin_");
         try self.write(ts);
         try self.write(".run(.{");
-        for (captured_names.items, 0..) |cn, ci| {
-            if (ci > 0) try self.write(", ");
+        var fin_sep = false;
+        if (self.current_class_name != null) {
+            try self.write(".tanna = ");
+            if (old_ctx.len > 0) {
+                try self.write(old_ctx);
+                try self.write(".tanna");
+            } else try self.write("tanna");
+            fin_sep = true;
+        }
+        for (captured_names.items) |cn| {
+            if (fin_sep) try self.write(", ");
+            fin_sep = true;
             try self.write(".");
             try self.writeIdent(cn);
             try self.write(" = ");
@@ -483,8 +494,18 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("if (_Try_");
     try self.write(ts);
     try self.write(".run(.{");
-    for (captured_names.items, 0..) |cn, ci| {
-        if (ci > 0) try self.write(", ");
+    var try_sep = false;
+    if (self.current_class_name != null) {
+        try self.write(".tanna = ");
+        if (old_ctx.len > 0) {
+            try self.write(old_ctx);
+            try self.write(".tanna");
+        } else try self.write("tanna");
+        try_sep = true;
+    }
+    for (captured_names.items) |cn| {
+        if (try_sep) try self.write(", ");
+        try_sep = true;
         try self.write(".");
         try self.writeIdent(cn);
         try self.write(" = ");

@@ -52,7 +52,8 @@ fn unlockFfi() void {
     ffi_lock.store(false, .release);
 }
 
-pub fn open(path: []const u8) KiranaError!i64 {
+pub fn open(path_in: anytype) KiranaError!i64 {
+    const path = rt.kiranaToStr(path_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "FFI unsupported on WASM");
     const lib = NativeLib.open(path) catch return rt.throwBuiltin("IoError", "failed to load dynamic library");
     lockFfi();
