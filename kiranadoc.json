@@ -1,0 +1,14 @@
+{
+  "name": "KiranaLang Standard Library API",
+  "version": "v0.6",
+  "versions": ["latest", "v0.6"],
+  "versionGranularity": "minor",
+  "description": "Auto-generated KEP-002 API documentation for all KiranaLang standard library modules (kirana.*).",
+  "repoUrl": "https://github.com/rvanveshana/kiranalang",
+  "baseUrl": "https://rvanveshana.github.io/kiranalang/api",
+  "docsDir": "docs/kep",
+  "sources": ["lib/kirana"],
+  "outDir": "site_api",
+  "accent": "#14b8a6",
+  "customFooterHtml": "KiranaLang Standard Library &middot; Author: Ravikirana Byadarahalli &middot; Sponsored by <a href=\"https://rvanveshana.com\" target=\"_blank\" rel=\"noopener\">RV Anveshana</a>"
+}

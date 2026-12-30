@@ -4,7 +4,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
 const kiranaGrammarPath = fileURLToPath(
-  new URL('../editors/vscode/syntaxes/kirana.tmLanguage.json', import.meta.url)
+  new URL('./src/grammars/kirana.tmLanguage.json', import.meta.url)
 );
 const kiranaGrammar = {
   ...JSON.parse(fs.readFileSync(kiranaGrammarPath, 'utf8')),
@@ -183,6 +183,7 @@ export default defineConfig({
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },
             { label: 'kirana.inspect', slug: 'stdlib/inspect' },
+            { label: 'Generated Stdlib API (KDoc)', link: '/kiranalang/api/latest/index.html' },
           ],
         },
         {

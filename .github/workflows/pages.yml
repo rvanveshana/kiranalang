@@ -8,15 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Build & publish a specific release tag (e.g. v0.4). Leave empty for dev (main)."
+        description: "Build & publish a specific release track (e.g. v0.6.0 -> v0.6). Leave empty for dev (main)."
         required: false
         default: ""
         type: string
-      backfill_all_tags:
-        description: "Backfill archived docs for all existing v* tags missing from gh-pages"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: write
@@ -39,8 +34,22 @@ jobs:
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.1
-      - name: Build KiranaLang WebAssembly Playground
-        run: zig build wasm --summary all
+      - name: Build KiranaLang CLI & WebAssembly Playground
+        run: |
+          zig build -Doptimize=ReleaseSafe --summary all
+          cp -r lib zig-out/lib
+          zig build wasm --summary all
+      - name: Install KiranaDoc binary for Stdlib API Reference
+        run: |
+          set -euo pipefail
+          if curl -fsSL "https://github.com/rvanveshana/kiranadoc/releases/latest/download/kiranadoc-linux-x86_64.tar.gz" -o /tmp/kiranadoc.tar.gz; then
+            tar -xzf /tmp/kiranadoc.tar.gz -C /tmp
+            chmod +x /tmp/kiranadoc
+          else
+            git clone --depth 1 https://github.com/rvanveshana/kiranadoc.git /tmp/kiranadoc-src
+            (cd /tmp/kiranadoc-src && "${GITHUB_WORKSPACE}/zig-out/bin/kirana" build src/main.krn -o /tmp/kiranadoc)
+            chmod +x /tmp/kiranadoc
+          fi
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -50,34 +59,51 @@ jobs:
       - name: Install Astro Docs dependencies
         working-directory: website
         run: npm ci
-      - name: Preserve existing gh-pages site and archived release versions
+      - name: Preserve existing gh-pages site (v0.6+ Major.Minor tracks only)
         run: |
           mkdir -p _site
           if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
-            git fetch origin gh-pages
+            git fetch --depth 1 origin gh-pages
             git archive origin/gh-pages | tar -x -C _site
+            # Prune pre-0.6 legacy and patch-level folders (v0.1..v0.5.x and any vX.Y.Z patch dirs)
+            for d in _site/v*; do
+              [ -d "$d" ] || continue
+              base=$(basename "$d")
+              if [[ "$base" =~ ^v0\.[0-5](\.|$) ]] || [[ "$base" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+                echo "Pruning legacy/patch docs folder: $base"
+                rm -rf "$d"
+              fi
+            done
           fi
-      - name: Build versioned Astro Starlight docs + WASM playground
+      - name: Build versioned Astro Starlight docs + WASM playground + KiranaDoc Stdlib API
         env:
           EVENT_REF: ${{ github.ref }}
           EVENT_REF_NAME: ${{ github.ref_name }}
           INPUT_RELEASE: ${{ inputs.release_version }}
-          BACKFILL_ALL: ${{ inputs.backfill_all_tags }}
         run: |
           set -euo pipefail
-          mkdir -p website/public _site/dev
+          mkdir -p website/public _site/dev _site/api
           cp zig-out/bin/kirana-playground.wasm website/public/kirana-playground.wasm
 
-          # Determine if this run is a release tag (automatic on `push: tags: v*` or manual `release_version`)
-          RELEASE_VERSION=""
+          # Normalize release tag to Major.Minor track (v0.6.1 -> v0.6; zero patch-version docs bloat)
+          RAW_RELEASE=""
           if [[ "$EVENT_REF" == refs/tags/v* ]]; then
-            RELEASE_VERSION="$EVENT_REF_NAME"
+            RAW_RELEASE="$EVENT_REF_NAME"
           elif [ -n "$INPUT_RELEASE" ]; then
-            RELEASE_VERSION="$INPUT_RELEASE"
+            RAW_RELEASE="$INPUT_RELEASE"
           fi
 
-          # 1. On main branch pushes (or manual runs without a specific release tag), refresh live /kiranalang/dev/
-          if [[ "$EVENT_REF" == "refs/heads/main" ]] || [ -z "$RELEASE_VERSION" ]; then
+          RELEASE_TRACK=""
+          if [ -n "$RAW_RELEASE" ]; then
+            RELEASE_TRACK=$(echo "$RAW_RELEASE" | sed -E 's/^(v[0-9]+\.[0-9]+)\..*$/\1/')
+          fi
+
+          # Generate KiranaDoc Stdlib API Reference into _site/api (latest indexed, vX.Y noindex)
+          API_VER="${RELEASE_TRACK:-latest}"
+          /tmp/kiranadoc --config kiranadoc.json --version "$API_VER" --out _site/api
+
+          # 1. On main branch pushes, refresh /kiranalang/dev/ (noindex)
+          if [[ "$EVENT_REF" == "refs/heads/main" ]] || [ -z "$RELEASE_TRACK" ]; then
             echo "Building dev (main) docs -> /kiranalang/dev/"
             node tools/generate_changelog.mjs --docs
             DOCS_BASE=/kiranalang/dev DOCS_VERSION=dev npm --prefix website run build
@@ -86,21 +112,20 @@ jobs:
             cp -r website/dist/* _site/dev/
           fi
 
-          # 2. On release tag push (v0.4, v0.5, ...), freeze /kiranalang/<tag>/ AND update canonical root /kiranalang/
-          if [ -n "$RELEASE_VERSION" ]; then
-            echo "Building frozen release docs -> /kiranalang/${RELEASE_VERSION}/"
-            node tools/generate_changelog.mjs --docs --release-tag "${RELEASE_VERSION}"
-            DOCS_BASE="/kiranalang/${RELEASE_VERSION}" DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
-            rm -rf "_site/${RELEASE_VERSION}"
-            mkdir -p "_site/${RELEASE_VERSION}"
-            cp -r website/dist/* "_site/${RELEASE_VERSION}/"
+          # 2. On release tag push (v0.6.0 -> v0.6), publish frozen /kiranalang/v0.6/ (noindex) + canonical root /kiranalang/ (indexed)
+          if [ -n "$RELEASE_TRACK" ]; then
+            echo "Building release track docs -> /kiranalang/${RELEASE_TRACK}/"
+            node tools/generate_changelog.mjs --docs --release-tag "${RAW_RELEASE}"
+            DOCS_BASE="/kiranalang/${RELEASE_TRACK}" DOCS_VERSION="$RELEASE_TRACK" npm --prefix website run build
+            rm -rf "_site/${RELEASE_TRACK}"
+            mkdir -p "_site/${RELEASE_TRACK}"
+            cp -r website/dist/* "_site/${RELEASE_TRACK}/"
 
-            echo "Updating canonical latest release docs -> /kiranalang/ (${RELEASE_VERSION})"
-            DOCS_BASE=/kiranalang DOCS_VERSION="$RELEASE_VERSION" npm --prefix website run build
-            find _site -maxdepth 1 -mindepth 1 ! -name 'v*' ! -name 'dev' -exec rm -rf {} +
+            echo "Updating canonical latest release docs -> /kiranalang/ (${RELEASE_TRACK})"
+            DOCS_BASE=/kiranalang DOCS_VERSION="$RELEASE_TRACK" npm --prefix website run build
+            find _site -maxdepth 1 -mindepth 1 ! -name 'v*' ! -name 'dev' ! -name 'api' -exec rm -rf {} +
             cp -r website/dist/* _site/
           else
-            # If no release has ever been published to root yet, seed root with dev so /kiranalang/ is never empty
             if [ ! -f "_site/index.html" ]; then
               echo "Seeding root /kiranalang/ with initial build"
               DOCS_BASE=/kiranalang DOCS_VERSION=dev npm --prefix website run build
@@ -108,30 +133,7 @@ jobs:
             fi
           fi
 
-          # 3. Optional one-click backfill of existing git v* tags that have website/ docs
-          if [ "$BACKFILL_ALL" = "true" ]; then
-            CURRENT_SHA=$(git rev-parse HEAD)
-            for tag in $(git tag --list 'v*' --sort=-v:refname); do
-              if [ -d "_site/${tag}" ]; then
-                echo "Skipping existing archived version ${tag}"
-                continue
-              fi
-              if git cat-file -e "${tag}:website/package.json" 2>/dev/null; then
-                echo "Backfilling docs for release tag ${tag}..."
-                git worktree add --detach "/tmp/docs-${tag}" "$tag"
-                mkdir -p "/tmp/docs-${tag}/website/public"
-                cp zig-out/bin/kirana-playground.wasm "/tmp/docs-${tag}/website/public/kirana-playground.wasm"
-                (cd "/tmp/docs-${tag}/website" && npm ci && DOCS_BASE="/kiranalang/${tag}" DOCS_VERSION="$tag" npm run build)
-                mkdir -p "_site/${tag}"
-                cp -r "/tmp/docs-${tag}/website/dist/"* "_site/${tag}/"
-                git worktree remove --force "/tmp/docs-${tag}"
-              else
-                echo "Tag ${tag} has no website/ directory; skipping"
-              fi
-            done
-          fi
-
-          # 4. Generate semver-sorted versions.json listing all archived release versions
+          # 3. Generate semver-sorted versions.json listing active Major.Minor tracks
           node -e '
             const fs = require("fs");
             function parseVer(v) {

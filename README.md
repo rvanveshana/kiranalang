@@ -1,5 +1,10 @@
 # KiranaLang (`kirana`)
 
+[![Docs](https://img.shields.io/badge/docs-KiranaLang-14b8a6.svg)](https://rvanveshana.github.io/kiranalang/)
+[![Stdlib API](https://img.shields.io/badge/api-KiranaDoc-0ea5e9.svg)](https://rvanveshana.github.io/kiranalang/api/latest/index.html)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com)
+
 **Author:** Ravikirana Byadarahalli · **Sponsor:** [RV Anveshana](https://rvanveshana.com) · **[Documentation](https://rvanveshana.github.io/kiranalang/)** · **[WASM Playground](https://rvanveshana.github.io/kiranalang/playground/)**
 
 KiranaLang (*ಕಿರಣ*) is an open-source, indentation-delimited programming language written in Zig. It compiles `.krn` modules to bytecode executed on a 64-bit NaN-boxed VM, with an optional native AOT backend (`kirana build`) for supported numeric and class workloads.
@@ -11,7 +16,7 @@ KiranaLang (*ಕಿರಣ*) is an open-source, indentation-delimited programming
 - **Dual Execution (VM + Native/WASM AOT)**: Run scripts immediately on the 64-bit NaN-boxed bytecode VM (`kirana run`), or compile ahead of time with `kirana build` (native binary or `--target wasm`) to match Go and beat Node.js V8 on sustained compute, typed buffers, and JSON workloads.
 - **Small Core, Extensible Runtime**: Contiguous unboxed buffers (`kirana.buffers` for `u8`/`i32`/`i64`/`f32`/`f64`) and dynamic C-ABI FFI (`include/kirana_abi.h`, `kirana.ffi`) allow external native packages without bloating the core language.
 - **Concurrency & Web**: Colorless `async`/`await` tasks with isolated per-task heaps and `kirana.tasks` channels, plus built-in HTTPS/TLS client, share-nothing concurrent `kirana serve`, and `kirana cgi` (`kirana.http`).
-- **Tooling**: Standalone LSP server (`kirana-lsp`), VS Code extension (`editors/vscode/`), source-level CLI debugger, formatter (`kirana fmt`), and browser WASM playground (`zig build wasm`).
+- **Tooling**: Standalone LSP server (`kirana-lsp`), independent [VS Code Extension](https://github.com/rvanveshana/kirana-vscode), native DAP debugger, [`kiranalint`](https://github.com/rvanveshana/kiranalint) static analyzer, [`kiranadoc`](https://github.com/rvanveshana/kiranadoc) docs generator, formatter (`kirana fmt`), and browser WASM playground (`zig build wasm`).
 
 ## Design Intent & Comparison
 
@@ -72,9 +77,26 @@ Full documentation lives in [`website/src/content/docs/`](website/src/content/do
 - [Data Types](https://rvanveshana.github.io/kiranalang/types/overview/)
 - [Language Features](https://rvanveshana.github.io/kiranalang/language/operators/)
 - [Standard Library API (All 13 Built-In Modules)](https://rvanveshana.github.io/kiranalang/stdlib/overview/)
+- [Standard Library API Reference (KDoc)](https://rvanveshana.github.io/kiranalang/api/latest/index.html)
 - [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)
 - [24 Runnable Examples](examples/)
 
-## License & Governance
+## Official Ecosystem
 
-MIT-licensed open source. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+| Project | Purpose | Documentation |
+| :--- | :--- | :--- |
+| **[KiranaUI](https://github.com/rvanveshana/kiranaui)** | Zero-WebView, reactive CSS-styled native desktop UI engine | [Docs](https://rvanveshana.github.io/kiranaui/) |
+| **[KiranaDB](https://github.com/rvanveshana/kiranadb)** | Pure-async Django-style SQLite ORM & auto-migrations | [Docs](https://rvanveshana.github.io/kiranadb/) |
+| **[KiranaIMG](https://github.com/rvanveshana/kiranaimg)** | Native RAW/EXIF parser, pHash & 16-bit color engine | [Docs](https://rvanveshana.github.io/kiranaimg/) |
+| **[KiranaONNX](https://github.com/rvanveshana/kiranaonnx)** | Local GPU/CPU ONNX Runtime inference & ModelHub | [Docs](https://rvanveshana.github.io/kiranaonnx/) |
+| **[KiranaVec](https://github.com/rvanveshana/kiranavec)** | Pure-Kirana AOT vector similarity search & clustering | [Docs](https://rvanveshana.github.io/kiranavec/) |
+| **[KiranaReport](https://github.com/rvanveshana/kiranareport)** | Interactive HTML, JSON & JUnit XML test reporters | [Docs](https://rvanveshana.github.io/kiranareport/) |
+| **[KiranaLint](https://github.com/rvanveshana/kiranalint)** | Configurable KEP-001/KEP-002 static analyzer | [Docs](https://rvanveshana.github.io/kiranalint/) |
+| **[KiranaDoc](https://github.com/rvanveshana/kiranadoc)** | Versioned HTML/Markdown & KEP-002 docs generator | [Docs](https://rvanveshana.github.io/kiranadoc/) |
+| **[Kirana VS Code](https://github.com/rvanveshana/kirana-vscode)** | Official VS Code extension with LSP, DAP & KiranaLint | [Guide](https://rvanveshana.github.io/kiranalang/tooling/vscode-extension/) |
+
+## Author, Sponsor & License
+
+- **Author**: Ravikirana Byadarahalli
+- **Sponsored by**: **[RV Anveshana](https://rvanveshana.com)** — [https://rvanveshana.com](https://rvanveshana.com)
+- **License**: MIT-licensed open source. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
