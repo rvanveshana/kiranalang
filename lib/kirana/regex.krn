@@ -1,0 +1,84 @@
+# kirana: language=en
+## kirana.regex — Linear-Time Regular Expression Standard Library.
+##
+## Implements a ReDoS-proof Thompson NFA / PikeVM regex engine that runs
+## identically in the Kirana VM, Native AOT binaries, and WebAssembly.
+##
+## Supported syntax: `.`, `^`, `$`, `\b`, `*`, `+`, `?`, `{m,n}`, lazy `*?`/`+?`/`??`,
+## `[a-z0-9]`, `[^...]`, `\d \w \s \D \W \S`, `|`, `(...)` capture groups, `(?:...)`.
+
+from kirana.regex_nfa import Match, Pattern
+
+## Compiles `pattern` into a reusable `Pattern` object.
+## @param pattern: Regular expression string (prefer raw strings `r"..."`).
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns Compiled `Pattern`.
+def compile(pattern: str, ignore_case: bool = false) -> Pattern:
+    return Pattern(pattern, ignore_case)
+
+## Searches `text` for the first occurrence of `pattern`.
+## @param pattern: Regular expression pattern string.
+## @param text: Input text to search.
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns A `Match` object, or `none` if not found.
+def search(pattern: str, text: str, ignore_case: bool = false):
+    return Pattern(pattern, ignore_case).search(text, 0)
+
+## Matches `pattern` anchored at the start of `text`.
+## @param pattern: Regular expression pattern string.
+## @param text: Input text to match.
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns A `Match` object, or `none`.
+def match(pattern: str, text: str, ignore_case: bool = false):
+    return Pattern(pattern, ignore_case).match(text, 0)
+
+## Checks whether the entire `text` matches `pattern`.
+## @param pattern: Regular expression pattern string.
+## @param text: Input text to match completely.
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns A `Match` object, or `none`.
+def full_match(pattern: str, text: str, ignore_case: bool = false):
+    return Pattern(pattern, ignore_case).full_match(text)
+
+## Returns all non-overlapping `Match` objects of `pattern` in `text`.
+## @param pattern: Regular expression pattern string.
+## @param text: Input text to scan.
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns List of `Match` objects.
+def find_all(pattern: str, text: str, ignore_case: bool = false) -> list:
+    return Pattern(pattern, ignore_case).find_all(text)
+
+## Replaces non-overlapping matches of `pattern` in `text` with `replacement`.
+## @param pattern: Regular expression pattern string.
+## @param text: Input string.
+## @param replacement: Replacement text.
+## @param count: Maximum replacements (`0` replaces all).
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns Updated string with replacements applied.
+def replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false) -> str:
+    return Pattern(pattern, ignore_case).replace(text, replacement, count)
+
+## Splits `text` on non-overlapping matches of `pattern`.
+## @param pattern: Regular expression delimiter pattern.
+## @param text: Input string to split.
+## @param max_split: Maximum number of splits (`0` for unlimited).
+## @param ignore_case: Enable ASCII case-insensitive matching.
+## @returns List of string segments.
+def split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false) -> list:
+    return Pattern(pattern, ignore_case).split(text, max_split)
+
+## Escapes regex metacharacters in `text` so it matches literally.
+## @param text: Arbitrary literal string.
+## @returns Escaped regex pattern string.
+def escape(text: str) -> str:
+    meta = ".^$*+?{}[]\\|()"
+    out = []
+    i = 0
+    while i < text.length():
+        ch = text[i : i + 1]
+        if meta.find(ch) >= 0:
+            out.append("\\" + ch)
+        else:
+            out.append(ch)
+        i = i + 1
+    return "".join(out)

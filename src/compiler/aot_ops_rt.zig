@@ -507,11 +507,7 @@ pub fn bufSet(b_in: anytype, idx_in: anytype, v_in: anytype) KiranaError!void {
 
 pub fn kiranaWriteStr(s: []const u8) void {
     if (is_wasm) return;
-    var stdout_file = std.Io.File.stdout();
-    var buf: [512]u8 = undefined;
-    var w = stdout_file.writer(rt.kirana_io, &buf);
-    w.interface.writeAll(s) catch {};
-    w.interface.flush() catch {};
+    rt.writeSafeStdout(s);
 }
 
 pub fn kiranaWriteVal(v: anytype) void {
@@ -564,21 +560,19 @@ pub fn kiranaWriteVal(v: anytype) void {
         kiranaWriteVal(RtVal{ .dict_v = @constCast(v) });
         return;
     }
-    var stdout_file = std.Io.File.stdout();
-    var buf: [512]u8 = undefined;
-    var w = stdout_file.writer(rt.kirana_io, &buf);
     if (T == []const u8 or T == [:0]const u8) {
-        w.interface.writeAll(v) catch {};
+        rt.writeSafeStdout(v);
     } else if (@typeInfo(T) == .pointer and @typeInfo(T).pointer.child == u8) {
-        w.interface.writeAll(v) catch {};
+        rt.writeSafeStdout(v);
     } else if (@typeInfo(T) == .pointer and @typeInfo(@typeInfo(T).pointer.child) == .array and @typeInfo(@typeInfo(T).pointer.child).array.child == u8) {
-        w.interface.writeAll(v) catch {};
+        rt.writeSafeStdout(v);
     } else if (T == bool) {
-        w.interface.writeAll(if (v) "true" else "false") catch {};
+        rt.writeSafeStdout(if (v) "true" else "false");
     } else {
-        w.interface.print("{d}", .{v}) catch {};
+        var nbuf: [64]u8 = undefined;
+        const txt = std.fmt.bufPrint(&nbuf, "{d}", .{v}) catch return;
+        rt.writeSafeStdout(txt);
     }
-    w.interface.flush() catch {};
 }
 
 pub fn kiranaPrint(v: anytype) void {

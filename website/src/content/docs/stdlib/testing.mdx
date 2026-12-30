@@ -5,10 +5,19 @@ description: Complete API reference for kirana.testing — assertion functions a
 
 ## Overview
 
-`kirana.testing` provides unit-testing assertions and a structured `TestSuite` runner with per-test setup and teardown hooks. Test files are executed with `kirana test <file.krn>`.
+`kirana.testing` provides first-class Python `unittest`-inspired assertions, `TestSuite` lifecycle hooks (`before_all`, `after_all`, `before_each`, `after_each`, `skip`, `skip_if`, `subtest`, `log`), millisecond timing, and a pluggable `TestRunner` with structured JSON-serializable reports.
+
+Run a single test file or auto-discover all `*_test.krn` / `test_*.krn` suites in `tests/`:
+
+```bash
+kirana test                                        # Auto-discovers tests/*_test.krn & test_*.krn
+kirana test ranking                                # Runs matching test files by substring
+kirana test --json .kirana/artifacts/results.json  # Emits canonical JSON report for KiranaReport
+kirana test tests/test_math.krn                    # Runs a single test file directly
+```
 
 ```kirana
-from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
+from kirana.testing import TestSuite, TestRunner, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
 ```
 
 ## Assertion Functions
@@ -23,6 +32,17 @@ All assertion functions raise `AssertionError` on failure.
 | `assert_false(value)` | `value: any` | `bool` (`true`) | `AssertionError` | Fails if `value` is truthy |
 | `assert_contains(container, item)` | `container: list \| set \| dict`, `item: any` | `bool` (`true`) | `AssertionError`, `TypeError` | Fails if `not container.contains(item)` |
 | `assert_raises(fn_body)` | `fn_body: function` | `bool` (`true`) | `AssertionError` | Calls zero-argument `fn_body()` and fails if no exception is raised |
+| `assert_raises_msg(fn_body, substr)` | `fn_body: function`, `substr: str` | `bool` (`true`) | `AssertionError` | Verifies an exception is raised whose message contains `substr` |
+| `assert_none(val)` / `assert_not_none(val)` | `val: any` | `bool` (`true`) | `AssertionError` | Verifies value is `none` or non-`none` |
+| `assert_almost_eq(a, b, eps=0.0001)` | `a, b: float`, `eps: float` | `bool` (`true`) | `AssertionError` | Verifies floating-point equality within `eps` |
+| `assert_len(c, n)` / `assert_gt(a, b)` / `assert_lt(a, b)` | containers or numbers | `bool` (`true`) | `AssertionError` | Length and numeric comparison assertions with expected/actual diffs |
+| `fail(msg)` | `msg: str` | never | `AssertionError` | Explicitly fails the active test case |
+
+---
+
+## `TestRunner` & HTML / JSON / JUnit Reports
+
+Attach multiple suites to `TestRunner(title, description, tested_by)` and plug in reporters from **[KiranaReport](https://github.com/rvanveshana/kiranareport)** (`HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`) to generate interactive offline HTML dashboards, CI JSON, and JUnit XML.
 
 ---
 

@@ -17,6 +17,7 @@ const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
 const aot_zig = @import("compiler/aot_zig.zig");
 const project_mod = @import("modules/project.zig");
+const test_runner = @import("modules/test_runner.zig");
 const version = @import("build_options").version;
 const sample =
     "def calculate(a: int, b: int):\n" ++
@@ -49,8 +50,11 @@ pub fn main(init: std.process.Init) !void {
     var mode: ?[]const u8 = null;
     var path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var json_report_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
+    var build_gui = false;
+    var build_debug_info = false;
     var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
     var lib_dirs: std.ArrayListUnmanaged([]const u8) = .empty;
     var host: []const u8 = "127.0.0.1";
@@ -122,6 +126,11 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("missing output path after -o\n", .{});
                 std.process.exit(2);
             };
+        } else if (std.mem.eql(u8, argument, "--json")) {
+            json_report_path = args.next() orelse {
+                std.debug.print("missing output path after --json\n", .{});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--target")) {
             build_target = args.next() orelse {
                 std.debug.print("missing target after --target (e.g. wasm or x86_64-linux-musl)\n", .{});
@@ -129,6 +138,10 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--shared")) {
             build_shared = true;
+        } else if (std.mem.eql(u8, argument, "--gui") or std.mem.eql(u8, argument, "--windows")) {
+            build_gui = true;
+        } else if (std.mem.eql(u8, argument, "--debug-info")) {
+            build_debug_info = true;
         } else if (std.mem.eql(u8, argument, "--link") or std.mem.eql(u8, argument, "-l")) {
             const lib_name = args.next() orelse {
                 std.debug.print("missing library name after {s}\n", .{argument});
@@ -178,6 +191,15 @@ pub fn main(init: std.process.Init) !void {
     }
     var project_cfg = project_mod.discover(collector.allocator(), init.io, path);
     defer if (project_cfg) |*pc| pc.deinit();
+    if (mode != null and std.mem.eql(u8, mode.?, "test")) {
+        const is_single_krn = if (path) |p| std.mem.endsWith(u8, p, ".krn") else false;
+        if (!is_single_krn) {
+            const pc_ptr: ?*const project_mod.ProjectConfig = if (project_cfg) |*pc| pc else null;
+            const code = try test_runner.runDiscovery(collector.allocator(), init.io, pc_ptr, path, json_report_path);
+            if (code != 0) std.process.exit(code);
+            return;
+        }
+    }
     var resolved_entry_path: ?[]u8 = null;
     defer if (resolved_entry_path) |ep| collector.allocator().free(ep);
     if (path == null) {
@@ -455,6 +477,11 @@ pub fn main(init: std.process.Init) !void {
             try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic" });
         } else {
             try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast" });
+            if (!build_debug_info) try zig_argv.append(collector.allocator(), "-fstrip");
+            const use_gui = build_gui or (if (project_cfg) |pc| pc.gui_subsystem else false);
+            if (use_gui and target_is_win) {
+                try zig_argv.appendSlice(collector.allocator(), &.{ "--subsystem", "windows" });
+            }
             if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
         }
         try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });

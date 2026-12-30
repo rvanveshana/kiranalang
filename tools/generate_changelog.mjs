@@ -3,9 +3,8 @@
  * Dynamic, zero-dependency changelog generator driven directly by Git tags & Conventional Commits.
  * Generates:
  *   - website/src/content/docs/changelog.mdx  (--docs)
- *   - editors/vscode/CHANGELOG.md             (--vscode)
  * Usage:
- *   node tools/generate_changelog.mjs [--docs] [--vscode] [--all] [--release-tag v0.6.0]
+ *   node tools/generate_changelog.mjs [--docs] [--release-tag v0.6.0]
  */
 
 import { execFileSync } from 'node:child_process';
@@ -25,10 +24,6 @@ function git(args) {
 }
 
 function resolveRepoUrl() {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'editors/vscode/package.json'), 'utf8'));
-    if (pkg.repository?.url) return pkg.repository.url.replace(/\.git$/, '').replace(/\/$/, '');
-  } catch {}
   const remote = git(['config', '--get', 'remote.origin.url']);
   if (remote) {
     return remote
@@ -36,21 +31,15 @@ function resolveRepoUrl() {
       .replace(/\.git$/, '')
       .replace(/\/$/, '');
   }
-  return '';
+  return 'https://github.com/rvanveshana/kiranalang';
 }
 
 function parseArgs(argv) {
-  const opts = { docs: false, vscode: false, releaseTag: '' };
+  const opts = { docs: true, releaseTag: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--docs') opts.docs = true;
-    else if (a === '--vscode') opts.vscode = true;
-    else if (a === '--all') { opts.docs = true; opts.vscode = true; }
+    if (a === '--docs' || a === '--all') opts.docs = true;
     else if (a === '--release-tag' && argv[i + 1]) opts.releaseTag = argv[++i];
-  }
-  if (!opts.docs && !opts.vscode) {
-    opts.docs = true;
-    opts.vscode = true;
   }
   return opts;
 }
@@ -176,17 +165,6 @@ function main() {
       '',
     ].join('\n');
     fs.writeFileSync(outPath, frontmatter + renderReleases(releases, repoUrl, true), 'utf8');
-  }
-
-  if (opts.vscode) {
-    const outPath = path.join(repoRoot, 'editors/vscode/CHANGELOG.md');
-    const header = [
-      '# KiranaLang VS Code Extension Changelog',
-      '',
-      'Automatically generated from Git release tags and commits on every extension package build.',
-      '',
-    ].join('\n');
-    fs.writeFileSync(outPath, header + renderReleases(releases, repoUrl, false), 'utf8');
   }
 }
 

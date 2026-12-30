@@ -41,8 +41,17 @@ const NativeLib = if (is_wasm) struct {
     }
 } else if (is_windows) WinDynLib else std.DynLib;
 
-const max_libs: usize = 64;
-var libs: [max_libs]?NativeLib = @splat(null);
+const max_libs: usize = 256;
+const LibSlot = struct {
+    lib: ?NativeLib = null,
+    refs: u32 = 0,
+    path_len: u16 = 0,
+    path_buf: [512]u8 = undefined,
+    fn matches(self: *const LibSlot, p: []const u8) bool {
+        return self.lib != null and self.path_len == p.len and std.mem.eql(u8, self.path_buf[0..self.path_len], p);
+    }
+};
+var libs: [max_libs]LibSlot = @splat(.{});
 var ffi_lock: std.atomic.Value(bool) = .init(false);
 
 fn lockFfi() void {
@@ -55,11 +64,39 @@ fn unlockFfi() void {
 pub fn open(path_in: anytype) KiranaError!i64 {
     const path = rt.kiranaToStr(path_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "FFI unsupported on WASM");
+    lockFfi();
+    if (path.len <= 512) {
+        for (&libs, 0..) |*slot, i| {
+            if (slot.matches(path)) {
+                slot.refs +|= 1;
+                unlockFfi();
+                return @intCast(i);
+            }
+        }
+    }
+    unlockFfi();
     const lib = NativeLib.open(path) catch return rt.throwBuiltin("IoError", "failed to load dynamic library");
     lockFfi();
     defer unlockFfi();
-    for (&libs, 0..) |*slot, i| if (slot.* == null) {
-        slot.* = lib;
+    if (path.len <= 512) {
+        for (&libs, 0..) |*slot, i| {
+            if (slot.matches(path)) {
+                slot.refs +|= 1;
+                var dup = lib;
+                dup.close();
+                return @intCast(i);
+            }
+        }
+    }
+    for (&libs, 0..) |*slot, i| if (slot.lib == null) {
+        slot.lib = lib;
+        slot.refs = 1;
+        if (path.len <= 512) {
+            @memcpy(slot.path_buf[0..path.len], path);
+            slot.path_len = @intCast(path.len);
+        } else {
+            slot.path_len = 0;
+        }
         return @intCast(i);
     };
     var tmp = lib;
@@ -72,9 +109,13 @@ pub fn close(handle: i64) void {
     lockFfi();
     defer unlockFfi();
     const idx: usize = @intCast(handle);
-    if (libs[idx]) |*lib| {
-        lib.close();
-        libs[idx] = null;
+    if (libs[idx].lib != null) {
+        if (libs[idx].refs > 1) {
+            libs[idx].refs -= 1;
+            return;
+        }
+        libs[idx].lib.?.close();
+        libs[idx] = .{};
     }
 }
 
@@ -86,13 +127,13 @@ pub fn closeAny(x: anytype) void {
 fn lookupFn(comptime T: type, handle: i64, sym: []const u8) KiranaError!T {
     if (is_wasm or handle < 0 or handle >= max_libs) return rt.throwBuiltin("IoError", "invalid FFI handle");
     const idx: usize = @intCast(handle);
-    if (libs[idx] == null) return rt.throwBuiltin("IoError", "closed FFI handle");
+    if (libs[idx].lib == null) return rt.throwBuiltin("IoError", "closed FFI handle");
     var zbuf: [256]u8 = undefined;
     if (sym.len >= zbuf.len) return rt.throwBuiltin("ValueError", "symbol too long");
     @memcpy(zbuf[0..sym.len], sym);
     zbuf[sym.len] = 0;
     const zname: [:0]const u8 = zbuf[0..sym.len :0];
-    return libs[idx].?.lookup(T, zname) orelse rt.throwBuiltin("AttributeError", "FFI symbol not found");
+    return libs[idx].lib.?.lookup(T, zname) orelse rt.throwBuiltin("AttributeError", "FFI symbol not found");
 }
 
 pub fn hasSymbol(handle: i64, sym: []const u8) bool {
@@ -358,5 +399,12 @@ pub fn callPtrCStrRet(h: i64, sym: []const u8, p1: i64) KiranaError![]const u8 {
 
 pub fn deinitFfi() void {
     if (is_wasm) return;
-    for (0..max_libs) |i| close(@intCast(i));
+    lockFfi();
+    defer unlockFfi();
+    for (&libs) |*slot| {
+        if (slot.lib != null) {
+            slot.lib.?.close();
+            slot.* = .{};
+        }
+    }
 }

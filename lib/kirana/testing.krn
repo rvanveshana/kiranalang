@@ -1,71 +1,323 @@
 # kirana: language=en
-# kirana.testing — Python unittest-inspired customizable test framework.
+# kirana.testing — First-class Python unittest-inspired test framework with rich assertions,
+# lifecycle hooks, skip/subtest, per-test logs, millisecond timing, and pluggable reporters.
 
-def assert_eq(actual, expected):
-    return __kirana_assert_equal(actual, expected)
+from kirana.time import now_ms
 
-def assert_ne(actual, unexpected):
+def _fail_with(msg: str):
+    raise "AssertionError: " + msg
+
+def fail(msg: str = "explicit failure"):
+    _fail_with(msg)
+
+def assert_eq(actual, expected, msg: str = ""):
+    if actual != expected:
+        detail = msg if msg != "" else ("expected " + str(expected) + ", got " + str(actual))
+        _fail_with(detail)
+    return true
+
+def assert_ne(actual, unexpected, msg: str = ""):
     if actual == unexpected:
-        raise __kirana_exception("AssertionError")
+        detail = msg if msg != "" else ("expected value != " + str(unexpected))
+        _fail_with(detail)
     return true
 
-def assert_true(value):
+def assert_true(value, msg: str = ""):
     if not value:
-        raise __kirana_exception("AssertionError")
+        detail = msg if msg != "" else ("expected truthy value, got " + str(value))
+        _fail_with(detail)
     return true
 
-def assert_false(value):
+def assert_false(value, msg: str = ""):
     if value:
-        raise __kirana_exception("AssertionError")
+        detail = msg if msg != "" else ("expected falsy value, got " + str(value))
+        _fail_with(detail)
     return true
 
-def assert_contains(container, item):
-    if not container.contains(item):
-        raise __kirana_exception("AssertionError")
+def assert_none(value, msg: str = ""):
+    if value != none:
+        detail = msg if msg != "" else ("expected none, got " + str(value))
+        _fail_with(detail)
     return true
 
-def assert_raises(fn_body):
+def assert_not_none(value, msg: str = ""):
+    if value == none:
+        detail = msg if msg != "" else "expected non-none value"
+        _fail_with(detail)
+    return true
+
+def assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = ""):
+    diff = float(actual) - float(expected)
+    if diff < 0.0:
+        diff = 0.0 - diff
+    if diff > eps:
+        detail = msg if msg != "" else ("expected " + str(expected) + " +/- " + str(eps) + ", got " + str(actual))
+        _fail_with(detail)
+    return true
+
+def assert_contains(container, item, msg: str = ""):
+    ok = false
+    if type(container) == "str":
+        ok = container.find(str(item)) >= 0
+    else:
+        ok = container.contains(item)
+    if not ok:
+        detail = msg if msg != "" else ("expected container to contain " + str(item))
+        _fail_with(detail)
+    return true
+
+def assert_len(container, expected_len: int, msg: str = ""):
+    actual_len = container.length()
+    if actual_len != expected_len:
+        detail = msg if msg != "" else ("expected length " + str(expected_len) + ", got " + str(actual_len))
+        _fail_with(detail)
+    return true
+
+def assert_gt(actual, limit, msg: str = ""):
+    if not (actual > limit):
+        detail = msg if msg != "" else ("expected " + str(actual) + " > " + str(limit))
+        _fail_with(detail)
+    return true
+
+def assert_lt(actual, limit, msg: str = ""):
+    if not (actual < limit):
+        detail = msg if msg != "" else ("expected " + str(actual) + " < " + str(limit))
+        _fail_with(detail)
+    return true
+
+def assert_raises(fn_body, msg: str = ""):
     raised = false
     try:
         fn_body()
     except e:
         raised = true
     if not raised:
-        raise __kirana_exception("AssertionError")
+        detail = msg if msg != "" else "expected exception to be raised"
+        _fail_with(detail)
     return true
 
+def assert_raises_msg(fn_body, expected_substr: str, msg: str = ""):
+    raised = false
+    err_txt = ""
+    try:
+        fn_body()
+    except e:
+        raised = true
+        err_txt = str(e)
+    if not raised:
+        detail = msg if msg != "" else "expected exception containing '" + expected_substr + "'"
+        _fail_with(detail)
+    if err_txt.find(expected_substr) < 0:
+        detail = msg if msg != "" else ("expected error containing '" + expected_substr + "', got '" + err_txt + "'")
+        _fail_with(detail)
+    return true
+
+def _classify_err(err_txt: str) -> str:
+    if err_txt.find("AssertionError") >= 0:
+        return "failed"
+    return "error"
+
 class TestSuite:
-    def __init__(name: string):
+    def __init__(name: str, description: str = ""):
         self.name = name
+        self.description = description
         self.passed = 0
         self.failed = 0
+        self.errored = 0
+        self.skipped = 0
+        self.duration_ms = 0
+        self.cases = []
+        self._active_logs = []
+        self._before_all_hook = none
+        self._after_all_hook = none
+        self._before_all_ran = false
+        self._after_all_ran = false
         self.before_hook = none
         self.after_hook = none
+        self.quiet = false
+
+    def before_all(hook):
+        self._before_all_hook = hook
+        return self
+
+    def after_all(hook):
+        self._after_all_hook = hook
+        return self
 
     def before_each(hook):
         self.before_hook = hook
+        return self
 
     def after_each(hook):
         self.after_hook = hook
+        return self
 
-    def test(label: string, fn_case):
+    def log(msg: str):
+        self._active_logs.append(str(msg))
+        return self
+
+    def _ensure_before_all():
+        if not self._before_all_ran:
+            self._before_all_ran = true
+            if self._before_all_hook != none:
+                fn = self._before_all_hook
+                fn()
+
+    def skip(label: str, reason: str = "skipped"):
+        self.skipped = self.skipped + 1
+        self.cases.append({
+            "name": label,
+            "suite": self.name,
+            "status": "skipped",
+            "duration_ms": 0,
+            "error": reason,
+            "logs": []
+        })
+        if not self.quiet:
+            print("  SKIP " + self.name + " :: " + label + " (" + reason + ")")
+        return self
+
+    def skip_if(cond: bool, label: str, reason: str, fn_case):
+        if cond:
+            return self.skip(label, reason)
+        return self.test(label, fn_case)
+
+    def test(label: str, fn_case):
+        self._ensure_before_all()
+        self._active_logs = []
+        t0 = now_ms()
+        status = "passed"
+        err_txt = ""
         try:
             if self.before_hook != none:
                 hook = self.before_hook
                 hook()
             fn_case()
             self.passed = self.passed + 1
-            print(f"  PASS {self.name} :: {label}")
         except err:
-            self.failed = self.failed + 1
-            print(f"  FAIL {self.name} :: {label}")
+            err_txt = str(err)
+            status = _classify_err(err_txt)
+            if status == "failed":
+                self.failed = self.failed + 1
+            else:
+                self.errored = self.errored + 1
         finally:
             if self.after_hook != none:
                 after = self.after_hook
                 after()
+        dt = now_ms() - t0
+        if dt < 0:
+            dt = 0
+        self.duration_ms = self.duration_ms + dt
+        self.cases.append({
+            "name": label,
+            "suite": self.name,
+            "status": status,
+            "duration_ms": dt,
+            "error": err_txt,
+            "logs": self._active_logs
+        })
+        if not self.quiet:
+            tag = "PASS" if status == "passed" else ("FAIL" if status == "failed" else "ERR ")
+            print("  " + tag + " " + self.name + " :: " + label + " (" + str(dt) + "ms)")
+        return self
 
-    def finish():
-        print(f"Suite [{self.name}]: {self.passed} passed, {self.failed} failed")
-        if self.failed > 0:
-            raise __kirana_exception("AssertionError")
-        return self.passed
+    def subtest(label: str, params: list, fn_case):
+        i = 0
+        while i < params.length():
+            val = params[i]
+            case_lbl = label + "[" + str(i) + "=" + str(val) + "]"
+            self.test(case_lbl, lambda: fn_case(val))
+            i = i + 1
+        return self
+
+    def _run_after_all():
+        if not self._after_all_ran:
+            self._after_all_ran = true
+            if self._after_all_hook != none:
+                fn = self._after_all_hook
+                fn()
+
+    def report() -> dict:
+        self._run_after_all()
+        total = self.passed + self.failed + self.errored + self.skipped
+        return {
+            "name": self.name,
+            "description": self.description,
+            "total": total,
+            "passed": self.passed,
+            "failed": self.failed,
+            "errored": self.errored,
+            "skipped": self.skipped,
+            "duration_ms": self.duration_ms,
+            "cases": self.cases
+        }
+
+    def finish() -> int:
+        rep = self.report()
+        if not self.quiet:
+            print("Suite [" + self.name + "]: " + str(rep["passed"]) + " passed, " + str(rep["failed"]) + " failed, " + str(rep["errored"]) + " errored, " + str(rep["skipped"]) + " skipped (" + str(rep["duration_ms"]) + "ms)")
+        if rep["failed"] > 0 or rep["errored"] > 0:
+            _fail_with("Suite '" + self.name + "' had failures")
+        return rep["passed"]
+
+class TestRunner:
+    def __init__(title: str = "Kirana Test Report", description: str = "", tested_by: str = "KiranaLang"):
+        self.title = title
+        self.description = description
+        self.tested_by = tested_by
+        self.suites = []
+        self.reporters = []
+
+    def add(suite):
+        self.suites.append(suite)
+        return self
+
+    def add_reporter(reporter):
+        self.reporters.append(reporter)
+        return self
+
+    def run(raise_on_fail: bool = true) -> dict:
+        started_ms = now_ms()
+        suite_reports = []
+        tot_p = 0
+        tot_f = 0
+        tot_e = 0
+        tot_s = 0
+        tot_ms = 0
+        for s in self.suites:
+            rep = s.report()
+            suite_reports.append(rep)
+            tot_p = tot_p + rep["passed"]
+            tot_f = tot_f + rep["failed"]
+            tot_e = tot_e + rep["errored"]
+            tot_s = tot_s + rep["skipped"]
+            tot_ms = tot_ms + rep["duration_ms"]
+        finished_ms = now_ms()
+        total = tot_p + tot_f + tot_e + tot_s
+        pass_pct = (float(tot_p) * 100.0 / float(total)) if total > 0 else 100.0
+        report = {
+            "schema_version": "1.0",
+            "metadata": {
+                "title": self.title,
+                "description": self.description,
+                "tested_by": self.tested_by,
+                "started_ms": started_ms,
+                "finished_ms": finished_ms
+            },
+            "summary": {
+                "total": total,
+                "passed": tot_p,
+                "failed": tot_f,
+                "errored": tot_e,
+                "skipped": tot_s,
+                "pass_rate_pct": pass_pct,
+                "duration_ms": tot_ms
+            },
+            "suites": suite_reports
+        }
+        for r in self.reporters:
+            r.on_run_end(report)
+        if raise_on_fail and (tot_f > 0 or tot_e > 0):
+            _fail_with("TestRunner failed: " + str(tot_f) + " failed, " + str(tot_e) + " errored")
+        return report

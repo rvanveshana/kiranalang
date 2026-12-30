@@ -697,6 +697,48 @@ pub const kiranaGe = ops.kiranaGe;
 pub const kiranaEq = ops.kiranaEq;
 pub const kiranaContains = ops.kiranaContains;
 pub const kiranaSlice = ops.kiranaSlice;
+var stdout_probe_state: u8 = 0; // 0=unchecked, 1=valid, 2=detached_gui
+
+pub fn hasLiveStdout() bool {
+    if (comptime builtin.os.tag != .windows) return true;
+    const win32 = struct {
+        extern "kernel32" fn GetStdHandle(nStdHandle: u32) callconv(.winapi) ?*anyopaque;
+        extern "kernel32" fn GetFileType(hFile: ?*anyopaque) callconv(.winapi) u32;
+    };
+    const st = @atomicLoad(u8, &stdout_probe_state, .acquire);
+    if (st != 0) return st == 1;
+    const h = win32.GetStdHandle(0xFFFFFFF5); // STD_OUTPUT_HANDLE (-11)
+    const invalid: ?*anyopaque = @ptrFromInt(std.math.maxInt(usize));
+    const ok = (h != null and h != invalid and win32.GetFileType(h) != 0);
+    @atomicStore(u8, &stdout_probe_state, if (ok) 1 else 2, .release);
+    return ok;
+}
+
+pub fn writeSafeStdout(s: []const u8) void {
+    if (comptime builtin.os.tag == .freestanding) return;
+    if (s.len == 0) return;
+    if (!hasLiveStdout()) {
+        const net_rt = @import("kirana_aot_net_http_rt.zig");
+        const log_v = net_rt.envGet("KIRANA_LOG_FILE");
+        if (log_v == .str_v and log_v.str_v.len > 0) {
+            const log_p = log_v.str_v;
+            if (std.Io.Dir.cwd().openFile(kirana_io, log_p, .{ .mode = .read_write })) |f| {
+                defer f.close(kirana_io);
+                const end_pos = f.length(kirana_io) catch 0;
+                _ = f.writePositional(kirana_io, &.{s}, end_pos) catch {};
+            } else |_| {
+                std.Io.Dir.cwd().writeFile(kirana_io, .{ .sub_path = log_p, .data = s }) catch {};
+            }
+        }
+        return;
+    }
+    var stdout_file = std.Io.File.stdout();
+    var buf: [512]u8 = undefined;
+    var w = stdout_file.writer(kirana_io, &buf);
+    w.interface.writeAll(s) catch {};
+    w.interface.flush() catch {};
+}
+
 pub const kiranaIter = ops.kiranaIter;
 pub const kiranaToInt = ops.kiranaToInt;
 pub const kiranaToFloat = ops.kiranaToFloat;
