@@ -22,6 +22,7 @@ pub const Context = struct {
     finished: bool = false,
     result: Error!Value = Value.nil(),
     environ: std.process.Environ = .empty,
+    owner_id: usize = 0,
 
     pub fn run(raw: ?*anyopaque) void {
         const self: *Context = @ptrCast(@alignCast(raw.?));
@@ -101,6 +102,7 @@ pub const Context = struct {
             child.task_cancelled = &self.future.cancelled;
             child.host_io = self.pool.io();
             child.environ = self.environ;
+            child.resource_owner_id = self.owner_id;
             const values = try self.input.?.restore(child);
             defer child.allocator.free(values);
             try @import("task_execution.zig").initialize(child, &self.program.chunk, self.function_index, values[1..]);

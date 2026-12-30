@@ -116,7 +116,7 @@ pub fn spawnCallable(self: anytype, chunk: *const bytecode.Chunk, callee: Value,
     future.* = .{};
     const context = owner.create(Context) catch return error.OutOfMemory;
     errdefer owner.destroy(context);
-    context.* = .{ .program = program, .function_index = index, .input = packet, .future = future, .pool = pool, .environ = self.environ };
+    context.* = .{ .program = program, .function_index = index, .input = packet, .future = future, .pool = pool, .environ = self.environ, .owner_id = self.resourceOwnerId() };
     future.context = context;
     self.futures.items[slot] = .{ .future = future, .generation = self.task_generation };
     errdefer self.futures.items[slot].future = null;
