@@ -718,18 +718,18 @@ pub fn writeSafeStdout(s: []const u8) void {
     if (comptime builtin.os.tag == .freestanding) return;
     if (s.len == 0) return;
     if (!hasLiveStdout()) {
-        if (kirana_environ.getAlloc(allocator(), "KIRANA_LOG_FILE")) |log_p| {
-            defer allocator().free(log_p);
-            if (log_p.len > 0) {
-                if (std.Io.Dir.cwd().openFile(kirana_io, log_p, .{ .mode = .read_write })) |f| {
-                    defer f.close(kirana_io);
-                    const end_pos = f.length(kirana_io) catch 0;
-                    _ = f.writePositional(kirana_io, &.{s}, end_pos) catch {};
-                } else |_| {
-                    std.Io.Dir.cwd().writeFile(kirana_io, .{ .sub_path = log_p, .data = s }) catch {};
-                }
+        const net_rt = @import("kirana_aot_net_http_rt.zig");
+        const log_v = net_rt.envGet("KIRANA_LOG_FILE");
+        if (log_v == .str_v and log_v.str_v.len > 0) {
+            const log_p = log_v.str_v;
+            if (std.Io.Dir.cwd().openFile(kirana_io, log_p, .{ .mode = .read_write })) |f| {
+                defer f.close(kirana_io);
+                const end_pos = f.length(kirana_io) catch 0;
+                _ = f.writePositional(kirana_io, &.{s}, end_pos) catch {};
+            } else |_| {
+                std.Io.Dir.cwd().writeFile(kirana_io, .{ .sub_path = log_p, .data = s }) catch {};
             }
-        } else |_| {}
+        }
         return;
     }
     var stdout_file = std.Io.File.stdout();
