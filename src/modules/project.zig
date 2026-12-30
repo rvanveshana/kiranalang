@@ -10,6 +10,7 @@ pub const ProjectConfig = struct {
     root_dir: []u8,
     entry: ?[]u8 = null,
     bin_name: ?[]u8 = null,
+    gui_subsystem: bool = false,
     language: ?config.SourceLanguage = null,
     src_dir: []u8,
     deps_dir: []u8,
@@ -61,6 +62,7 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
 
     var bin_name: ?[]u8 = null;
     errdefer if (bin_name) |b| allocator.free(b);
+    var gui_subsystem = false;
     var lib_dirs: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         for (lib_dirs.items) |d| allocator.free(d);
@@ -71,6 +73,11 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
             const b = build_val.object;
             if (getStringField(b, "binName")) |bn| {
                 bin_name = try allocator.dupe(u8, bn);
+            }
+            if (getStringField(b, "subsystem")) |sub| {
+                if (std.mem.eql(u8, sub, "gui") or std.mem.eql(u8, sub, "windows")) {
+                    gui_subsystem = true;
+                }
             }
             if (b.get("libDirs")) |ld_val| {
                 if (ld_val == .array) {
@@ -135,6 +142,7 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
         .root_dir = owned_root,
         .entry = entry,
         .bin_name = bin_name,
+        .gui_subsystem = gui_subsystem,
         .language = language,
         .src_dir = owned_src,
         .deps_dir = owned_deps,

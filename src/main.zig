@@ -53,6 +53,8 @@ pub fn main(init: std.process.Init) !void {
     var json_report_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
+    var build_gui = false;
+    var build_debug_info = false;
     var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
     var lib_dirs: std.ArrayListUnmanaged([]const u8) = .empty;
     var host: []const u8 = "127.0.0.1";
@@ -136,6 +138,10 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--shared")) {
             build_shared = true;
+        } else if (std.mem.eql(u8, argument, "--gui") or std.mem.eql(u8, argument, "--windows")) {
+            build_gui = true;
+        } else if (std.mem.eql(u8, argument, "--debug-info")) {
+            build_debug_info = true;
         } else if (std.mem.eql(u8, argument, "--link") or std.mem.eql(u8, argument, "-l")) {
             const lib_name = args.next() orelse {
                 std.debug.print("missing library name after {s}\n", .{argument});
@@ -471,6 +477,11 @@ pub fn main(init: std.process.Init) !void {
             try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic" });
         } else {
             try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast" });
+            if (!build_debug_info) try zig_argv.append(collector.allocator(), "-fstrip");
+            const use_gui = build_gui or (if (project_cfg) |pc| pc.gui_subsystem else false);
+            if (use_gui and target_is_win) {
+                try zig_argv.appendSlice(collector.allocator(), &.{ "--subsystem", "windows" });
+            }
             if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
         }
         try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });
