@@ -159,11 +159,28 @@ fn formatCodeLine(allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)
             }
             continue;
         }
-        // Two-character operators: `->`, `==`, `!=`, `<=`, `>=`
+        // Three-character operators: `//=`, `**=`, `<<=`, `>>=`
+        if (i + 2 < end and !literal[i + 1] and !literal[i + 2]) {
+            const n1 = source[i + 1];
+            const n2 = source[i + 2];
+            const is_three = n2 == '=' and ((ch == '/' and n1 == '/') or (ch == '*' and n1 == '*') or (ch == '<' and n1 == '<') or (ch == '>' and n1 == '>'));
+            if (is_three) {
+                if (out.items.len > out_base and out.items[out.items.len - 1] != ' ' and out.items[out.items.len - 1] != '(' and out.items[out.items.len - 1] != '[') {
+                    try out.append(allocator, ' ');
+                }
+                try out.appendSlice(allocator, source[i .. i + 3]);
+                i += 3;
+                while (i < end and !literal[i] and (source[i] == ' ' or source[i] == '\t')) i += 1;
+                if (i < end) try out.append(allocator, ' ');
+                continue;
+            }
+        }
+        // Two-character operators: `->`, `??`, `:=`, `==`, `!=`, `<=`, `>=`, `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`
         if (i + 1 < end and !literal[i + 1]) {
             const next = source[i + 1];
             const is_two = (ch == '-' and next == '>') or
-                ((ch == '=' or ch == '!' or ch == '<' or ch == '>') and next == '=');
+                (ch == '?' and next == '?') or
+                ((ch == '=' or ch == '!' or ch == '<' or ch == '>' or ch == '+' or ch == '-' or ch == '*' or ch == '/' or ch == '%' or ch == '&' or ch == '|' or ch == '^' or ch == ':') and next == '=');
             if (is_two) {
                 if (out.items.len > out_base and out.items[out.items.len - 1] != ' ' and out.items[out.items.len - 1] != '(' and out.items[out.items.len - 1] != '[') {
                     try out.append(allocator, ' ');
@@ -252,4 +269,15 @@ test "formatter cleans spacing inside parens, colons, and indentation" {
     const twice = try format(std.testing.allocator, formatted);
     defer std.testing.allocator.free(twice);
     try std.testing.expectEqualStrings(formatted, twice);
+}
+
+test "formatter preserves compound assignment and multi-char operators intact" {
+    const src = "b+=1\nc-=2\nd*=3\ne/=4\nf//=5\ng%=6\nh**=2\nx<<=1\ny>>=1\nz=a??0\n";
+    const expected = "b += 1\nc -= 2\nd *= 3\ne /= 4\nf //= 5\ng %= 6\nh **= 2\nx <<= 1\ny >>= 1\nz = a ?? 0\n";
+    const formatted = try format(std.testing.allocator, src);
+    defer std.testing.allocator.free(formatted);
+    try std.testing.expectEqualStrings(expected, formatted);
+    const twice = try format(std.testing.allocator, formatted);
+    defer std.testing.allocator.free(twice);
+    try std.testing.expectEqualStrings(expected, twice);
 }

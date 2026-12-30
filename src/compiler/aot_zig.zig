@@ -324,7 +324,7 @@ const Emitter = struct {
         if (p.kind == .variadic) return "*rt.RtList";
         if (p.kind == .keyword_variadic) return "*rt.RtDict";
         if (p.annotation) |ann| {
-            if (self.class_name_map.get(ann)) |cname| return cname;
+            if (self.class_name_map.contains(ann)) return "rt.RtVal";
             if (config.resolveTypeTag(ann)) |tag| return switch (tag) {
                 .integer => "i64",
                 .float => "f64",
@@ -339,7 +339,7 @@ const Emitter = struct {
 
     pub fn inferReturnType(self: *const Emitter, f: anytype) []const u8 {
         if (f.return_type) |rt_name| {
-            if (self.class_name_map.get(rt_name)) |cname| return cname;
+            if (self.class_name_map.contains(rt_name)) return "rt.RtVal";
             if (std.mem.eql(u8, rt_name, "dict")) return "*rt.RtDict";
             if (config.resolveTypeTag(rt_name)) |tag| return switch (tag) {
                 .integer => "i64",
@@ -354,6 +354,7 @@ const Emitter = struct {
             return "rt.RtVal";
         }
         var has_return = false;
+        var all_int = true;
         var i: usize = f.body_first;
         while (i < f.body_first + f.body_count and i < self.module.statements.items.len) {
             const st = self.module.statements.items[i];
@@ -365,27 +366,85 @@ const Emitter = struct {
                 has_return = true;
                 if (st.kind.return_stmt) |val_id| {
                     const rk = self.module.expressions.items[val_id].kind;
-                    return switch (rk) {
-                        .string, .formatted_string => "[]const u8",
-                        .float => "f64",
-                        .boolean => "bool",
-                        .array, .tuple, .set => "*rt.RtList",
-                        .map => "*rt.RtDict",
-                        .lambda => "*rt.RtClosure",
-                        .wait => "rt.RtVal",
-                        .name => |nm| blk: {
-                            if (self.isReceiverIdent(nm)) break :blk self.current_class_ptr_type orelse "rt.RtVal";
-                            if (self.isClosureName(nm)) break :blk "*rt.RtClosure";
-                            if (self.escaped_vars.contains(nm)) break :blk "rt.RtVal";
-                            break :blk "i64";
+                    switch (rk) {
+                        .integer => {},
+                        .binary => |b| switch (b.op) {
+                            .add, .subtract, .multiply, .floor_div, .modulo, .bit_and, .bit_or, .bit_xor, .shl, .shr => {},
+                            else => all_int = false,
                         },
-                        else => "i64",
-                    };
+                        else => all_int = false,
+                    }
+                } else {
+                    all_int = false;
                 }
             }
             i += 1;
         }
-        return if (has_return) "i64" else "i64";
+        if (!has_return) return "rt.RtVal";
+        return if (all_int) "i64" else "rt.RtVal";
+    }
+
+    fn scanHoistVars(self: *Emitter, first: usize, count: usize, in_nested: bool, out: *std.StringHashMap(void)) AotError!void {
+        var i = first;
+        while (i < first + count and i < self.module.statements.items.len) {
+            const st = self.module.statements.items[i];
+            switch (st.kind) {
+                .function, .class_decl => {},
+                .expression => |eid| {
+                    const e = self.module.expressions.items[eid];
+                    if (e.kind == .assignment and e.kind.assignment.target == null) {
+                        const nm = e.kind.assignment.name;
+                        if (in_nested or self.escaped_vars.contains(nm)) try out.put(nm, {});
+                    }
+                },
+                .control => |ctrl| {
+                    try self.scanHoistVars(ctrl.body_first, ctrl.body_count, true, out);
+                    if (ctrl.else_count > 0) try self.scanHoistVars(ctrl.else_first, ctrl.else_count, true, out);
+                },
+                .try_stmt => |ts| {
+                    try self.scanHoistVars(ts.body_first, ts.body_count, true, out);
+                    if (ts.except_count > 0) try self.scanHoistVars(ts.except_first, ts.except_count, true, out);
+                    if (ts.except_clauses_count > 0) {
+                        for (self.module.except_clauses.items[ts.except_clauses_first .. ts.except_clauses_first + ts.except_clauses_count]) |cl| {
+                            try self.scanHoistVars(cl.first, cl.count, true, out);
+                        }
+                    }
+                    if (ts.finally_count > 0) try self.scanHoistVars(ts.finally_first, ts.finally_count, true, out);
+                },
+                .context => |ctx| {
+                    try self.scanHoistVars(ctx.body_first, ctx.body_count, true, out);
+                },
+                else => {},
+            }
+            i = nextStmt(self.module, st, i);
+        }
+    }
+
+    pub fn hoistSuiteLocals(self: *Emitter, first: usize, count: usize, depth: usize, locals: *std.StringHashMap(void)) AotError!void {
+        var found = std.StringHashMap(void).init(self.allocator);
+        defer found.deinit();
+        try self.scanHoistVars(first, count, false, &found);
+        var it = found.keyIterator();
+        while (it.next()) |kp| {
+            const nm = kp.*;
+            if (locals.contains(nm) or self.module_globals.contains(nm)) continue;
+            try locals.put(nm, {});
+            try self.indent(depth);
+            if (self.escaped_vars.contains(nm)) {
+                try self.cell_vars.put(self.allocator, nm, {});
+                try self.write("var ");
+                try self.writeIdent(nm);
+                try self.write(" = rt.RtCell.create(rt.RtVal.none); _ = &");
+                try self.writeIdent(nm);
+                try self.write(";\n");
+            } else {
+                try self.write("var ");
+                try self.writeIdent(nm);
+                try self.write(": rt.RtVal = .none; _ = &");
+                try self.writeIdent(nm);
+                try self.write(";\n");
+            }
+        }
     }
 
     pub fn isClosureName(self: *const Emitter, name: []const u8) bool {
@@ -462,6 +521,7 @@ const Emitter = struct {
         const saved_ret_t = self.current_ret_type;
         self.current_ret_type = ret_t;
         defer self.current_ret_type = saved_ret_t;
+        try self.hoistSuiteLocals(f.body_first, f.body_count, 1, &locals);
         try self.emitSuite(f.body_first, f.body_count, 1, &locals, null);
         if (!std.mem.eql(u8, ret_t, "void") and !aot_helpers.suiteEndsWithTerminator(self.module, f.body_first, f.body_count)) {
             try self.write("    return ");
@@ -532,7 +592,15 @@ const Emitter = struct {
                 try self.write("(");
                 for (nf.captures[0..nf.capture_count], 0..) |cap, ci| {
                     if (ci > 0) try self.write(", ");
-                    try self.writeIdent(cap);
+                    if (self.cell_vars.contains(cap)) {
+                        try self.writeIdent(cap);
+                    } else if (self.isReceiverIdent(cap)) {
+                        try self.write("rt.RtCell.create(tanna)");
+                    } else {
+                        try self.write("rt.RtCell.create(");
+                        try self.writeIdent(cap);
+                        try self.write(")");
+                    }
                 }
                 try self.write("); _ = &");
                 try self.writeIdent(f.name);
@@ -674,6 +742,15 @@ const Emitter = struct {
                         try self.write(".set(");
                         try aot_expr.emitExpr(AotError, self, ix.index, super_base);
                         try self.write(", ");
+                        try aot_expr.emitExpr(AotError, self, expr.kind.assignment.value, super_base);
+                        try self.write(");\n");
+                    } else if (target_expr.kind == .member) {
+                        const mem = target_expr.kind.member;
+                        try self.write("rt.kiranaSetAttr(");
+                        try aot_expr.emitExpr(AotError, self, mem.object, super_base);
+                        try self.write(", \"");
+                        try self.write(unprefix(mem.name));
+                        try self.write("\", ");
                         try aot_expr.emitExpr(AotError, self, expr.kind.assignment.value, super_base);
                         try self.write(");\n");
                     } else {

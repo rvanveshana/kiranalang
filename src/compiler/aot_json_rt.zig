@@ -53,7 +53,7 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
             }
             out.append(a, '}') catch {};
         },
-        .buf_v, .closure_v, .ptr_v => out.appendSlice(a, "null") catch {},
+        .buf_v, .closure_v, .ptr_v, .object_v => out.appendSlice(a, "null") catch {},
     }
 }
 
@@ -165,7 +165,8 @@ const JsonParser = struct {
     }
 };
 
-pub fn jsonDecode(s: []const u8) rt.KiranaError!RtVal {
+pub fn jsonDecode(s_in: anytype) rt.KiranaError!RtVal {
+    const s = rt.kiranaToStr(s_in);
     var p = JsonParser{ .src = s };
     return p.parseVal();
 }

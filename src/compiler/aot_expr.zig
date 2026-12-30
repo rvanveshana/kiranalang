@@ -77,15 +77,18 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
         .string => |raw| try aot_stdlib.emitDecodedZigString(AotError, self, raw),
         .formatted_string => |fmt| try aot_stdlib.emitFormattedStringExpr(AotError, self, expr.span.line, fmt, super_base, emitExpr),
         .name => |n| {
-            if (self.isReceiverIdent(n)) {
-                try self.write("tanna");
-            } else if (self.cell_vars.contains(n)) {
+            if (self.cell_vars.contains(n)) {
                 if (self.active_ctx_name.len > 0) {
                     try self.write(self.active_ctx_name);
                     try self.write(".");
                 }
                 try self.writeIdent(n);
                 try self.write(".value");
+            } else if (self.isReceiverIdent(n)) {
+                if (self.active_ctx_name.len > 0) {
+                    try self.write(self.active_ctx_name);
+                    try self.write(".tanna");
+                } else try self.write("tanna");
             } else if (self.ref_vars.contains(n)) {
                 try self.write(self.active_ctx_name);
                 try self.write(".");
@@ -109,18 +112,11 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                     }
                 }
             }
-            if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "super") or std.mem.endsWith(u8, obj.kind.name, ":super")) and super_base != null) {
-                try self.write("tanna._super.");
-                try self.writeIdent(m.name);
-            } else {
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(".");
-                if (obj.kind == .name) {
-                    const hops = self.inheritedFieldSuperHops(obj.kind.name, m.name);
-                    for (0..hops) |_| try self.write("_super.");
-                }
-                try self.writeIdent(m.name);
-            }
+            try self.write("rt.kiranaGetAttr(");
+            try emitExpr(AotError, self, m.object, super_base);
+            try self.write(", \"");
+            try self.write(unprefix(m.name));
+            try self.write("\")");
         },
         .unary => |u| {
             try self.write(switch (u.op) {
@@ -138,11 +134,11 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
         .ternary => |t| {
             try self.write("(if (rt.RtVal.from(");
             try emitExpr(AotError, self, t.cond, super_base);
-            try self.write(").truthy()) ");
+            try self.write(").truthy()) rt.RtVal.from(");
             try emitExpr(AotError, self, t.then_expr, super_base);
-            try self.write(" else ");
+            try self.write(") else rt.RtVal.from(");
             try emitExpr(AotError, self, t.else_expr, super_base);
-            try self.write(")");
+            try self.write("))");
         },
         .binary => |b| {
             if (b.op == .add or b.op == .subtract or b.op == .multiply) {
@@ -231,7 +227,20 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
             try self.write("(");
             for (lam.captures[0..lam.capture_count], 0..) |cap, ci| {
                 if (ci > 0) try self.write(", ");
-                try self.writeIdent(cap);
+                if (self.cell_vars.contains(cap)) {
+                    try self.writeIdent(cap);
+                } else if (self.isReceiverIdent(cap)) {
+                    try self.write("rt.RtCell.create(");
+                    if (self.active_ctx_name.len > 0) {
+                        try self.write(self.active_ctx_name);
+                        try self.write(".tanna");
+                    } else try self.write("tanna");
+                    try self.write(")");
+                } else {
+                    try self.write("rt.RtCell.create(");
+                    try self.writeIdent(cap);
+                    try self.write(")");
+                }
             }
             try self.write(")");
         },
@@ -265,110 +274,40 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
     const args = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
     if (callee.kind == .member) {
         const m = callee.kind.member;
-        if (std.mem.eql(u8, m.name, "get") and args.len == 1) {
-            try self.write("rt.kiranaDictGet(");
-            try emitExpr(AotError, self, m.object, super_base);
-            try self.write(", ");
-            try emitExpr(AotError, self, args[0], super_base);
-            try self.write(")");
+        const obj = self.module.expressions.items[m.object];
+        if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "super") or std.mem.endsWith(u8, obj.kind.name, ":super")) and super_base != null) {
+            if (std.mem.eql(u8, unprefix(m.name), "__init__")) {
+                try self.write("(try ");
+                try self.writeIdent(super_base.?);
+                try self.write("._init_on(tanna, &.{");
+            } else {
+                try self.write("(try ");
+                try self.writeIdent(super_base.?);
+                try self.write("._dispatch(tanna, \"");
+                try self.write(unprefix(m.name));
+                try self.write("\", &.{");
+            }
+            for (args, 0..) |arg, ai| {
+                if (ai > 0) try self.write(", ");
+                try self.write("rt.RtVal.from(");
+                try emitExpr(AotError, self, arg, super_base);
+                try self.write(")");
+            }
+            try self.write("}))");
             return;
         }
-        if (args.len == 0) {
-            if (std.mem.eql(u8, m.name, "strip")) {
-                try self.write("rt.kiranaStrStrip(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "upper")) {
-                try self.write("rt.kiranaStrUpper(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "lower")) {
-                try self.write("rt.kiranaStrLower(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "length") or std.mem.eql(u8, m.name, "count")) {
-                try self.write("rt.kiranaLen(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "pop")) {
-                try self.write("(try ");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(".pop())");
-                return;
-            }
-        } else if (args.len == 1) {
-            if (std.mem.eql(u8, m.name, "pop")) {
-                try self.write("(try ");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(".pop(");
-                try emitExpr(AotError, self, args[0], super_base);
-                try self.write("))");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "find")) {
-                try self.write("rt.kiranaStrFind(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(", ");
-                try emitExpr(AotError, self, args[0], super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "split")) {
-                try self.write("rt.kiranaStrSplit(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(", ");
-                try emitExpr(AotError, self, args[0], super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "join")) {
-                try self.write("rt.kiranaStrJoin(");
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(", ");
-                try emitExpr(AotError, self, args[0], super_base);
-                try self.write(")");
-                return;
-            }
-            if (std.mem.eql(u8, m.name, "union") or std.mem.eql(u8, m.name, "intersection") or std.mem.eql(u8, m.name, "difference")) {
-                try emitExpr(AotError, self, m.object, super_base);
-                try self.write(if (std.mem.eql(u8, m.name, "union")) ".unionSet(" else if (std.mem.eql(u8, m.name, "intersection")) ".intersectionSet(" else ".differenceSet(");
-                try emitExpr(AotError, self, args[0], super_base);
-                try self.write(")");
-                return;
-            }
-        } else if (args.len == 2 and std.mem.eql(u8, m.name, "replace")) {
-            try self.write("rt.kiranaStrReplace(");
-            try emitExpr(AotError, self, m.object, super_base);
-            try self.write(", ");
-            try emitExpr(AotError, self, args[0], super_base);
-            try self.write(", ");
-            try emitExpr(AotError, self, args[1], super_base);
-            try self.write(")");
-            return;
-        }
-        // Check if this is a builtin collection method (non-error-returning) vs a user class method (error-returning).
-        const builtin_rt_methods = [_][]const u8{ "append", "insert", "remove", "clear", "reverse", "sort", "length", "count", "contains", "update", "keys", "values", "items" };
-        var is_rt_builtin = false;
-        for (builtin_rt_methods) |bm| if (std.mem.eql(u8, m.name, bm)) {
-            is_rt_builtin = true;
-            break;
-        };
-        if (!is_rt_builtin) try self.write("(try ");
-        try emitExpr(AotError, self, call.callee, super_base);
-        try self.write("(");
+        try self.write("(try rt.kiranaCallMethod(");
+        try emitExpr(AotError, self, m.object, super_base);
+        try self.write(", \"");
+        try self.write(unprefix(m.name));
+        try self.write("\", &.{");
         for (args, 0..) |arg, ai| {
             if (ai > 0) try self.write(", ");
+            try self.write("rt.RtVal.from(");
             try emitExpr(AotError, self, arg, super_base);
+            try self.write(")");
         }
-        try self.write(if (is_rt_builtin) ")" else "))");
+        try self.write("}))");
         return;
     }
 
@@ -445,23 +384,16 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             return;
         }
         if (self.isClassName(n)) {
-            const cstmt = findClassInitParams(self.module, n);
             try self.write("(try ");
             try self.writeIdent(n);
-            try self.write(".init(");
+            try self.write(".init(&.{");
             for (args, 0..) |arg, ai| {
                 if (ai > 0) try self.write(", ");
-                if (cstmt) |ps| if (ai < ps.len) {
-                    try self.write("rt.coerce(");
-                    try self.write(self.paramZigType(ps[ai]));
-                    try self.write(", ");
-                    try emitExpr(AotError, self, arg, super_base);
-                    try self.write(")");
-                    continue;
-                };
+                try self.write("rt.RtVal.from(");
                 try emitExpr(AotError, self, arg, super_base);
+                try self.write(")");
             }
-            try self.write("))");
+            try self.write("}))");
             return;
         }
         // Indirect closure/decorated function calls
@@ -561,23 +493,4 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
         try self.write(")");
     }
     try self.write("}))");
-}
-
-fn findClassInitParams(module: *const ast.Module, class_name: []const u8) ?[]const ast.Parameter {
-    for (module.statements.items) |st| {
-        if (st.kind == .class_decl and std.mem.eql(u8, st.kind.class_decl.name, class_name)) {
-            const c = st.kind.class_decl;
-            var i = c.body_first;
-            while (i < c.body_first + c.body_count) : (i += 1) {
-                if (module.statements.items[i].kind == .function) {
-                    const m = module.statements.items[i].kind.function;
-                    const mn = m.method_name orelse m.name;
-                    if (std.mem.eql(u8, mn, "__init__")) {
-                        return module.parameters.items[m.params_first .. m.params_first + m.params_count];
-                    }
-                }
-            }
-        }
-    }
-    return null;
 }

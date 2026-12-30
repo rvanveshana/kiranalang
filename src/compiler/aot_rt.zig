@@ -16,7 +16,7 @@ pub fn allocator() std.mem.Allocator {
 
 // --- Deterministic Heap Tracking & Cleanup ---
 
-pub const CleanupKind = enum { list, dict, buf, cell, closure, bytes };
+pub const CleanupKind = enum { list, dict, buf, cell, closure, object, bytes };
 const TrackedEntry = struct {
     ptr: usize,
     len: usize = 0,
@@ -86,6 +86,11 @@ pub fn deinitRuntime() void {
                 const cl: *RtClosure = @ptrFromInt(entry.ptr);
                 if (cl.env_free) |free_fn| if (cl.env) |env| free_fn(env);
                 std.heap.smp_allocator.destroy(cl);
+            },
+            .object => {
+                const obj: *RtObject = @ptrFromInt(entry.ptr);
+                obj.fields.deinit(std.heap.smp_allocator);
+                std.heap.smp_allocator.destroy(obj);
             },
             .bytes => {
                 const p: [*]u8 = @ptrFromInt(entry.ptr);
@@ -231,9 +236,37 @@ pub fn kiranaFnMeta(callee: anytype) *RtDict {
     return dict;
 }
 
+pub const MethodDispatchFn = *const fn (*RtObject, []const u8, []const RtVal) KiranaError!RtVal;
+
+pub const RtObject = struct {
+    class_name: []const u8,
+    fields: std.StringHashMapUnmanaged(RtVal) = .empty,
+    dispatch: MethodDispatchFn,
+
+    pub fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
+        const obj = allocator().create(RtObject) catch @panic("OOM");
+        obj.* = .{ .class_name = class_name, .dispatch = dispatch };
+        trackObject(obj, .object);
+        return obj;
+    }
+
+    pub fn getField(self: *const RtObject, name: []const u8) RtVal {
+        return self.fields.get(name) orelse .none;
+    }
+
+    pub fn setField(self: *RtObject, name: []const u8, val: anytype) void {
+        self.fields.put(allocator(), name, RtVal.from(val)) catch @panic("OOM");
+    }
+
+    pub fn call(self: *RtObject, method: []const u8, args: []const RtVal) KiranaError!RtVal {
+        return self.dispatch(self, method, args);
+    }
+};
+
 // --- Context Manager Helpers (`with`) ---
 
 fn ContextEnterRet(comptime T: type) type {
+    if (T == *RtObject or T == RtVal) return RtVal;
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(@as(*T, undefined).__enter__());
@@ -246,6 +279,17 @@ fn ContextEnterRet(comptime T: type) type {
 
 pub fn kiranaContextEnter(mgr: anytype) KiranaError!ContextEnterRet(@TypeOf(mgr.*)) {
     const T = @TypeOf(mgr.*);
+    if (T == *RtObject) {
+        const res = mgr.*.call("__enter__", &.{}) catch return RtVal.from(mgr.*);
+        return if (res == .none) RtVal.from(mgr.*) else res;
+    }
+    if (T == RtVal) {
+        if (mgr.* == .object_v) {
+            const res = mgr.*.object_v.call("__enter__", &.{}) catch return mgr.*;
+            return if (res == .none) mgr.* else res;
+        }
+        return mgr.*;
+    }
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__enter__")) {
             const R = @TypeOf(mgr.__enter__());
@@ -273,11 +317,20 @@ pub fn coerce(comptime T: type, v: anytype) T {
     if (T == *RtList) return if (V == RtVal and v == .list_v) v.list_v else RtList.create(&.{});
     if (T == *RtDict) return if (V == RtVal and v == .dict_v) v.dict_v else RtDict.create(&.{}, &.{});
     if (T == *RtClosure) return if (V == RtVal and v == .closure_v) v.closure_v else @panic("expected callable");
+    if (T == *RtObject) return if (V == RtVal and v == .object_v) v.object_v else @panic("expected object");
     return v;
 }
 
 pub fn kiranaContextExit(mgr: anytype) void {
     const T = @TypeOf(mgr.*);
+    if (T == *RtObject) {
+        _ = mgr.*.call("__exit__", &.{}) catch {};
+        return;
+    }
+    if (T == RtVal) {
+        if (mgr.* == .object_v) _ = mgr.*.object_v.call("__exit__", &.{}) catch {};
+        return;
+    }
     if (@typeInfo(T) == .@"struct") {
         if (@hasDecl(T, "__exit__")) {
             const R = @TypeOf(mgr.__exit__());
@@ -300,6 +353,7 @@ pub const RtVal = union(enum) {
     dict_v: *RtDict,
     buf_v: *RtBuf,
     closure_v: *RtClosure,
+    object_v: *RtObject,
     ptr_v: ?*anyopaque,
 
     pub fn from(v: anytype) RtVal {
@@ -314,6 +368,7 @@ pub const RtVal = union(enum) {
         if (T == *RtDict) return .{ .dict_v = v };
         if (T == *RtBuf) return .{ .buf_v = v };
         if (T == *RtClosure) return .{ .closure_v = v };
+        if (T == *RtObject) return .{ .object_v = v };
         if (T == ?*anyopaque) return .{ .ptr_v = v };
         if (@typeInfo(T) == .pointer) {
             const child = @typeInfo(T).pointer.child;
@@ -383,6 +438,7 @@ pub const RtVal = union(enum) {
             .dict_v => |x| x == b.dict_v,
             .buf_v => |x| x == b.buf_v,
             .closure_v => |x| x == b.closure_v,
+            .object_v => |x| x == b.object_v,
             .ptr_v => |x| x == b.ptr_v,
         };
     }
@@ -432,6 +488,7 @@ pub const RtVal = union(enum) {
             .dict_v => |p| @intFromPtr(p),
             .buf_v => |p| @intFromPtr(p),
             .closure_v => |p| @intFromPtr(p),
+            .object_v => |p| @intFromPtr(p),
             .ptr_v => |p| if (p) |ptr| @intFromPtr(ptr) else 0,
         };
     }
@@ -484,7 +541,8 @@ pub const RtList = struct {
         return self.items.items[@intCast(i)];
     }
 
-    pub fn set(self: *RtList, idx: i64, v: anytype) KiranaError!void {
+    pub fn set(self: *RtList, idx_in: anytype, v: anytype) KiranaError!void {
+        const idx = RtVal.from(idx_in).asInt();
         const len: i64 = @intCast(self.items.items.len);
         const i = if (idx < 0) len + idx else idx;
         if (i < 0 or i >= len) return throwBuiltin("IndexError", "list assignment index out of range");
@@ -595,6 +653,12 @@ pub const RtDict = struct {
         const kv = self.map.fetchRemove(RtVal.from(k)) orelse return throwBuiltin("KeyError", "key not found");
         return kv.value;
     }
+    pub fn remove(self: *RtDict, k: anytype) void {
+        _ = self.map.remove(RtVal.from(k));
+    }
+    pub fn clear(self: *RtDict) void {
+        self.map.clearRetainingCapacity();
+    }
     pub fn keys(self: *const RtDict) *RtList {
         const out = RtList.create(&.{});
         var it = self.map.keyIterator();
@@ -618,105 +682,9 @@ pub const RtDict = struct {
     }
 };
 
-pub const DType = enum(u8) {
-    u8 = 0,
-    i32 = 1,
-    i64 = 2,
-    f32 = 3,
-    f64 = 4,
-
-    pub fn elemSize(self: DType) usize {
-        return switch (self) {
-            .u8 => 1,
-            .i32, .f32 => 4,
-            .i64, .f64 => 8,
-        };
-    }
-    pub fn parse(s: []const u8) DType {
-        if (std.mem.eql(u8, s, "u8")) return .u8;
-        if (std.mem.eql(u8, s, "i32")) return .i32;
-        if (std.mem.eql(u8, s, "i64")) return .i64;
-        if (std.mem.eql(u8, s, "f32")) return .f32;
-        return .f64;
-    }
-};
-
-pub const RtBuf = struct {
-    dtype: DType,
-    len: usize,
-    data: []u8,
-
-    pub fn alloc(dtype_s: []const u8, count_i: i64) *RtBuf {
-        const a = allocator();
-        const dt = DType.parse(dtype_s);
-        const cnt: usize = @intCast(@max(0, count_i));
-        const bytes = a.alloc(u8, cnt * dt.elemSize()) catch @panic("OOM");
-        @memset(bytes, 0);
-        const self = a.create(RtBuf) catch @panic("OOM");
-        self.* = .{ .dtype = dt, .len = cnt, .data = bytes };
-        trackObject(self, .buf);
-        return self;
-    }
-    pub fn fromString(s: []const u8) *RtBuf {
-        const b = alloc("u8", @intCast(s.len));
-        @memcpy(b.data, s);
-        return b;
-    }
-    pub fn toString(self: *const RtBuf) []const u8 {
-        return self.data;
-    }
-    pub fn fill(self: *RtBuf, val: anytype) void {
-        const rv = RtVal.from(val);
-        switch (self.dtype) {
-            .f64 => @memset(@as([*]align(1) f64, @ptrCast(self.data.ptr))[0..self.len], rv.asFloat()),
-            .f32 => @memset(@as([*]align(1) f32, @ptrCast(self.data.ptr))[0..self.len], @floatCast(rv.asFloat())),
-            .i64 => @memset(@as([*]align(1) i64, @ptrCast(self.data.ptr))[0..self.len], rv.asInt()),
-            .i32 => @memset(@as([*]align(1) i32, @ptrCast(self.data.ptr))[0..self.len], @intCast(rv.asInt())),
-            .u8 => @memset(self.data[0..self.len], @intCast(rv.asInt() & 0xff)),
-        }
-    }
-    pub fn dot(a: *const RtBuf, b: *const RtBuf) f64 {
-        const n = @min(a.len, b.len);
-        var acc: f64 = 0.0;
-        if (a.dtype == .f64 and b.dtype == .f64) {
-            const ap = @as([*]align(1) const f64, @ptrCast(a.data.ptr))[0..n];
-            const bp = @as([*]align(1) const f64, @ptrCast(b.data.ptr))[0..n];
-            for (ap, bp) |x, y| acc += x * y;
-        } else if (a.dtype == .f32 and b.dtype == .f32) {
-            const ap = @as([*]align(1) const f32, @ptrCast(a.data.ptr))[0..n];
-            const bp = @as([*]align(1) const f32, @ptrCast(b.data.ptr))[0..n];
-            for (ap, bp) |x, y| acc += @as(f64, x) * @as(f64, y);
-        } else if (a.dtype == .i64 and b.dtype == .i64) {
-            for (0..n) |i| acc += @floatFromInt(std.mem.readInt(i64, a.data[i * 8 ..][0..8], .little) *% std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little));
-        } else {
-            for (0..n) |i| acc += @floatFromInt(@as(i64, a.data[i]) * @as(i64, b.data[i]));
-        }
-        return acc;
-    }
-    pub fn sum(self: *const RtBuf) f64 {
-        var acc: f64 = 0.0;
-        switch (self.dtype) {
-            .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
-                acc += x;
-            },
-            .f32 => for (@as([*]align(1) const f32, @ptrCast(self.data.ptr))[0..self.len]) |x| {
-                acc += @as(f64, x);
-            },
-            .i32 => for (0..self.len) |i| {
-                acc += @floatFromInt(std.mem.readInt(i32, self.data[i * 4 ..][0..4], .little));
-            },
-            .i64 => for (0..self.len) |i| {
-                acc += @floatFromInt(std.mem.readInt(i64, self.data[i * 8 ..][0..8], .little));
-            },
-            .u8 => for (self.data[0..self.len]) |x| {
-                acc += @floatFromInt(x);
-            },
-        }
-        return acc;
-    }
-};
-
 const ops = @import("kirana_aot_ops_rt.zig");
+pub const DType = ops.DType;
+pub const RtBuf = ops.RtBuf;
 pub const jsonEncode = @import("kirana_aot_json_rt.zig").jsonEncode;
 pub const jsonDecode = @import("kirana_aot_json_rt.zig").jsonDecode;
 pub const kiranaAdd = ops.kiranaAdd;
@@ -753,6 +721,9 @@ pub const kiranaPow = ops.kiranaPow;
 pub const kiranaCoalesce = ops.kiranaCoalesce;
 pub const kiranaGet = ops.kiranaGet;
 pub const kiranaDictGet = ops.kiranaDictGet;
+pub const kiranaGetAttr = ops.kiranaGetAttr;
+pub const kiranaSetAttr = ops.kiranaSetAttr;
+pub const kiranaCallMethod = ops.kiranaCallMethod;
 pub const bufGet = ops.bufGet;
 pub const bufSet = ops.bufSet;
 pub const kiranaWriteStr = ops.kiranaWriteStr;
