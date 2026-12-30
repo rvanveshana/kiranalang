@@ -350,6 +350,35 @@ pub fn emitAllNestedFunctions(comptime AotError: type, self: anytype) AotError!v
     }
 }
 
+fn emitTryCaptureArgs(comptime AotError: type, self: anytype, captured_names: []const []const u8, outer_refs: anytype, old_ctx: []const u8) AotError!void {
+    var sep = false;
+    if (self.current_class_name != null) {
+        try self.write(".tanna = ");
+        if (old_ctx.len > 0) {
+            try self.write(old_ctx);
+            try self.write(".tanna");
+        } else try self.write("tanna");
+        sep = true;
+    }
+    for (captured_names) |cn| {
+        if (sep) try self.write(", ");
+        sep = true;
+        try self.write(".");
+        try self.writeIdent(cn);
+        try self.write(" = ");
+        if (outer_refs.contains(cn) or (self.cell_vars.contains(cn) and old_ctx.len > 0)) {
+            try self.write(old_ctx);
+            try self.write(".");
+            try self.writeIdent(cn);
+        } else if (self.cell_vars.contains(cn)) {
+            try self.writeIdent(cn);
+        } else {
+            try self.write("&");
+            try self.writeIdent(cn);
+        }
+    }
+}
+
 pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, depth: usize, locals: *std.StringHashMap(void), super_base: ?[]const u8) AotError!void {
     const tid = self.loop_counter;
     self.loop_counter += 1;
@@ -411,32 +440,7 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         try self.write("_Fin_");
         try self.write(ts);
         try self.write(".run(.{");
-        var fin_sep = false;
-        if (self.current_class_name != null) {
-            try self.write(".tanna = ");
-            if (old_ctx.len > 0) {
-                try self.write(old_ctx);
-                try self.write(".tanna");
-            } else try self.write("tanna");
-            fin_sep = true;
-        }
-        for (captured_names.items) |cn| {
-            if (fin_sep) try self.write(", ");
-            fin_sep = true;
-            try self.write(".");
-            try self.writeIdent(cn);
-            try self.write(" = ");
-            if (saved_refs.contains(cn) or (self.cell_vars.contains(cn) and old_ctx.len > 0)) {
-                try self.write(old_ctx);
-                try self.write(".");
-                try self.writeIdent(cn);
-            } else if (self.cell_vars.contains(cn)) {
-                try self.writeIdent(cn);
-            } else {
-                try self.write("&");
-                try self.writeIdent(cn);
-            }
-        }
+        try emitTryCaptureArgs(AotError, self, captured_names.items, saved_refs, old_ctx);
         try self.write("}) catch {};\n");
         try self.indent(depth + 1);
         try self.write("}\n");
@@ -494,32 +498,7 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("if (_Try_");
     try self.write(ts);
     try self.write(".run(.{");
-    var try_sep = false;
-    if (self.current_class_name != null) {
-        try self.write(".tanna = ");
-        if (old_ctx.len > 0) {
-            try self.write(old_ctx);
-            try self.write(".tanna");
-        } else try self.write("tanna");
-        try_sep = true;
-    }
-    for (captured_names.items) |cn| {
-        if (try_sep) try self.write(", ");
-        try_sep = true;
-        try self.write(".");
-        try self.writeIdent(cn);
-        try self.write(" = ");
-        if (self.ref_vars.contains(cn) or (self.cell_vars.contains(cn) and old_ctx.len > 0)) {
-            try self.write(old_ctx);
-            try self.write(".");
-            try self.writeIdent(cn);
-        } else if (self.cell_vars.contains(cn)) {
-            try self.writeIdent(cn);
-        } else {
-            try self.write("&");
-            try self.writeIdent(cn);
-        }
-    }
+    try emitTryCaptureArgs(AotError, self, captured_names.items, self.ref_vars, old_ctx);
     try self.write("})) |_try_res_");
     try self.write(ts);
     try self.write("| {\n");

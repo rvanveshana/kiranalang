@@ -592,3 +592,163 @@ pub fn kiranaSleepMs(ms: i64) i64 {
     if (!is_wasm and ms > 0) rt.kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
     return 0;
 }
+
+pub fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
+    const T = @TypeOf(obj);
+    if (T == *rt.RtObject or T == *const rt.RtObject) return obj.getField(name);
+    if (T == RtVal and obj == .object_v) return obj.object_v.getField(name);
+    return .none;
+}
+
+pub fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
+    const T = @TypeOf(obj);
+    if (T == *rt.RtObject) obj.setField(name, val) else if (T == RtVal and obj == .object_v) obj.object_v.setField(name, val);
+}
+
+pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) KiranaError!RtVal {
+    const rv = RtVal.from(recv);
+    switch (rv) {
+        .object_v => |obj| return obj.call(name, args),
+        .str_v => |s| {
+            if (std.mem.eql(u8, name, "strip")) return .{ .str_v = kiranaStrStrip(s) };
+            if (std.mem.eql(u8, name, "upper")) return .{ .str_v = kiranaStrUpper(s) };
+            if (std.mem.eql(u8, name, "lower")) return .{ .str_v = kiranaStrLower(s) };
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = kiranaLen(s) };
+            if (std.mem.eql(u8, name, "find") and args.len >= 1) return .{ .int_v = kiranaStrFind(s, kiranaToStr(args[0])) };
+            if (std.mem.eql(u8, name, "split") and args.len >= 1) return .{ .list_v = kiranaStrSplit(s, kiranaToStr(args[0])) };
+            if (std.mem.eql(u8, name, "join") and args.len >= 1) return .{ .str_v = kiranaStrJoin(s, if (args[0] == .list_v) args[0].list_v else RtList.create(&.{})) };
+            if (std.mem.eql(u8, name, "replace") and args.len >= 2) return .{ .str_v = kiranaStrReplace(s, kiranaToStr(args[0]), kiranaToStr(args[1])) };
+            if ((std.mem.eql(u8, name, "startswith") or std.mem.eql(u8, name, "starts_with")) and args.len >= 1) return .{ .bool_v = std.mem.startsWith(u8, s, kiranaToStr(args[0])) };
+            if ((std.mem.eql(u8, name, "endswith") or std.mem.eql(u8, name, "ends_with")) and args.len >= 1) return .{ .bool_v = std.mem.endsWith(u8, s, kiranaToStr(args[0])) };
+            return rt.throwBuiltin("AttributeError", name);
+        },
+        .list_v => |l| {
+            if (std.mem.eql(u8, name, "append") and args.len >= 1) { l.append(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "insert") and args.len >= 2) { l.insert(args[0].asInt(), args[1]); return .none; }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { l.remove(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "clear")) { l.clear(); return .none; }
+            if (std.mem.eql(u8, name, "pop")) return try l.pop();
+            if (std.mem.eql(u8, name, "reverse")) { l.reverse(); return .none; }
+            if (std.mem.eql(u8, name, "sort")) { l.sort(); return .none; }
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = l.length() };
+            if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = l.contains(args[0]) };
+            if (std.mem.eql(u8, name, "union") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.unionSet(args[0].list_v) };
+            if (std.mem.eql(u8, name, "intersection") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.intersectionSet(args[0].list_v) };
+            if (std.mem.eql(u8, name, "difference") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.differenceSet(args[0].list_v) };
+            return rt.throwBuiltin("AttributeError", name);
+        },
+        .dict_v => |d| {
+            if (std.mem.eql(u8, name, "get") and args.len >= 1) return if (d.contains(args[0])) d.get(args[0]) else (if (args.len >= 2) args[1] else .none);
+            if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { d.remove(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "clear")) { d.clear(); return .none; }
+            if (std.mem.eql(u8, name, "update") and args.len >= 2) { d.update(args[0], args[1]); return .none; }
+            if (std.mem.eql(u8, name, "pop") and args.len >= 1) return try d.pop(args[0]);
+            if (std.mem.eql(u8, name, "keys")) return .{ .list_v = d.keys() };
+            if (std.mem.eql(u8, name, "values")) return .{ .list_v = d.values() };
+            if (std.mem.eql(u8, name, "items")) return .{ .list_v = d.items() };
+            if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = d.length() };
+            return rt.throwBuiltin("AttributeError", name);
+        },
+        else => return rt.throwBuiltin("AttributeError", name),
+    }
+}
+
+pub const DType = enum(u8) {
+    u8 = 0,
+    i32 = 1,
+    i64 = 2,
+    f32 = 3,
+    f64 = 4,
+
+    pub fn elemSize(self: DType) usize {
+        return switch (self) {
+            .u8 => 1,
+            .i32, .f32 => 4,
+            .i64, .f64 => 8,
+        };
+    }
+    pub fn parse(s: []const u8) DType {
+        if (std.mem.eql(u8, s, "u8")) return .u8;
+        if (std.mem.eql(u8, s, "i32")) return .i32;
+        if (std.mem.eql(u8, s, "i64")) return .i64;
+        if (std.mem.eql(u8, s, "f32")) return .f32;
+        return .f64;
+    }
+};
+
+pub const RtBuf = struct {
+    dtype: DType,
+    len: usize,
+    data: []u8,
+
+    pub fn alloc(dtype_s: []const u8, count_in: anytype) *RtBuf {
+        const count_i = RtVal.from(count_in).asInt();
+        const a = rt.allocator();
+        const dt = DType.parse(dtype_s);
+        const cnt: usize = @intCast(@max(0, count_i));
+        const bytes = a.alloc(u8, cnt * dt.elemSize()) catch @panic("OOM");
+        @memset(bytes, 0);
+        const self = a.create(RtBuf) catch @panic("OOM");
+        self.* = .{ .dtype = dt, .len = cnt, .data = bytes };
+        rt.trackObject(self, .buf);
+        return self;
+    }
+    pub fn fromString(s: []const u8) *RtBuf {
+        const b = alloc("u8", @as(i64, @intCast(s.len)));
+        @memcpy(b.data, s);
+        return b;
+    }
+    pub fn toString(self: *const RtBuf) []const u8 {
+        return self.data;
+    }
+    pub fn fill(self: *RtBuf, val: anytype) void {
+        const rv = RtVal.from(val);
+        switch (self.dtype) {
+            .f64 => @memset(@as([*]align(1) f64, @ptrCast(self.data.ptr))[0..self.len], rv.asFloat()),
+            .f32 => @memset(@as([*]align(1) f32, @ptrCast(self.data.ptr))[0..self.len], @floatCast(rv.asFloat())),
+            .i64 => @memset(@as([*]align(1) i64, @ptrCast(self.data.ptr))[0..self.len], rv.asInt()),
+            .i32 => @memset(@as([*]align(1) i32, @ptrCast(self.data.ptr))[0..self.len], @intCast(rv.asInt())),
+            .u8 => @memset(self.data[0..self.len], @intCast(rv.asInt() & 0xff)),
+        }
+    }
+    pub fn dot(a: *const RtBuf, b: *const RtBuf) f64 {
+        const n = @min(a.len, b.len);
+        var acc: f64 = 0.0;
+        if (a.dtype == .f64 and b.dtype == .f64) {
+            const ap = @as([*]align(1) const f64, @ptrCast(a.data.ptr))[0..n];
+            const bp = @as([*]align(1) const f64, @ptrCast(b.data.ptr))[0..n];
+            for (ap, bp) |x, y| acc += x * y;
+        } else if (a.dtype == .f32 and b.dtype == .f32) {
+            const ap = @as([*]align(1) const f32, @ptrCast(a.data.ptr))[0..n];
+            const bp = @as([*]align(1) const f32, @ptrCast(b.data.ptr))[0..n];
+            for (ap, bp) |x, y| acc += @as(f64, x) * @as(f64, y);
+        } else if (a.dtype == .i64 and b.dtype == .i64) {
+            for (0..n) |i| acc += @floatFromInt(std.mem.readInt(i64, a.data[i * 8 ..][0..8], .little) *% std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little));
+        } else {
+            for (0..n) |i| acc += @floatFromInt(@as(i64, a.data[i]) * @as(i64, b.data[i]));
+        }
+        return acc;
+    }
+    pub fn sum(self: *const RtBuf) f64 {
+        var acc: f64 = 0.0;
+        switch (self.dtype) {
+            .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
+                acc += x;
+            },
+            .f32 => for (@as([*]align(1) const f32, @ptrCast(self.data.ptr))[0..self.len]) |x| {
+                acc += @as(f64, x);
+            },
+            .i32 => for (0..self.len) |i| {
+                acc += @floatFromInt(std.mem.readInt(i32, self.data[i * 4 ..][0..4], .little));
+            },
+            .i64 => for (0..self.len) |i| {
+                acc += @floatFromInt(std.mem.readInt(i64, self.data[i * 8 ..][0..8], .little));
+            },
+            .u8 => for (self.data[0..self.len]) |x| {
+                acc += @floatFromInt(x);
+            },
+        }
+        return acc;
+    }
+};

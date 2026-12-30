@@ -53,7 +53,7 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
             }
             out.append(a, '}') catch {};
         },
-        .buf_v, .closure_v, .ptr_v => out.appendSlice(a, "null") catch {},
+        .buf_v, .closure_v, .ptr_v, .object_v => out.appendSlice(a, "null") catch {},
     }
 }
 

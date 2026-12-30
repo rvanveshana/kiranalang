@@ -56,7 +56,8 @@ pub fn httpSessionOpen() KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many open HTTP sessions");
 }
 
-pub fn httpSessionClose(sid: i64) void {
+pub fn httpSessionClose(sid_in: anytype) void {
+    const sid = RtVal.from(sid_in).asInt();
     if (is_wasm or sid <= 0 or sid > max_sessions) return;
     const idx: usize = @intCast(sid - 1);
     lockHttp();
@@ -71,8 +72,12 @@ pub fn httpSessionClose(sid: i64) void {
     std.heap.smp_allocator.destroy(c);
 }
 
-pub fn httpSend(session_id: i64, method: []const u8, url: []const u8, body: []const u8, headers_v: anytype, timeout_ms: anytype) KiranaError!*RtDict {
+pub fn httpSend(session_id_in: anytype, method_in: anytype, url_in: anytype, body_in: anytype, headers_v: anytype, timeout_ms: anytype) KiranaError!*RtDict {
     _ = timeout_ms;
+    const session_id = RtVal.from(session_id_in).asInt();
+    const method = rt.kiranaToStr(method_in);
+    const url = rt.kiranaToStr(url_in);
+    const body = rt.kiranaToStr(body_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "HTTP unsupported on WASM");
     const http_method = parseMethod(method) orelse return rt.throwBuiltin("TypeError", "invalid HTTP method");
     const a = std.heap.smp_allocator;
@@ -150,11 +155,11 @@ pub fn httpSend(session_id: i64, method: []const u8, url: []const u8, body: []co
     return out;
 }
 
-pub fn httpGet(url: []const u8) KiranaError!*RtDict {
-    return httpSend(0, "GET", url, "", RtVal.none, 30000);
+pub fn httpGet(url: anytype) KiranaError!*RtDict {
+    return httpSend(@as(i64, 0), "GET", url, "", RtVal.none, 30000);
 }
-pub fn httpPost(url: []const u8, body: []const u8) KiranaError!*RtDict {
-    return httpSend(0, "POST", url, body, RtVal.none, 30000);
+pub fn httpPost(url: anytype, body: anytype) KiranaError!*RtDict {
+    return httpSend(@as(i64, 0), "POST", url, body, RtVal.none, 30000);
 }
 pub fn httpNoop2(_: anytype, _: anytype) RtVal {
     return .none;
@@ -190,7 +195,9 @@ fn parseAddr(host: []const u8, port: u16) ?std.Io.net.IpAddress {
     return std.Io.net.IpAddress.parseIp4(host, port) catch (std.Io.net.IpAddress.parseIp6(host, port) catch null);
 }
 
-pub fn tcpConnect(host: []const u8, port: i64) KiranaError!i64 {
+pub fn tcpConnect(host_in: anytype, port_in: anytype) KiranaError!i64 {
+    const host = rt.kiranaToStr(host_in);
+    const port = RtVal.from(port_in).asInt();
     if (is_wasm) return rt.throwBuiltin("IoError", "net unsupported on WASM");
     const p: u16 = @intCast(@max(1, @min(port, 65535)));
     const stream = if (parseAddr(host, p)) |addr|
@@ -209,7 +216,9 @@ pub fn tcpConnect(host: []const u8, port: i64) KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many TCP sockets");
 }
 
-pub fn tcpListen(host: []const u8, port: i64) KiranaError!i64 {
+pub fn tcpListen(host_in: anytype, port_in: anytype) KiranaError!i64 {
+    const host = rt.kiranaToStr(host_in);
+    const port = RtVal.from(port_in).asInt();
     if (is_wasm) return rt.throwBuiltin("IoError", "net unsupported on WASM");
     const p: u16 = @intCast(@max(0, @min(port, 65535)));
     const addr = parseAddr(host, p) orelse return rt.throwBuiltin("IoError", "invalid bind address");
@@ -226,12 +235,14 @@ pub fn tcpListen(host: []const u8, port: i64) KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many TCP listeners");
 }
 
-pub fn listenerPort(h: i64) i64 {
+pub fn listenerPort(h_in: anytype) i64 {
+    const h = RtVal.from(h_in).asInt();
     if (h <= 0 or h > max_srv) return 0;
     return @intCast(srv_slots[@intCast(h - 1)].port);
 }
 
-pub fn tcpAccept(h: i64) KiranaError!i64 {
+pub fn tcpAccept(h_in: anytype) KiranaError!i64 {
+    const h = RtVal.from(h_in).asInt();
     if (is_wasm or h <= 0 or h > max_srv) return rt.throwBuiltin("IoError", "invalid listener");
     lockNet();
     const idx: usize = @intCast(h - 1);
@@ -252,7 +263,9 @@ pub fn tcpAccept(h: i64) KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many TCP sockets");
 }
 
-pub fn tcpWrite(h: i64, data: []const u8) KiranaError!i64 {
+pub fn tcpWrite(h_in: anytype, data_in: anytype) KiranaError!i64 {
+    const h = RtVal.from(h_in).asInt();
+    const data = rt.kiranaToStr(data_in);
     if (is_wasm or h <= 0 or h > max_tcp) return rt.throwBuiltin("IoError", "invalid socket");
     const idx: usize = @intCast(h - 1);
     if (!tcp_slots[idx].in_use) return rt.throwBuiltin("IoError", "closed socket");
@@ -263,7 +276,9 @@ pub fn tcpWrite(h: i64, data: []const u8) KiranaError!i64 {
     return @intCast(data.len);
 }
 
-pub fn tcpRead(h: i64, max_bytes: i64) KiranaError![]const u8 {
+pub fn tcpRead(h_in: anytype, max_bytes_in: anytype) KiranaError![]const u8 {
+    const h = RtVal.from(h_in).asInt();
+    const max_bytes = RtVal.from(max_bytes_in).asInt();
     if (is_wasm or h <= 0 or h > max_tcp) return rt.throwBuiltin("IoError", "invalid socket");
     const idx: usize = @intCast(h - 1);
     const limit: usize = @intCast(@max(1, @min(max_bytes, 65536)));
@@ -299,7 +314,8 @@ pub fn tcpRead(h: i64, max_bytes: i64) KiranaError![]const u8 {
     return dup;
 }
 
-pub fn tcpReadLine(h: i64) KiranaError![]const u8 {
+pub fn tcpReadLine(h_in: anytype) KiranaError![]const u8 {
+    const h = RtVal.from(h_in).asInt();
     if (is_wasm or h <= 0 or h > max_tcp) return rt.throwBuiltin("IoError", "invalid socket");
     const idx: usize = @intCast(h - 1);
     const a = std.heap.smp_allocator;
@@ -356,7 +372,8 @@ pub fn tcpReadLine(h: i64) KiranaError![]const u8 {
     return owned;
 }
 
-pub fn tcpClose(h: i64) void {
+pub fn tcpClose(h_in: anytype) void {
+    const h = RtVal.from(h_in).asInt();
     if (is_wasm or h <= 0 or h > max_tcp) return;
     const idx: usize = @intCast(h - 1);
     lockNet();
@@ -370,7 +387,8 @@ pub fn tcpClose(h: i64) void {
     s.close(rt.kirana_io);
 }
 
-pub fn listenerClose(h: i64) void {
+pub fn listenerClose(h_in: anytype) void {
+    const h = RtVal.from(h_in).asInt();
     if (is_wasm or h <= 0 or h > max_srv) return;
     const idx: usize = @intCast(h - 1);
     lockNet();
@@ -384,7 +402,9 @@ pub fn listenerClose(h: i64) void {
     s.deinit(rt.kirana_io);
 }
 
-pub fn udpBind(host: []const u8, port: i64) KiranaError!i64 {
+pub fn udpBind(host_in: anytype, port_in: anytype) KiranaError!i64 {
+    const host = rt.kiranaToStr(host_in);
+    const port = RtVal.from(port_in).asInt();
     if (is_wasm) return rt.throwBuiltin("IoError", "net unsupported on WASM");
     const addr = parseAddr(host, @intCast(@max(0, @min(port, 65535)))) orelse return rt.throwBuiltin("IoError", "invalid addr");
     const sock = addr.bind(rt.kirana_io, .{ .mode = .dgram }) catch return rt.throwBuiltin("IoError", "udp bind failed");
@@ -399,19 +419,26 @@ pub fn udpBind(host: []const u8, port: i64) KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many UDP sockets");
 }
 
-pub fn udpPort(h: i64) i64 {
+pub fn udpPort(h_in: anytype) i64 {
+    const h = RtVal.from(h_in).asInt();
     if (h <= 0 or h > max_udp) return 0;
     return @intCast(udp_slots[@intCast(h - 1)].port);
 }
 
-pub fn udpSendTo(h: i64, host: []const u8, port: i64, data: []const u8) KiranaError!i64 {
+pub fn udpSendTo(h_in: anytype, host_in: anytype, port_in: anytype, data_in: anytype) KiranaError!i64 {
+    const h = RtVal.from(h_in).asInt();
+    const host = rt.kiranaToStr(host_in);
+    const port = RtVal.from(port_in).asInt();
+    const data = rt.kiranaToStr(data_in);
     if (is_wasm or h <= 0 or h > max_udp) return rt.throwBuiltin("IoError", "invalid udp");
     const dest = parseAddr(host, @intCast(@max(1, @min(port, 65535)))) orelse return rt.throwBuiltin("IoError", "invalid addr");
     udp_slots[@intCast(h - 1)].sock.send(rt.kirana_io, &dest, data) catch return rt.throwBuiltin("IoError", "udp send failed");
     return @intCast(data.len);
 }
 
-pub fn udpRecvFrom(h: i64, max_bytes: i64) KiranaError!*RtDict {
+pub fn udpRecvFrom(h_in: anytype, max_bytes_in: anytype) KiranaError!*RtDict {
+    const h = RtVal.from(h_in).asInt();
+    const max_bytes = RtVal.from(max_bytes_in).asInt();
     if (is_wasm or h <= 0 or h > max_udp) return rt.throwBuiltin("IoError", "invalid udp");
     const a = std.heap.smp_allocator;
     const lim: usize = @intCast(@max(1, @min(max_bytes, 65536)));
@@ -434,7 +461,8 @@ pub fn udpRecvFrom(h: i64, max_bytes: i64) KiranaError!*RtDict {
     return out;
 }
 
-pub fn udpClose(h: i64) void {
+pub fn udpClose(h_in: anytype) void {
+    const h = RtVal.from(h_in).asInt();
     if (is_wasm or h <= 0 or h > max_udp) return;
     const idx: usize = @intCast(h - 1);
     lockNet();
@@ -450,30 +478,39 @@ pub fn udpClose(h: i64) void {
 
 // --- Files, Math & Sys Helpers ---
 
-pub fn fileReadText(sub_path: []const u8) KiranaError![]const u8 {
+pub fn fileReadText(sub_path_in: anytype) KiranaError![]const u8 {
+    const sub_path = rt.kiranaToStr(sub_path_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     const raw = std.Io.Dir.cwd().readFileAlloc(rt.kirana_io, sub_path, std.heap.smp_allocator, .limited(8 * 1024 * 1024)) catch return rt.throwBuiltin("IoError", "read_text failed");
     rt.trackBytes(raw);
     return raw;
 }
-pub fn fileWriteText(sub_path: []const u8, content: []const u8) KiranaError!void {
+pub fn fileWriteText(sub_path_in: anytype, content_in: anytype) KiranaError!void {
+    const sub_path = rt.kiranaToStr(sub_path_in);
+    const content = rt.kiranaToStr(content_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     std.Io.Dir.cwd().writeFile(rt.kirana_io, .{ .sub_path = sub_path, .data = content }) catch return rt.throwBuiltin("IoError", "write_text failed");
 }
-pub fn fileReadBytes(sub_path: []const u8) KiranaError!*RtBuf {
+pub fn fileReadBytes(sub_path_in: anytype) KiranaError!*RtBuf {
+    const sub_path = rt.kiranaToStr(sub_path_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     const raw = std.Io.Dir.cwd().readFileAlloc(rt.kirana_io, sub_path, std.heap.smp_allocator, .limited(64 * 1024 * 1024)) catch return rt.throwBuiltin("IoError", "read_bytes failed");
     defer std.heap.smp_allocator.free(raw);
-    const b = RtBuf.alloc("u8", @intCast(raw.len));
+    const b = RtBuf.alloc("u8", @as(i64, @intCast(raw.len)));
     @memcpy(b.data, raw);
     return b;
 }
-pub fn fileWriteBytes(sub_path: []const u8, buf: *const RtBuf) KiranaError!i64 {
+pub fn fileWriteBytes(sub_path_in: anytype, buf_in: anytype) KiranaError!i64 {
+    const sub_path = rt.kiranaToStr(sub_path_in);
+    const bv = RtVal.from(buf_in);
+    if (bv != .buf_v) return rt.throwBuiltin("TypeError", "write_bytes expects Buffer");
+    const buf = bv.buf_v;
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     std.Io.Dir.cwd().writeFile(rt.kirana_io, .{ .sub_path = sub_path, .data = buf.data }) catch return rt.throwBuiltin("IoError", "write_bytes failed");
     return @intCast(buf.data.len);
 }
-pub fn fileExists(sub_path: []const u8) bool {
+pub fn fileExists(sub_path_in: anytype) bool {
+    const sub_path = rt.kiranaToStr(sub_path_in);
     if (is_wasm) return false;
     if (std.Io.Dir.cwd().statFile(rt.kirana_io, sub_path, .{})) |_| return true else |_| {}
     if (std.Io.Dir.cwd().openDir(rt.kirana_io, sub_path, .{})) |d| {
@@ -481,7 +518,8 @@ pub fn fileExists(sub_path: []const u8) bool {
         return true;
     } else |_| return false;
 }
-pub fn fileRemove(sub_path: []const u8) KiranaError!void {
+pub fn fileRemove(sub_path_in: anytype) KiranaError!void {
+    const sub_path = rt.kiranaToStr(sub_path_in);
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     std.Io.Dir.cwd().deleteFile(rt.kirana_io, sub_path) catch return rt.throwBuiltin("IoError", "remove failed");
 }
@@ -550,8 +588,8 @@ pub fn deinitNetHttp() void {
     if (is_wasm) return;
     for (saved_argv.items) |arg| std.heap.smp_allocator.free(arg);
     saved_argv.deinit(std.heap.smp_allocator);
-    for (1..max_sessions + 1) |i| httpSessionClose(@intCast(i));
-    for (1..max_tcp + 1) |i| tcpClose(@intCast(i));
-    for (1..max_srv + 1) |i| listenerClose(@intCast(i));
-    for (1..max_udp + 1) |i| udpClose(@intCast(i));
+    for (1..max_sessions + 1) |i| httpSessionClose(@as(i64, @intCast(i)));
+    for (1..max_tcp + 1) |i| tcpClose(@as(i64, @intCast(i)));
+    for (1..max_srv + 1) |i| listenerClose(@as(i64, @intCast(i)));
+    for (1..max_udp + 1) |i| udpClose(@as(i64, @intCast(i)));
 }

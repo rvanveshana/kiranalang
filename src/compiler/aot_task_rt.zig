@@ -44,7 +44,7 @@ fn cloneVal(v: RtVal) RtVal {
                 .i64 => "i64",
                 .f32 => "f32",
                 .f64 => "f64",
-            }, @intCast(b.len));
+            }, @as(i64, @intCast(b.len)));
             @memcpy(copy.data, b.data);
             break :blk .{ .buf_v = copy };
         },
