@@ -1,0 +1,74 @@
+---
+title: Project Architecture & Guidelines
+description: Non-restrictive project structure guidelines, kirana.json build manifest reference, dist/ and .kirana/ build conventions, and Django + Angular layered patterns for KiranaLang and KiranaUI applications.
+---
+
+KiranaLang is **progressive and non-restrictive by design**. You can write a single-file `.krn` script, a compact CLI utility, or a full enterprise desktop studio—the compiler never forces a rigid directory tree.
+
+These guidelines define the recommended conventions used across official templates, ecosystem libraries, and the **KiranaUI Scaffolder**.
+
+## 1. Progressive Project Tiers
+
+| Tier | Layout | Best For |
+| :--- | :--- | :--- |
+| **Tier 1 — Single File / Tool** | `app.krn` (optional `kirana.json`) | Scripts, benchmarks, quick prototypes |
+| **Tier 2 — Standard App** *(Default)* | `src/{main.krn, config/, models/, services/, stores/, components/, views/}` + `assets/`, `tests/`, `dist/` | Most desktop apps, dashboards, and media tools |
+| **Tier 3 — Feature-Sliced Suite** | `src/{core/, shared/components/, features/<domain>/...}` + `dist/` | Large multi-team desktop applications |
+
+## 2. Standard `kirana.json` Build Manifest
+
+Place `kirana.json` at your project root so `kirana run` and `kirana build` work with **zero extra CLI flags or manual environment variables**:
+
+```json
+{
+  "name": "my_studio",
+  "version": "1.0.0",
+  "entry": "src/main.krn",
+  "language": "en",
+  "paths": {
+    "src": "src",
+    "deps": ".kirana/deps",
+    "devDeps": ".kirana/dev_deps",
+    "tests": "tests",
+    "out": "dist"
+  },
+  "build": {
+    "binName": "MyStudio",
+    "libDirs": [
+      "../kiranaui/bindings/kirana",
+      "../kiranadb/bindings/kirana"
+    ]
+  }
+}
+```
+
+### Build Output & Cache Conventions
+
+- **`dist/`** (default `paths.out`): Clean compiled executables, shared libraries, and distributable bundles emitted by `kirana build`. Automatically created if missing.
+- **`.kirana/`**: Internal compiler cache, local dependencies (`.kirana/deps/`), and headless test artifacts (`.kirana/artifacts/`). Both `dist/` and `.kirana/` belong in `.gitignore`.
+- **No `zig-out/` in Kirana Apps**: `zig-out/` is strictly an internal detail of Zig-authored native extensions—Kirana applications always build cleanly into `dist/`.
+
+## 3. Recommended Layered App Architecture (Django + Angular Pattern)
+
+For KiranaUI desktop apps and full-stack tools, separate concerns cleanly with unidirectional dependencies:
+
+```text
+views/ ──▶ components/ ──▶ stores/ ──▶ services/ ──▶ models/
+```
+
+- **`src/main.krn`** — Thin bootstrap only: open resources, mount root shell, release resources cleanly on exit.
+- **`src/config/`** — Settings constants and i18n translation tables.
+- **`src/models/`** — Declarative `KiranaDB` ORM schemas. Zero UI imports.
+- **`src/services/`** — Pure async business logic (DB queries, image/RAW pipelines, AI inference, file export). Zero UI imports—100% unit-testable headless.
+- **`src/stores/`** — Reactive `Signals` state containers (`signal`, `computed`, actions, undo stack) bridging services to views.
+- **`src/components/`** — Reusable, stateless visual widgets receiving props and callbacks.
+- **`src/views/`** — Route-level screens mounted by `PageRouter`.
+- **`assets/`** — Static icons, fonts, and local ONNX weights (`assets/models/`).
+- **`tests/`** — Unit tests for services/models + headless `TestDriver` UI verification.
+
+## 4. Engineering Best Practices
+
+1. **Modular Files**: Keep individual `.krn` modules focused and readable (`<= 450` lines recommended).
+2. **Zero Hardcoded Paths**: Resolve modules via `kirana.json` (`build.libDirs`, `paths.src`) and load assets relative to the project/executable directory.
+3. **Deterministic Cleanup**: Always pair native handles (`App`, `Database`, `BlobCache`, `ImageContext`, `OnnxRuntime`) with `with` blocks or explicit `.close()` calls.
+4. **Scaffold Fast**: Use the [KiranaUI CLI Scaffolder](https://github.com/rvanveshana/kiranaui/blob/main/docs/cli-scaffolder.md) (`new` and `generate view|component|service|store|model`) to bootstrap new projects and modules while honoring any custom paths in your `kirana.json`.
