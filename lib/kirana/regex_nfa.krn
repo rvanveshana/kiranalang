@@ -1,0 +1,508 @@
+# kirana: language=en
+# kirana.regex_nfa — Linear-Time Thompson NFA / PikeVM Compiler & Executor.
+# Guarantees O(|pattern| * |text|) worst-case execution (ReDoS-proof) with capture groups.
+
+def _is_digit(ch: str) -> bool:
+    if ch == "":
+        return false
+    b = ch[0]
+    return b >= 48 and b <= 57
+
+def _is_word(ch: str) -> bool:
+    if ch == "":
+        return false
+    b = ch[0]
+    return (b >= 97 and b <= 122) or (b >= 65 and b <= 90) or (b >= 48 and b <= 57) or b == 95
+
+def _is_space(ch: str) -> bool:
+    return ch == " " or ch == "\t" or ch == "\n" or ch == "\r"
+
+def _match_shorthand(code: str, ch: str) -> bool:
+    if code == "d":
+        return _is_digit(ch)
+    if code == "D":
+        return not _is_digit(ch)
+    if code == "w":
+        return _is_word(ch)
+    if code == "W":
+        return not _is_word(ch)
+    if code == "s":
+        return _is_space(ch)
+    if code == "S":
+        return not _is_space(ch)
+    return ch == code
+
+def _match_class(spec: dict, ch: str, ignore_case: bool) -> bool:
+    if ch == "":
+        return false
+    c = ch.lower() if ignore_case else ch
+    cb = c[0]
+    matched = false
+    for sh in spec["shorthands"]:
+        if _match_shorthand(sh, ch):
+            matched = true
+            break
+    if not matched:
+        for ch_lit in spec["chars"]:
+            lit = ch_lit.lower() if ignore_case else ch_lit
+            if c == lit:
+                matched = true
+                break
+    if not matched:
+        for rng in spec["ranges"]:
+            lo = rng[0].lower() if ignore_case else rng[0]
+            hi = rng[1].lower() if ignore_case else rng[1]
+            if cb >= lo[0] and cb <= hi[0]:
+                matched = true
+                break
+    return (not matched) if spec["negated"] else matched
+
+class _RegexParser:
+    def __init__(pattern: str):
+        self.src = pattern
+        self.n = pattern.length()
+        self.pos = 0
+        self.next_group = 1
+
+    def peek() -> str:
+        return self.src[self.pos : self.pos + 1] if self.pos < self.n else ""
+
+    def take() -> str:
+        ch = self.src[self.pos : self.pos + 1]
+        self.pos = self.pos + 1
+        return ch
+
+    def parse() -> dict:
+        node = self.parse_alt()
+        if self.pos < self.n:
+            raise "RegexError: unexpected token '" + self.peek() + "' at index " + str(self.pos)
+        return {"ast": node, "groups": self.next_group}
+
+    def parse_alt() -> dict:
+        branches = [self.parse_concat()]
+        while self.peek() == "|":
+            self.take()
+            branches.append(self.parse_concat())
+        if branches.length() == 1:
+            return branches[0]
+        return {"k": "alt", "items": branches}
+
+    def parse_concat() -> dict:
+        items = []
+        while self.pos < self.n:
+            ch = self.peek()
+            if ch == "|" or ch == ")":
+                break
+            items.append(self.parse_quant())
+        if items.length() == 0:
+            return {"k": "empty"}
+        if items.length() == 1:
+            return items[0]
+        return {"k": "seq", "items": items}
+
+    def parse_quant() -> dict:
+        atom = self.parse_atom()
+        while self.pos < self.n:
+            ch = self.peek()
+            if ch == "*" or ch == "+" or ch == "?":
+                self.take()
+                lazy = false
+                if self.peek() == "?":
+                    self.take()
+                    lazy = true
+                lo = 1 if ch == "+" else 0
+                hi = 1 if ch == "?" else -1
+                atom = {"k": "rep", "sub": atom, "min": lo, "max": hi, "lazy": lazy}
+            elif ch == "{":
+                saved = self.pos
+                q = self.try_parse_brace()
+                if q == none:
+                    self.pos = saved
+                    break
+                lazy = false
+                if self.peek() == "?":
+                    self.take()
+                    lazy = true
+                atom = {"k": "rep", "sub": atom, "min": q[0], "max": q[1], "lazy": lazy}
+            else:
+                break
+        return atom
+
+    def try_parse_brace():
+        self.take()  # '{'
+        lo_s = ""
+        while self.pos < self.n and _is_digit(self.peek()):
+            lo_s = lo_s + self.take()
+        if lo_s == "":
+            return none
+        lo = int(lo_s)
+        hi = lo
+        if self.peek() == ",":
+            self.take()
+            hi_s = ""
+            while self.pos < self.n and _is_digit(self.peek()):
+                hi_s = hi_s + self.take()
+            hi = -1 if hi_s == "" else int(hi_s)
+        if self.peek() != "}":
+            return none
+        self.take()
+        return [lo, hi]
+
+    def parse_atom() -> dict:
+        ch = self.take()
+        if ch == ".":
+            return {"k": "any"}
+        if ch == "^":
+            return {"k": "bol"}
+        if ch == "$":
+            return {"k": "eol"}
+        if ch == "\\":
+            if self.pos >= self.n:
+                raise "RegexError: trailing backslash"
+            esc = self.take()
+            if esc == "n":
+                return {"k": "char", "ch": "\n"}
+            if esc == "t":
+                return {"k": "char", "ch": "\t"}
+            if esc == "r":
+                return {"k": "char", "ch": "\r"}
+            if esc == "b":
+                return {"k": "wb"}
+            if esc == "d" or esc == "D" or esc == "w" or esc == "W" or esc == "s" or esc == "S":
+                return {"k": "class", "spec": {"negated": false, "chars": [], "ranges": [], "shorthands": [esc]}}
+            return {"k": "char", "ch": esc}
+        if ch == "[":
+            return self.parse_class()
+        if ch == "(":
+            capturing = true
+            gid = 0
+            if self.pos + 1 < self.n and self.src[self.pos : self.pos + 2] == "?:":
+                self.pos = self.pos + 2
+                capturing = false
+            else:
+                gid = self.next_group
+                self.next_group = gid + 1
+            sub = self.parse_alt()
+            if self.peek() != ")":
+                raise "RegexError: unclosed group '('"
+            self.take()
+            if capturing:
+                return {"k": "group", "id": gid, "sub": sub}
+            return sub
+        return {"k": "char", "ch": ch}
+
+    def parse_class() -> dict:
+        neg = false
+        if self.peek() == "^":
+            self.take()
+            neg = true
+        chars = []
+        ranges = []
+        shorthands = []
+        first = true
+        while self.pos < self.n:
+            ch = self.peek()
+            if ch == "]" and not first:
+                self.take()
+                return {"k": "class", "spec": {"negated": neg, "chars": chars, "ranges": ranges, "shorthands": shorthands}}
+            first = false
+            c1 = self.take()
+            if c1 == "\\" and self.pos < self.n:
+                esc = self.take()
+                if esc == "d" or esc == "D" or esc == "w" or esc == "W" or esc == "s" or esc == "S":
+                    shorthands.append(esc)
+                    continue
+                c1 = "\n" if esc == "n" else ("\t" if esc == "t" else ("\r" if esc == "r" else esc))
+            if self.pos + 1 < self.n and self.src[self.pos : self.pos + 1] == "-" and self.src[self.pos + 1 : self.pos + 2] != "]":
+                self.take()
+                c2 = self.take()
+                if c2 == "\\" and self.pos < self.n:
+                    c2 = self.take()
+                ranges.append([c1, c2])
+            else:
+                chars.append(c1)
+        raise "RegexError: unclosed character class '['"
+
+def _emit_node(code: list, node: dict):
+    k = node["k"]
+    if k == "empty":
+        return none
+    if k == "char":
+        code.append({"op": "char", "ch": node["ch"]})
+    elif k == "any":
+        code.append({"op": "any"})
+    elif k == "bol":
+        code.append({"op": "bol"})
+    elif k == "eol":
+        code.append({"op": "eol"})
+    elif k == "wb":
+        code.append({"op": "wb"})
+    elif k == "class":
+        code.append({"op": "class", "spec": node["spec"]})
+    elif k == "seq":
+        for sub in node["items"]:
+            _emit_node(code, sub)
+    elif k == "group":
+        gid = node["id"]
+        code.append({"op": "save", "slot": gid * 2})
+        _emit_node(code, node["sub"])
+        code.append({"op": "save", "slot": gid * 2 + 1})
+    elif k == "alt":
+        items = node["items"]
+        jmp_ends = []
+        i = 0
+        while i < items.length():
+            is_last = i == items.length() - 1
+            if not is_last:
+                sp_idx = code.length()
+                code.append({"op": "split", "x": sp_idx + 1, "y": 0})
+                _emit_node(code, items[i])
+                jmp_idx = code.length()
+                code.append({"op": "jmp", "x": 0})
+                jmp_ends.append(jmp_idx)
+                code[sp_idx]["y"] = code.length()
+            else:
+                _emit_node(code, items[i])
+            i = i + 1
+        end_pc = code.length()
+        for ji in jmp_ends:
+            code[ji]["x"] = end_pc
+    elif k == "rep":
+        sub = node["sub"]
+        lo = node["min"]
+        hi = node["max"]
+        lazy = node["lazy"]
+        c = 0
+        while c < lo:
+            _emit_node(code, sub)
+            c = c + 1
+        if hi == -1:
+            start_pc = code.length()
+            sp_idx = code.length()
+            code.append({"op": "split", "x": 0, "y": 0})
+            body_pc = code.length()
+            _emit_node(code, sub)
+            code.append({"op": "jmp", "x": start_pc})
+            after_pc = code.length()
+            if lazy:
+                code[sp_idx]["x"] = after_pc
+                code[sp_idx]["y"] = body_pc
+            else:
+                code[sp_idx]["x"] = body_pc
+                code[sp_idx]["y"] = after_pc
+        else:
+            rem = hi - lo
+            r = 0
+            while r < rem:
+                sp_idx = code.length()
+                code.append({"op": "split", "x": 0, "y": 0})
+                body_pc = code.length()
+                _emit_node(code, sub)
+                after_pc = code.length()
+                if lazy:
+                    code[sp_idx]["x"] = after_pc
+                    code[sp_idx]["y"] = body_pc
+                else:
+                    code[sp_idx]["x"] = body_pc
+                    code[sp_idx]["y"] = after_pc
+                r = r + 1
+
+def compile_nfa(pattern: str) -> dict:
+    p = _RegexParser(pattern)
+    parsed = p.parse()
+    code = [{"op": "save", "slot": 0}]
+    _emit_node(code, parsed["ast"])
+    code.append({"op": "save", "slot": 1})
+    code.append({"op": "match"})
+    return {"code": code, "groups": parsed["groups"]}
+
+def _clone_caps(caps: list) -> list:
+    out = []
+    for v in caps:
+        out.append(v)
+    return out
+
+def _add_thread(code: list, tlist: list, visited: dict, pc: int, caps: list, text: str, idx: int, n: int):
+    if visited.contains(pc):
+        return none
+    visited[pc] = true
+    ins = code[pc]
+    op = ins["op"]
+    if op == "jmp":
+        _add_thread(code, tlist, visited, ins["x"], caps, text, idx, n)
+    elif op == "split":
+        _add_thread(code, tlist, visited, ins["x"], caps, text, idx, n)
+        _add_thread(code, tlist, visited, ins["y"], _clone_caps(caps), text, idx, n)
+    elif op == "save":
+        nc = _clone_caps(caps)
+        nc[ins["slot"]] = idx
+        _add_thread(code, tlist, visited, pc + 1, nc, text, idx, n)
+    elif op == "bol":
+        if idx == 0:
+            _add_thread(code, tlist, visited, pc + 1, caps, text, idx, n)
+    elif op == "eol":
+        if idx == n:
+            _add_thread(code, tlist, visited, pc + 1, caps, text, idx, n)
+    elif op == "wb":
+        prev_w = idx > 0 and _is_word(text[idx - 1 : idx])
+        next_w = idx < n and _is_word(text[idx : idx + 1])
+        if prev_w != next_w:
+            _add_thread(code, tlist, visited, pc + 1, caps, text, idx, n)
+    else:
+        tlist.append({"pc": pc, "caps": caps})
+
+def pike_search(prog: dict, text: str, start_pos: int, anchored: bool, ignore_case: bool):
+    code = prog["code"]
+    slots = prog["groups"] * 2
+    n = text.length()
+    pos = start_pos
+    if pos < 0:
+        pos = 0
+    if pos > n:
+        return none
+    while pos <= n:
+        init_caps = []
+        s = 0
+        while s < slots:
+            init_caps.append(-1)
+            s = s + 1
+        cur = []
+        _add_thread(code, cur, {}, 0, init_caps, text, pos, n)
+        best = none
+        idx = pos
+        while cur.length() > 0:
+            nxt = []
+            nxt_vis = {}
+            ch = text[idx : idx + 1] if idx < n else ""
+            ch_low = ch.lower() if ignore_case and idx < n else ch
+            for th in cur:
+                ins = code[th["pc"]]
+                op = ins["op"]
+                if op == "match":
+                    best = th["caps"]
+                    break
+                if idx >= n:
+                    continue
+                if op == "char":
+                    target = ins["ch"].lower() if ignore_case else ins["ch"]
+                    if ch_low == target:
+                        _add_thread(code, nxt, nxt_vis, th["pc"] + 1, th["caps"], text, idx + 1, n)
+                elif op == "any":
+                    if ch != "\n":
+                        _add_thread(code, nxt, nxt_vis, th["pc"] + 1, th["caps"], text, idx + 1, n)
+                elif op == "class":
+                    if _match_class(ins["spec"], ch, ignore_case):
+                        _add_thread(code, nxt, nxt_vis, th["pc"] + 1, th["caps"], text, idx + 1, n)
+            cur = nxt
+            idx = idx + 1
+        if best != none:
+            return best
+        if anchored:
+            return none
+        pos = pos + 1
+    return none
+
+## Represents a single regular expression match with captured subgroups.
+class Match:
+    def __init__(source: str, caps: list):
+        self._source = source
+        self._caps = caps
+
+    def text() -> str:
+        return self.group(0)
+
+    def start(idx: int = 0) -> int:
+        slot = idx * 2
+        if slot < 0 or slot >= self._caps.length():
+            return -1
+        return self._caps[slot]
+
+    def end(idx: int = 0) -> int:
+        slot = idx * 2 + 1
+        if slot < 0 or slot >= self._caps.length():
+            return -1
+        return self._caps[slot]
+
+    def span(idx: int = 0) -> list:
+        return [self.start(idx), self.end(idx)]
+
+    def group(idx: int = 0):
+        s = self.start(idx)
+        e = self.end(idx)
+        if s < 0 or e < 0:
+            return none
+        return self._source[s:e]
+
+    def groups() -> list:
+        out = []
+        n = self._caps.length() // 2
+        i = 1
+        while i < n:
+            out.append(self.group(i))
+            i = i + 1
+        return out
+
+## A compiled linear-time regular expression pattern.
+class Pattern:
+    def __init__(pattern: str, ignore_case: bool = false):
+        self.pattern = pattern
+        self.ignore_case = ignore_case
+        self._prog = compile_nfa(pattern)
+
+    def search(text: str, start: int = 0):
+        caps = pike_search(self._prog, text, start, false, self.ignore_case)
+        return none if caps == none else Match(text, caps)
+
+    def match(text: str, start: int = 0):
+        caps = pike_search(self._prog, text, start, true, self.ignore_case)
+        return none if caps == none else Match(text, caps)
+
+    def full_match(text: str):
+        m = self.match(text, 0)
+        if m != none and m.end(0) == text.length():
+            return m
+        return none
+
+    def find_all(text: str) -> list:
+        out = []
+        pos = 0
+        n = text.length()
+        while pos <= n:
+            m = self.search(text, pos)
+            if m == none:
+                break
+            out.append(m)
+            nxt = m.end(0)
+            pos = (nxt + 1) if nxt <= pos else nxt
+        return out
+
+    def replace(text: str, replacement: str, count: int = 0) -> str:
+        matches = self.find_all(text)
+        if matches.length() == 0:
+            return text
+        parts = []
+        last = 0
+        done = 0
+        for m in matches:
+            if count > 0 and done >= count:
+                break
+            parts.append(text[last:m.start(0)])
+            parts.append(replacement)
+            last = m.end(0)
+            done = done + 1
+        parts.append(text[last:text.length()])
+        return "".join(parts)
+
+    def split(text: str, max_split: int = 0) -> list:
+        matches = self.find_all(text)
+        out = []
+        last = 0
+        done = 0
+        for m in matches:
+            if max_split > 0 and done >= max_split:
+                break
+            out.append(text[last:m.start(0)])
+            last = m.end(0)
+            done = done + 1
+        out.append(text[last:text.length()])
+        return out

@@ -1,0 +1,54 @@
+# kirana: language=en
+# tests/regex_test.krn — Unit tests for kirana.regex (Thompson NFA / PikeVM).
+
+from kirana.testing import TestSuite, assert_eq, assert_none, assert_not_none
+from kirana.regex import compile, search, match, full_match, find_all, replace, split, escape
+
+def _t_basic_and_groups():
+    m = search(r"(\d{4})-(\d{2})-(\d{2})", "Date: 2026-12-30 ready")
+    assert_not_none(m)
+    assert_eq(m.text(), "2026-12-30")
+    assert_eq(m.group(1), "2026")
+    assert_eq(m.group(2), "12")
+    assert_eq(m.group(3), "30")
+    assert_eq(m.groups().length(), 3)
+
+def _t_classes_and_alternation():
+    p = compile(r"^(?:def|class)\s+([A-Za-z_]\w*)")
+    m1 = p.match("def score_photo(x):")
+    assert_not_none(m1)
+    assert_eq(m1.group(1), "score_photo")
+    m2 = p.match("class StudioStore:")
+    assert_not_none(m2)
+    assert_eq(m2.group(1), "StudioStore")
+    assert_none(p.match("  def indented():"))
+
+def _t_lazy_and_find_all():
+    ms = find_all(r"`([^`]+?)`", "Use `kirana.regex` and `kirana.path` today.")
+    assert_eq(ms.length(), 2)
+    assert_eq(ms[0].group(1), "kirana.regex")
+    assert_eq(ms[1].group(1), "kirana.path")
+
+def _t_replace_split_and_case():
+    out = replace(r"\s+", "a   b\tc\nd", "-")
+    assert_eq(out, "a-b-c-d")
+    parts = split(r"[,;]\s*", "one, two; three,four")
+    assert_eq(parts.length(), 4)
+    assert_eq(parts[2], "three")
+    assert_not_none(full_match(r"kirana", "KiRaNa", true))
+    assert_eq(escape("a.b+c?"), r"a\.b\+c\?")
+
+def _t_redos_linear_time():
+    m = search(r"(a+)+b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    assert_none(m)
+
+def main():
+    s = TestSuite("kirana.regex")
+    s.test("basic search and capture groups", _t_basic_and_groups)
+    s.test("character classes and alternation", _t_classes_and_alternation)
+    s.test("non-greedy quantifiers and find_all", _t_lazy_and_find_all)
+    s.test("replace, split, case-insensitive and escape", _t_replace_split_and_case)
+    s.test("ReDoS-proof linear-time execution", _t_redos_linear_time)
+    s.finish()
+
+main()
