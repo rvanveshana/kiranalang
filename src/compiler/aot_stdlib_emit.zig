@@ -169,14 +169,26 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
             return true;
         }
         if (std.mem.eql(u8, name, "receive") or std.mem.eql(u8, name, "try_receive")) {
-            if (std.mem.eql(u8, name, "receive")) try self.write("(try ");
-            try emitExpr(AotError, self, args[0], super_base);
-            try self.write(if (std.mem.eql(u8, name, "receive")) ".receive())" else ".tryReceive()");
+            if (std.mem.eql(u8, name, "receive")) {
+                try self.write("(try task_rt.chanRecv(");
+                try emitExpr(AotError, self, args[0], super_base);
+                try self.write("))");
+            } else {
+                try self.write("task_rt.chanTryRecv(");
+                try emitExpr(AotError, self, args[0], super_base);
+                try self.write(")");
+            }
             return true;
         }
-        if (std.mem.eql(u8, name, "shared_get") or std.mem.eql(u8, name, "shared_len")) {
+        if (std.mem.eql(u8, name, "shared_get")) {
+            try self.write("task_rt.sharedGet(");
             try emitExpr(AotError, self, args[0], super_base);
-            try self.write(if (std.mem.eql(u8, name, "shared_get")) ".get()" else ".len()");
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "shared_len")) {
+            try emitExpr(AotError, self, args[0], super_base);
+            try self.write(".len()");
             return true;
         }
         const map1 = [_]Entry{
@@ -222,16 +234,24 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
         };
     } else if (args.len == 2) {
         if (std.mem.eql(u8, name, "send")) {
-            try self.write("(try ");
+            try self.write("(try task_rt.chanSend(");
             try emitExpr(AotError, self, args[0], super_base);
-            try self.write(".send(");
+            try self.write(", ");
             try emitExpr(AotError, self, args[1], super_base);
             try self.write("))");
             return true;
         }
-        if (std.mem.eql(u8, name, "shared_set") or std.mem.eql(u8, name, "shared_add") or std.mem.eql(u8, name, "shared_get_key") or std.mem.eql(u8, name, "shared_has") or std.mem.eql(u8, name, "shared_del")) {
+        if (std.mem.eql(u8, name, "shared_set") or std.mem.eql(u8, name, "shared_add")) {
+            try self.write(if (std.mem.eql(u8, name, "shared_set")) "task_rt.sharedSet(" else "task_rt.sharedAdd(");
             try emitExpr(AotError, self, args[0], super_base);
-            const mfn = if (std.mem.eql(u8, name, "shared_set")) ".set(" else if (std.mem.eql(u8, name, "shared_add")) ".add(" else if (std.mem.eql(u8, name, "shared_get_key")) ".getKey(" else if (std.mem.eql(u8, name, "shared_has")) ".has(" else ".del(";
+            try self.write(", ");
+            try emitExpr(AotError, self, args[1], super_base);
+            try self.write(")");
+            return true;
+        }
+        if (std.mem.eql(u8, name, "shared_get_key") or std.mem.eql(u8, name, "shared_has") or std.mem.eql(u8, name, "shared_del")) {
+            try emitExpr(AotError, self, args[0], super_base);
+            const mfn = if (std.mem.eql(u8, name, "shared_get_key")) ".getKey(" else if (std.mem.eql(u8, name, "shared_has")) ".has(" else ".del(";
             try self.write(mfn);
             try emitExpr(AotError, self, args[1], super_base);
             try self.write(")");

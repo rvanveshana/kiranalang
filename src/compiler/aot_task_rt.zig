@@ -230,6 +230,24 @@ pub const RtChannel = struct {
     }
 };
 
+fn asChannel(ch_in: anytype) *RtChannel {
+    if (@TypeOf(ch_in) == *RtChannel) return ch_in;
+    const v = RtVal.from(ch_in);
+    return @ptrCast(@alignCast(v.ptr_v));
+}
+
+pub fn chanSend(ch_in: anytype, val: anytype) KiranaError!void {
+    return asChannel(ch_in).send(val);
+}
+
+pub fn chanRecv(ch_in: anytype) KiranaError!RtVal {
+    return asChannel(ch_in).receive();
+}
+
+pub fn chanTryRecv(ch_in: anytype) RtVal {
+    return asChannel(ch_in).tryReceive();
+}
+
 // --- Thread-Safe Shared Memory Primitives ---
 
 pub const RtSharedInt = struct {
@@ -253,6 +271,24 @@ pub const RtSharedInt = struct {
         return self.val.cmpxchgStrong(expected, new_val, .acq_rel, .acquire) == null;
     }
 };
+
+fn asSharedInt(s_in: anytype) *RtSharedInt {
+    if (@TypeOf(s_in) == *RtSharedInt) return s_in;
+    const v = RtVal.from(s_in);
+    return @ptrCast(@alignCast(v.ptr_v));
+}
+
+pub fn sharedGet(s_in: anytype) i64 {
+    return asSharedInt(s_in).get();
+}
+
+pub fn sharedSet(s_in: anytype, v: anytype) i64 {
+    return asSharedInt(s_in).set(RtVal.from(v).asInt());
+}
+
+pub fn sharedAdd(s_in: anytype, d: anytype) i64 {
+    return asSharedInt(s_in).add(RtVal.from(d).asInt());
+}
 
 pub const RtSharedDict = struct {
     mutex: std.Io.Mutex = .init,
