@@ -334,7 +334,7 @@ pub fn kiranaLen(v: anytype) i64 {
     const T = @TypeOf(v);
     if (T == *RtList or T == *const RtList) return v.length();
     if (T == *RtDict or T == *const RtDict) return v.length();
-    if (T == *rt.RtBuf or T == *const rt.RtBuf) return v.length();
+    if (T == *rt.RtBuf or T == *const rt.RtBuf) return @intCast(v.len);
     if (T == []const u8 or T == []u8) return @intCast(std.unicode.utf8CountCodepoints(v) catch v.len);
     if (@typeInfo(T) == .pointer and @typeInfo(@typeInfo(T).pointer.child) == .array) {
         const slice: []const u8 = v;
@@ -344,7 +344,7 @@ pub fn kiranaLen(v: anytype) i64 {
         .str_v => |s| @intCast(std.unicode.utf8CountCodepoints(s) catch s.len),
         .list_v => |l| l.length(),
         .dict_v => |d| d.length(),
-        .buf_v => |b| b.length(),
+        .buf_v => |b| @intCast(b.len),
         else => 0,
     };
     return 0;
