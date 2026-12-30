@@ -623,13 +623,31 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
             return rt.throwBuiltin("AttributeError", name);
         },
         .list_v => |l| {
-            if (std.mem.eql(u8, name, "append") and args.len >= 1) { l.append(args[0]); return .none; }
-            if (std.mem.eql(u8, name, "insert") and args.len >= 2) { l.insert(args[0].asInt(), args[1]); return .none; }
-            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { l.remove(args[0]); return .none; }
-            if (std.mem.eql(u8, name, "clear")) { l.clear(); return .none; }
+            if (std.mem.eql(u8, name, "append") and args.len >= 1) {
+                l.append(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "insert") and args.len >= 2) {
+                l.insert(args[0].asInt(), args[1]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
+                l.remove(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "clear")) {
+                l.clear();
+                return .none;
+            }
             if (std.mem.eql(u8, name, "pop")) return try l.pop();
-            if (std.mem.eql(u8, name, "reverse")) { l.reverse(); return .none; }
-            if (std.mem.eql(u8, name, "sort")) { l.sort(); return .none; }
+            if (std.mem.eql(u8, name, "reverse")) {
+                l.reverse();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "sort")) {
+                l.sort();
+                return .none;
+            }
             if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = l.length() };
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = l.contains(args[0]) };
             if (std.mem.eql(u8, name, "union") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.unionSet(args[0].list_v) };
@@ -640,9 +658,18 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
         .dict_v => |d| {
             if (std.mem.eql(u8, name, "get") and args.len >= 1) return if (d.contains(args[0])) d.get(args[0]) else (if (args.len >= 2) args[1] else .none);
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
-            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { d.remove(args[0]); return .none; }
-            if (std.mem.eql(u8, name, "clear")) { d.clear(); return .none; }
-            if (std.mem.eql(u8, name, "update") and args.len >= 2) { d.update(args[0], args[1]); return .none; }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
+                d.remove(args[0]);
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "clear")) {
+                d.clear();
+                return .none;
+            }
+            if (std.mem.eql(u8, name, "update") and args.len >= 2) {
+                d.update(args[0], args[1]);
+                return .none;
+            }
             if (std.mem.eql(u8, name, "pop") and args.len >= 1) return try d.pop(args[0]);
             if (std.mem.eql(u8, name, "keys")) return .{ .list_v = d.keys() };
             if (std.mem.eql(u8, name, "values")) return .{ .list_v = d.values() };
