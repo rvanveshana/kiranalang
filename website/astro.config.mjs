@@ -188,6 +188,7 @@ export default defineConfig({
         {
           label: 'Tooling & Ecosystem',
           items: [
+            { label: 'Official Ecosystem Libraries', slug: 'tooling/ecosystem' },
             { label: 'VS Code Extension', slug: 'tooling/vscode-extension' },
             { label: 'CLI & Debugger', slug: 'tooling/cli-and-debugger' },
             { label: 'Building Binaries, Shared Libs & FFI', slug: 'tooling/building-and-targets' },

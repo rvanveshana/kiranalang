@@ -120,7 +120,7 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
         },
         .unary => |u| {
             try self.write(switch (u.op) {
-                .negate => "(-",
+                .negate => "rt.kiranaSub(@as(i64, 0), ",
                 .not => "(!rt.RtVal.from(",
                 .bit_not => "(~rt.RtVal.from(",
             });
