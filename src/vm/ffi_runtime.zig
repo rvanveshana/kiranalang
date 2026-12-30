@@ -67,42 +67,84 @@ fn toNumF64(val: Value) Error!f64 {
     return error.TypeGuardFailed;
 }
 
+const max_ffi_libs: usize = 128;
+const FfiSlot = struct {
+    in_use: bool = false,
+    owner: usize = 0,
+    lib: NativeLib = undefined,
+};
+var ffi_slots: [max_ffi_libs]FfiSlot = @splat(.{});
+var ffi_lock: if (is_freestanding) u8 else std.atomic.Value(u32) = if (is_freestanding) 0 else std.atomic.Value(u32).init(0);
+
+fn lockLibs() void {
+    if (comptime is_freestanding) return;
+    while (ffi_lock.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+}
+fn unlockLibs() void {
+    if (comptime is_freestanding) return;
+    ffi_lock.store(0, .release);
+}
+
 pub fn open(vm: anytype, path: []const u8) Error!Value {
     if (is_freestanding) return error.IoError;
     if (path.len == 0 or path.len > 4096 or std.mem.indexOfScalar(u8, path, 0) != null) return error.IoError;
     var lib = NativeLib.open(path) catch return error.IoError;
     errdefer lib.close();
-    for (vm.ffi_libs.items, 0..) |*slot, idx| {
-        if (slot.* == null) {
-            slot.* = lib;
+    lockLibs();
+    defer unlockLibs();
+    for (&ffi_slots, 0..) |*slot, idx| {
+        if (!slot.in_use) {
+            slot.* = .{ .in_use = true, .owner = vm.resourceOwnerId(), .lib = lib };
             return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
         }
     }
-    const idx = vm.ffi_libs.items.len;
-    vm.ffi_libs.append(vm.allocator, lib) catch return error.OutOfMemory;
-    return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
+    return error.OutOfMemory;
 }
 
-pub fn close(vm: anytype, handle: Value) Error!Value {
+pub fn close(_: anytype, handle: Value) Error!Value {
     if (is_freestanding) return error.IoError;
     if (!handle.isInt()) return error.TypeGuardFailed;
     const raw = handle.asInt();
-    if (raw < 0 or raw >= @as(i64, @intCast(vm.ffi_libs.items.len))) return error.InvalidIndex;
+    if (raw < 0 or raw >= @as(i64, @intCast(max_ffi_libs))) return error.InvalidIndex;
     const idx: usize = @intCast(raw);
-    if (vm.ffi_libs.items[idx]) |*lib| {
-        lib.close();
-        vm.ffi_libs.items[idx] = null;
+    lockLibs();
+    if (!ffi_slots[idx].in_use) {
+        unlockLibs();
+        return Value.nil();
     }
+    var lib = ffi_slots[idx].lib;
+    ffi_slots[idx] = .{};
+    unlockLibs();
+    lib.close();
     return Value.nil();
 }
 
-pub fn resolveLib(vm: anytype, handle: Value) Error!*NativeLib {
+pub fn closeOwned(vm: anytype) void {
+    if (is_freestanding) return;
+    const owner = @intFromPtr(vm);
+    var to_close: [max_ffi_libs]NativeLib = undefined;
+    var count: usize = 0;
+    lockLibs();
+    for (&ffi_slots) |*slot| {
+        if (slot.in_use and slot.owner == owner) {
+            to_close[count] = slot.lib;
+            count += 1;
+            slot.* = .{};
+        }
+    }
+    unlockLibs();
+    for (to_close[0..count]) |*lib| lib.close();
+}
+
+pub fn resolveLib(_: anytype, handle: Value) Error!*NativeLib {
     if (is_freestanding) return error.IoError;
     if (!handle.isInt()) return error.TypeGuardFailed;
     const raw = handle.asInt();
-    if (raw < 0 or raw >= @as(i64, @intCast(vm.ffi_libs.items.len))) return error.InvalidIndex;
+    if (raw < 0 or raw >= @as(i64, @intCast(max_ffi_libs))) return error.InvalidIndex;
     const idx: usize = @intCast(raw);
-    return if (vm.ffi_libs.items[idx] != null) &vm.ffi_libs.items[idx].? else error.IoError;
+    lockLibs();
+    defer unlockLibs();
+    return if (ffi_slots[idx].in_use) &ffi_slots[idx].lib else error.IoError;
 }
 
 pub fn lookupSymbol(comptime FnType: type, lib: *NativeLib, symbol: []const u8) Error!FnType {

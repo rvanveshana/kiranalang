@@ -104,7 +104,6 @@ pub const Vm = struct {
     buffers: []*heap.ManagedBuffer = &.{},
     buffer_count: usize = 0,
     free_buffers: std.ArrayListUnmanaged(usize) = .empty,
-    ffi_libs: std.ArrayListUnmanaged(?ffi_runtime.NativeLib) = .empty,
     processes: std.ArrayListUnmanaged(?if (is_freestanding) *anyopaque else *@import("process_runtime.zig").ProcessHandle) = .empty,
     last_exception: Value = Value.nil(),
     trace: []TraceFrame,
@@ -178,10 +177,6 @@ pub const Vm = struct {
             self.channels.deinit(self.allocator);
             for (self.shared_ints.items) |si| si.release(std.heap.smp_allocator);
             for (self.shared_dicts.items) |sd| sd.release();
-            for (self.ffi_libs.items) |*slot| {
-                if (slot.*) |*lib| lib.close();
-                slot.* = null;
-            }
             for (self.processes.items) |*slot| {
                 if (slot.*) |proc| proc.closeAndDestroy();
                 slot.* = null;
@@ -190,6 +185,7 @@ pub const Vm = struct {
                 @import("file_runtime.zig").closeOwned(self);
                 @import("net_runtime.zig").closeOwned(self);
                 @import("http_runtime.zig").closeOwned(self);
+                ffi_runtime.closeOwned(self);
             }
             if (self.host_backend) |backend| {
                 backend.deinit();
@@ -202,7 +198,6 @@ pub const Vm = struct {
         }
         self.shared_ints.deinit(self.allocator);
         self.shared_dicts.deinit(self.allocator);
-        self.ffi_libs.deinit(self.allocator);
         self.processes.deinit(self.allocator);
         self.futures.deinit(self.allocator);
         state_helpers.deinit(self);
