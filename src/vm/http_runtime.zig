@@ -452,6 +452,47 @@ pub fn clientSend(vm: anytype, session_id: i64, method: []const u8, url: []const
     return Value.fromHandle(.dictionary, slot) catch return error.InvalidInstruction;
 }
 
+/// Streams an HTTP/HTTPS binary resource directly to a local file in chunks (constant RAM).
+pub fn downloadFile(vm: anytype, url: []const u8, dest_path: []const u8, timeout_ms: i64) Error!Value {
+    if (timeout_ms <= 0 or timeout_ms > 3_600_000) return error.TypeGuardFailed;
+    if (dest_path.len == 0 or dest_path.len > 32768 or std.mem.indexOfScalar(u8, dest_path, 0) != null) return error.IoError;
+    _ = parseHttpUrl(url) catch return error.IoError;
+    const io = try io_runtime.runtime(vm);
+    var client: std.http.Client = .{ .allocator = vm.allocator, .io = io };
+    defer client.deinit();
+    const uri = std.Uri.parse(url) catch return error.IoError;
+    var req = client.request(.GET, uri, .{ .keep_alive = false }) catch return error.IoError;
+    defer req.deinit();
+    req.sendBodiless() catch return error.IoError;
+    var redirect_buf: [8 * 1024]u8 = undefined;
+    var response = req.receiveHead(&redirect_buf) catch return error.IoError;
+    const status: u16 = @backingInt(response.head.status);
+    if (status < 200 or status >= 300) return error.IoError;
+
+    var file = std.Io.Dir.cwd().createFile(io, dest_path, .{ .read = false, .truncate = true }) catch return error.IoError;
+    defer file.close(io);
+    var fbuf: [32 * 1024]u8 = undefined;
+    var fw = file.writer(io, &fbuf);
+
+    var tbuf: [32 * 1024]u8 = undefined;
+    var dbuf: [std.compress.flate.max_window_len]u8 = undefined;
+    var decompress: std.http.Decompress = undefined;
+    const reader = switch (response.head.content_encoding) {
+        .gzip, .deflate => response.readerDecompressing(&tbuf, &decompress, &dbuf),
+        else => response.reader(&tbuf),
+    };
+    var total: i64 = 0;
+    while (true) {
+        const chunk = reader.peekGreedy(1) catch break;
+        if (chunk.len == 0) break;
+        fw.interface.writeAll(chunk) catch return error.IoError;
+        total += @intCast(chunk.len);
+        reader.toss(chunk.len);
+    }
+    fw.interface.flush() catch return error.IoError;
+    return Value.tryFromInt(total) catch error.IntegerOutOfRange;
+}
+
 fn copyResponseHeaders(allocator: std.mem.Allocator, vm: *const Vm) ![]Header {
     const out = try allocator.alloc(Header, vm.http_response_headers.items.len);
     var built: usize = 0;

@@ -97,9 +97,9 @@ def write_lines(path: str, lines) -> int:
     with open(path, "w") as f:
         return f.writelines(lines)
 
-def copy_file(src: str, dst: str):
-    content = __kirana_read_text(src)
-    return __kirana_write_text(dst, content)
+def copy_file(src: str, dst: str) -> int:
+    data = __kirana_file_read_bytes(src)
+    return __kirana_file_write_bytes(dst, data)
 
 # --- Filesystem Inspection & Manipulation ---
 

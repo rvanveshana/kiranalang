@@ -165,6 +165,9 @@ def head(url: str, **opts) -> Response:
 def options(url: str, **opts) -> Response:
     return _dispatch(0, "OPTIONS", url, none, 5000, opts)
 
+def download_file(url: str, dest_path: str, timeout: int = 120000) -> int:
+    return __kirana_http_download(url, dest_path, timeout)
+
 class HttpSession:
     def __init__(base_url: str, headers, timeout: int):
         self.handle = __kirana_http_session_open()

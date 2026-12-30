@@ -269,6 +269,17 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .ffi_call_ptr_i64_cstr_ret => return @import("ffi_pointers.zig").callPtrI64CStrRet(vm, args[0], try text(vm, args[1]), args[2], args[3]),
         .ffi_call_ptr_buf_i64 => return @import("ffi_pointers.zig").callPtrBufI64(vm, args[0], try text(vm, args[1]), args[2], args[3]),
         .ffi_call_ptr_cb => return @import("ffi_pointers.zig").callPtrCb(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
+        .ffi_call_ptr_buf2_i64 => return @import("ffi_pointers.zig").callPtrBuf2I64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
+        .ffi_call_ptr_i64_buf_i64 => return @import("ffi_pointers.zig").callPtrI64BufI64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
+        .ffi_call_ptr_i64_f64_i64 => return @import("ffi_pointers.zig").callPtrI64F64I64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4]),
+        .ffi_call_ptr_i64_f64_ret => return @import("ffi_pointers.zig").callPtrI64F64Ret(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_ptr_cstr_buf_i64 => return @import("ffi_pointers.zig").callPtrCStrBufI64(vm, args[0], try text(vm, args[1]), args[2], try text(vm, args[3]), args[4]),
+        .ffi_call_ptr_cstr_ret => return @import("ffi_pointers.zig").callPtrCStrRet(vm, args[0], try text(vm, args[1]), args[2]),
+        .http_download => {
+            if (@import("builtin").os.tag == .freestanding) return error.IoError;
+            if (!args[2].isInt()) return error.TypeGuardFailed;
+            return @import("http_runtime.zig").downloadFile(vm, try text(vm, args[0]), try text(vm, args[1]), args[2].asInt());
+        },
         .fn_meta => return fnMetaDict(vm, args[0]),
         .cpu_count => {
             if (@import("builtin").os.tag == .freestanding) return Value.fromInt(1);

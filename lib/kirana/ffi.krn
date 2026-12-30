@@ -98,6 +98,24 @@ def call_ptr_buf_i64(lib: int, symbol: string, p1: int, buf) -> int:
 def call_ptr_cb(lib: int, symbol: string, p1: int, cb_ptr: int, user_id: int) -> int:
     return __kirana_ffi_call_ptr_cb(lib, symbol, p1, cb_ptr, user_id)
 
+def call_ptr_buf2_i64(lib: int, symbol: string, p1: int, in_buf, out_buf) -> int:
+    return __kirana_ffi_call_ptr_buf2_i64(lib, symbol, p1, in_buf, out_buf)
+
+def call_ptr_i64_buf_i64(lib: int, symbol: string, p1: int, a: int, buf) -> int:
+    return __kirana_ffi_call_ptr_i64_buf_i64(lib, symbol, p1, a, buf)
+
+def call_ptr_i64_f64_i64(lib: int, symbol: string, p1: int, a: int, val: float) -> int:
+    return __kirana_ffi_call_ptr_i64_f64_i64(lib, symbol, p1, a, val)
+
+def call_ptr_i64_f64_ret(lib: int, symbol: string, p1: int, a: int) -> float:
+    return __kirana_ffi_call_ptr_i64_f64_ret(lib, symbol, p1, a)
+
+def call_ptr_cstr_buf_i64(lib: int, symbol: string, p1: int, text: string, buf) -> int:
+    return __kirana_ffi_call_ptr_cstr_buf_i64(lib, symbol, p1, text, buf)
+
+def call_ptr_cstr_ret(lib: int, symbol: string, p1: int) -> str:
+    return __kirana_ffi_call_ptr_cstr_ret(lib, symbol, p1)
+
 class CallbackRegistry:
     def __init__():
         self.handlers = {}
