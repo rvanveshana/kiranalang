@@ -120,12 +120,20 @@ class CallbackRegistry:
     def __init__():
         self.handlers = {}
         self.next_id = 1
+        self.error_handler = none
+
+    def set_error_handler(handler):
+        self.error_handler = handler
 
     def register(handler) -> int:
         cid = self.next_id
         self.next_id = self.next_id + 1
         self.handlers[cid] = handler
         return cid
+
+    def unregister(cid: int):
+        if self.handlers.contains(cid):
+            self.handlers.remove(cid)
 
     def dispatch_all() -> int:
         count = 0
@@ -136,6 +144,13 @@ class CallbackRegistry:
             cid = ev[0]
             if self.handlers.contains(cid):
                 cb = self.handlers.get(cid)
-                cb(ev[1], ev[2])
+                try:
+                    cb(ev[1], ev[2])
+                except err:
+                    if self.error_handler != none:
+                        try:
+                            self.error_handler(str(err))
+                        except:
+                            pass
                 count = count + 1
         return count

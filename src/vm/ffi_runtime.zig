@@ -67,11 +67,17 @@ fn toNumF64(val: Value) Error!f64 {
     return error.TypeGuardFailed;
 }
 
-const max_ffi_libs: usize = 128;
+const max_ffi_libs: usize = 256;
 const FfiSlot = struct {
     in_use: bool = false,
     owner: usize = 0,
+    refs: u32 = 0,
+    path_len: u16 = 0,
+    path_buf: [512]u8 = undefined,
     lib: NativeLib = undefined,
+    fn matches(self: *const FfiSlot, owner: usize, p: []const u8) bool {
+        return self.in_use and self.owner == owner and self.path_len == p.len and std.mem.eql(u8, self.path_buf[0..self.path_len], p);
+    }
 };
 var ffi_slots: [max_ffi_libs]FfiSlot = @splat(.{});
 var ffi_lock: if (is_freestanding) u8 else std.atomic.Value(u32) = if (is_freestanding) 0 else std.atomic.Value(u32).init(0);
@@ -88,13 +94,38 @@ fn unlockLibs() void {
 pub fn open(vm: anytype, path: []const u8) Error!Value {
     if (is_freestanding) return error.IoError;
     if (path.len == 0 or path.len > 4096 or std.mem.indexOfScalar(u8, path, 0) != null) return error.IoError;
+    const owner = vm.resourceOwnerId();
+    if (path.len <= 512) {
+        lockLibs();
+        for (&ffi_slots, 0..) |*slot, idx| {
+            if (slot.matches(owner, path)) {
+                slot.refs +|= 1;
+                unlockLibs();
+                return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
+            }
+        }
+        unlockLibs();
+    }
     var lib = NativeLib.open(path) catch return error.IoError;
     errdefer lib.close();
     lockLibs();
     defer unlockLibs();
+    if (path.len <= 512) {
+        for (&ffi_slots, 0..) |*slot, idx| {
+            if (slot.matches(owner, path)) {
+                slot.refs +|= 1;
+                lib.close();
+                return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
+            }
+        }
+    }
     for (&ffi_slots, 0..) |*slot, idx| {
         if (!slot.in_use) {
-            slot.* = .{ .in_use = true, .owner = vm.resourceOwnerId(), .lib = lib };
+            slot.* = .{ .in_use = true, .owner = owner, .refs = 1, .lib = lib };
+            if (path.len <= 512) {
+                @memcpy(slot.path_buf[0..path.len], path);
+                slot.path_len = @intCast(path.len);
+            }
             return Value.tryFromInt(@intCast(idx)) catch return error.IntegerOutOfRange;
         }
     }
@@ -111,6 +142,11 @@ pub fn close(_: anytype, handle: Value) Error!Value {
     if (!ffi_slots[idx].in_use) {
         unlockLibs();
         return error.InvalidIndex;
+    }
+    if (ffi_slots[idx].refs > 1) {
+        ffi_slots[idx].refs -= 1;
+        unlockLibs();
+        return Value.nil();
     }
     var lib = ffi_slots[idx].lib;
     ffi_slots[idx] = .{};
