@@ -1,0 +1,50 @@
+# kirana: language=en
+# kirana.path — Cross-platform Path, Directory & Environment helpers (VM + Native AOT safe).
+
+def exists(path: str) -> bool:
+    return __kirana_file_exists(path)
+
+def is_file(path: str) -> bool:
+    return __kirana_file_is_file(path)
+
+def is_dir(path: str) -> bool:
+    return __kirana_file_is_dir(path)
+
+def mkdir(path: str):
+    return __kirana_file_mkdir(path)
+
+def list_dir(path: str) -> list[str]:
+    return __kirana_file_listdir(path)
+
+def path_join(left: str, right: str) -> str:
+    return __kirana_path_join(left, right)
+
+def basename(path: str) -> str:
+    return __kirana_basename(path)
+
+def dirname(path: str) -> str:
+    return __kirana_dirname(path)
+
+def extension(path: str) -> str:
+    base = __kirana_basename(path)
+    idx = base.find(".")
+    if idx <= 0:
+        return ""
+    pos = idx
+    while true:
+        rest = base[pos + 1 : base.length()]
+        next_dot = rest.find(".")
+        if next_dot < 0:
+            break
+        pos = pos + 1 + next_dot
+    return base[pos : base.length()]
+
+def stem(path: str) -> str:
+    base = __kirana_basename(path)
+    ext = extension(base)
+    if ext.length() == 0:
+        return base
+    return base[0 : base.length() - ext.length()]
+
+def env_get(name: str):
+    return __kirana_env(name)
