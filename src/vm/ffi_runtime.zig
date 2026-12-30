@@ -110,7 +110,7 @@ pub fn close(_: anytype, handle: Value) Error!Value {
     lockLibs();
     if (!ffi_slots[idx].in_use) {
         unlockLibs();
-        return Value.nil();
+        return error.InvalidIndex;
     }
     var lib = ffi_slots[idx].lib;
     ffi_slots[idx] = .{};
