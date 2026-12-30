@@ -134,7 +134,17 @@ fn SliceReturn(comptime T: type) type {
     return T;
 }
 
-pub fn kiranaSlice(obj: anytype, start: ?i64, end: ?i64) SliceReturn(@TypeOf(obj)) {
+fn toOptI64(v: anytype) ?i64 {
+    const T = @TypeOf(v);
+    if (T == @TypeOf(null)) return null;
+    if (T == ?i64) return v;
+    if (T == RtVal) return if (v == .none) null else v.asInt();
+    return @intCast(v);
+}
+
+pub fn kiranaSlice(obj: anytype, start_in: anytype, end_in: anytype) SliceReturn(@TypeOf(obj)) {
+    const start = toOptI64(start_in);
+    const end = toOptI64(end_in);
     const T = @TypeOf(obj);
     if (T == *RtList or T == *const RtList) return obj.slice(start, end);
     if (T == RtVal) return switch (obj) {
