@@ -167,7 +167,7 @@ pub fn discover(allocator: std.mem.Allocator, io: std.Io, start_path: ?[]const u
             return parseManifest(allocator, current, text) catch null;
         } else |_| {}
 
-        const parent = std.fs.path.dirname(current) orelse break;
+        const parent = std.fs.path.dirname(current) orelse (if (!std.mem.eql(u8, current, ".")) "." else break);
         if (std.mem.eql(u8, parent, current)) break;
         const next = allocator.dupe(u8, parent) catch break;
         allocator.free(current);
