@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /latest/
+Disallow: /v*/
+Sitemap: https://rvanveshana.github.io/kiranalang/api/sitemap.xml

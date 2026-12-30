@@ -1,6 +1,0 @@
-User-agent: *
-Allow: /
-Allow: /kiranalang/llms.txt
-Disallow: /kiranalang/dev/
-
-Sitemap: https://rvanveshana.github.io/kiranalang/sitemap-index.xml
