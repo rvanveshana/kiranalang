@@ -736,10 +736,14 @@ pub const RtBuf = struct {
         @memcpy(b.data, s);
         return b;
     }
-    pub fn toString(self: *const RtBuf) []const u8 {
-        return self.data;
+    fn unwrap(v: anytype) *RtBuf {
+        return if (@TypeOf(v) == *RtBuf) v else if (@TypeOf(v) == *const RtBuf) @constCast(v) else v.buf_v;
     }
-    pub fn fill(self: *RtBuf, val: anytype) void {
+    pub fn toString(v: anytype) []const u8 {
+        return unwrap(v).data;
+    }
+    pub fn fill(v: anytype, val: anytype) void {
+        const self = unwrap(v);
         const rv = RtVal.from(val);
         switch (self.dtype) {
             .f64 => @memset(@as([*]align(1) f64, @ptrCast(self.data.ptr))[0..self.len], rv.asFloat()),
@@ -749,7 +753,9 @@ pub const RtBuf = struct {
             .u8 => @memset(self.data[0..self.len], @intCast(rv.asInt() & 0xff)),
         }
     }
-    pub fn dot(a: *const RtBuf, b: *const RtBuf) f64 {
+    pub fn dot(a_in: anytype, b_in: anytype) f64 {
+        const a = unwrap(a_in);
+        const b = unwrap(b_in);
         const n = @min(a.len, b.len);
         var acc: f64 = 0.0;
         if (a.dtype == .f64 and b.dtype == .f64) {
@@ -767,7 +773,8 @@ pub const RtBuf = struct {
         }
         return acc;
     }
-    pub fn sum(self: *const RtBuf) f64 {
+    pub fn sum(v: anytype) f64 {
+        const self = unwrap(v);
         var acc: f64 = 0.0;
         switch (self.dtype) {
             .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
