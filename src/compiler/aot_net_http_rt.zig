@@ -161,6 +161,44 @@ pub fn httpGet(url: anytype) KiranaError!*RtDict {
 pub fn httpPost(url: anytype, body: anytype) KiranaError!*RtDict {
     return httpSend(@as(i64, 0), "POST", url, body, RtVal.none, 30000);
 }
+pub fn httpDownload(url_in: anytype, dest_in: anytype, timeout_ms: anytype) KiranaError!i64 {
+    _ = timeout_ms;
+    const url = rt.kiranaToStr(url_in);
+    const dest = rt.kiranaToStr(dest_in);
+    if (is_wasm) return rt.throwBuiltin("IoError", "HTTP unsupported on WASM");
+    const a = std.heap.smp_allocator;
+    var client: std.http.Client = .{ .allocator = a, .io = rt.kirana_io };
+    defer client.deinit();
+    const uri = std.Uri.parse(url) catch return rt.throwBuiltin("IoError", "invalid URL");
+    var req = client.request(.GET, uri, .{ .keep_alive = false }) catch return rt.throwBuiltin("IoError", "HTTP request failed");
+    defer req.deinit();
+    req.sendBodiless() catch return rt.throwBuiltin("IoError", "HTTP send failed");
+    var rbuf: [8192]u8 = undefined;
+    var response = req.receiveHead(&rbuf) catch return rt.throwBuiltin("IoError", "HTTP head failed");
+    const status: u16 = @backingInt(response.head.status);
+    if (status < 200 or status >= 300) return rt.throwBuiltin("IoError", "HTTP download non-2xx");
+    var file = std.Io.Dir.cwd().createFile(rt.kirana_io, dest, .{ .read = false, .truncate = true }) catch return rt.throwBuiltin("IoError", "createFile failed");
+    defer file.close(rt.kirana_io);
+    var fbuf: [32 * 1024]u8 = undefined;
+    var fw = file.writer(rt.kirana_io, &fbuf);
+    var tbuf: [32 * 1024]u8 = undefined;
+    var dbuf: [std.compress.flate.max_window_len]u8 = undefined;
+    var dec: std.http.Decompress = undefined;
+    const reader = switch (response.head.content_encoding) {
+        .gzip, .deflate => response.readerDecompressing(&tbuf, &dec, &dbuf),
+        else => response.reader(&tbuf),
+    };
+    var total: i64 = 0;
+    while (true) {
+        const chunk = reader.peekGreedy(1) catch break;
+        if (chunk.len == 0) break;
+        fw.interface.writeAll(chunk) catch return rt.throwBuiltin("IoError", "download write failed");
+        total += @intCast(chunk.len);
+        reader.toss(chunk.len);
+    }
+    fw.interface.flush() catch return rt.throwBuiltin("IoError", "download flush failed");
+    return total;
+}
 pub fn httpNoop2(_: anytype, _: anytype) RtVal {
     return .none;
 }
@@ -523,6 +561,96 @@ pub fn fileRemove(sub_path_in: anytype) KiranaError!void {
     if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
     std.Io.Dir.cwd().deleteFile(rt.kirana_io, sub_path) catch return rt.throwBuiltin("IoError", "remove failed");
 }
+pub fn fileIsFile(sub_path_in: anytype) bool {
+    const p = rt.kiranaToStr(sub_path_in);
+    if (is_wasm) return false;
+    const st = std.Io.Dir.cwd().statFile(rt.kirana_io, p, .{}) catch return false;
+    return st.kind == .file;
+}
+pub fn fileIsDir(sub_path_in: anytype) bool {
+    const p = rt.kiranaToStr(sub_path_in);
+    if (is_wasm) return false;
+    if (std.Io.Dir.cwd().openDir(rt.kirana_io, p, .{})) |d| {
+        d.close(rt.kirana_io);
+        return true;
+    } else |_| return false;
+}
+pub fn fileSize(sub_path_in: anytype) KiranaError!i64 {
+    const p = rt.kiranaToStr(sub_path_in);
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    const st = std.Io.Dir.cwd().statFile(rt.kirana_io, p, .{}) catch return rt.throwBuiltin("IoError", "file_size failed");
+    return @intCast(st.size);
+}
+pub fn fileRename(src_in: anytype, dst_in: anytype) KiranaError!void {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    std.Io.Dir.cwd().rename(rt.kiranaToStr(src_in), std.Io.Dir.cwd(), rt.kiranaToStr(dst_in), rt.kirana_io) catch return rt.throwBuiltin("IoError", "rename failed");
+}
+pub fn fileMkdir(sub_path_in: anytype) KiranaError!void {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    std.Io.Dir.cwd().createDirPath(rt.kirana_io, rt.kiranaToStr(sub_path_in)) catch return rt.throwBuiltin("IoError", "mkdir failed");
+}
+pub fn fileRmdir(sub_path_in: anytype) KiranaError!void {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    std.Io.Dir.cwd().deleteDir(rt.kirana_io, rt.kiranaToStr(sub_path_in)) catch return rt.throwBuiltin("IoError", "rmdir failed");
+}
+pub fn fileListDir(sub_path_in: anytype) KiranaError!*RtList {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    var dir = std.Io.Dir.cwd().openDir(rt.kirana_io, rt.kiranaToStr(sub_path_in), .{ .iterate = true }) catch return rt.throwBuiltin("IoError", "listdir failed");
+    defer dir.close(rt.kirana_io);
+    const out = RtList.create(&.{});
+    var it = dir.iterate();
+    while (it.next(rt.kirana_io) catch return rt.throwBuiltin("IoError", "listdir iter failed")) |entry| {
+        const dup = std.heap.smp_allocator.dupe(u8, entry.name) catch return rt.throwBuiltin("MemoryError", "OOM");
+        rt.trackBytes(dup);
+        out.append(@as([]const u8, dup));
+    }
+    return out;
+}
+pub fn fileCwd() KiranaError![]const u8 {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    const res = std.Io.Dir.cwd().realPathFileAlloc(rt.kirana_io, ".", std.heap.smp_allocator) catch return rt.throwBuiltin("IoError", "cwd failed");
+    rt.trackBytes(res);
+    return res;
+}
+pub fn fileAbsPath(sub_path_in: anytype) KiranaError![]const u8 {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    const res = std.Io.Dir.cwd().realPathFileAlloc(rt.kirana_io, rt.kiranaToStr(sub_path_in), std.heap.smp_allocator) catch return rt.throwBuiltin("IoError", "abs_path failed");
+    rt.trackBytes(res);
+    return res;
+}
+pub fn fileStat(sub_path_in: anytype) KiranaError!*RtDict {
+    if (is_wasm) return rt.throwBuiltin("IoError", "files unsupported on WASM");
+    const p = rt.kiranaToStr(sub_path_in);
+    var is_f = false;
+    var is_d = false;
+    var sz: i64 = 0;
+    if (std.Io.Dir.cwd().statFile(rt.kirana_io, p, .{})) |st| {
+        is_f = st.kind == .file;
+        is_d = st.kind == .directory;
+        sz = @intCast(st.size);
+    } else |_| {
+        if (std.Io.Dir.cwd().openDir(rt.kirana_io, p, .{})) |d| {
+            d.close(rt.kirana_io);
+            is_d = true;
+        } else |_| return rt.throwBuiltin("IoError", "stat failed");
+    }
+    const out = RtDict.create(&.{}, &.{});
+    out.update("size", sz);
+    out.update("is_file", is_f);
+    out.update("is_dir", is_d);
+    return out;
+}
+pub fn pathJoin(left_in: anytype, right_in: anytype) []const u8 {
+    const joined = std.fs.path.join(std.heap.smp_allocator, &.{ rt.kiranaToStr(left_in), rt.kiranaToStr(right_in) }) catch return "";
+    rt.trackBytes(joined);
+    return joined;
+}
+pub fn pathBasename(p_in: anytype) []const u8 {
+    return std.fs.path.basename(rt.kiranaToStr(p_in));
+}
+pub fn pathDirname(p_in: anytype) []const u8 {
+    return std.fs.path.dirname(rt.kiranaToStr(p_in)) orelse ".";
+}
 
 pub fn mathSqrt(x: anytype) f64 {
     return @sqrt(RtVal.from(x).asFloat());
@@ -568,8 +696,10 @@ pub fn sysArch() []const u8 {
 }
 
 var saved_argv: std.ArrayListUnmanaged([]u8) = .empty;
-pub fn initArgs(args_raw: anytype) void {
+var saved_environ: ?std.process.Environ = null;
+pub fn initArgs(args_raw: anytype, env_raw: anytype) void {
     if (is_wasm) return;
+    saved_environ = env_raw;
     var it = std.process.Args.Iterator.initAllocator(args_raw, std.heap.smp_allocator) catch return;
     defer it.deinit();
     _ = it.next(); // skip executable name to match VM script_args
@@ -577,6 +707,13 @@ pub fn initArgs(args_raw: anytype) void {
         const dup = std.heap.smp_allocator.dupe(u8, arg) catch continue;
         saved_argv.append(std.heap.smp_allocator, dup) catch std.heap.smp_allocator.free(dup);
     }
+}
+pub fn envGet(name_in: anytype) RtVal {
+    if (is_wasm) return .none;
+    const env = saved_environ orelse return .none;
+    const val = env.getAlloc(std.heap.smp_allocator, rt.kiranaToStr(name_in)) catch return .none;
+    rt.trackBytes(val);
+    return RtVal.from(@as([]const u8, val));
 }
 pub fn sysArgv() *rt.RtList {
     const out = rt.RtList.create(&.{});

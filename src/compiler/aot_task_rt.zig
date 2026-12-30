@@ -110,7 +110,15 @@ pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!
     return fut;
 }
 
-pub fn waitFuture(fut: *RtFuture) KiranaError!RtVal {
+fn asFuture(v: anytype) *RtFuture {
+    const T = @TypeOf(v);
+    if (T == *RtFuture) return v;
+    const p = rt.RtVal.from(v).asPtr() orelse @panic("expected async future");
+    return @ptrCast(@alignCast(p));
+}
+
+pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
+    const fut = asFuture(fut_in);
     fut.mutex.lockUncancelable(rt.kirana_io);
     while (!fut.done_flag.load(.acquire)) {
         fut.cond.waitUncancelable(rt.kirana_io, &fut.mutex);
@@ -128,7 +136,9 @@ pub fn waitFuture(fut: *RtFuture) KiranaError!RtVal {
     return res;
 }
 
-pub fn waitFor(fut: *RtFuture, timeout_ms: i64) KiranaError!RtVal {
+pub fn waitFor(fut_in: anytype, timeout_ms_in: anytype) KiranaError!RtVal {
+    const fut = asFuture(fut_in);
+    const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
     const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
     const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
     fut.mutex.lockUncancelable(rt.kirana_io);
@@ -146,14 +156,14 @@ pub fn waitFor(fut: *RtFuture, timeout_ms: i64) KiranaError!RtVal {
     return waitFuture(fut);
 }
 
-pub fn taskDone(fut: *RtFuture) bool {
-    return fut.done_flag.load(.acquire);
+pub fn taskDone(fut_in: anytype) bool {
+    return asFuture(fut_in).done_flag.load(.acquire);
 }
-pub fn taskCancel(fut: *RtFuture) void {
-    fut.cancelled.store(true, .release);
+pub fn taskCancel(fut_in: anytype) void {
+    asFuture(fut_in).cancelled.store(true, .release);
 }
-pub fn taskRelease(fut: *RtFuture) void {
-    _ = fut;
+pub fn taskRelease(fut_in: anytype) void {
+    _ = fut_in;
 }
 
 // --- Bounded Thread-Safe Channel ---

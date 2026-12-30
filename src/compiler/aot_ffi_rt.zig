@@ -324,6 +324,37 @@ pub fn callPtrCb(h: i64, sym: []const u8, p1: i64, cb_ptr: i64, user_id: i64) Ki
     const f = try lookupFn(*const fn (?*anyopaque, ?*const anyopaque, i64) callconv(.c) i64, h, sym);
     return f(try loadPtr(p1), try loadPtr(cb_ptr), user_id);
 }
+pub fn callPtrBuf2I64(h: i64, sym: []const u8, p1: i64, b1_in: anytype, b2_in: anytype) KiranaError!i64 {
+    const b1 = try extractBuf(b1_in);
+    const b2 = try extractBuf(b2_in);
+    const f = try lookupFn(*const fn (?*anyopaque, ?[*]u8, usize, ?[*]u8, usize) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), if (b1.data.len == 0) null else b1.data.ptr, b1.data.len, if (b2.data.len == 0) null else b2.data.ptr, b2.data.len);
+}
+pub fn callPtrI64BufI64(h: i64, sym: []const u8, p1: i64, a: i64, b_in: anytype) KiranaError!i64 {
+    const b = try extractBuf(b_in);
+    const f = try lookupFn(*const fn (?*anyopaque, i64, ?[*]u8, usize) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, if (b.data.len == 0) null else b.data.ptr, b.data.len);
+}
+pub fn callPtrI64F64I64(h: i64, sym: []const u8, p1: i64, a: i64, val: anytype) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64, f64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, rt.RtVal.from(val).asFloat());
+}
+pub fn callPtrI64F64Ret(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError!f64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) f64, h, sym);
+    return f(try loadPtr(p1), a);
+}
+pub fn callPtrCStrBufI64(h: i64, sym: []const u8, p1: i64, s_in: anytype, b_in: anytype) KiranaError!i64 {
+    const s = rt.kiranaToStr(s_in);
+    const b = try extractBuf(b_in);
+    const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8, ?[*]u8, usize) callconv(.c) i64, h, sym);
+    const z = try allocZ(s);
+    defer std.heap.smp_allocator.free(z);
+    return f(try loadPtr(p1), z.ptr, if (b.data.len == 0) null else b.data.ptr, b.data.len);
+}
+pub fn callPtrCStrRet(h: i64, sym: []const u8, p1: i64) KiranaError![]const u8 {
+    const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8, h, sym);
+    return dupeOwnedCstr(f(try loadPtr(p1)));
+}
 
 pub fn deinitFfi() void {
     if (is_wasm) return;

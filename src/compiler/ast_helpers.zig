@@ -84,58 +84,44 @@ pub fn collectFunctionStatements(allocator: std.mem.Allocator, module: *const as
     };
 }
 
-/// Fixed-capacity set of names visible from a lexical scope, used to tell a
+/// Dynamic set of names visible from a lexical scope, used to tell a
 /// genuinely new local variable apart from an intended capture of an
 /// enclosing variable when both are merely "assigned, then read" locally.
 const NameSet = struct {
-    items: [512][]const u8 = undefined,
-    count: usize = 0,
+    items: std.ArrayListUnmanaged([]const u8) = .empty,
+
+    fn deinit(self: *NameSet, allocator: std.mem.Allocator) void {
+        self.items.deinit(allocator);
+    }
 
     fn contains(self: *const NameSet, name: []const u8) bool {
-        for (self.items[0..self.count]) |existing| if (std.mem.eql(u8, existing, name)) return true;
+        for (self.items.items) |existing| if (std.mem.eql(u8, existing, name)) return true;
         return false;
     }
 
-    fn add(self: *NameSet, name: []const u8) void {
-        if (self.contains(name) or self.count >= self.items.len) return;
-        self.items[self.count] = name;
-        self.count += 1;
+    fn add(self: *NameSet, allocator: std.mem.Allocator, name: []const u8) void {
+        if (self.contains(name)) return;
+        self.items.append(allocator, name) catch {};
     }
 
-    fn addAll(self: *NameSet, other: *const NameSet) void {
-        for (other.items[0..other.count]) |name| self.add(name);
+    fn addAll(self: *NameSet, allocator: std.mem.Allocator, other: *const NameSet) void {
+        for (other.items.items) |name| self.add(allocator, name);
     }
 
-    fn addParameters(self: *NameSet, parameters: []const ast.Parameter) void {
-        for (parameters) |parameter| self.add(parameter.name);
+    fn addParameters(self: *NameSet, allocator: std.mem.Allocator, parameters: []const ast.Parameter) void {
+        for (parameters) |parameter| self.add(allocator, parameter.name);
     }
 };
 
-/// Collect names directly declared in a statement range (simple assignment
-/// targets, loop targets, except and context bindings), without descending
-/// into nested function or class scopes, which introduce their own scope.
-///
-/// This parser appends a function/class body to the flat statement list
-/// *before* appending the function/class statement itself, so a nested
-/// scope's body physically precedes its own declaring statement. Nested
-/// ranges are therefore identified in a first pass and skipped in the main
-/// scan, rather than reactively jumped over when the declaring statement is
-/// reached (which is already past the end of the range).
-fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, out: *NameSet) void {
-    var skip_ranges: [512][2]usize = undefined;
-    var skip_count: usize = 0;
+fn collectDeclaredNames(allocator: std.mem.Allocator, module: *const ast.Module, first: usize, count: usize, out: *NameSet) void {
+    var skip_ranges: std.ArrayListUnmanaged([2]usize) = .empty;
+    defer skip_ranges.deinit(allocator);
     {
         var index = first;
         while (index < first + count and index < module.statements.items.len) : (index += 1) {
             switch (module.statements.items[index].kind) {
-                .function => |nested| if (skip_count < skip_ranges.len) {
-                    skip_ranges[skip_count] = .{ nested.body_first, nested.body_first + nested.body_count };
-                    skip_count += 1;
-                },
-                .class_decl => |nested| if (skip_count < skip_ranges.len) {
-                    skip_ranges[skip_count] = .{ nested.body_first, nested.body_first + nested.body_count };
-                    skip_count += 1;
-                },
+                .function => |nested| skip_ranges.append(allocator, .{ nested.body_first, nested.body_first + nested.body_count }) catch {},
+                .class_decl => |nested| skip_ranges.append(allocator, .{ nested.body_first, nested.body_first + nested.body_count }) catch {},
                 else => {},
             }
         }
@@ -144,7 +130,7 @@ fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, o
     var index = first;
     while (index < first + count and index < module.statements.items.len) : (index += 1) {
         var skip_to: ?usize = null;
-        for (skip_ranges[0..skip_count]) |range| if (index >= range[0] and index < range[1]) {
+        for (skip_ranges.items) |range| if (index >= range[0] and index < range[1]) {
             skip_to = range[1];
             break;
         };
@@ -157,32 +143,32 @@ fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, o
             .expression => |expression_id| {
                 if (@as(usize, expression_id) < module.expressions.items.len) {
                     switch (module.expressions.items[expression_id].kind) {
-                        .assignment => |assignment| if (assignment.target == null) out.add(assignment.name),
+                        .assignment => |assignment| if (assignment.target == null) out.add(allocator, assignment.name),
                         else => {},
                     }
                 }
             },
             .control => |control| {
-                if (control.target) |target| out.add(target);
-                collectDeclaredNames(module, control.body_first, control.body_count, out);
-                if (control.else_count != 0) collectDeclaredNames(module, control.else_first, control.else_count, out);
+                if (control.target) |target| out.add(allocator, target);
+                collectDeclaredNames(allocator, module, control.body_first, control.body_count, out);
+                if (control.else_count != 0) collectDeclaredNames(allocator, module, control.else_first, control.else_count, out);
             },
             .try_stmt => |try_stmt| {
-                if (try_stmt.except_binding) |binding| out.add(binding);
-                collectDeclaredNames(module, try_stmt.body_first, try_stmt.body_count, out);
+                if (try_stmt.except_binding) |binding| out.add(allocator, binding);
+                collectDeclaredNames(allocator, module, try_stmt.body_first, try_stmt.body_count, out);
                 if (try_stmt.except_clauses_count > 0) {
                     for (module.except_clauses.items[try_stmt.except_clauses_first .. try_stmt.except_clauses_first + try_stmt.except_clauses_count]) |cl| {
-                        if (cl.binding) |b| out.add(b);
-                        if (cl.count != 0) collectDeclaredNames(module, cl.first, cl.count, out);
+                        if (cl.binding) |b| out.add(allocator, b);
+                        if (cl.count != 0) collectDeclaredNames(allocator, module, cl.first, cl.count, out);
                     }
                 } else if (try_stmt.except_count != 0) {
-                    collectDeclaredNames(module, try_stmt.except_first, try_stmt.except_count, out);
+                    collectDeclaredNames(allocator, module, try_stmt.except_first, try_stmt.except_count, out);
                 }
-                if (try_stmt.finally_count != 0) collectDeclaredNames(module, try_stmt.finally_first, try_stmt.finally_count, out);
+                if (try_stmt.finally_count != 0) collectDeclaredNames(allocator, module, try_stmt.finally_first, try_stmt.finally_count, out);
             },
             .context => |context| {
-                if (context.binding) |binding| out.add(binding);
-                collectDeclaredNames(module, context.body_first, context.body_count, out);
+                if (context.binding) |binding| out.add(allocator, binding);
+                collectDeclaredNames(allocator, module, context.body_first, context.body_count, out);
             },
             else => {},
         }
@@ -191,17 +177,24 @@ fn collectDeclaredNames(module: *const ast.Module, first: usize, count: usize, o
 
 pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.Module, statements: []const usize, captures: *std.ArrayListUnmanaged(FunctionCaptureInfo)) !void {
     var top_level_scope = NameSet{};
-    collectDeclaredNames(module, 0, module.statements.items.len, &top_level_scope);
-    for (module.statements.items) |statement| if (statement.kind == .function) top_level_scope.add(statement.kind.function.name);
+    defer top_level_scope.deinit(allocator);
+    collectDeclaredNames(allocator, module, 0, module.statements.items.len, &top_level_scope);
+    for (module.statements.items) |statement| if (statement.kind == .function) top_level_scope.add(allocator, statement.kind.function.name);
 
     const StackEntry = struct { end: usize, visible: NameSet };
     var scope_stack: std.ArrayListUnmanaged(StackEntry) = .empty;
-    defer scope_stack.deinit(allocator);
+    defer {
+        for (scope_stack.items) |*e| e.visible.deinit(allocator);
+        scope_stack.deinit(allocator);
+    }
 
     for (statements) |statement_index| {
         const function = module.statements.items[statement_index].kind.function;
-        while (scope_stack.items.len > 0 and statement_index >= scope_stack.items[scope_stack.items.len - 1].end) _ = scope_stack.pop();
-        const parent_visible: NameSet = if (scope_stack.items.len > 0) scope_stack.items[scope_stack.items.len - 1].visible else top_level_scope;
+        while (scope_stack.items.len > 0 and statement_index >= scope_stack.items[scope_stack.items.len - 1].end) {
+            var popped = scope_stack.pop().?;
+            popped.visible.deinit(allocator);
+        }
+        const parent_visible: *const NameSet = if (scope_stack.items.len > 0) &scope_stack.items[scope_stack.items.len - 1].visible else &top_level_scope;
 
         var info = FunctionCaptureInfo{ .statement = statement_index };
         const parameters = module.parameters.items[function.params_first .. function.params_first + function.params_count];
@@ -220,20 +213,21 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
             }
         }
         var own_scoped_bindings = NameSet{};
+        defer own_scoped_bindings.deinit(allocator);
         {
             var bi = function.body_first;
             while (bi < function.body_first + function.body_count) : (bi += 1) {
                 switch (module.statements.items[bi].kind) {
-                    .context => |ctx| if (ctx.binding) |b| own_scoped_bindings.add(b),
+                    .context => |ctx| if (ctx.binding) |b| own_scoped_bindings.add(allocator, b),
                     .try_stmt => |ts| {
-                        if (ts.except_binding) |b| own_scoped_bindings.add(b);
+                        if (ts.except_binding) |b| own_scoped_bindings.add(allocator, b);
                         if (ts.except_clauses_count > 0) {
                             for (module.except_clauses.items[ts.except_clauses_first .. ts.except_clauses_first + ts.except_clauses_count]) |cl| {
-                                if (cl.binding) |b| own_scoped_bindings.add(b);
+                                if (cl.binding) |b| own_scoped_bindings.add(allocator, b);
                             }
                         }
                     },
-                    .control => |ctrl| if (ctrl.target) |t| own_scoped_bindings.add(t),
+                    .control => |ctrl| if (ctrl.target) |t| own_scoped_bindings.add(allocator, t),
                     .function => |nested| bi = nested.body_first + nested.body_count,
                     .class_decl => |nested| bi = nested.body_first + nested.body_count,
                     else => {},
@@ -269,9 +263,11 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
         info.capture_count = write_index;
         try captures.append(allocator, info);
 
-        var own_visible = parent_visible;
-        own_visible.addParameters(parameters);
-        collectDeclaredNames(module, function.body_first, function.body_count, &own_visible);
+        var own_visible = NameSet{};
+        errdefer own_visible.deinit(allocator);
+        own_visible.addAll(allocator, parent_visible);
+        own_visible.addParameters(allocator, parameters);
+        collectDeclaredNames(allocator, module, function.body_first, function.body_count, &own_visible);
         try scope_stack.append(allocator, .{ .end = function.body_first + function.body_count, .visible = own_visible });
     }
 
@@ -288,8 +284,9 @@ pub fn collectFunctionCaptures(allocator: std.mem.Allocator, module: *const ast.
             const parent_fn = module.statements.items[parent_stmt].kind.function;
             if (child_stmt >= parent_fn.body_first and child_stmt < parent_fn.body_first + parent_fn.body_count) {
                 var parent_locals = NameSet{};
-                parent_locals.addParameters(module.parameters.items[parent_fn.params_first .. parent_fn.params_first + parent_fn.params_count]);
-                collectDeclaredNames(module, parent_fn.body_first, parent_fn.body_count, &parent_locals);
+                defer parent_locals.deinit(allocator);
+                parent_locals.addParameters(allocator, module.parameters.items[parent_fn.params_first .. parent_fn.params_first + parent_fn.params_count]);
+                collectDeclaredNames(allocator, module, parent_fn.body_first, parent_fn.body_count, &parent_locals);
                 for (captures.items[child_idx].captures[0..captures.items[child_idx].capture_count]) |cap| {
                     if (parent_locals.contains(cap)) continue;
                     var exists = false;

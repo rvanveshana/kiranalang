@@ -268,3 +268,60 @@ pub fn callPtrCb(vm: anytype, h: Value, sym: []const u8, p1: Value, cb_ptr: Valu
     const f = try ffi.lookupSymbol(*const fn (?*anyopaque, ?*const anyopaque, i64) callconv(.c) i64, lib, sym);
     return Value.tryFromInt(f(try loadPtr(p1), try loadPtr(cb_ptr), user_id.asInt())) catch error.IntegerOutOfRange;
 }
+
+pub fn callPtrBuf2I64(vm: anytype, h: Value, sym: []const u8, p1: Value, b1_h: Value, b2_h: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try ffi.resolveLib(vm, h);
+    const b1 = try buffers.resolve(vm, b1_h);
+    const b2 = try buffers.resolve(vm, b2_h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, ?[*]u8, usize, ?[*]u8, usize) callconv(.c) i64, lib, sym);
+    const p_in: ?[*]u8 = if (b1.data.len == 0) null else b1.data.ptr;
+    const p_out: ?[*]u8 = if (b2.data.len == 0) null else b2.data.ptr;
+    return Value.tryFromInt(f(try loadPtr(p1), p_in, b1.data.len, p_out, b2.data.len)) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrI64BufI64(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value, buf_h: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const buf = try buffers.resolve(vm, buf_h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64, ?[*]u8, usize) callconv(.c) i64, lib, sym);
+    const ptr: ?[*]u8 = if (buf.data.len == 0) null else buf.data.ptr;
+    return Value.tryFromInt(f(try loadPtr(p1), a.asInt(), ptr, buf.data.len)) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrI64F64I64(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value, fv: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const val: f64 = if (fv.isFloat()) fv.asFloat() else if (fv.isInt()) @floatFromInt(fv.asInt()) else return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64, f64) callconv(.c) i64, lib, sym);
+    return Value.tryFromInt(f(try loadPtr(p1), a.asInt(), val)) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrI64F64Ret(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64) callconv(.c) f64, lib, sym);
+    return Value.fromFloat(f(try loadPtr(p1), a.asInt()));
+}
+
+pub fn callPtrCStrBufI64(vm: anytype, h: Value, sym: []const u8, p1: Value, s: []const u8, buf_h: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try ffi.resolveLib(vm, h);
+    const buf = try buffers.resolve(vm, buf_h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, [*:0]const u8, ?[*]u8, usize) callconv(.c) i64, lib, sym);
+    const z = try dupeCString(vm, s);
+    defer vm.allocator.free(z);
+    const ptr: ?[*]u8 = if (buf.data.len == 0) null else buf.data.ptr;
+    return Value.tryFromInt(f(try loadPtr(p1), z.ptr, ptr, buf.data.len)) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrCStrRet(vm: anytype, h: Value, sym: []const u8, p1: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    const lib = try ffi.resolveLib(vm, h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8, lib, sym);
+    const res = f(try loadPtr(p1)) orelse return state.internString(vm, "");
+    return state.internString(vm, std.mem.span(res));
+}

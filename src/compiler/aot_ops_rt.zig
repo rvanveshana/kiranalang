@@ -134,7 +134,17 @@ fn SliceReturn(comptime T: type) type {
     return T;
 }
 
-pub fn kiranaSlice(obj: anytype, start: ?i64, end: ?i64) SliceReturn(@TypeOf(obj)) {
+fn toOptI64(v: anytype) ?i64 {
+    const T = @TypeOf(v);
+    if (T == @TypeOf(null)) return null;
+    if (T == ?i64) return v;
+    if (T == RtVal) return if (v == .none) null else v.asInt();
+    return @intCast(v);
+}
+
+pub fn kiranaSlice(obj: anytype, start_in: anytype, end_in: anytype) SliceReturn(@TypeOf(obj)) {
+    const start = toOptI64(start_in);
+    const end = toOptI64(end_in);
     const T = @TypeOf(obj);
     if (T == *RtList or T == *const RtList) return obj.slice(start, end);
     if (T == RtVal) return switch (obj) {
@@ -324,7 +334,7 @@ pub fn kiranaLen(v: anytype) i64 {
     const T = @TypeOf(v);
     if (T == *RtList or T == *const RtList) return v.length();
     if (T == *RtDict or T == *const RtDict) return v.length();
-    if (T == *rt.RtBuf or T == *const rt.RtBuf) return v.length();
+    if (T == *rt.RtBuf or T == *const rt.RtBuf) return @intCast(v.len);
     if (T == []const u8 or T == []u8) return @intCast(std.unicode.utf8CountCodepoints(v) catch v.len);
     if (@typeInfo(T) == .pointer and @typeInfo(@typeInfo(T).pointer.child) == .array) {
         const slice: []const u8 = v;
@@ -334,7 +344,7 @@ pub fn kiranaLen(v: anytype) i64 {
         .str_v => |s| @intCast(std.unicode.utf8CountCodepoints(s) catch s.len),
         .list_v => |l| l.length(),
         .dict_v => |d| d.length(),
-        .buf_v => |b| b.length(),
+        .buf_v => |b| @intCast(b.len),
         else => 0,
     };
     return 0;
@@ -726,10 +736,14 @@ pub const RtBuf = struct {
         @memcpy(b.data, s);
         return b;
     }
-    pub fn toString(self: *const RtBuf) []const u8 {
-        return self.data;
+    fn unwrap(v: anytype) *RtBuf {
+        return if (@TypeOf(v) == *RtBuf) v else if (@TypeOf(v) == *const RtBuf) @constCast(v) else v.buf_v;
     }
-    pub fn fill(self: *RtBuf, val: anytype) void {
+    pub fn toString(v: anytype) []const u8 {
+        return unwrap(v).data;
+    }
+    pub fn fill(v: anytype, val: anytype) void {
+        const self = unwrap(v);
         const rv = RtVal.from(val);
         switch (self.dtype) {
             .f64 => @memset(@as([*]align(1) f64, @ptrCast(self.data.ptr))[0..self.len], rv.asFloat()),
@@ -739,7 +753,9 @@ pub const RtBuf = struct {
             .u8 => @memset(self.data[0..self.len], @intCast(rv.asInt() & 0xff)),
         }
     }
-    pub fn dot(a: *const RtBuf, b: *const RtBuf) f64 {
+    pub fn dot(a_in: anytype, b_in: anytype) f64 {
+        const a = unwrap(a_in);
+        const b = unwrap(b_in);
         const n = @min(a.len, b.len);
         var acc: f64 = 0.0;
         if (a.dtype == .f64 and b.dtype == .f64) {
@@ -757,7 +773,8 @@ pub const RtBuf = struct {
         }
         return acc;
     }
-    pub fn sum(self: *const RtBuf) f64 {
+    pub fn sum(v: anytype) f64 {
+        const self = unwrap(v);
         var acc: f64 = 0.0;
         switch (self.dtype) {
             .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
