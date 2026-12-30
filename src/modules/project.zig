@@ -9,21 +9,26 @@ pub const ProjectConfig = struct {
     allocator: std.mem.Allocator,
     root_dir: []u8,
     entry: ?[]u8 = null,
+    bin_name: ?[]u8 = null,
     language: ?config.SourceLanguage = null,
     src_dir: []u8,
     deps_dir: []u8,
     dev_deps_dir: []u8,
     tests_dir: []u8,
     out_dir: []u8,
+    lib_dirs: std.ArrayListUnmanaged([]u8) = .empty,
 
     pub fn deinit(self: *ProjectConfig) void {
         self.allocator.free(self.root_dir);
         if (self.entry) |e| self.allocator.free(e);
+        if (self.bin_name) |b| self.allocator.free(b);
         self.allocator.free(self.src_dir);
         self.allocator.free(self.deps_dir);
         self.allocator.free(self.dev_deps_dir);
         self.allocator.free(self.tests_dir);
         self.allocator.free(self.out_dir);
+        for (self.lib_dirs.items) |d| self.allocator.free(d);
+        self.lib_dirs.deinit(self.allocator);
     }
 
     pub fn resolvePath(self: *const ProjectConfig, allocator: std.mem.Allocator, rel: []const u8) ![]u8 {
@@ -52,6 +57,36 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
     errdefer if (entry) |e| allocator.free(e);
     if (getStringField(root, "entry")) |e| {
         entry = try allocator.dupe(u8, e);
+    }
+
+    var bin_name: ?[]u8 = null;
+    errdefer if (bin_name) |b| allocator.free(b);
+    var lib_dirs: std.ArrayListUnmanaged([]u8) = .empty;
+    errdefer {
+        for (lib_dirs.items) |d| allocator.free(d);
+        lib_dirs.deinit(allocator);
+    }
+    if (root.get("build")) |build_val| {
+        if (build_val == .object) {
+            const b = build_val.object;
+            if (getStringField(b, "binName")) |bn| {
+                bin_name = try allocator.dupe(u8, bn);
+            }
+            if (b.get("libDirs")) |ld_val| {
+                if (ld_val == .array) {
+                    for (ld_val.array.items) |item| {
+                        if (item == .string and item.string.len > 0) {
+                            try lib_dirs.append(allocator, try allocator.dupe(u8, item.string));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (bin_name == null) {
+        if (getStringField(root, "name")) |n| {
+            bin_name = try allocator.dupe(u8, n);
+        }
     }
 
     var language: ?config.SourceLanguage = null;
@@ -99,12 +134,14 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
         .allocator = allocator,
         .root_dir = owned_root,
         .entry = entry,
+        .bin_name = bin_name,
         .language = language,
         .src_dir = owned_src,
         .deps_dir = owned_deps,
         .dev_deps_dir = owned_dev_deps,
         .tests_dir = owned_tests,
         .out_dir = owned_out,
+        .lib_dirs = lib_dirs,
     };
 }
 
@@ -130,7 +167,7 @@ pub fn discover(allocator: std.mem.Allocator, io: std.Io, start_path: ?[]const u
             return parseManifest(allocator, current, text) catch null;
         } else |_| {}
 
-        const parent = std.fs.path.dirname(current) orelse break;
+        const parent = std.fs.path.dirname(current) orelse (if (!std.mem.eql(u8, current, ".")) "." else break);
         if (std.mem.eql(u8, parent, current)) break;
         const next = allocator.dupe(u8, parent) catch break;
         allocator.free(current);
@@ -205,4 +242,25 @@ test "parseManifest reads custom paths, entry, language, dependencies and devDep
     try std.testing.expectEqualStrings("vendor/dev", cfg.dev_deps_dir);
     try std.testing.expectEqualStrings("spec", cfg.tests_dir);
     try std.testing.expectEqualStrings("build", cfg.out_dir);
+    try std.testing.expectEqualStrings("demo-app", cfg.bin_name.?);
+}
+
+test "parseManifest reads build.binName and build.libDirs" {
+    const sample =
+        \\{
+        \\  "name": "studio",
+        \\  "entry": "src/main.krn",
+        \\  "paths": { "out": "dist" },
+        \\  "build": {
+        \\    "binName": "PhotoSelector",
+        \\    "libDirs": ["../kiranaui/bindings/kirana", "../kiranadb/bindings/kirana"]
+        \\  }
+        \\}
+    ;
+    var cfg = try parseManifest(std.testing.allocator, "/workspace/studio", sample);
+    defer cfg.deinit();
+    try std.testing.expectEqualStrings("PhotoSelector", cfg.bin_name.?);
+    try std.testing.expectEqualStrings("dist", cfg.out_dir);
+    try std.testing.expectEqual(@as(usize, 2), cfg.lib_dirs.items.len);
+    try std.testing.expectEqualStrings("../kiranaui/bindings/kirana", cfg.lib_dirs.items[0]);
 }

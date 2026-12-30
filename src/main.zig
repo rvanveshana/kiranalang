@@ -275,6 +275,11 @@ pub fn main(init: std.process.Init) !void {
             const p_deps = try pc.resolvePath(collector.allocator(), pc.deps_dir);
             try owned_search_paths.append(collector.allocator(), p_deps);
             try loader.addSearchPath(p_deps);
+            for (pc.lib_dirs.items) |rel_ld| {
+                const p_ld = try pc.resolvePath(collector.allocator(), rel_ld);
+                try owned_search_paths.append(collector.allocator(), p_ld);
+                try loader.addSearchPath(p_ld);
+            }
             if (include_dev_deps) {
                 const p_dev = try pc.resolvePath(collector.allocator(), pc.dev_deps_dir);
                 try owned_search_paths.append(collector.allocator(), p_dev);
@@ -390,7 +395,10 @@ pub fn main(init: std.process.Init) !void {
             }
             std.process.exit(1);
         };
-        const stem = if (path) |p| std.fs.path.stem(p) else "kirana_app";
+        const stem = if (project_cfg) |*pc|
+            (pc.bin_name orelse (if (path) |p| std.fs.path.stem(p) else "kirana_app"))
+        else
+            (if (path) |p| std.fs.path.stem(p) else "kirana_app");
         const build_nonce: u64 = @bitCast(@as(i64, @truncate(std.Io.Clock.now(.awake, init.io).nanoseconds)));
         const tmp_root_base = init.minimal.environ.getAlloc(collector.allocator(), "TEMP") catch
             (init.minimal.environ.getAlloc(collector.allocator(), "TMPDIR") catch
@@ -429,7 +437,14 @@ pub fn main(init: std.process.Init) !void {
             try std.fmt.allocPrint(collector.allocator(), "{s}.exe", .{stem})
         else
             stem;
-        const final_out = out_path orelse default_bin;
+        const default_bin_path = if (project_cfg) |*pc| blk: {
+            const out_dir_resolved = try pc.resolvePath(collector.allocator(), pc.out_dir);
+            break :blk try std.fs.path.join(collector.allocator(), &.{ out_dir_resolved, default_bin });
+        } else default_bin;
+        const final_out = out_path orelse default_bin_path;
+        if (std.fs.path.dirname(final_out)) |parent_dir| {
+            if (parent_dir.len > 0) try std.Io.Dir.cwd().createDirPath(init.io, parent_dir);
+        }
         const emit_arg = try std.fmt.allocPrint(collector.allocator(), "-femit-bin={s}", .{final_out});
         var zig_argv: std.ArrayListUnmanaged([]const u8) = .empty;
         try zig_argv.append(collector.allocator(), "zig");
