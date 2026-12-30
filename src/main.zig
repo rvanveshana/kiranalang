@@ -17,6 +17,7 @@ const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
 const aot_zig = @import("compiler/aot_zig.zig");
 const project_mod = @import("modules/project.zig");
+const test_runner = @import("modules/test_runner.zig");
 const version = @import("build_options").version;
 const sample =
     "def calculate(a: int, b: int):\n" ++
@@ -49,6 +50,7 @@ pub fn main(init: std.process.Init) !void {
     var mode: ?[]const u8 = null;
     var path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
+    var json_report_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
     var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
@@ -122,6 +124,11 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("missing output path after -o\n", .{});
                 std.process.exit(2);
             };
+        } else if (std.mem.eql(u8, argument, "--json")) {
+            json_report_path = args.next() orelse {
+                std.debug.print("missing output path after --json\n", .{});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--target")) {
             build_target = args.next() orelse {
                 std.debug.print("missing target after --target (e.g. wasm or x86_64-linux-musl)\n", .{});
@@ -178,6 +185,15 @@ pub fn main(init: std.process.Init) !void {
     }
     var project_cfg = project_mod.discover(collector.allocator(), init.io, path);
     defer if (project_cfg) |*pc| pc.deinit();
+    if (mode != null and std.mem.eql(u8, mode.?, "test")) {
+        const is_single_krn = if (path) |p| std.mem.endsWith(u8, p, ".krn") else false;
+        if (!is_single_krn) {
+            const pc_ptr: ?*const project_mod.ProjectConfig = if (project_cfg) |*pc| pc else null;
+            const code = try test_runner.runDiscovery(collector.allocator(), init.io, pc_ptr, path, json_report_path);
+            if (code != 0) std.process.exit(code);
+            return;
+        }
+    }
     var resolved_entry_path: ?[]u8 = null;
     defer if (resolved_entry_path) |ep| collector.allocator().free(ep);
     if (path == null) {

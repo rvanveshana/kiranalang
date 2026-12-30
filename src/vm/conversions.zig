@@ -146,6 +146,13 @@ pub fn formatValueInto(vm: anytype, out: *std.ArrayListUnmanaged(u8), val: Value
             }
             out.appendSlice(vm.allocator, "<instance>") catch return error.OutOfMemory;
         },
+        .exception => {
+            if (slot < vm.exception_count) {
+                out.appendSlice(vm.allocator, vm.exceptions[slot].name) catch return error.OutOfMemory;
+                return;
+            }
+            out.appendSlice(vm.allocator, "<exception>") catch return error.OutOfMemory;
+        },
         else => {
             out.append(vm.allocator, '<') catch return error.OutOfMemory;
             out.appendSlice(vm.allocator, @tagName(kind)) catch return error.OutOfMemory;
