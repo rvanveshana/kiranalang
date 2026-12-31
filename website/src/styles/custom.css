@@ -22,9 +22,20 @@
   --kirana-glow: rgba(245, 158, 11, 0.14);
   --kirana-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 
-  --sl-sidebar-width: 17.5rem;
-  --sl-content-width: 58rem;
-  --sl-content-pad-x: 2rem;
+  --sl-sidebar-width: 15.5rem;
+  --sl-content-width: 48rem;
+  --sl-content-pad-x: 1.75rem;
+}
+
+@media (min-width: 72rem) {
+  .right-sidebar-container {
+    width: var(--sl-sidebar-width) !important;
+    min-width: 14rem;
+  }
+  .right-sidebar {
+    width: 100% !important;
+    max-width: var(--sl-sidebar-width) !important;
+  }
 }
 
 :root[data-theme='light'] {
