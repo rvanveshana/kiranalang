@@ -1,104 +1,103 @@
 ---
 title: KiranaLang
-description: Native cross-platform desktop apps, CLI tools, and services with Pythonic clarity, 100% Native AOT parity, deterministic cleanup, and a decoupled CSS-styled native UI engine (KiranaUI).
+description: Write with Pythonic clarity. Compile to Native AOT machine code. Build zero-WebView desktop apps, local AI pipelines, and concurrent services — with English, Kannada Unicode, and Kanglish profiles.
 template: splash
 hero:
-  tagline: Pythonic clarity. Native AOT speed. Open-source cross-platform desktop apps without WebView or Electron — plus English, Kannada Unicode, and Kanglish syntax profiles.
+  title: Write Like Python. Ship Native Speed.
+  tagline: KiranaLang (ಕಿರಣ) unifies Pythonic readability, 100% Native AOT compilation, deterministic resource cleanup, and a zero-WebView CSS desktop UI ecosystem — in English, Kannada Unicode, and Kanglish.
   actions:
-    - text: Quickstart
+    - text: Start in 60 Seconds
       link: ./getting-started/quickstart/
       icon: right-arrow
       variant: primary
-    - text: Native AOT & Benchmarks
-      link: ./tooling/aot-and-benchmarks/
-      icon: rocket
-    - text: WASM Playground
+    - text: Try WASM Playground
       link: ./playground/
       icon: laptop
+    - text: Explore Benchmarks
+      link: ./tooling/aot-and-benchmarks/
+      icon: rocket
 ---
 
 import { LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
 
 <div class="kirana-stats">
   <div class="kirana-stat">
-    <strong>100% VM &amp; AOT Parity</strong>
-    <span>Exceptions, closures, HTTP, async &amp; FFI compile natively</span>
+    <strong>7 ms Native AOT</strong>
+    <span>2.5× faster than Go &amp; 60× faster than Python on compute</span>
   </div>
   <div class="kirana-stat">
-    <strong>Zero-Bloat Native UI</strong>
-    <span>Decoupled KiranaUI engine — CSS layout, zero Electron</span>
+    <strong>~11 MB Desktop UI</strong>
+    <span>KiranaUI renders native CSS apps with 0% idle CPU &amp; zero Electron</span>
   </div>
   <div class="kirana-stat">
-    <strong>14 Built-in Modules</strong>
-    <span>Files, sys, HTTP/TLS, TCP/UDP, tasks, buffers &amp; FFI</span>
+    <strong>16 Built-in Modules</strong>
+    <span>Path, Regex (ReDoS-proof), HTTP/TLS, Async Channels, Buffers &amp; FFI</span>
   </div>
   <div class="kirana-stat">
-    <strong>EN · KN · ಕನ್ನಡ</strong>
-    <span>Three syntax profiles with full cross-module interop</span>
+    <strong>EN · ಕನ್ನಡ · Kanglish</strong>
+    <span>Three syntax profiles with 100% cross-module interop &amp; zero overhead</span>
   </div>
 </div>
 
-## Get Started (Agent-Ready or Terminal)
+---
+
+<span class="kirana-eyebrow">One Language · Every Workload</span>
+
+## Experience KiranaLang in Four Real Snippets
+
+Every snippet below runs immediately on `kirana run` (VM) and compiles ahead-of-time to a standalone executable with `kirana build` — zero runtime bloat, deterministic `with` cleanup.
 
 <Tabs>
-  <TabItem label="AGENT">
-Give your AI coding agent the single-file KiranaLang + KiranaUI specification:
-
-```text
-Read /llms.txt to learn KiranaLang syntax, CLI commands, 14 stdlib modules,
-100% Native AOT compilation (`kirana build`), `kirana.ffi`, and KiranaUI bindings.
-```
-  </TabItem>
-  <TabItem label="TERMINAL">
-```bash
-# Run immediately on the bytecode VM
-kirana run app.krn
-
-# Compile to a standalone native binary with full AOT parity & deterministic cleanup
-kirana build app.krn -o app_native
-
-# Link external C-ABI libraries (e.g. KiranaUI)
-kirana build desktop_app.krn -L ./lib --link kiranaui -o desktop_app
-```
-  </TabItem>
-</Tabs>
-
-## Built for Native Desktop Apps — Without Electron or Qt Bloat
-
-KiranaLang keeps its core binary small and headless-clean while powering **KiranaUI**, a standalone, MIT-licensed native UI engine written from scratch in Zig:
-
-- **Zero WebView / Zero OS Widget Libraries**: 99% OS-independent Flexbox/Grid layout + CSS styling + 2D vector/SDF rasterizer over a 1% raw OS blank surface — identical look & pixels on Windows, Linux, macOS, and WebAssembly.
-- **CSS-Like Styling, Native Speed**: Style native desktop apps with `display: flex`, `grid-template-columns`, `var(--accent)`, `border-radius`, `box-shadow`, and `:hover` states — compiled to a tiny native binary in milliseconds.
-- **Ecosystem-First Flat C-ABI**: Powered by `kirana.ffi` (lossless 64-bit pointers, zero-copy `kirana.buffers`, and C-to-Kirana `CallbackRegistry`), and reusable directly from **Python** (`ctypes`), C, Rust, and Go.
-
-## Three Profiles, One Language, 100% AOT Parity
-
-Every KiranaLang feature — `try`/`except`/`finally`, `with`, closures, decorators, `enum`/`match`, `async`/`await`, `kirana.http`, `kirana.net`, and `kirana.ffi` — runs identically under both `kirana run` (VM) and `kirana build` (Native AOT) with deterministic heap and handle cleanup.
-
-<Tabs>
-  <TabItem label="English (Default)">
+  <TabItem label="Native Desktop UI">
 ```kirana
-# Account class with typed methods
-class Account:
-    def __init__(name: str, balance: int):
-        self.name = name
-        self.balance = balance
+from kiranaui import App
+from kiranaui.components import Column, Heading, Button, Slider, Text
 
-    def deposit(amount: int) -> int:
-        self.balance += amount
-        return self.balance
-
-    def __str__() -> str:
-        return f"Account({self.name}, balance={self.balance})"
-
-acc = Account("Kirana", 1000)
-print(f"Account {acc.name}: balance={acc.deposit(500)}")
+with App("Kirana Studio", 720, 420, "dark") as app:
+    quality = app.signal(92)
+    app.mount(Column(app, [
+        Heading(app, "Zero-WebView Native Desktop UI", 22),
+        Slider(app, 50, 100, quality),
+        Text(app, lambda: f"Export Quality: {quality.get()}%"),
+        Button(app, "Export Studio Photo", lambda: print("Saved!"), "primary")
+    ], "padding: 24px; gap: 14px; background: var(--bg);"))
+    app.run()
 ```
   </TabItem>
-  <TabItem label="Kannada Unicode">
+  <TabItem label="Multi-Core Async">
+```kirana
+from kirana.tasks import channel, send, receive, close
+
+def square(n: int) -> int:
+    return n * n
+
+# Colorless async/await with isolated per-task heaps — zero data races
+t1 = async square(12)
+t2 = async square(25)
+print("Results:", await t1, await t2)
+
+ch = channel(4)
+send(ch, "job-complete")
+print("Channel:", receive(ch))
+close(ch)
+```
+  </TabItem>
+  <TabItem label="Linear-Time Regex">
+```kirana
+from kirana.regex import compile, replace
+
+# Thompson NFA / PikeVM engine — guaranteed O(n) time, immune to ReDoS
+pat = compile(r"([a-z_]+)=([0-9]+)")
+for m in pat.find_all("iso=400 shutter=250 focal=35"):
+    print(f"{m.group(1)} -> {m.group(2)}")
+
+print(replace(r"\s+", "Kirana   Lang  0.6", " "))
+```
+  </TabItem>
+  <TabItem label="EN · ಕನ್ನಡ · Kanglish">
 ```kirana
 # kirana: language=knu
-# ಖಾತೆ ರೂಪದ ಉದಾಹರಣೆ
+# ಕನ್ನಡ ಯುನಿಕೋಡ್ ನಲ್ಲಿ ಕಿರಣ ಪ್ರೋಗ್ರಾಂ (zero runtime overhead!)
 ರೂಪ ಖಾತೆ:
     ಕ್ರಿಯೆ __init__(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
         ತನ್ನ.ಹೆಸರು = ಹೆಸರು
@@ -112,59 +111,136 @@ print(f"Account {acc.name}: balance={acc.deposit(500)}")
 ಮುದ್ರಿಸು(f"ಖಾತೆ {ಗ್ರಾಹಕ.ಹೆಸರು}: ಬ್ಯಾಲೆನ್ಸ್={ಗ್ರಾಹಕ.ಜಮಾ(500)}")
 ```
   </TabItem>
-  <TabItem label="Kanglish">
-```kirana
-# kirana: language=kn
-# Khate roopada udaharanegalu
-roopa Khate:
-    kriya __init__(hesaru: padya, balance: sankhye):
-        tanna.hesaru = hesaru
-        tanna.balance = balance
-
-    kriya jama(motta: sankhye) -> sankhye:
-        tanna.balance += motta
-        kodu tanna.balance
-
-grahaka = Khate("Kirana", 1000)
-mudrisu(f"Khate {grahaka.hesaru}: balance={grahaka.jama(500)}")
-```
-  </TabItem>
 </Tabs>
 
-## Why KiranaLang
+---
 
-- **100% Native AOT Parity**: Compile full apps (exceptions, closures, decorators, HTTP/TLS, TCP/UDP, async tasks, FFI) to fast native executables, shared libraries (`--shared`), or WebAssembly (`--target wasm`).
-- **Deterministic Cleanup**: Automatic heap, file, socket, HTTP session, and FFI cleanup on exit in both VM and AOT.
-- **Safe Multi-Core Concurrency**: Colorless `async`/`await` tasks with bounded channels (`kirana.tasks.channel`, `try_receive`) and race-free `shared_int`/`shared_dict`.
-- **Native Interop Built In**: Load any C-ABI shared library with lossless 64-bit pointers, zero-copy `kirana.buffers`, and C-to-Kirana `CallbackRegistry`.
-- **First-Class IDE & Browser Tooling**: Official VS Code extension, standalone `kirana-lsp`, DAP line-by-line debugger, canonical formatter, and zero-install WebAssembly playground.
+<span class="kirana-eyebrow">Proven Native Speed</span>
 
-## Documentation Sections
+## Native AOT Speed Without Borrow-Checker Friction
+
+Compile your readable `.krn` code with `kirana build app.krn -o app` and ship native binaries that rival systems languages *(in-process median of 3 runs, Windows x86_64, `ReleaseFast`)*.
+
+<div class="kirana-bench-grid">
+  <div class="kirana-bench-card">
+    <h3>Recursive Compute · <code>fib(32)</code> <span>61× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">7 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 10%"></div></div><span class="kb-val">18 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 24%"></div></div><span class="kb-val">62 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">431 ms</span></div>
+  </div>
+  <div class="kirana-bench-card">
+    <h3>Tight Numeric Loop · <code>10M iters</code> <span>150× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 3%"></div></div><span class="kb-val kb-win-txt">11 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 8%"></div></div><span class="kb-val">30 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 14%"></div></div><span class="kb-val">56 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">1652 ms</span></div>
+  </div>
+</div>
+
+---
+
+<span class="kirana-eyebrow">Real Native Desktop Apps</span>
+
+## Build Modern Desktop Apps — Without Electron or Qt Bloat
+
+**KiranaUI** pairs with KiranaLang to render modern reactive dashboards, interactive vector charts, text editors, modals, and 60fps photo studios natively across Windows, Linux, and macOS using CSS styling and fine-grained signals.
+
+<div class="kirana-showcase">
+  <img src="./kiranaui-studio.jpg" alt="KiranaUI Studio — Real Native Desktop Application rendered in KiranaLang" loading="lazy" />
+  <div class="kirana-showcase-bar">
+    <span><strong>KiranaUI Studio</strong> — Rendered 100% natively in KiranaLang with zero WebView</span>
+    <div class="kirana-pills">
+      <span class="kirana-pill">~11 MB RAM</span>
+      <span class="kirana-pill">0% Idle CPU</span>
+      <span class="kirana-pill">9 Vector Charts</span>
+      <span class="kirana-pill">CSS Variables</span>
+      <span class="kirana-pill">Headless TestDriver</span>
+    </div>
+  </div>
+</div>
+
+---
+
+<span class="kirana-eyebrow">Complete Modular Ecosystem</span>
+
+## Official Libraries & Developer Toolchain
+
+Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artifacts, and publishes versioned documentation.
+
+<div class="kirana-eco-grid">
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranaui/" target="_blank" rel="noopener">
+    <strong>KiranaUI <em>Desktop UI</em></strong>
+    <span>Zero-WebView reactive CSS native desktop engine with 9 interactive charts, VirtualGrid &amp; headless testing.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranadb/" target="_blank" rel="noopener">
+    <strong>KiranaDB <em>Async ORM</em></strong>
+    <span>Django-style pure-async SQLite WAL ORM, automatic schema migrations &amp; zero-copy BlobCache.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranaimg/" target="_blank" rel="noopener">
+    <strong>KiranaIMG <em>Imaging</em></strong>
+    <span>Universal camera RAW/EXIF parser, perceptual hashing, ONNX tensors &amp; 16-bit studio color + 3D LUTs.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranaonnx/" target="_blank" rel="noopener">
+    <strong>KiranaONNX <em>Local AI</em></strong>
+    <span>Zero-copy GPU/CPU ONNX Runtime inference bridge (DirectML, CUDA, CoreML, CPU) &amp; ModelHub.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranavec/" target="_blank" rel="noopener">
+    <strong>KiranaVec <em>Vectors</em></strong>
+    <span>100% pure-Kirana AOT cosine/L2 vector search, 64-bit pHash index &amp; temporal burst clustering.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranareport/" target="_blank" rel="noopener">
+    <strong>KiranaReport <em>Reports</em></strong>
+    <span>Single-file dark/light HTML test dashboards, structured JSON &amp; CI JUnit XML reporters.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranalint/" target="_blank" rel="noopener">
+    <strong>KiranaLint <em>Linter</em></strong>
+    <span>Linear-time static analyzer enforcing KEP-001 style &amp; KEP-002 KDoc rules in CI and VS Code.</span>
+  </a>
+  <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">
+    <strong>KiranaDoc <em>Docs Engine</em></strong>
+    <span>Configurable HTML/Markdown, Mermaid &amp; KDoc versioned site generator with full SEO.</span>
+  </a>
+  <a class="kirana-eco-card" href="./tooling/vscode-extension/">
+    <strong>Kirana VS Code <em>IDE</em></strong>
+    <span>Syntax highlighting, multi-file LSP, native DAP debugger, live KiranaLint &amp; WebAssembly runner.</span>
+  </a>
+</div>
+
+---
+
+## Start Exploring the Documentation
 
 <CardGrid>
   <LinkCard
-    title="Getting Started"
+    title="Getting Started & Installation"
     href="./getting-started/installation/"
-    description="Install KiranaLang on Windows, Linux, or macOS, write your first program, and explore English, Kannada Unicode, and Kanglish profiles."
+    description="Install KiranaLang on Windows, Linux, or macOS, run your first app, and explore trilingual EN / ಕನ್ನಡ / Kanglish profiles."
   />
   <LinkCard
-    title="Data Types"
-    href="./types/overview/"
-    description="Dedicated, method-by-method guides for Numbers, Booleans & None, Strings, Lists, Tuples, Sets, and Dictionaries."
-  />
-  <LinkCard
-    title="Language Features"
-    href="./language/operators/"
-    description="Operators, control flow, enums & match, functions & closures, OOP, context managers, decorators, exceptions, concurrency, and module namespaces."
-  />
-  <LinkCard
-    title="Standard Library"
+    title="Standard Library (All 16 Modules)"
     href="./stdlib/overview/"
-    description="Complete API references for all 14 built-in modules: files, sys, time, math, collections, json, tasks, test, http, net, process, buffers, ffi, and inspect."
+    description="Complete guides for kirana.path, files, regex, sys, time, math, collections, json, tasks, testing, http, net, process, buffers, ffi & inspect."
   />
   <LinkCard
-    title="Tooling & Native AOT"
-    href="./tooling/aot-and-benchmarks/"
-    description="100% VM/AOT parity matrix, benchmarks, C-ABI shared libraries, native linking, VS Code extension & debugger, and the WASM playground."
+    title="Generated Stdlib API (KDoc)"
+    href="/kiranalang/api/latest/"
+    description="Auto-generated KEP-002 API reference with every signature, parameter table, return type, and runnable example."
+  />
+  <LinkCard
+    title="KEP Standards, Linter & Docs"
+    href="./tooling/kep-standards/"
+    description="Learn KEP-001 style rules, KEP-002 ## KDoc syntax, KEP-003 clean lib/ layout, KiranaLint, and KiranaDoc."
   />
 </CardGrid>
+
+<div class="kirana-cta">
+  <div>
+    <h3>Open Source &amp; Community Welcomed</h3>
+    <p>Every contribution — new features, bug or logic fixes, tests, examples, and documentation improvements — is warmly welcomed. Created by <strong>Ravikirana Byadarahalli</strong> and sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a>.</p>
+  </div>
+  <div class="kirana-pills">
+    <a class="kirana-pill" href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute on GitHub &rarr;</a>
+    <a class="kirana-pill" href="https://rvanveshana.com" target="_blank" rel="noopener">rvanveshana.com &rarr;</a>
+  </div>
+</div>
