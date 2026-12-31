@@ -21,23 +21,23 @@ Runs an external command to completion and returns its exit code, stdout, and st
 <a href="../../guides/kep-002-kdoc/">KEP 002 Kdoc</a>
 <a href="../../guides/kep-003-project-layout/">KEP 003 Project Layout</a>
 <h3>API Reference</h3>
-<a href="../../api/net/">net</a>
 <a href="../../api/tasks/">tasks</a>
-<a href="../../api/testing/">testing</a>
-<a href="../../api/sys/">sys</a>
-<a href="../../api/buffers/">buffers</a>
-<a href="../../api/ffi/">ffi</a>
-<a href="../../api/regex/">regex</a>
-<a href="../../api/time/">time</a>
-<a href="../../api/collections/">collections</a>
-<a href="../../api/inspect/">inspect</a>
-<a href="../../api/json/">json</a>
-<a href="../../api/path/">path</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
-<a href="../../api/math/">math</a>
+<a href="../../api/ffi/">ffi</a>
+<a href="../../api/time/">time</a>
+<a class="active" href="../../api/process/">process</a>
+<a href="../../api/regex/">regex</a>
 <a href="../../api/files/">files</a>
+<a href="../../api/path/">path</a>
+<a href="../../api/math/">math</a>
+<a href="../../api/json/">json</a>
+<a href="../../api/buffers/">buffers</a>
+<a href="../../api/inspect/">inspect</a>
 <a href="../../api/http/">http</a>
-<a class="active" href="../../api/process/">process</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>process</code></h1></div>
+<a href="../../api/net/">net</a>
+<a href="../../api/collections/">collections</a>
+<a href="../../api/testing/">testing</a>
+<a href="../../api/sys/">sys</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>process</code></h1></div>
 <div class="kdoc-summary"><p>kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O with Timeouts.</p>
 <p>Run one-shot commands with <code>run_cmd</code> / <code>exec</code>, or spawn long-lived interactive child processes</p>
 <p>(<code>start</code>, <code>write_line</code>, <code>read_line</code>, <code>read_until</code>, <code>join</code>) without blocking indefinitely.</p>
@@ -164,7 +164,7 @@ print(res[&quot;stdout&quot;])</code></pre></div></div>
 <tr><td><code>proc</code></td><td>Process handle.</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Exit status code (<code>int</code>).</span></div>
-</section><div class="pager"><a class="pager-card" href="../../api/http/"><small>&larr; Previous</small><strong>http</strong></a><div></div></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
+</section><div class="pager"><a class="pager-card" href="../../api/time/"><small>&larr; Previous</small><strong>time</strong></a><a class="pager-card right" href="../../api/regex/"><small>Next &rarr;</small><strong>regex</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
 <h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-run_cmd">run_cmd()</a>

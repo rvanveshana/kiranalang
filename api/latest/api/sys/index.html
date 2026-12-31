@@ -9,23 +9,23 @@ Returns the process command-line arguments (`argv()[0]` is the script or executa
 <a href="../../guides/kep-002-kdoc/">KEP 002 Kdoc</a>
 <a href="../../guides/kep-003-project-layout/">KEP 003 Project Layout</a>
 <h3>API Reference</h3>
-<a href="../../api/net/">net</a>
 <a href="../../api/tasks/">tasks</a>
-<a href="../../api/testing/">testing</a>
-<a class="active" href="../../api/sys/">sys</a>
-<a href="../../api/buffers/">buffers</a>
-<a href="../../api/ffi/">ffi</a>
-<a href="../../api/regex/">regex</a>
-<a href="../../api/time/">time</a>
-<a href="../../api/collections/">collections</a>
-<a href="../../api/inspect/">inspect</a>
-<a href="../../api/json/">json</a>
-<a href="../../api/path/">path</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
-<a href="../../api/math/">math</a>
+<a href="../../api/ffi/">ffi</a>
+<a href="../../api/time/">time</a>
+<a href="../../api/process/">process</a>
+<a href="../../api/regex/">regex</a>
 <a href="../../api/files/">files</a>
+<a href="../../api/path/">path</a>
+<a href="../../api/math/">math</a>
+<a href="../../api/json/">json</a>
+<a href="../../api/buffers/">buffers</a>
+<a href="../../api/inspect/">inspect</a>
 <a href="../../api/http/">http</a>
-<a href="../../api/process/">process</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>sys</code></h1></div>
+<a href="../../api/net/">net</a>
+<a href="../../api/collections/">collections</a>
+<a href="../../api/testing/">testing</a>
+<a class="active" href="../../api/sys/">sys</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>sys</code></h1></div>
 <div class="kdoc-summary"><p>kirana.sys — OS Platform, CPU Architecture, CLI Arguments, Standard Input &amp; Exit Codes.</p>
 <p>Returns the process command-line arguments (<code>argv()[0]</code> is the script or executable path).</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>List of argument strings.</span></div>
@@ -58,7 +58,7 @@ print(&quot;CLI args:&quot;, args)</code></pre></div></div>
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">stdin_read_line</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">str</span></div>
 <div class="kdoc-summary"><p>Reads a single line of text from standard input (<code>stdin</code>).</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Line string read from stdin.</span></div>
-</section><div class="pager"><a class="pager-card" href="../../api/testing/"><small>&larr; Previous</small><strong>testing</strong></a><a class="pager-card right" href="../../api/buffers/"><small>Next &rarr;</small><strong>buffers</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
+</section><div class="pager"><a class="pager-card" href="../../api/testing/"><small>&larr; Previous</small><strong>testing</strong></a><div></div></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
 <h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-argv">argv()</a>
