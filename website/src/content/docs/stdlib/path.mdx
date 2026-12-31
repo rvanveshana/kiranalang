@@ -1,0 +1,80 @@
+---
+title: kirana.path
+description: Complete API reference for kirana.path — cross-platform path manipulation, directory traversal, environment variables, and text file I/O with 100% VM and Native AOT parity.
+---
+
+## Overview
+
+`kirana.path` provides clean, cross-platform filesystem inspection, path manipulation, environment variable lookup, and whole-file text I/O. Every function in `kirana.path` works identically in **both `kirana run` (VM) and `kirana build` (Native AOT standalone binaries)** without needing any internal host calls.
+
+```kirana
+from kirana.path import (
+    exists, is_file, is_dir, mkdir, list_dir,
+    path_join, basename, dirname, extension, stem,
+    env_get, read_text, write_text
+)
+```
+
+> **When to use `kirana.path` vs `kirana.files`**: Use `kirana.path` for CLI tools, build scripts, static analyzers, and Native AOT apps that need fast path handling and `read_text`/`write_text`. Use [`kirana.files`](../files/) when you need streaming line-by-line `open()` / `File` context managers.
+
+## Function Reference
+
+| Function | Signature | Returns | Description |
+| :--- | :--- | :--- | :--- |
+| `exists` | `exists(path: str)` | `bool` | Returns `true` if the file or directory exists on disk |
+| `is_file` | `is_file(path: str)` | `bool` | Returns `true` if `path` exists and is a regular file |
+| `is_dir` | `is_dir(path: str)` | `bool` | Returns `true` if `path` exists and is a directory |
+| `mkdir` | `mkdir(path: str)` | `none` | Creates a directory at `path` |
+| `list_dir` | `list_dir(path: str)` | `list[str]` | Lists entry names inside directory `path` |
+| `path_join` | `path_join(left: str, right: str)` | `str` | Joins two path segments using the OS path separator |
+| `basename` | `basename(path: str)` | `str` | Returns the final filename component (e.g., `"app.krn"`) |
+| `dirname` | `dirname(path: str)` | `str` | Returns the parent directory path |
+| `extension` | `extension(path: str)` | `str` | Returns the last dot extension including `.` (e.g., `".krn"`), or `""` |
+| `stem` | `stem(path: str)` | `str` | Returns the filename without its final extension (e.g., `"app"`) |
+| `env_get` | `env_get(name: str)` | `str \| none` | Reads an OS environment variable, or `none` if unset |
+| `read_text` | `read_text(path: str)` | `str` | Reads the entire file contents into a string |
+| `write_text` | `write_text(path: str, content: str)` | `none` | Writes `content` to `path`, creating or overwriting the file |
+
+## Practical Examples
+
+### Recursive `.krn` Source File Scanner
+
+```kirana
+from kirana.path import exists, is_dir, list_dir, path_join, extension
+
+def find_kirana_files(root: str, out: list):
+    if not exists(root) or not is_dir(root):
+        return none
+    for name in list_dir(root):
+        full = path_join(root, name)
+        if is_dir(full):
+            find_kirana_files(full, out)
+        elif extension(name) == ".krn":
+            out.append(full)
+
+files = []
+find_kirana_files("src", files)
+print("Found", files.length(), "Kirana files")
+```
+
+### Reading & Updating a Config File Safely
+
+```kirana
+from kirana.path import exists, mkdir, path_join, read_text, write_text, basename, stem
+
+out_dir = "dist"
+if not exists(out_dir):
+    mkdir(out_dir)
+
+cfg_path = path_join(out_dir, "settings.txt")
+write_text(cfg_path, "mode=production\n")
+
+print("File:", basename(cfg_path), "| Stem:", stem(cfg_path))
+print("Content:", read_text(cfg_path).strip())
+```
+
+## Platform Support
+
+- **Native VM (`kirana run`)**: Full support on Windows, Linux, and macOS.
+- **Native AOT (`kirana build`)**: Full support with zero runtime dependencies.
+- **WASM Playground**: Unavailable (sandboxed browser environment).

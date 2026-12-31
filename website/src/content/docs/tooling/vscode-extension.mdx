@@ -5,10 +5,11 @@ description: Complete guide to the official KiranaLang VS Code extension — cus
 
 ## Overview
 
-The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`) turns Visual Studio Code—both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`)—into a complete KiranaLang IDE.
+The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`, maintained in its dedicated repository **[rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode)**) turns Visual Studio Code—both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`)—into a complete KiranaLang IDE.
 
 ### Key Capabilities
 
+- **Live `KiranaLint` Diagnostics**: Runs **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** automatically on open and save to highlight KEP-001 style warnings, builtin shadowing (`E001`), silent `except:` blocks (`E002`), and missing `##` KDoc comments (`D001`) directly in the Problems panel.
 - **Custom `.krn` File Icon & Marketplace Branding**: Distinct KiranaLang sun-burst file icon in Explorer tabs and language status bar.
 - **Full Trilingual Syntax Highlighting**: English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`), including `#` comments, f-strings, raw strings, triple-quoted strings, type annotations, and decorators.
 - **Type-Aware Module, Stdlib, Class & Protocol IntelliSense**: Powered by `kirana-lsp`—automatically infers receiver types before `.` (`a = Account()` suggests only `Account`'s public methods and fields, hiding `_private` members outside the class and never mixing unrelated `str`/`list`/`dict` built-in methods), suggests `__dunder__` hooks (`__init__`, `__str__`, `__enter__`, `__exit__`) inside classes, resolves `from kirana.` and project modules, publishes `KIRANA-W001` built-in shadowing warnings, and provides hover docs, signature help (`(`), and Go-to-Definition (`F12`).
@@ -31,10 +32,21 @@ The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`) tur
 
 ### Option 2: Install `.vsix` from GitHub Releases
 
-Every [KiranaLang GitHub Release](https://github.com/rvanveshana/kiranalang/releases) attaches `kiranalang-vscode.vsix`:
+Every [Kirana VS Code GitHub Release](https://github.com/rvanveshana/kirana-vscode/releases) attaches `kiranalang-vscode.vsix`:
 
 ```bash
 code --install-extension kiranalang-vscode.vsix
+```
+
+### Enabling Live `KiranaLint` Diagnostics
+
+```json
+{
+  "kirana.lint.enable": true,
+  "kirana.lint.executablePath": "kiranalint",
+  "kirana.lint.checkKdoc": true,
+  "kirana.lint.maxLineLength": 0
+}
 ```
 
 ---

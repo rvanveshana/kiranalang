@@ -169,8 +169,11 @@ export default defineConfig({
         {
           label: 'Standard Library',
           items: [
-            { label: 'Overview', slug: 'stdlib/overview' },
+            { label: 'Overview (All 16 Modules)', slug: 'stdlib/overview' },
+            { label: 'kirana.path', slug: 'stdlib/path' },
             { label: 'kirana.files', slug: 'stdlib/files' },
+            { label: 'kirana.regex', slug: 'stdlib/regex' },
+            { label: 'kirana.sys', slug: 'stdlib/sys' },
             { label: 'kirana.time', slug: 'stdlib/time' },
             { label: 'kirana.math', slug: 'stdlib/math' },
             { label: 'kirana.collections', slug: 'stdlib/collections' },
@@ -190,6 +193,7 @@ export default defineConfig({
           label: 'Tooling & Ecosystem',
           items: [
             { label: 'Official Ecosystem Libraries', slug: 'tooling/ecosystem' },
+            { label: 'KEP Standards, KiranaLint & KiranaDoc', slug: 'tooling/kep-standards' },
             { label: 'Project Architecture & Guidelines', slug: 'tooling/project-architecture' },
             { label: 'VS Code Extension', slug: 'tooling/vscode-extension' },
             { label: 'CLI & Debugger', slug: 'tooling/cli-and-debugger' },

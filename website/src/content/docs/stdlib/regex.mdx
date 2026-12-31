@@ -1,0 +1,107 @@
+---
+title: kirana.regex
+description: Complete API reference for kirana.regex — linear-time, ReDoS-proof Thompson NFA / PikeVM regular expression engine with full VM, Native AOT, and WebAssembly parity.
+---
+
+## Overview
+
+`kirana.regex` is KiranaLang's built-in **linear-time regular expression engine** implemented using a **Thompson NFA / PikeVM** algorithm. Unlike backtracking regex engines that can hang exponentially on adversarial inputs (ReDoS), `kirana.regex` guarantees **`O(n)` matching time** on every pattern and runs identically across the **Kirana VM, Native AOT binaries, and WebAssembly**.
+
+```kirana
+from kirana.regex import compile, search, match, full_match, find_all, replace, split, escape
+```
+
+## Supported Regular Expression Syntax
+
+| Syntax | Meaning | Example |
+| :--- | :--- | :--- |
+| `.` | Any character except `\n` | `a.c` matches `"abc"` |
+| `^` / `$` | Start / end of string | `^def ` matches start |
+| `\b` | Word boundary | `\bcat\b` matches `"cat"` not `"scatter"` |
+| `*`, `+`, `?` | Greedy quantifiers (0+, 1+, 0 or 1) | `[0-9]+` |
+| `*?`, `+?`, `??` | Lazy (non-greedy) quantifiers | `` `([^`]+?)` `` |
+| `{m}`, `{m,}`, `{m,n}` | Exact / bounded repetition | `\d{4}-\d{2}-\d{2}` |
+| `[abc]`, `[a-z0-9]`, `[^...]` | Positive & negated character classes | `[A-Za-z_]\w*` |
+| `\d`, `\w`, `\s` | Digit, word char, whitespace | `\w+\s*=\s*\d+` |
+| `\D`, `\W`, `\S` | Negated digit, word char, whitespace | `\S+` |
+| `a\|b` | Alternation | `jpg\|png\|cr3` |
+| `(...)` | Numbered capture group (`1`, `2`, ...) | `(\w+)=(\d+)` |
+| `(?:...)` | Non-capturing group | `(?:https?://)?\S+` |
+
+## Top-Level Functions
+
+| Function | Signature | Returns | Description |
+| :--- | :--- | :--- | :--- |
+| `compile` | `compile(pattern: str, ignore_case: bool = false)` | `Pattern` | Compiles a regex once for fast repeated matching |
+| `search` | `search(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Finds the first match anywhere in `text` |
+| `match` | `match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Matches anchored at index `0` of `text` |
+| `full_match` | `full_match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Succeeds only if the entire `text` matches `pattern` |
+| `find_all` | `find_all(pattern: str, text: str, ignore_case: bool = false)` | `list[Match]` | Returns all non-overlapping `Match` objects |
+| `replace` | `replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false)` | `str` | Replaces matches (`count = 0` replaces all) |
+| `split` | `split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false)` | `list[str]` | Splits `text` on regex delimiters |
+| `escape` | `escape(text: str)` | `str` | Escapes all regex metacharacters in `text` |
+
+## `Pattern` & `Match` Methods
+
+### `Pattern`
+- `pat.search(text: str, start_pos: int = 0)` → `Match | none`
+- `pat.match(text: str, start_pos: int = 0)` → `Match | none`
+- `pat.full_match(text: str)` → `Match | none`
+- `pat.find_all(text: str)` → `list[Match]`
+- `pat.replace(text: str, replacement: str, count: int = 0)` → `str`
+- `pat.split(text: str, max_split: int = 0)` → `list[str]`
+
+### `Match`
+- `m.group(index: int = 0)` → `str` (`0` is the full match; `1..N` are capture groups)
+- `m.start(index: int = 0)` → `int` (inclusive start byte index)
+- `m.end(index: int = 0)` → `int` (exclusive end byte index)
+
+## Practical Examples
+
+### Extracting Structured Key-Value Pairs
+
+```kirana
+from kirana.regex import compile
+
+pat = compile(r"([a-z_]+)=([0-9]+)")
+hits = pat.find_all("iso=400 shutter=250 focal=35")
+
+for m in hits:
+    print(m.group(1), "->", m.group(2))
+# iso -> 400
+# shutter -> 250
+# focal -> 35
+```
+
+### Validating & Normalizing Input
+
+```kirana
+from kirana.regex import full_match, replace, split
+
+email_ok = full_match(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", "dev@rvanveshana.com")
+print("Valid email:", email_ok != none)
+
+clean = replace(r"\s+", "Kirana   Lang\t0.6", " ")
+print(clean)  # Kirana Lang 0.6
+
+parts = split(r"[,;\s]+", "en, kn; knu")
+print(parts)  # ["en", "kn", "knu"]
+```
+
+### ReDoS Immunity Guarantee
+
+Even classically catastrophic patterns like `(a+)+b` against long non-matching strings execute in milliseconds instead of hanging:
+
+```kirana
+from kirana.regex import search
+
+# Finishes in linear O(n) time — zero exponential backtracking!
+res = search(r"(a+)+b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaac")
+print(res)  # none
+```
+
+## Platform Support
+
+- **Native VM (`kirana run`)**: Full support.
+- **Native AOT (`kirana build`)**: Full support (100% pure KiranaLang).
+- **WASM Playground**: Full support.

@@ -1,47 +1,32 @@
 ---
 title: Official Ecosystem Libraries
-description: Explore KiranaLang's native, zero-bloat ecosystem libraries for desktop UI (KiranaUI), async SQLite ORM (KiranaDB), RAW/16-bit imaging (KiranaIMG), local GPU/CPU AI inference (KiranaONNX), vector similarity search (KiranaVec), and interactive OS process control (kproc).
+description: Explore KiranaLang's complete ecosystem — KiranaUI, KiranaDB, KiranaIMG, KiranaONNX, KiranaVec, KiranaReport, KiranaLint, KiranaDoc, Kirana VS Code, and kproc.
 ---
 
-KiranaLang's official ecosystem is designed around one core architectural principle: **tiny, modular, C-ABI native libraries with zero Electron, zero WebView, and zero hidden runtime bloat.** Every library compiles cleanly alongside both `kirana run` (VM) and `kirana build` (Native AOT standalone executables), and exports a standard C ABI so Python, Zig, Rust, and C/C++ applications can reuse the exact same engines.
+KiranaLang's official ecosystem is designed around one core architectural principle: **tiny, modular, Kirana-first libraries and tools with zero Electron, zero WebView, and zero hidden runtime bloat.** Every package works identically under `kirana run` (VM) and `kirana build` (Native AOT standalone executables), follows KEP-001/KEP-002/KEP-003 standards, and publishes versioned documentation on GitHub Pages.
 
-## Ecosystem Architecture
+## Official Public Ecosystem
 
-```text
-+-------------------------------------------------------------------+
-|               Your KiranaLang App (VM or Native AOT .exe)         |
-+----------------+----------------+----------------+----------------+
-|    KiranaUI    |    KiranaDB    |   KiranaIMG    |   KiranaONNX   |
-| Reactive CSS   | Pure-Async ORM | RAW/EXIF + 16b | DirectML / CPU |
-| Desktop Engine | + SQLite WAL   | Color + 3D LUT | ONNX Inference |
-+----------------+----------------+----------------+----------------+
-|           KiranaVec (Pure Kirana AOT Vector + Clustering)         |
-+-------------------------------------------------------------------+
-|           kproc (Zero-Dependency Interactive OS Process Engine)   |
-+-------------------------------------------------------------------+
-```
-
-## Official Public Libraries
-
-| Library | Repository | Primary Purpose | Key Advantages |
+| Project | Docs Portal | Repository | Primary Purpose |
 | :--- | :--- | :--- | :--- |
-| **KiranaUI** | [rvanveshana/kiranaui](https://github.com/rvanveshana/kiranaui) | Cross-OS reactive CSS desktop UI engine | Zero WebView/Electron (~11 MB RAM, 0% idle CPU), Signals reactivity, `VirtualGrid` (10k+ items), 9 interactive vector charts, headless `TestDriver` |
-| **KiranaDB** | [rvanveshana/kiranadb](https://github.com/rvanveshana/kiranadb) | Pure-async Django-style SQLite ORM & BlobCache | Vendored SQLite 3.55.0 WAL pool (1 writer + N readers), automatic schema migrations (`AutoMigrator`), zero-copy LRU `BlobCache` |
-| **KiranaIMG** | [rvanveshana/kiranaimg](https://github.com/rvanveshana/kiranaimg) | Native RAW/EXIF, pHash & 16-bit color grading | Single-pass CR3/CR2/NEF/ARW/DNG/RAF/ORF/RW2/JPEG/PNG parser, shrink-on-load, Tenengrad sharpness, 33³ tetrahedral 3D LUTs |
-| **KiranaONNX** | [rvanveshana/kiranaonnx](https://github.com/rvanveshana/kiranaonnx) | Local GPU/CPU ONNX Runtime inference bridge | Dynamic ORT v17 C-API loader, automatic Windows DirectML GPU acceleration with CPU fallback, streaming `ModelHub` |
-| **KiranaVec** | [rvanveshana/kiranavec](https://github.com/rvanveshana/kiranavec) | Vector similarity search & burst clustering | 100% pure-Kirana AOT (no DLL required), cosine/L2 search, 64-bit pHash Hamming index, temporal-semantic agglomerative clustering |
-| **KiranaReport** | [rvanveshana/kiranareport](https://github.com/rvanveshana/kiranareport) | Interactive HTML, JSON & JUnit test reporters | Inspired by `HTMLTestRunner-rv`, 100% pure-Kirana AOT, offline single-file HTML dashboard with filter pills & dark terminal logs, schema-v1.0 JSON & JUnit XML |
-| **kproc** | [rvanveshana/kproc](https://github.com/rvanveshana/kproc) | Interactive OS process & console control | Published on PyPI (`pip install kproc`), zero-polling millisecond timeouts, separate `stderr` thread, `read_until`, regex `expect`, `asyncio` |
+| **KiranaUI** | [Docs](https://rvanveshana.github.io/kiranaui/) | [rvanveshana/kiranaui](https://github.com/rvanveshana/kiranaui) | Cross-OS reactive CSS native desktop UI engine (~11 MB RAM, 0% idle CPU, 9 interactive charts, `VirtualGrid`, headless `TestDriver`) |
+| **KiranaDB** | [Docs](https://rvanveshana.github.io/kiranadb/) | [rvanveshana/kiranadb](https://github.com/rvanveshana/kiranadb) | Pure-async Django-style SQLite ORM, automatic migrations (`AutoMigrator`), WAL pool, and zero-copy `BlobCache` |
+| **KiranaIMG** | [Docs](https://rvanveshana.github.io/kiranaimg/) | [rvanveshana/kiranaimg](https://github.com/rvanveshana/kiranaimg) | Universal RAW/EXIF parser, shrink-on-load decoder, pHash/dHash, sharpness scoring, ONNX tensors, and 16-bit studio color + 33³ 3D LUTs |
+| **KiranaONNX** | [Docs](https://rvanveshana.github.io/kiranaonnx/) | [rvanveshana/kiranaonnx](https://github.com/rvanveshana/kiranaonnx) | Zero-copy local GPU/CPU ONNX Runtime inference bridge (DirectML / CUDA / CoreML / CPU) and `ModelHub` |
+| **KiranaVec** | [Docs](https://rvanveshana.github.io/kiranavec/) | [rvanveshana/kiranavec](https://github.com/rvanveshana/kiranavec) | 100% pure-Kirana AOT cosine/L2 vector search (`VectorIndex`), 64-bit `PhashIndex`, and temporal burst clustering |
+| **KiranaReport** | [Docs](https://rvanveshana.github.io/kiranareport/) | [rvanveshana/kiranareport](https://github.com/rvanveshana/kiranareport) | Interactive single-file HTML, structured JSON, and CI JUnit XML test reporters for `kirana.testing` |
+| **KiranaLint** | [Docs](https://rvanveshana.github.io/kiranalint/) | [rvanveshana/kiranalint](https://github.com/rvanveshana/kiranalint) | Fast configurable static analyzer enforcing KEP-001 style and KEP-002 `##` KDoc rules (with live VS Code diagnostics) |
+| **KiranaDoc** | [Docs](https://rvanveshana.github.io/kiranadoc/) | [rvanveshana/kiranadoc](https://github.com/rvanveshana/kiranadoc) | Versioned HTML/Markdown, Mermaid & `##` KDoc static documentation generator with trailing-slash SEO routes |
+| **Kirana VS Code** | [Guide](../vscode-extension/) | [rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode) | Independent official VS Code extension with trilingual syntax, LSP, DAP debugger, formatter, WASM & live `KiranaLint` |
+| **kproc** | [PyPI](https://pypi.org/project/kproc/) | [rvanveshana/kproc](https://github.com/rvanveshana/kproc) | Zero-dependency interactive OS process & console control with millisecond timeouts and regex `expect` |
 
 ## Why Choose the Kirana Ecosystem?
 
-- **Tiny Standalone Binaries**: A full native desktop studio app combining UI, SQLite ORM, RAW imaging, vector search, and local ONNX inference compiles to a ~2.3 MB native executable plus compact native DLLs—a fraction of Electron or PyInstaller bundles.
-- **VM + Native AOT Parity**: Develop interactively with `kirana run` and ship with `kirana build` using the exact same library imports and FFI bindings.
-- **Deterministic Resource Cleanup**: Every native handle (`App`, `Database`, `BlobCache`, `ImageContext`, `Session`) supports deterministic `with` / `close()` cleanup with zero leaked threads or memory.
-- **Polyglot Reuse**: Because `kiranaui`, `kiranadb`, `kiranaimg`, `kiranaonnx`, and `kproc` expose clean C ABIs, Python (`ctypes`), C, Rust, and Zig projects can call the exact same compiled binaries.
+- **Tiny Standalone Binaries**: A full native desktop studio app combining UI, SQLite ORM, RAW imaging, vector search, and local ONNX inference compiles to a compact native executable — a fraction of Electron or PyInstaller bundles.
+- **VM + Native AOT Parity**: Develop interactively with `kirana run` and ship standalone binaries with `kirana build` using the exact same imports and tests.
+- **Deterministic Resource Cleanup**: Every native handle (`App`, `Database`, `BlobCache`, `ImageContext`, `OnnxSession`) supports deterministic `with` / `close()` cleanup.
+- **Polyglot Reuse**: Native-core libraries (`kiranaui`, `kiranadb`, `kiranaimg`, `kiranaonnx`, `kproc`) also expose clean C ABIs reusable from Python, C, and Rust.
 
-## Common Use Cases
+---
 
-1. **High-Throughput Native Desktop Tools**: Photo/video studios, financial dashboards, CAD/telemetry viewers, and developer IDEs using `kiranaui` + `kiranadb` + `kiranaimg`.
-2. **Offline-First Local AI Applications**: Privacy-preserving desktop AI assistants, semantic search, and image/document indexing using `kiranaonnx` + `kiranavec` + `kiranadb`.
-3. **CLI & Agent Process Orchestration**: Reliable cross-platform interactive shell, REPL, and test-harness automation in Python and KiranaLang using `kproc`.
+**Author**: Ravikirana Byadarahalli · **Sponsored by**: [RV Anveshana](https://rvanveshana.com)

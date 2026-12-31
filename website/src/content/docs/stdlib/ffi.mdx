@@ -26,8 +26,8 @@ from kirana.ffi import (
 
 | Function | Returns | Description |
 | :--- | :--- | :--- |
-| `open(path: string)` | `int` | Loads `.so`, `.dylib`, or `.dll` and returns a library handle |
-| `close(lib: int)` | `none` | Unloads the library and releases the handle |
+| `open(path: string)` | `int` | Loads `.so`, `.dylib`, or `.dll` and returns a refcounted, deduplicated library handle (up to 256 concurrent libraries) |
+| `close(lib: int)` | `none` | Decrements the library refcount and unloads when it reaches zero |
 | `has_symbol(lib: int, symbol: string)` | `bool` | Returns `true` if `symbol` is exported by `lib` |
 | `ptr_null()` | `int` | Returns the opaque null pointer handle (`0`) |
 | `ptr_is_null(ptr: int)` | `bool` | Returns `true` if `ptr` represents `NULL` |
@@ -35,7 +35,7 @@ from kirana.ffi import (
 | `buf_ptr(buf)` | `int` | Exposes a zero-copy opaque pointer handle to a `kirana.buffers` backing array |
 | `callback_trampoline()` | `int` | Returns a C-ABI function pointer `void (*)(int64_t cb_id, int64_t a, int64_t b)` |
 | `poll_event()` | `list \| none` | Pops the next `[cb_id, a, b]` event pushed by C callbacks, or `none` if empty |
-| `CallbackRegistry` | class | Manages `register(handler) -> int` and `dispatch_all() -> int` over `poll_event()` |
+| `CallbackRegistry` | class | Manages `register(handler) -> int`, `set_error_handler(fn)`, and error-isolated `dispatch_all() -> int` over `poll_event()` |
 
 ## C-ABI Call Signatures
 

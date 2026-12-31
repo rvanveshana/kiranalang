@@ -1,0 +1,83 @@
+---
+title: KEP Standards, KiranaLint & KiranaDoc
+description: Official Kirana Enhancement Proposals (KEP-001 Style Guide, KEP-002 ## KDoc Standard, KEP-003 Project Layout) and the KiranaLint & KiranaDoc developer toolchain.
+---
+
+## Overview
+
+KiranaLang standardizes code style, API documentation, and package directory layout across the entire ecosystem through three foundational **Kirana Enhancement Proposals (KEPs)** enforced automatically by **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** and **[KiranaDoc](https://rvanveshana.github.io/kiranadoc/)**.
+
+| Standard | Name | Enforced By | Purpose |
+| :--- | :--- | :--- | :--- |
+| **KEP-001** | Style & Idioms Guide | `kirana fmt`, `kiranalint` | Clean naming (`snake_case` / `PascalCase`), 4-space indentation, modularity (`<= 450` lines), zero builtin shadowing |
+| **KEP-002** | `##` KDoc Standard | `kiranalint --kdoc`, `kiranadoc`, `kirana-lsp` | One unified zero-overhead documentation syntax (`##`, `@param`, `@returns`, `@raises`, `@deprecated`, `@example`) |
+| **KEP-003** | Standard Package Layout | `kirana.json`, `kiranadoc` | Clean top-level `lib/` (libraries) or `src/` (apps), `tests/`, `docs/`, and `docs/assets/` — zero deep `bindings/` nesting |
+
+---
+
+## KEP-001: Style & Naming Rules
+
+- **Indentation**: Always 4 spaces (never tabs).
+- **Naming**:
+  - Modules, functions, methods, variables: `snake_case` (`parse_exif_header`)
+  - Classes: `PascalCase` (`ImageContext`, `TestSuite`)
+  - Private internal helpers: single leading underscore (`_decode_chunk`)
+  - Built-in protocol hooks: double underscores (`__init__`, `__str__`, `__enter__`, `__exit__`)
+- **Single Canonical Keywords**: Always use `def`, `async`, `await` (legacy `fn`/`function`/`spawn`/`wait` are removed).
+- **No Builtin Shadowing**: Never name variables `list`, `str`, `dict`, `range`, or `print`.
+- **Modularity**: Keep files focused (`<= 450` lines in application/library repos) by separating models, services, and UI views.
+
+Run **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** in CI or live inside VS Code:
+
+```bash
+kiranalint src/ --strict --kdoc
+```
+
+---
+
+## KEP-002: `##` KDoc Documentation Standard
+
+KiranaLang adopts **comment-based `##` KDoc** directly above modules, classes, methods, and functions. Because `##` comments are stripped at lex time, rich API documentation adds **0 bytes** of runtime memory overhead to VM or Native AOT binaries.
+
+```kirana
+# kirana: language=en
+## Linear algebra helpers for 2D/3D geometry.
+
+## Computes the Euclidean distance between two 2D points.
+## @param x1: First X coordinate.
+## @param y1: First Y coordinate.
+## @param x2: Second X coordinate.
+## @param y2: Second Y coordinate.
+## @returns Distance as a float.
+## @example
+## ```kirana
+## d = distance_2d(0.0, 0.0, 3.0, 4.0)  # 5.0
+## ```
+def distance_2d(x1: float, y1: float, x2: float, y2: float) -> float:
+    dx = x2 - x1
+    dy = y2 - y1
+    return (dx * dx + dy * dy) ** 0.5
+```
+
+Generate a complete versioned static HTML site (with Markdown guides, Mermaid diagrams, Kirana syntax highlighting, live search, and Google SEO canonicals) using **[KiranaDoc](https://rvanveshana.github.io/kiranadoc/)**:
+
+```bash
+kiranadoc --config kiranadoc.json --version v0.1.0 --out site
+```
+
+---
+
+## KEP-003: Clean Project & Package Layout
+
+Reusable Kirana packages place their importable `.krn` modules directly in top-level `lib/` (never deeply nested under `bindings/kirana/...`), while standalone applications use `src/`:
+
+```text
+my-kirana-package/
+├── kirana.json         # Project manifest ("libDirs": ["lib"])
+├── kiranadoc.json      # Documentation & SEO configuration
+├── kiranalint.json     # Linter rule configuration
+├── lib/                # Public KiranaLang modules
+├── src/                # Optional native engine source or app entrypoint
+├── tests/              # kirana.testing unit test suites (*_test.krn)
+└── docs/               # Markdown user guides + docs/assets/ visuals
+```

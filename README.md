@@ -76,7 +76,7 @@ Full documentation lives in [`website/src/content/docs/`](website/src/content/do
 - [Installation & Quickstart](https://rvanveshana.github.io/kiranalang/getting-started/installation/)
 - [Data Types](https://rvanveshana.github.io/kiranalang/types/overview/)
 - [Language Features](https://rvanveshana.github.io/kiranalang/language/operators/)
-- [Standard Library API (All 13 Built-In Modules)](https://rvanveshana.github.io/kiranalang/stdlib/overview/)
+- [Standard Library API (All 16 Built-In Modules)](https://rvanveshana.github.io/kiranalang/stdlib/overview/)
 - [Standard Library API Reference (KDoc)](https://rvanveshana.github.io/kiranalang/api/latest/)
 - [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)
 - [24 Runnable Examples](examples/)

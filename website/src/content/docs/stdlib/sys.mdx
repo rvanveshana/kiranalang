@@ -1,0 +1,55 @@
+---
+title: kirana.sys
+description: Complete API reference for kirana.sys — CLI argument parsing (argv), OS platform and CPU architecture detection, stdin reading, and process exit codes.
+---
+
+## Overview
+
+`kirana.sys` exposes runtime process arguments, operating system and CPU architecture introspection, interactive standard input reading, and explicit exit-code termination for KiranaLang CLI tools and applications.
+
+```kirana
+from kirana.sys import argv, platform, arch, exit, stdin_read_line
+```
+
+## Function Reference
+
+| Function | Signature | Returns | Description |
+| :--- | :--- | :--- | :--- |
+| `argv` | `argv()` | `list[str]` | Command-line arguments (`argv()[0]` is the script/binary path, `argv()[1..]` are user arguments) |
+| `platform` | `platform()` | `str` | Operating system identifier (`"windows"`, `"linux"`, `"macos"`, or `"wasm"`) |
+| `arch` | `arch()` | `str` | CPU architecture identifier (`"x86_64"`, `"aarch64"`, `"wasm32"`, etc.) |
+| `exit` | `exit(code: int = 0)` | `none` | Terminates the current process immediately with numeric exit status `code` |
+| `stdin_read_line` | `stdin_read_line()` | `str` | Reads a single line from standard input |
+
+## Practical Example: Building a CLI Tool
+
+```kirana
+from kirana.sys import argv, platform, arch, exit
+
+def main():
+    args = argv()
+    print("Running on", platform(), "(" + arch() + ")")
+
+    verbose = false
+    target = "."
+    i = 1
+    while i < args.length():
+        if args[i] == "--verbose":
+            verbose = true
+        elif args[i] == "--help":
+            print("Usage: mytool [--verbose] <path>")
+            exit(0)
+        else:
+            target = args[i]
+        i = i + 1
+
+    print("Target:", target, "| Verbose:", verbose)
+
+main()
+```
+
+## Platform Support
+
+- **Native VM (`kirana run`)**: Full support on Windows, Linux, and macOS.
+- **Native AOT (`kirana build`)**: `argv()`, `platform()`, `arch()` supported natively across all targets.
+- **WASM Playground**: `platform()` returns `"wasm"`, `arch()` returns `"wasm32"`, `argv()` returns `[]`.
