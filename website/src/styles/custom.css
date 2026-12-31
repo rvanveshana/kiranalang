@@ -240,6 +240,8 @@ header.header {
   background: rgba(245, 158, 11, 0.12);
   border-color: rgba(245, 158, 11, 0.35);
   font-weight: 600;
+  white-space: nowrap;
+  word-break: normal;
 }
 
 .sl-markdown-content tbody td:nth-child(2) code {
@@ -258,6 +260,8 @@ header.header {
   color: #c4b5fd;
   background: rgba(139, 92, 246, 0.1);
   border-color: rgba(139, 92, 246, 0.3);
+  white-space: nowrap;
+  word-break: normal;
 }
 
 :root[data-theme='light'] .sl-markdown-content tbody td:nth-child(3) code {

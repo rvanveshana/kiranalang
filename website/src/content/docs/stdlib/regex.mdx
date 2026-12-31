@@ -8,7 +8,10 @@ description: Complete API reference for kirana.regex — linear-time, ReDoS-proo
 `kirana.regex` is KiranaLang's built-in **linear-time regular expression engine** implemented using a **Thompson NFA / PikeVM** algorithm. Unlike backtracking regex engines that can hang exponentially on adversarial inputs (ReDoS), `kirana.regex` guarantees **`O(n)` matching time** on every pattern and runs identically across the **Kirana VM, Native AOT binaries, and WebAssembly**.
 
 ```kirana
-from kirana.regex import compile, search, match, full_match, find_all, replace, split, escape
+from kirana.regex import (
+    compile, search, match, full_match,
+    find_all, replace, split, escape
+)
 ```
 
 ## Supported Regular Expression Syntax
@@ -19,8 +22,8 @@ from kirana.regex import compile, search, match, full_match, find_all, replace, 
 | `^` / `$` | Start / end of string | `^def ` matches start |
 | `\b` | Word boundary | `\bcat\b` matches `"cat"` not `"scatter"` |
 | `*`, `+`, `?` | Greedy quantifiers (0+, 1+, 0 or 1) | `[0-9]+` |
-| `*?`, `+?`, `??` | Lazy (non-greedy) quantifiers | `` `([^`]+?)` `` |
-| `{m}`, `{m,}`, `{m,n}` | Exact / bounded repetition | `\d{4}-\d{2}-\d{2}` |
+| `*?`, `+?`, `??` | Lazy (non-greedy) quantifiers | `a+?` matches shortest run |
+| `{m}`, `{m,}`, `{m,n}` | Exact / bounded repetition | `[0-9]{4}-[0-9]{2}-[0-9]{2}` |
 | `[abc]`, `[a-z0-9]`, `[^...]` | Positive & negated character classes | `[A-Za-z_]\w*` |
 | `\d`, `\w`, `\s` | Digit, word char, whitespace | `\w+\s*=\s*\d+` |
 | `\D`, `\W`, `\S` | Negated digit, word char, whitespace | `\S+` |
