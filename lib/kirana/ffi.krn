@@ -1,140 +1,348 @@
 # kirana: language=en
-# kirana.ffi — native C-ABI Foreign Function Interface, 64-bit opaque pointers & callback bridge.
-# Supports dynamic shared libraries (.so / .dylib / .dll) with zero-copy ManagedBuffers and C callbacks.
+## kirana.ffi — Native C-ABI Foreign Function Interface, 64-bit Opaque Pointers & Callback Bridge.
+##
+## Supports dynamic shared libraries (`.so` / `.dylib` / `.dll`) with zero-copy `TypedBuffer`
+## marshaling, lossless 64-bit pointer handles, and thread-safe C-to-Kirana callbacks.
 
+## Loads a dynamic shared library from `path` (incrementing its refcount if already open).
+## @param path: Filesystem path or platform library name (`.so`, `.dylib`, or `.dll`).
+## @returns Integer library handle (`int`) used in subsequent FFI calls.
 def open(path: string):
     return __kirana_ffi_open(path)
 
+## Releases a dynamic library handle previously returned by `open()`, unloading it when its refcount reaches zero.
+## @param lib: Library handle from `open()`.
 def close(lib: int):
     return __kirana_ffi_close(lib)
 
+## Checks whether `lib` exports a C symbol named `symbol`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @returns `true` if the symbol exists in `lib`, otherwise `false`.
 def has_symbol(lib: int, symbol: string):
     return __kirana_ffi_has_symbol(lib, symbol)
 
+## Returns the canonical null opaque pointer handle (`0`).
+## @returns Null pointer handle (`0`).
 def ptr_null() -> int:
     return __kirana_ffi_ptr_null()
 
+## Reports whether an opaque pointer handle represents `NULL` (`0`).
+## @param ptr: Opaque pointer handle (`int`).
+## @returns `true` if `ptr` is null, otherwise `false`.
 def ptr_is_null(ptr: int) -> bool:
     return __kirana_ffi_ptr_is_null(ptr)
 
+## Releases an opaque pointer slot in the FFI pointer handle table (does not free native memory).
+## @param ptr: Opaque pointer handle to release.
 def ptr_release(ptr: int):
     return __kirana_ffi_ptr_release(ptr)
 
+## Registers the raw data pointer of a `TypedBuffer` in the FFI pointer table and returns its handle.
+## @param buf: Contiguous `TypedBuffer` (returns `0` if empty).
+## @returns Opaque pointer handle (`int`) referencing `buf`'s underlying bytes.
 def buf_ptr(buf) -> int:
     return __kirana_ffi_buf_ptr(buf)
 
+## Returns an opaque pointer handle to the C-ABI callback trampoline `void fn(int64_t cb_id, int64_t arg1, int64_t arg2)`.
+## @returns Opaque function pointer handle (`int`) safe to pass to C libraries via `call_ptr_cb()`.
 def callback_trampoline() -> int:
     return __kirana_ffi_callback_trampoline()
 
+## Pops the next queued C callback invocation from the trampoline event ring buffer.
+## @returns A 3-element list `[cb_id, arg1, arg2]`, or `none` if the queue is empty.
 def poll_event() -> dynamic:
     return __kirana_ffi_poll_event()
 
+## Invokes a C symbol with signature `int64_t fn(int64_t)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param a: First 64-bit signed integer argument.
+## @returns 64-bit integer result (`int`).
 def call_i64_1(lib: int, symbol: string, a: int):
     return __kirana_ffi_call_i64_1(lib, symbol, a)
 
+## Invokes a C symbol with signature `int64_t fn(int64_t, int64_t)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param a: First 64-bit signed integer argument.
+## @param b: Second 64-bit signed integer argument.
+## @returns 64-bit integer result (`int`).
 def call_i64_2(lib: int, symbol: string, a: int, b: int):
     return __kirana_ffi_call_i64_2(lib, symbol, a, b)
 
+## Invokes a C symbol with signature `double fn(double, double)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param a: First 64-bit floating-point argument.
+## @param b: Second 64-bit floating-point argument.
+## @returns 64-bit floating-point result (`float`).
 def call_f64_2(lib: int, symbol: string, a: float, b: float):
     return __kirana_ffi_call_f64_2(lib, symbol, a, b)
 
+## Invokes a C symbol with signature `const char* fn(void)` and copies the returned NUL-terminated string.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @returns Decoded string (or `""` if the C function returns `NULL`).
 def call_cstr_0(lib: int, symbol: string) -> str:
     return __kirana_ffi_call_cstr_0(lib, symbol)
 
+## Invokes a C symbol with signature `int64_t fn(const char*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param text: String marshaled as a NUL-terminated UTF-8 C string.
+## @returns 64-bit integer result (`int`).
 def call_cstr_i64(lib: int, symbol: string, text: string):
     return __kirana_ffi_call_cstr_i64(lib, symbol, text)
 
+## Invokes a C symbol with signature `int64_t fn(uint8_t* data, size_t len, uint8_t dtype)` passing a zero-copy buffer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param buf: Contiguous `TypedBuffer` whose raw pointer, element count, and dtype tag are passed.
+## @returns 64-bit integer result (`int`).
 def call_buf_i64(lib: int, symbol: string, buf):
     return __kirana_ffi_call_buf_i64(lib, symbol, buf)
 
+## Invokes a C symbol with signature `double fn(uint8_t* data, size_t len, uint8_t dtype)` passing a zero-copy buffer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param buf: Contiguous `TypedBuffer` whose raw pointer, element count, and dtype tag are passed.
+## @returns 64-bit floating-point result (`float`).
 def call_buf_f64(lib: int, symbol: string, buf):
     return __kirana_ffi_call_buf_f64(lib, symbol, buf)
 
+## Invokes a C symbol with signature `int64_t fn(uint8_t* a_data, size_t a_len, uint8_t a_dtype, uint8_t* b_data, size_t b_len, uint8_t b_dtype)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param a: First contiguous `TypedBuffer`.
+## @param b: Second contiguous `TypedBuffer`.
+## @returns 64-bit integer result (`int`).
 def call_buf2_i64(lib: int, symbol: string, a, b):
     return __kirana_ffi_call_buf2_i64(lib, symbol, a, b)
 
+## Invokes a C symbol with signature `void* fn(void)` and registers the returned pointer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
 def call_ptr_0(lib: int, symbol: string) -> int:
     return __kirana_ffi_call_ptr_0(lib, symbol)
 
+## Invokes a C symbol with signature `void* fn(void*)` and registers the returned pointer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
 def call_ptr_1(lib: int, symbol: string, p1: int) -> int:
     return __kirana_ffi_call_ptr_1(lib, symbol, p1)
 
+## Invokes a C symbol with signature `void fn(void*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
 def call_void_ptr(lib: int, symbol: string, p1: int):
     return __kirana_ffi_call_void_ptr(lib, symbol, p1)
 
+## Invokes a C symbol with signature `int64_t fn(void*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64(lib: int, symbol: string, p1: int) -> int:
     return __kirana_ffi_call_ptr_i64(lib, symbol, p1)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, int64_t)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: First 64-bit signed integer argument.
+## @param b: Second 64-bit signed integer argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64_i64(lib: int, symbol: string, p1: int, a: int, b: int) -> int:
     return __kirana_ffi_call_ptr_i64_i64(lib, symbol, p1, a, b)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, int64_t, int64_t)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: First 64-bit signed integer argument.
+## @param b: Second 64-bit signed integer argument.
+## @param c: Third 64-bit signed integer argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64_i64_i64(lib: int, symbol: string, p1: int, a: int, b: int, c: int) -> int:
     return __kirana_ffi_call_ptr_i64_i64_i64(lib, symbol, p1, a, b, c)
 
+## Invokes a C symbol with signature `int64_t fn(void*, const char*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param text: String marshaled as a NUL-terminated C string.
+## @returns 64-bit integer result (`int`).
 def call_ptr_cstr_i64(lib: int, symbol: string, p1: int, text: string) -> int:
     return __kirana_ffi_call_ptr_cstr_i64(lib, symbol, p1, text)
 
+## Invokes a C symbol with signature `void* fn(void*, const char*)` and registers the returned pointer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param text: String marshaled as a NUL-terminated C string.
+## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
 def call_ptr_cstr_ptr(lib: int, symbol: string, p1: int, text: string) -> int:
     return __kirana_ffi_call_ptr_cstr_ptr(lib, symbol, p1, text)
 
+## Invokes a C symbol with signature `void* fn(const char*, int64_t, int64_t)` and registers the returned pointer.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param text: String marshaled as a NUL-terminated C string.
+## @param a: First 64-bit signed integer argument.
+## @param b: Second 64-bit signed integer argument.
+## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
 def call_ptr_cstr_i64_i64(lib: int, symbol: string, text: string, a: int, b: int) -> int:
     return __kirana_ffi_call_ptr_cstr_i64_i64(lib, symbol, text, a, b)
 
+## Invokes a C symbol with signature `int64_t fn(void*, void*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: First opaque pointer handle argument.
+## @param p2: Second opaque pointer handle argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_ptr_i64(lib: int, symbol: string, p1: int, p2: int) -> int:
     return __kirana_ffi_call_ptr_ptr_i64(lib, symbol, p1, p2)
 
+## Invokes a C symbol with signature `int64_t fn(void*, const char*, const char*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param s1: First NUL-terminated C string argument.
+## @param s2: Second NUL-terminated C string argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_cstr_cstr_i64(lib: int, symbol: string, p1: int, s1: string, s2: string) -> int:
     return __kirana_ffi_call_ptr_cstr_cstr_i64(lib, symbol, p1, s1, s2)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, const char*)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: 64-bit signed integer argument.
+## @param text: String marshaled as a NUL-terminated C string.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64_cstr_i64(lib: int, symbol: string, p1: int, a: int, text: string) -> int:
     return __kirana_ffi_call_ptr_i64_cstr_i64(lib, symbol, p1, a, text)
 
+## Invokes a C symbol with signature `const char* fn(void*, int64_t)` and copies the returned C string.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: 64-bit signed integer argument.
+## @returns Decoded string (or `""` if the C function returns `NULL`).
 def call_ptr_i64_cstr_ret(lib: int, symbol: string, p1: int, a: int) -> str:
     return __kirana_ffi_call_ptr_i64_cstr_ret(lib, symbol, p1, a)
 
+## Invokes a C symbol with signature `int64_t fn(void*, uint8_t* data, size_t byte_len)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
+## @returns 64-bit integer result (`int`).
 def call_ptr_buf_i64(lib: int, symbol: string, p1: int, buf) -> int:
     return __kirana_ffi_call_ptr_buf_i64(lib, symbol, p1, buf)
 
+## Invokes a C symbol with signature `int64_t fn(void*, const void* cb_ptr, int64_t user_id)` to register a C callback.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param cb_ptr: Opaque function pointer handle (typically from `callback_trampoline()`).
+## @param user_id: User callback identifier passed back to the trampoline as `cb_id`.
+## @returns 64-bit integer result (`int`).
 def call_ptr_cb(lib: int, symbol: string, p1: int, cb_ptr: int, user_id: int) -> int:
     return __kirana_ffi_call_ptr_cb(lib, symbol, p1, cb_ptr, user_id)
 
+## Invokes a C symbol with signature `int64_t fn(void*, uint8_t* in_data, size_t in_bytes, uint8_t* out_data, size_t out_bytes)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param in_buf: Input `TypedBuffer` passed as raw byte pointer and byte length.
+## @param out_buf: Output `TypedBuffer` passed as raw byte pointer and byte length.
+## @returns 64-bit integer result (`int`).
 def call_ptr_buf2_i64(lib: int, symbol: string, p1: int, in_buf, out_buf) -> int:
     return __kirana_ffi_call_ptr_buf2_i64(lib, symbol, p1, in_buf, out_buf)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, uint8_t* data, size_t byte_len)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: 64-bit signed integer argument.
+## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64_buf_i64(lib: int, symbol: string, p1: int, a: int, buf) -> int:
     return __kirana_ffi_call_ptr_i64_buf_i64(lib, symbol, p1, a, buf)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, double)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: 64-bit signed integer argument.
+## @param val: 64-bit floating-point argument.
+## @returns 64-bit integer result (`int`).
 def call_ptr_i64_f64_i64(lib: int, symbol: string, p1: int, a: int, val: float) -> int:
     return __kirana_ffi_call_ptr_i64_f64_i64(lib, symbol, p1, a, val)
 
+## Invokes a C symbol with signature `double fn(void*, int64_t)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: 64-bit signed integer argument.
+## @returns 64-bit floating-point result (`float`).
 def call_ptr_i64_f64_ret(lib: int, symbol: string, p1: int, a: int) -> float:
     return __kirana_ffi_call_ptr_i64_f64_ret(lib, symbol, p1, a)
 
+## Invokes a C symbol with signature `int64_t fn(void*, const char*, uint8_t* data, size_t byte_len)`.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param text: String marshaled as a NUL-terminated C string.
+## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
+## @returns 64-bit integer result (`int`).
 def call_ptr_cstr_buf_i64(lib: int, symbol: string, p1: int, text: string, buf) -> int:
     return __kirana_ffi_call_ptr_cstr_buf_i64(lib, symbol, p1, text, buf)
 
+## Invokes a C symbol with signature `const char* fn(void*)` and copies the returned C string.
+## @param lib: Library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @returns Decoded string (or `""` if the C function returns `NULL`).
 def call_ptr_cstr_ret(lib: int, symbol: string, p1: int) -> str:
     return __kirana_ffi_call_ptr_cstr_ret(lib, symbol, p1)
 
+## Maps integer callback IDs to Kirana handlers and dispatches queued C trampoline events.
 class CallbackRegistry:
+    ## Initializes an empty callback registry with IDs starting at `1`.
     def __init__():
         self.handlers = {}
         self.next_id = 1
         self.error_handler = none
 
+    ## Sets an optional error handler invoked with the stringified exception when a callback fails.
+    ## @param handler: Callable accepting one `str` error message argument, or `none` to clear.
     def set_error_handler(handler):
         self.error_handler = handler
 
+    ## Registers a callback function `handler(arg1, arg2)` and returns its unique callback ID.
+    ## @param handler: Callable accepting `(arg1: int, arg2: int)`.
+    ## @returns Unique integer callback ID (`int`) to pass as `user_id` to `call_ptr_cb()`.
     def register(handler) -> int:
         cid = self.next_id
         self.next_id = self.next_id + 1
         self.handlers[cid] = handler
         return cid
 
+    ## Removes a previously registered callback handler by ID.
+    ## @param cid: Callback ID returned by `register()`.
     def unregister(cid: int):
         if self.handlers.contains(cid):
             self.handlers.remove(cid)
 
+    ## Drains all pending events from `poll_event()` and invokes matching registered handlers.
+    ## @returns Total number of matching callback events dispatched.
     def dispatch_all() -> int:
         count = 0
         while true:

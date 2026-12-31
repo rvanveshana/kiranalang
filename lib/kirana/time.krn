@@ -1,6 +1,8 @@
 # kirana: language=en
-# kirana.time — monotonic & wall-clock timestamps, sleeping, deadlines,
-# UTC calendar decomposition, ISO-8601 formatting/parsing, and duration helpers.
+## kirana.time — Monotonic & Wall-Clock Timestamps, Sleeping, Deadlines, UTC Calendar & ISO-8601.
+##
+## Provides millisecond/second clocks, delay helpers, deadline arithmetic, proleptic Gregorian UTC
+## decomposition, ISO-8601 formatting/parsing, and human-readable duration formatting.
 
 MS_PER_SECOND = 1000
 MS_PER_MINUTE = 60000
@@ -46,29 +48,45 @@ def _weekday_name(wd: int) -> str:
 
 # --- Core Clocks & Timestamps ---
 
+## Returns the current monotonic clock reading in milliseconds (immune to wall-clock adjustments).
+## @returns Monotonic timestamp in milliseconds (`int`).
 def monotonic_ms() -> int:
     return __kirana_monotonic()
 
+## Returns the current monotonic clock reading in fractional seconds.
+## @returns Monotonic timestamp in seconds (`float`).
 def monotonic_s() -> float:
     return __kirana_monotonic() / 1000.0
 
+## Returns the current UTC wall-clock Unix epoch timestamp in milliseconds.
+## @returns Milliseconds since `1970-01-01T00:00:00Z` (`int`).
 def wall_ms() -> int:
     return __kirana_wall_time()
 
+## Returns the current UTC wall-clock Unix epoch timestamp in milliseconds (alias of `wall_ms()`).
+## @returns Milliseconds since `1970-01-01T00:00:00Z` (`int`).
 def now_ms() -> int:
     return __kirana_wall_time()
 
+## Returns the current UTC wall-clock Unix epoch timestamp in fractional seconds.
+## @returns Seconds since `1970-01-01T00:00:00Z` (`float`).
 def now() -> float:
     return __kirana_wall_time() / 1000.0
 
+## Returns the current UTC Unix epoch timestamp in whole seconds (floored).
+## @returns Whole seconds since `1970-01-01T00:00:00Z` (`int`).
 def unix() -> int:
     return _floor_div(__kirana_wall_time(), 1000)
 
 # --- Sleeping & Delays ---
 
+## Suspends execution of the current task/thread for `ms` milliseconds.
+## @param ms: Duration to sleep in milliseconds.
 def sleep_ms(ms: int):
     return sleep(ms)
 
+## Suspends execution of the current task/thread for `seconds` seconds (raises if negative).
+## @param seconds: Non-negative duration to sleep in seconds (`int` or `float`).
 def sleep_s(seconds):
     ms = int(seconds * 1000.0)
     if ms < 0:
@@ -77,43 +95,81 @@ def sleep_s(seconds):
 
 # --- Elapsed Measurement & Deadlines ---
 
+## Computes elapsed monotonic time in milliseconds since `start_ms`.
+## @param start_ms: Monotonic timestamp previously obtained from `monotonic_ms()`.
+## @returns Elapsed duration in milliseconds (`int`).
 def elapsed_ms(start_ms: int) -> int:
     return __kirana_monotonic() - start_ms
 
+## Computes elapsed monotonic time in fractional seconds since `start_ms`.
+## @param start_ms: Monotonic timestamp previously obtained from `monotonic_ms()`.
+## @returns Elapsed duration in seconds (`float`).
 def elapsed_s(start_ms: int) -> float:
     return (__kirana_monotonic() - start_ms) / 1000.0
 
+## Computes a monotonic deadline `timeout_ms` milliseconds in the future.
+## @param timeout_ms: Relative timeout duration in milliseconds.
+## @returns Absolute monotonic deadline in milliseconds (`int`).
 def deadline_ms(timeout_ms: int) -> int:
     return __kirana_monotonic() + timeout_ms
 
+## Reports whether the current monotonic clock has reached or passed `deadline`.
+## @param deadline: Monotonic deadline timestamp from `deadline_ms()`.
+## @returns `true` if expired, otherwise `false`.
 def is_expired(deadline: int) -> bool:
     return __kirana_monotonic() >= deadline
 
+## Returns the remaining milliseconds until `deadline`, clamped to `0` once expired.
+## @param deadline: Monotonic deadline timestamp from `deadline_ms()`.
+## @returns Remaining milliseconds (`int`, `>= 0`).
 def remaining_ms(deadline: int) -> int:
     rem = deadline - __kirana_monotonic()
     if rem < 0:
         return 0
     return rem
 
+## Computes the signed difference `end_ms - start_ms` between two millisecond timestamps.
+## @param end_ms: Ending timestamp in milliseconds.
+## @param start_ms: Starting timestamp in milliseconds.
+## @returns Signed difference in milliseconds (`int`).
 def diff_ms(end_ms: int, start_ms: int) -> int:
     return end_ms - start_ms
 
 # --- Timestamp Arithmetic ---
 
+## Adds `seconds` seconds to an epoch millisecond timestamp.
+## @param epoch_ms: Base timestamp in milliseconds.
+## @param seconds: Signed number of seconds to add.
+## @returns Adjusted timestamp in milliseconds (`int`).
 def add_seconds(epoch_ms: int, seconds: int) -> int:
     return epoch_ms + seconds * 1000
 
+## Adds `minutes` minutes to an epoch millisecond timestamp.
+## @param epoch_ms: Base timestamp in milliseconds.
+## @param minutes: Signed number of minutes to add.
+## @returns Adjusted timestamp in milliseconds (`int`).
 def add_minutes(epoch_ms: int, minutes: int) -> int:
     return epoch_ms + minutes * 60000
 
+## Adds `hours` hours to an epoch millisecond timestamp.
+## @param epoch_ms: Base timestamp in milliseconds.
+## @param hours: Signed number of hours to add.
+## @returns Adjusted timestamp in milliseconds (`int`).
 def add_hours(epoch_ms: int, hours: int) -> int:
     return epoch_ms + hours * 3600000
 
+## Adds `days` 24-hour days to an epoch millisecond timestamp.
+## @param epoch_ms: Base timestamp in milliseconds.
+## @param days: Signed number of days to add.
+## @returns Adjusted timestamp in milliseconds (`int`).
 def add_days(epoch_ms: int, days: int) -> int:
     return epoch_ms + days * 86400000
 
 # --- Calendar Utilities (Proleptic Gregorian UTC) ---
 
+## Reports whether `year` is a leap year in the proleptic Gregorian calendar.
+## @param year: Calendar year.
+## @returns `true` if `year` is a leap year, otherwise `false`.
 def is_leap_year(year: int) -> bool:
     if year % 400 == 0:
         return true
@@ -121,6 +177,10 @@ def is_leap_year(year: int) -> bool:
         return false
     return year % 4 == 0
 
+## Returns the number of days in `month` (`1..12`) of `year` (raises if `month` is out of range).
+## @param year: Calendar year.
+## @param month: Month number (`1` = January .. `12` = December).
+## @returns Day count (`28`, `29`, `30`, or `31`).
 def days_in_month(year: int, month: int) -> int:
     if month < 1 or month > 12:
         raise "month must be between 1 and 12"
@@ -152,6 +212,9 @@ def _yearday(year: int, month: int, day: int) -> int:
         yd = yd + 1
     return yd
 
+## Decomposes a Unix epoch millisecond timestamp `epoch_ms` into proleptic Gregorian UTC components.
+## @param epoch_ms: Signed milliseconds relative to `1970-01-01T00:00:00Z`.
+## @returns Dictionary with keys `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`, `weekday` (`0`=Mon..`6`=Sun), `weekday_name`, and `yearday`.
 def utc_from_ms(epoch_ms: int) -> dict:
     total_sec = _floor_div(epoch_ms, 1000)
     ms = _floor_mod(epoch_ms, 1000)
@@ -193,9 +256,16 @@ def utc_from_ms(epoch_ms: int) -> dict:
         "yearday": _yearday(y, month, day)
     }
 
+## Returns the current UTC wall-clock time decomposed into calendar components via `utc_from_ms()`.
+## @returns UTC date/time component dictionary.
 def utc_now() -> dict:
     return utc_from_ms(__kirana_wall_time())
 
+## Converts a UTC calendar date (`year`, `month`, `day`) at `00:00:00.000Z` to epoch milliseconds.
+## @param year: Calendar year.
+## @param month: Month (`1..12`).
+## @param day: Day of month (`1..days_in_month(year, month)`).
+## @returns Unix epoch timestamp in milliseconds (`int`).
 def date_to_ms(year: int, month: int, day: int) -> int:
     if month < 1 or month > 12:
         raise "month must be between 1 and 12"
@@ -203,6 +273,14 @@ def date_to_ms(year: int, month: int, day: int) -> int:
         raise "day out of range for month"
     return _days_from_civil(year, month, day) * 86400000
 
+## Converts a UTC date and time (`year`, `month`, `day`, `hour`, `minute`, `second`) to epoch milliseconds.
+## @param year: Calendar year.
+## @param month: Month (`1..12`).
+## @param day: Day of month.
+## @param hour: Hour (`0..23`).
+## @param minute: Minute (`0..59`).
+## @param second: Second (`0..59`).
+## @returns Unix epoch timestamp in milliseconds (`int`).
 def datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, second: int) -> int:
     if hour < 0 or hour > 23 or minute < 0 or minute > 59 or second < 0 or second > 59:
         raise "time component out of range"
@@ -211,21 +289,35 @@ def datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, seco
 
 # --- ISO-8601 Formatting & Parsing ---
 
+## Formats `epoch_ms` as a UTC ISO-8601 date string (`YYYY-MM-DD`).
+## @param epoch_ms: Unix epoch timestamp in milliseconds.
+## @returns Formatted UTC date string (`str`).
 def format_date(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}"
 
+## Formats `epoch_ms` as a UTC ISO-8601 time-of-day string (`HH:MM:SS`).
+## @param epoch_ms: Unix epoch timestamp in milliseconds.
+## @returns Formatted UTC time string (`str`).
 def format_time(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     return f"{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}"
 
+## Formats `epoch_ms` as a full UTC ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+## @param epoch_ms: Unix epoch timestamp in milliseconds.
+## @returns Formatted UTC ISO-8601 timestamp string (`str`).
 def format_iso(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}T{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}.{_pad3(dt['ms'])}Z"
 
+## Returns the current UTC wall-clock time formatted as an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+## @returns Current UTC ISO-8601 timestamp string (`str`).
 def iso_now() -> str:
     return format_iso(__kirana_wall_time())
 
+## Parses a UTC ISO-8601 date (`YYYY-MM-DD`) or datetime (`YYYY-MM-DDTHH:MM:SS[.fff]Z`) string into epoch milliseconds.
+## @param text: ISO-8601 date or timestamp string.
+## @returns Unix epoch timestamp in milliseconds (`int`).
 def parse_iso(text: str) -> int:
     s = text.strip()
     n = s.length()
@@ -256,6 +348,9 @@ def parse_iso(text: str) -> int:
 
 # --- Human-Readable Duration Formatting ---
 
+## Formats a signed duration `ms` in milliseconds as a concise human-readable string (e.g., `"250ms"`, `"1.50s"`, `"1h 2m 3s"`).
+## @param ms: Duration in milliseconds (negative values are prefixed with `"-"`).
+## @returns Human-readable duration string (`str`).
 def format_duration(ms: int) -> str:
     if ms < 0:
         return "-" + format_duration(0 - ms)

@@ -1,51 +1,88 @@
 # kirana: language=en
-# kirana.testing — First-class Python unittest-inspired test framework with rich assertions,
-# lifecycle hooks, skip/subtest, per-test logs, millisecond timing, and pluggable reporters.
+## kirana.testing — First-Class Unit Testing Framework, Rich Assertions & Pluggable Reporters.
+##
+## Provides `assert_*` helpers, `TestSuite` with lifecycle hooks (`before_all`, `after_all`,
+## `before_each`, `after_each`), skipping, parameterized `subtest`, per-test logs, millisecond
+## timing, and `TestRunner` aggregation with structured JSON-compatible reports.
 
 from kirana.time import now_ms
 
 def _fail_with(msg: str):
     raise "AssertionError: " + msg
 
+## Unconditionally raises an `AssertionError` with message `msg`.
+## @param msg: Failure description (default `"explicit failure"`).
 def fail(msg: str = "explicit failure"):
     _fail_with(msg)
 
+## Asserts that `actual == expected`, raising `AssertionError` on mismatch.
+## @param actual: Value produced by code under test.
+## @param expected: Expected value.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_eq(actual, expected, msg: str = ""):
     if actual != expected:
         detail = msg if msg != "" else ("expected " + str(expected) + ", got " + str(actual))
         _fail_with(detail)
     return true
 
+## Asserts that `actual != unexpected`, raising `AssertionError` if they are equal.
+## @param actual: Value produced by code under test.
+## @param unexpected: Disallowed value.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_ne(actual, unexpected, msg: str = ""):
     if actual == unexpected:
         detail = msg if msg != "" else ("expected value != " + str(unexpected))
         _fail_with(detail)
     return true
 
+## Asserts that `value` is truthy, raising `AssertionError` otherwise.
+## @param value: Value to check for truthiness.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_true(value, msg: str = ""):
     if not value:
         detail = msg if msg != "" else ("expected truthy value, got " + str(value))
         _fail_with(detail)
     return true
 
+## Asserts that `value` is falsy, raising `AssertionError` otherwise.
+## @param value: Value to check for falsiness.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_false(value, msg: str = ""):
     if value:
         detail = msg if msg != "" else ("expected falsy value, got " + str(value))
         _fail_with(detail)
     return true
 
+## Asserts that `value == none`, raising `AssertionError` otherwise.
+## @param value: Value expected to be `none`.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_none(value, msg: str = ""):
     if value != none:
         detail = msg if msg != "" else ("expected none, got " + str(value))
         _fail_with(detail)
     return true
 
+## Asserts that `value != none`, raising `AssertionError` if it is `none`.
+## @param value: Value expected to be non-`none`.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_not_none(value, msg: str = ""):
     if value == none:
         detail = msg if msg != "" else "expected non-none value"
         _fail_with(detail)
     return true
 
+## Asserts that `|float(actual) - float(expected)| <= eps`.
+## @param actual: Actual numeric value.
+## @param expected: Expected numeric value.
+## @param eps: Maximum allowed absolute tolerance (default `0.0001`).
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = ""):
     diff = float(actual) - float(expected)
     if diff < 0.0:
@@ -55,6 +92,11 @@ def assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = ""):
         _fail_with(detail)
     return true
 
+## Asserts that `container` contains `item` (substring lookup for `str`, `.contains()` for collections).
+## @param container: String or collection supporting `.contains()`.
+## @param item: Substring or element expected inside `container`.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_contains(container, item, msg: str = ""):
     ok = false
     if type(container) == "str":
@@ -66,6 +108,11 @@ def assert_contains(container, item, msg: str = ""):
         _fail_with(detail)
     return true
 
+## Asserts that `container.length() == expected_len`.
+## @param container: Object supporting `.length()`.
+## @param expected_len: Expected integer length.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_len(container, expected_len: int, msg: str = ""):
     actual_len = container.length()
     if actual_len != expected_len:
@@ -73,18 +120,32 @@ def assert_len(container, expected_len: int, msg: str = ""):
         _fail_with(detail)
     return true
 
+## Asserts that `actual > limit`.
+## @param actual: Value expected to be strictly greater than `limit`.
+## @param limit: Lower bound threshold.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_gt(actual, limit, msg: str = ""):
     if not (actual > limit):
         detail = msg if msg != "" else ("expected " + str(actual) + " > " + str(limit))
         _fail_with(detail)
     return true
 
+## Asserts that `actual < limit`.
+## @param actual: Value expected to be strictly less than `limit`.
+## @param limit: Upper bound threshold.
+## @param msg: Optional custom failure message.
+## @returns `true` if the assertion passes.
 def assert_lt(actual, limit, msg: str = ""):
     if not (actual < limit):
         detail = msg if msg != "" else ("expected " + str(actual) + " < " + str(limit))
         _fail_with(detail)
     return true
 
+## Asserts that calling zero-argument callable `fn_body()` raises an exception.
+## @param fn_body: Zero-argument callable expected to raise.
+## @param msg: Optional custom failure message.
+## @returns `true` if an exception was raised.
 def assert_raises(fn_body, msg: str = ""):
     raised = false
     try:
@@ -96,6 +157,11 @@ def assert_raises(fn_body, msg: str = ""):
         _fail_with(detail)
     return true
 
+## Asserts that calling `fn_body()` raises an exception whose string representation contains `expected_substr`.
+## @param fn_body: Zero-argument callable expected to raise.
+## @param expected_substr: Required substring in the raised error text.
+## @param msg: Optional custom failure message.
+## @returns `true` if a matching exception was raised.
 def assert_raises_msg(fn_body, expected_substr: str, msg: str = ""):
     raised = false
     err_txt = ""
@@ -117,7 +183,11 @@ def _classify_err(err_txt: str) -> str:
         return "failed"
     return "error"
 
+## Named group of test cases with lifecycle hooks, logging, skipping, subtests, and timing metrics.
 class TestSuite:
+    ## Creates a new `TestSuite` with the given `name` and optional `description`.
+    ## @param name: Suite display name.
+    ## @param description: Optional human-readable suite description (default `""`).
     def __init__(name: str, description: str = ""):
         self.name = name
         self.description = description
@@ -136,22 +206,37 @@ class TestSuite:
         self.after_hook = none
         self.quiet = false
 
+    ## Registers a one-time setup `hook` executed before the first test in this suite.
+    ## @param hook: Zero-argument setup callable.
+    ## @returns This `TestSuite` for method chaining.
     def before_all(hook):
         self._before_all_hook = hook
         return self
 
+    ## Registers a one-time teardown `hook` executed when `report()` or `finish()` runs.
+    ## @param hook: Zero-argument teardown callable.
+    ## @returns This `TestSuite` for method chaining.
     def after_all(hook):
         self._after_all_hook = hook
         return self
 
+    ## Registers a setup `hook` executed before every individual test case.
+    ## @param hook: Zero-argument setup callable.
+    ## @returns This `TestSuite` for method chaining.
     def before_each(hook):
         self.before_hook = hook
         return self
 
+    ## Registers a teardown `hook` executed in a `finally` block after every individual test case.
+    ## @param hook: Zero-argument teardown callable.
+    ## @returns This `TestSuite` for method chaining.
     def after_each(hook):
         self.after_hook = hook
         return self
 
+    ## Appends a diagnostic log message to the currently executing test case's log buffer.
+    ## @param msg: Log message string.
+    ## @returns This `TestSuite` for method chaining.
     def log(msg: str):
         self._active_logs.append(str(msg))
         return self
@@ -163,6 +248,10 @@ class TestSuite:
                 fn = self._before_all_hook
                 fn()
 
+    ## Records a skipped test case without executing it.
+    ## @param label: Test case name.
+    ## @param reason: Explanation for skipping (default `"skipped"`).
+    ## @returns This `TestSuite` for method chaining.
     def skip(label: str, reason: str = "skipped"):
         self.skipped = self.skipped + 1
         self.cases.append({
@@ -177,11 +266,21 @@ class TestSuite:
             print("  SKIP " + self.name + " :: " + label + " (" + reason + ")")
         return self
 
+    ## Conditionally skips `label` when `cond` is `true`, otherwise executes `fn_case`.
+    ## @param cond: Boolean condition; skips test if `true`.
+    ## @param label: Test case name.
+    ## @param reason: Skip reason recorded when `cond` is `true`.
+    ## @param fn_case: Zero-argument test callable executed when `cond` is `false`.
+    ## @returns This `TestSuite` for method chaining.
     def skip_if(cond: bool, label: str, reason: str, fn_case):
         if cond:
             return self.skip(label, reason)
         return self.test(label, fn_case)
 
+    ## Executes a single test case `fn_case`, recording its status (`passed`/`failed`/`error`), duration, and logs.
+    ## @param label: Test case name.
+    ## @param fn_case: Zero-argument test callable.
+    ## @returns This `TestSuite` for method chaining.
     def test(label: str, fn_case):
         self._ensure_before_all()
         self._active_logs = []
@@ -222,6 +321,11 @@ class TestSuite:
             print("  " + tag + " " + self.name + " :: " + label + " (" + str(dt) + "ms)")
         return self
 
+    ## Runs parameterized test cases by invoking `fn_case(val)` for each element in `params`.
+    ## @param label: Base test case label (suffixed with `[index=val]`).
+    ## @param params: List of parameter values to test.
+    ## @param fn_case: Single-argument test callable receiving each parameter value.
+    ## @returns This `TestSuite` for method chaining.
     def subtest(label: str, params: list, fn_case):
         i = 0
         while i < params.length():
@@ -238,6 +342,8 @@ class TestSuite:
                 fn = self._after_all_hook
                 fn()
 
+    ## Finalizes `after_all` teardown and builds a structured summary dictionary for this suite.
+    ## @returns Suite report dictionary (`name`, `description`, `total`, `passed`, `failed`, `errored`, `skipped`, `duration_ms`, `cases`).
     def report() -> dict:
         self._run_after_all()
         total = self.passed + self.failed + self.errored + self.skipped
@@ -253,6 +359,8 @@ class TestSuite:
             "cases": self.cases
         }
 
+    ## Finalizes the suite, prints a summary (unless `self.quiet`), and raises `AssertionError` if any test failed or errored.
+    ## @returns Number of passed test cases (`int`).
     def finish() -> int:
         rep = self.report()
         if not self.quiet:
@@ -261,7 +369,12 @@ class TestSuite:
             _fail_with("Suite '" + self.name + "' had failures")
         return rep["passed"]
 
+## Aggregates multiple `TestSuite` instances into a unified test report and notifies pluggable reporters.
 class TestRunner:
+    ## Initializes a `TestRunner` with report metadata.
+    ## @param title: Report title (default `"Kirana Test Report"`).
+    ## @param description: Optional report description (default `""`).
+    ## @param tested_by: Attribution label stored in report metadata (default `"KiranaLang"`).
     def __init__(title: str = "Kirana Test Report", description: str = "", tested_by: str = "KiranaLang"):
         self.title = title
         self.description = description
@@ -269,14 +382,23 @@ class TestRunner:
         self.suites = []
         self.reporters = []
 
+    ## Adds a `TestSuite` to this runner.
+    ## @param suite: `TestSuite` instance to include in the aggregated report.
+    ## @returns This `TestRunner` for method chaining.
     def add(suite):
         self.suites.append(suite)
         return self
 
+    ## Registers a reporter object whose `.on_run_end(report)` method is called after aggregation.
+    ## @param reporter: Reporter instance implementing `on_run_end(report)`.
+    ## @returns This `TestRunner` for method chaining.
     def add_reporter(reporter):
         self.reporters.append(reporter)
         return self
 
+    ## Collects reports from all added suites, invokes all reporters, and optionally fails on any errors/failures.
+    ## @param raise_on_fail: If `true` (default), raises `AssertionError` when total failed or errored > 0.
+    ## @returns Aggregated test report dictionary (`schema_version`, `metadata`, `summary`, `suites`).
     def run(raise_on_fail: bool = true) -> dict:
         started_ms = now_ms()
         suite_reports = []

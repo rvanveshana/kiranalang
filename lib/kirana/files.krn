@@ -1,29 +1,47 @@
 # kirana: language=en
-# kirana.files — Pythonic file handling (open, File context manager),
-# filesystem inspection/manipulation, path helpers, and environment variables.
+## kirana.files — Pythonic File Handling, Filesystem Operations, Path Helpers & Environment Access.
+##
+## Provides the `File` context manager (`open()`), convenience text/binary I/O one-liners,
+## directory and metadata utilities, path parsing helpers, and environment variable lookup.
 
+## Context-managed handle for reading, writing, and seeking an open file.
 class File:
+    ## Opens the file at `path` using the given access `mode`.
+    ## @param path: Path to the target file.
+    ## @param mode: File open mode (e.g., `"r"`, `"w"`, `"a"`, `"r+"`).
     def __init__(path: str, mode: str):
         self.path = path
         self.mode = mode
         self.handle = __kirana_file_open(path, mode)
         self.closed = false
 
+    ## Enters a `with` context block and returns this `File` instance.
+    ## @returns This open `File` handle.
     def __enter__():
         return self
 
+    ## Exits a `with` context block, automatically closing the underlying file handle.
     def __exit__():
         self.close()
 
+    ## Reads all remaining text from the current position until EOF.
+    ## @returns File contents as `str`.
     def read() -> str:
         return __kirana_file_read(self.handle, 0)
 
+    ## Reads up to `max_bytes` bytes from the current position as text.
+    ## @param max_bytes: Maximum number of bytes to read (`0` reads to EOF).
+    ## @returns Chunk read as `str`.
     def read_n(max_bytes: int) -> str:
         return __kirana_file_read(self.handle, max_bytes)
 
+    ## Reads the next line from the file (including trailing newline if present).
+    ## @returns Next line as `str`, or `""` at EOF.
     def readline() -> str:
         return __kirana_file_readline(self.handle)
 
+    ## Reads all remaining lines from the file into a list.
+    ## @returns List of line strings (`list[str]`).
     def readlines() -> list[str]:
         lines = []
         while true:
@@ -33,32 +51,52 @@ class File:
             lines.append(line)
         return lines
 
+    ## Writes `text` at the current file position.
+    ## @param text: String data to write.
+    ## @returns Number of bytes written (`int`).
     def write(text: str) -> int:
         return __kirana_file_write(self.handle, text)
 
+    ## Writes `text` followed by a newline (`"\n"`).
+    ## @param text: Line text to write.
+    ## @returns Number of bytes written (`int`).
     def writeline(text: str) -> int:
         return __kirana_file_write(self.handle, text + "\n")
 
+    ## Writes each element of `lines` sequentially as strings without adding extra newlines.
+    ## @param lines: Iterable of line strings (or stringifiable items).
+    ## @returns Total number of bytes written (`int`).
     def writelines(lines) -> int:
         total = 0
         for line in lines:
             total = total + __kirana_file_write(self.handle, str(line))
         return total
 
+    ## Flushes any buffered writes to the operating system.
     def flush():
         return __kirana_file_flush(self.handle)
 
+    ## Moves the file cursor to byte offset `offset` from the start of the file.
+    ## @param offset: Byte offset from the beginning of the file.
+    ## @returns New cursor position in bytes (`int`).
     def seek(offset: int) -> int:
         return __kirana_file_seek(self.handle, offset)
 
+    ## Returns the current byte offset of the file cursor.
+    ## @returns Current cursor offset in bytes (`int`).
     def tell() -> int:
         return __kirana_file_tell(self.handle)
 
+    ## Closes the file handle if it is still open (safe to call multiple times).
     def close():
         if not self.closed:
             __kirana_file_close(self.handle)
             self.closed = true
 
+## Opens `path` and returns a `File` context manager (defaults to mode `"r"`).
+## @param path: Path to the file to open.
+## @param opts: Optional variadic mode argument (first item sets mode, default `"r"`).
+## @returns Open `File` instance.
 def open(path: str, *opts):
     mode = "r"
     if opts.length() >= 1:
@@ -67,83 +105,156 @@ def open(path: str, *opts):
 
 # --- Convenience One-Liners ---
 
+## Reads the entire UTF-8 text content of `path`.
+## @param path: Path to the source file.
+## @returns File contents as `str`.
 def read_text(path: str) -> str:
     return __kirana_read_text(path)
 
+## Overwrites (or creates) `path` with UTF-8 string `content`.
+## @param path: Destination file path.
+## @param content: Text content to write.
 def write_text(path: str, content: str):
     return __kirana_write_text(path, content)
 
+## Reads the entire binary contents of `path` into a contiguous `u8` buffer.
+## @param path: Path to the source file.
+## @returns `u8` `TypedBuffer` containing raw file bytes.
 def read_bytes(path: str):
     return __kirana_file_read_bytes(path)
 
+## Writes raw bytes from `TypedBuffer` `buf` to `path`, creating or truncating the file.
+## @param path: Destination file path.
+## @param buf: Source `TypedBuffer` whose raw bytes are written.
+## @returns Number of bytes written (`int`).
 def write_bytes(path: str, buf) -> int:
     return __kirana_file_write_bytes(path, buf)
 
+## Removes an empty directory at `path`.
+## @param path: Directory path to remove.
 def rmdir(path: str):
     return __kirana_file_rmdir(path)
 
+## Returns filesystem metadata for `path`.
+## @param path: File or directory path to inspect.
+## @returns Dictionary with keys `size` (`int`), `is_file` (`bool`), and `is_dir` (`bool`).
 def stat(path: str) -> dict:
     return __kirana_file_stat(path)
 
+## Appends UTF-8 `content` to the end of `path` (creating the file if absent).
+## @param path: Target file path.
+## @param content: Text to append.
+## @returns Number of bytes written (`int`).
 def append_text(path: str, content: str) -> int:
     with open(path, "a") as f:
         return f.write(content)
 
+## Reads all lines from `path` into a list of strings.
+## @param path: Source file path.
+## @returns List of line strings (`list[str]`).
 def read_lines(path: str) -> list[str]:
     with open(path, "r") as f:
         return f.readlines()
 
+## Writes an iterable of `lines` to `path`, overwriting any existing content.
+## @param path: Destination file path.
+## @param lines: Iterable of line strings to write.
+## @returns Total number of bytes written (`int`).
 def write_lines(path: str, lines) -> int:
     with open(path, "w") as f:
         return f.writelines(lines)
 
+## Copies raw file bytes from `src` to `dst`.
+## @param src: Source file path.
+## @param dst: Destination file path.
+## @returns Number of bytes copied (`int`).
 def copy_file(src: str, dst: str) -> int:
     data = __kirana_file_read_bytes(src)
     return __kirana_file_write_bytes(dst, data)
 
 # --- Filesystem Inspection & Manipulation ---
 
+## Reports whether a file or directory exists at `path`.
+## @param path: Filesystem path to check.
+## @returns `true` if `path` exists, otherwise `false`.
 def exists(path: str) -> bool:
     return __kirana_file_exists(path)
 
+## Reports whether `path` exists and is a regular file.
+## @param path: Filesystem path to check.
+## @returns `true` if `path` is a file, otherwise `false`.
 def is_file(path: str) -> bool:
     return __kirana_file_is_file(path)
 
+## Reports whether `path` exists and is a directory.
+## @param path: Filesystem path to check.
+## @returns `true` if `path` is a directory, otherwise `false`.
 def is_dir(path: str) -> bool:
     return __kirana_file_is_dir(path)
 
+## Returns the size of the file at `path` in bytes.
+## @param path: File path to inspect.
+## @returns File size in bytes (`int`).
 def file_size(path: str) -> int:
     return __kirana_file_size(path)
 
+## Deletes the file at `path`.
+## @param path: File path to delete.
 def remove(path: str):
     return __kirana_file_remove(path)
 
+## Renames or moves a file or directory from `src` to `dst`.
+## @param src: Current path.
+## @param dst: New destination path.
 def rename(src: str, dst: str):
     return __kirana_file_rename(src, dst)
 
+## Creates a directory at `path`.
+## @param path: Directory path to create.
 def mkdir(path: str):
     return __kirana_file_mkdir(path)
 
+## Lists entry names directly inside the directory at `path`.
+## @param path: Directory path to read.
+## @returns List of child entry names (`list[str]`).
 def list_dir(path: str) -> list[str]:
     return __kirana_file_listdir(path)
 
+## Returns the process's current working directory.
+## @returns Current working directory path (`str`).
 def cwd() -> str:
     return __kirana_file_cwd()
 
+## Resolves `path` to an absolute filesystem path.
+## @param path: Relative or absolute path.
+## @returns Resolved absolute path (`str`).
 def abs_path(path: str) -> str:
     return __kirana_file_abs_path(path)
 
 # --- Path & Environment Helpers ---
 
+## Joins two path segments using the platform directory separator.
+## @param left: Leading directory or base path.
+## @param right: Trailing path segment.
+## @returns Combined path string (`str`).
 def path_join(left: str, right: str) -> str:
     return __kirana_path_join(left, right)
 
+## Returns the final filename component of `path`.
+## @param path: Input path string.
+## @returns Basename string (`str`).
 def basename(path: str) -> str:
     return __kirana_basename(path)
 
+## Returns the parent directory component of `path`.
+## @param path: Input path string.
+## @returns Parent directory path (`str`).
 def dirname(path: str) -> str:
     return __kirana_dirname(path)
 
+## Extracts the last dot-prefixed file extension from `path` (e.g., `".krn"`), ignoring leading dots.
+## @param path: Input file path.
+## @returns Extension including the leading `"."`, or `""` if none.
 def extension(path: str) -> str:
     base = __kirana_basename(path)
     idx = base.find(".")
@@ -158,6 +269,9 @@ def extension(path: str) -> str:
         pos = pos + 1 + next_dot
     return base[pos : base.length()]
 
+## Returns the filename of `path` without its final extension.
+## @param path: Input file path.
+## @returns Basename with `extension(path)` stripped (`str`).
 def stem(path: str) -> str:
     base = __kirana_basename(path)
     ext = extension(base)
@@ -165,5 +279,8 @@ def stem(path: str) -> str:
         return base
     return base[0 : base.length() - ext.length()]
 
+## Looks up the environment variable named `name`.
+## @param name: Environment variable name.
+## @returns Variable value as `str`, or `none` if unset.
 def env_get(name: str):
     return __kirana_env(name)

@@ -1,6 +1,8 @@
 # kirana: language=en
-# kirana.regex_nfa — Linear-Time Thompson NFA / PikeVM Compiler & Executor.
-# Guarantees O(|pattern| * |text|) worst-case execution (ReDoS-proof) with capture groups.
+## kirana.regex_nfa — Linear-Time Thompson NFA / PikeVM Compiler & Executor.
+##
+## Guarantees `O(|pattern| * |text|)` worst-case execution (ReDoS-proof) with submatch capture
+## groups, providing low-level `compile_nfa` / `pike_search` primitives plus `Match` and `Pattern`.
 
 def _is_digit(ch: str) -> bool:
     if ch == "":
@@ -307,6 +309,9 @@ def _emit_node(code: list, node: dict):
                     code[sp_idx]["y"] = after_pc
                 r = r + 1
 
+## Compiles a regular expression `pattern` string into a PikeVM NFA bytecode program.
+## @param pattern: Regular expression pattern string.
+## @returns Dictionary containing `code` (list of NFA instructions) and `groups` (total capture group count including group 0).
 def compile_nfa(pattern: str) -> dict:
     p = _RegexParser(pattern)
     parsed = p.parse()
@@ -351,6 +356,13 @@ def _add_thread(code: list, tlist: list, visited: dict, pc: int, caps: list, tex
     else:
         tlist.append({"pc": pc, "caps": caps})
 
+## Executes a compiled NFA program `prog` against `text` using the linear-time PikeVM algorithm.
+## @param prog: Compiled NFA program dictionary returned by `compile_nfa()`.
+## @param text: Input text to match against.
+## @param start_pos: Zero-based starting index in `text` (clamped to `0`).
+## @param anchored: If `true`, only attempts a match starting at `start_pos`; if `false`, scans forward.
+## @param ignore_case: Enable ASCII case-insensitive character matching.
+## @returns List of flat capture slot offsets `[start0, end0, start1, end1, ...]`, or `none` if no match.
 def pike_search(prog: dict, text: str, start_pos: int, anchored: bool, ignore_case: bool):
     code = prog["code"]
     slots = prog["groups"] * 2
@@ -404,28 +416,45 @@ def pike_search(prog: dict, text: str, start_pos: int, anchored: bool, ignore_ca
 
 ## Represents a single regular expression match with captured subgroups.
 class Match:
+    ## Initializes a `Match` from the original `source` text and flat capture slot offsets `caps`.
+    ## @param source: Input string that was matched against.
+    ## @param caps: Flat list of `[start_i, end_i]` byte offsets for group `0` and all subgroups.
     def __init__(source: str, caps: list):
         self._source = source
         self._caps = caps
 
+    ## Returns the entire matched substring (equivalent to `group(0)`).
+    ## @returns Matched substring (`str`).
     def text() -> str:
         return self.group(0)
 
+    ## Returns the inclusive start index of capture group `idx` (`0` for the full match).
+    ## @param idx: Capture group index (default `0`).
+    ## @returns Start offset (`int`), or `-1` if unmatched or out of range.
     def start(idx: int = 0) -> int:
         slot = idx * 2
         if slot < 0 or slot >= self._caps.length():
             return -1
         return self._caps[slot]
 
+    ## Returns the exclusive end index of capture group `idx` (`0` for the full match).
+    ## @param idx: Capture group index (default `0`).
+    ## @returns End offset (`int`), or `-1` if unmatched or out of range.
     def end(idx: int = 0) -> int:
         slot = idx * 2 + 1
         if slot < 0 or slot >= self._caps.length():
             return -1
         return self._caps[slot]
 
+    ## Returns the `[start, end]` index pair for capture group `idx`.
+    ## @param idx: Capture group index (default `0`).
+    ## @returns Two-element list `[start, end]`.
     def span(idx: int = 0) -> list:
         return [self.start(idx), self.end(idx)]
 
+    ## Returns the substring captured by group `idx` (`0` for the full match).
+    ## @param idx: Capture group index (default `0`).
+    ## @returns Captured substring (`str`), or `none` if the group did not participate in the match.
     def group(idx: int = 0):
         s = self.start(idx)
         e = self.end(idx)
@@ -433,6 +462,8 @@ class Match:
             return none
         return self._source[s:e]
 
+    ## Returns all numbered capture subgroups (`1..N`) as a list (excluding group `0`).
+    ## @returns List of captured substrings (or `none` entries for unmatched optional groups).
     def groups() -> list:
         out = []
         n = self._caps.length() // 2
@@ -444,25 +475,42 @@ class Match:
 
 ## A compiled linear-time regular expression pattern.
 class Pattern:
+    ## Compiles `pattern` into a reusable Thompson NFA `Pattern`.
+    ## @param pattern: Regular expression pattern string.
+    ## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
     def __init__(pattern: str, ignore_case: bool = false):
         self.pattern = pattern
         self.ignore_case = ignore_case
         self._prog = compile_nfa(pattern)
 
+    ## Searches `text` starting at `start` for the first occurrence of this pattern.
+    ## @param text: Input text to search.
+    ## @param start: Zero-based search start offset (default `0`).
+    ## @returns `Match` object if found, otherwise `none`.
     def search(text: str, start: int = 0):
         caps = pike_search(self._prog, text, start, false, self.ignore_case)
         return none if caps == none else Match(text, caps)
 
+    ## Attempts to match this pattern anchored at index `start` of `text`.
+    ## @param text: Input text to match.
+    ## @param start: Zero-based anchored offset (default `0`).
+    ## @returns `Match` object if matched at `start`, otherwise `none`.
     def match(text: str, start: int = 0):
         caps = pike_search(self._prog, text, start, true, self.ignore_case)
         return none if caps == none else Match(text, caps)
 
+    ## Matches this pattern against the entire `text` from index `0` to `text.length()`.
+    ## @param text: Input text to match completely.
+    ## @returns `Match` object if the full string matches, otherwise `none`.
     def full_match(text: str):
         m = self.match(text, 0)
         if m != none and m.end(0) == text.length():
             return m
         return none
 
+    ## Finds all non-overlapping matches of this pattern across `text`.
+    ## @param text: Input text to scan.
+    ## @returns List of `Match` objects (`list`).
     def find_all(text: str) -> list:
         out = []
         pos = 0
@@ -476,6 +524,11 @@ class Pattern:
             pos = (nxt + 1) if nxt <= pos else nxt
         return out
 
+    ## Replaces non-overlapping matches of this pattern in `text` with `replacement`.
+    ## @param text: Input string.
+    ## @param replacement: Literal replacement text inserted for each match.
+    ## @param count: Maximum number of replacements (`0` replaces all matches).
+    ## @returns Resulting string with replacements applied (`str`).
     def replace(text: str, replacement: str, count: int = 0) -> str:
         matches = self.find_all(text)
         if matches.length() == 0:
@@ -493,6 +546,10 @@ class Pattern:
         parts.append(text[last:text.length()])
         return "".join(parts)
 
+    ## Splits `text` on non-overlapping matches of this pattern.
+    ## @param text: Input string to split.
+    ## @param max_split: Maximum number of splits (`0` for unlimited).
+    ## @returns List of split string segments (`list`).
     def split(text: str, max_split: int = 0) -> list:
         matches = self.find_all(text)
         out = []

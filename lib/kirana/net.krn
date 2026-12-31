@@ -1,84 +1,143 @@
 # kirana: language=en
-# kirana.net — Thin, high-performance TCP and UDP sockets with `with` context manager support.
+## kirana.net — High-Performance TCP and UDP Sockets with `with` Context Manager Support.
+##
+## Provides connected `TcpSocket` streams, listening `TcpListener` servers, datagram `UdpSocket`
+## endpoints, and top-level constructors (`tcp_connect`, `tcp_listen`, `udp_bind`).
 
+## Connected TCP stream socket supporting line/chunk I/O and `with` resource management.
 class TcpSocket:
+    ## Wraps a native TCP socket handle.
+    ## @param handle: Native TCP socket handle (`int`).
     def __init__(handle: int):
         self.handle = handle
         self.closed = false
 
+    ## Enters a `with` context block and returns this `TcpSocket`.
+    ## @returns This `TcpSocket` instance.
     def __enter__():
         return self
 
+    ## Exits a `with` context block, automatically closing the socket.
     def __exit__():
         self.close()
 
+    ## Reads up to `max_bytes` bytes from the TCP stream.
+    ## @param max_bytes: Maximum bytes to read (default `4096`).
+    ## @returns Received payload as `str` (`""` on EOF).
     def read(max_bytes: int = 4096) -> str:
         return __kirana_net_tcp_read(self.handle, max_bytes)
 
+    ## Reads a single newline-delimited line from the TCP stream.
+    ## @returns Received line as `str` (`""` on EOF).
     def read_line() -> str:
         return __kirana_net_tcp_readline(self.handle)
 
+    ## Writes `data` to the TCP stream.
+    ## @param data: Payload string to transmit.
+    ## @returns Number of bytes written (`int`).
     def write(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data)
 
+    ## Writes `data` followed by a newline (`"\n"`) to the TCP stream.
+    ## @param data: Line text to transmit.
+    ## @returns Number of bytes written (`int`).
     def write_line(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data + "\n")
 
+    ## Closes the TCP socket if still open (safe to call multiple times).
     def close():
         if not self.closed:
             __kirana_net_tcp_close(self.handle)
             self.closed = true
 
+## Listening TCP server socket that binds to an address and accepts incoming `TcpSocket` connections.
 class TcpListener:
+    ## Binds and starts listening on `host:port` (pass `0` for an OS-assigned ephemeral port).
+    ## @param host: Local bind address (e.g., `"127.0.0.1"`, `"0.0.0.0"`).
+    ## @param port: Local TCP port (`0` selects an ephemeral port exposed via `self.port`).
     def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_tcp_listen(host, port)
         self.port = __kirana_net_listener_port(self.handle)
         self.closed = false
 
+    ## Enters a `with` context block and returns this `TcpListener`.
+    ## @returns This `TcpListener` instance.
     def __enter__():
         return self
 
+    ## Exits a `with` context block, automatically closing the listener.
     def __exit__():
         self.close()
 
+    ## Blocks until an incoming client connects and returns its `TcpSocket`.
+    ## @returns Connected client `TcpSocket`.
     def accept() -> TcpSocket:
         return TcpSocket(__kirana_net_tcp_accept(self.handle))
 
+    ## Closes the listening socket if still open (safe to call multiple times).
     def close():
         if not self.closed:
             __kirana_net_listener_close(self.handle)
             self.closed = true
 
+## Bound UDP datagram socket supporting connectionless `send_to` / `recv_from` and `with` cleanup.
 class UdpSocket:
+    ## Binds a UDP socket to `host:port` (pass `0` for an OS-assigned ephemeral port).
+    ## @param host: Local bind address (e.g., `"127.0.0.1"`, `"0.0.0.0"`).
+    ## @param port: Local UDP port (`0` selects an ephemeral port exposed via `self.port`).
     def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_udp_bind(host, port)
         self.port = __kirana_net_udp_port(self.handle)
         self.closed = false
 
+    ## Enters a `with` context block and returns this `UdpSocket`.
+    ## @returns This `UdpSocket` instance.
     def __enter__():
         return self
 
+    ## Exits a `with` context block, automatically closing the UDP socket.
     def __exit__():
         self.close()
 
+    ## Sends a UDP datagram containing `data` to `host:port`.
+    ## @param host: Destination IP address or hostname.
+    ## @param port: Destination UDP port.
+    ## @param data: Datagram payload string.
+    ## @returns Number of bytes sent (`int`).
     def send_to(host: str, port: int, data: str) -> int:
         return __kirana_net_udp_send_to(self.handle, host, port, data)
 
+    ## Receives the next UDP datagram up to `max_bytes` bytes.
+    ## @param max_bytes: Maximum datagram buffer size in bytes (default `4096`).
+    ## @returns Dictionary with keys `data` (`str`), `host` (`str`), and `port` (`int`).
     def recv_from(max_bytes: int = 4096) -> dict:
         return __kirana_net_udp_recv_from(self.handle, max_bytes)
 
+    ## Closes the UDP socket if still open (safe to call multiple times).
     def close():
         if not self.closed:
             __kirana_net_udp_close(self.handle)
             self.closed = true
 
+## Opens a client TCP connection to `host:port`.
+## @param host: Remote hostname or IP address.
+## @param port: Remote TCP port number.
+## @returns Connected `TcpSocket`.
 def tcp_connect(host: str, port: int) -> TcpSocket:
     return TcpSocket(__kirana_net_tcp_connect(host, port))
 
+## Creates a `TcpListener` bound to `host:port`.
+## @param host: Local interface IP address to bind.
+## @param port: Local TCP port (default `0` for an ephemeral port).
+## @returns Bound `TcpListener`.
 def tcp_listen(host: str, port: int = 0) -> TcpListener:
     return TcpListener(host, port)
 
+## Creates a `UdpSocket` bound to `host:port`.
+## @param host: Local interface IP address to bind.
+## @param port: Local UDP port (default `0` for an ephemeral port).
+## @returns Bound `UdpSocket`.
 def udp_bind(host: str, port: int = 0) -> UdpSocket:
     return UdpSocket(host, port)
