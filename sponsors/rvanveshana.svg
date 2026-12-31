@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 52" width="248" height="52" role="img" aria-label="RV Anveshana">
+  <defs>
+    <linearGradient id="rva-g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="246" height="50" rx="12" fill="#0f172a" stroke="url(#rva-g)" stroke-width="1.5"/>
+  <rect x="8" y="8" width="36" height="36" rx="9" fill="#1e293b" stroke="url(#rva-g)" stroke-width="1.5"/>
+  <path d="M17 34V18h7.5c3.2 0 5.1 1.7 5.1 4.5 0 2-1.1 3.6-2.9 4.2l3.5 7.3h-3.6l-3.1-6.5h-3.2V34H17zm3.3-9.3h3.8c1.4 0 2.2-.7 2.2-2 0-1.3-.8-2-2.2-2h-3.8v4z" fill="#f8fafc"/>
+  <circle cx="36" cy="16" r="2.7" fill="#14b8a6"/>
+  <text x="56" y="25" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="16.5" font-weight="800" fill="#f8fafc" letter-spacing="-0.01em">RV Anveshana</text>
+  <text x="56" y="39" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="10" font-weight="700" fill="#5eead4" letter-spacing="0.08em">FOUNDING SPONSOR · R&amp;D</text>
+</svg>
