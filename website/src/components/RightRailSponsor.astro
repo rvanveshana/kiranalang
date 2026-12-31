@@ -7,7 +7,6 @@ interface SponsorItem {
   url: string;
   logo?: string;
   logoDark?: string;
-  tagline?: string;
 }
 
 const enabled = sponsorsData.enabled !== false && sponsorsData.showInRightRail !== false;
@@ -30,60 +29,50 @@ function monogram(name: string): string {
 ---
 
 {enabled && featured.length > 0 && (
-  <div class="kp-beacon" data-kp-rot={(sponsorsData.rotateSeconds || 6) * 1000}>
-    <div class="kp-beacon-hd"><span class="kp-b-dot-live"></span>SPONSORED BY</div>
+  <div class="ko-rail" data-kp-rot={(sponsorsData.rotateSeconds || 6) * 1000}>
+    <div class="ko-rail-lbl">SPONSORED BY</div>
     {featured.map((sp, idx) => {
-      const logoUrl = resolveLogo(sp.logo);
+      const logoUrl = resolveLogo(sp.logoDark || sp.logo);
       return (
         <a
-          class:list={['kp-b-card', { active: idx === 0 }]}
+          class:list={['ko-rail-tile', { active: idx === 0 }]}
           href={sp.url}
           target="_blank"
           rel="noopener"
           data-kp-slide={idx}
         >
-          <div class="kp-b-in">
-            <div class="kp-b-row">
-              {logoUrl ? (
-                <div class="kp-b-med"><img class="kp-b-logo" src={logoUrl} alt={sp.name} loading="lazy" /></div>
-              ) : (
-                <div class="kp-b-med kp-b-mono">{monogram(sp.name)}</div>
-              )}
-              <div class="kp-b-meta">
-                <span class="kp-b-tier">{(sp.tier || 'platinum').toUpperCase()}</span>
-                <strong>{sp.name}</strong>
-              </div>
-            </div>
-            {sp.tagline && <span class="kp-b-tag">{sp.tagline}</span>}
-            <div class="kp-b-beam"><span></span></div>
+          <div class="ko-rail-orb">
+            {logoUrl ? <img class="ko-rail-logo" src={logoUrl} alt={sp.name} loading="lazy" /> : <span class="ko-rail-mono">{monogram(sp.name)}</span>}
           </div>
+          <strong>{sp.name}</strong>
+          <span class="ko-rail-tier">{(sp.tier || 'platinum').toUpperCase()}</span>
         </a>
       );
     })}
 
     {featured.length > 1 && (
-      <div class="kp-b-dots">
+      <div class="ko-rail-dots">
         {featured.map((_, idx) => (
           <button
             type="button"
-            class:list={['kp-b-dot', { active: idx === 0 }]}
+            class:list={['ko-rail-dot', { active: idx === 0 }]}
             data-kp-go={idx}
-            aria-label={`Show sponsor ${idx + 1}`}
+            aria-label={`Sponsor ${idx + 1}`}
           />
         ))}
       </div>
     )}
 
-    <a class="kp-b-cta" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
-      &#10022; Put Your Brand Here &rarr;
+    <a class="ko-rail-join" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
+      &hearts; Become a Sponsor
     </a>
   </div>
 )}
 
 <script>
-  document.querySelectorAll('.kp-beacon').forEach((beacon) => {
-    const slides = Array.from(beacon.querySelectorAll('.kp-b-card'));
-    const dots = Array.from(beacon.querySelectorAll('.kp-b-dot'));
+  document.querySelectorAll('.ko-rail').forEach((rail) => {
+    const slides = Array.from(rail.querySelectorAll('.ko-rail-tile'));
+    const dots = Array.from(rail.querySelectorAll('.ko-rail-dot'));
     if (slides.length < 2) return;
     let cur = 0;
     let paused = false;
@@ -93,144 +82,82 @@ function monogram(name: string): string {
       dots.forEach((d, i) => d.classList.toggle('active', i === cur));
     };
     dots.forEach((d) => d.addEventListener('click', () => show(parseInt(d.getAttribute('data-kp-go') || '0', 10))));
-    beacon.addEventListener('mouseenter', () => { paused = true; });
-    beacon.addEventListener('mouseleave', () => { paused = false; });
-    setInterval(() => { if (!paused) show(cur + 1); }, parseInt(beacon.getAttribute('data-kp-rot') || '6000', 10));
+    rail.addEventListener('mouseenter', () => { paused = true; });
+    rail.addEventListener('mouseleave', () => { paused = false; });
+    setInterval(() => { if (!paused) show(cur + 1); }, parseInt(rail.getAttribute('data-kp-rot') || '6000', 10));
   });
 </script>
 
 <style>
-  @keyframes kpb-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-  @keyframes kpb-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); } 50% { opacity: 0.7; box-shadow: 0 0 0 5px rgba(245, 158, 11, 0); } }
-  @keyframes kpb-beam { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
-
-  .kp-beacon {
+  .ko-rail {
     margin-top: 1.25rem;
     padding-top: 1rem;
     border-top: 1px solid var(--sl-color-hairline);
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow: hidden;
   }
-  .kp-beacon-hd {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 0.66rem;
+  .ko-rail-lbl {
+    font-size: 0.64rem;
     font-weight: 800;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.14em;
     color: var(--sl-color-gray-3);
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.55rem;
   }
-  .kp-b-dot-live {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #f59e0b;
-    display: inline-block;
-    animation: kpb-pulse 2.2s infinite;
-  }
-  .kp-b-card {
-    position: relative;
+  .ko-rail-tile {
     display: none;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 1.5px;
-    border-radius: 12px;
-    text-decoration: none !important;
-    color: var(--sl-color-text) !important;
-    overflow: hidden;
-    transition: transform 0.16s, box-shadow 0.16s;
-  }
-  .kp-b-card.active { display: block; }
-  .kp-b-card::before {
-    content: "";
-    position: absolute;
-    inset: -70%;
-    background: conic-gradient(from 0deg, transparent 0deg, rgba(245, 158, 11, 0.85) 55deg, rgba(20, 184, 166, 0.95) 125deg, transparent 200deg);
-    animation: kpb-spin 8s linear infinite;
-  }
-  .kp-b-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgba(245, 158, 11, 0.18);
-  }
-  .kp-b-in {
-    position: relative;
-    z-index: 1;
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.62rem 0.64rem 0.52rem;
-    border-radius: 10.5px;
-    background: var(--sl-color-bg-nav);
-    display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    overflow: hidden;
+    align-items: center;
+    text-align: center;
+    gap: 0.35rem;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.9rem 0.65rem;
+    border-radius: 12px;
+    background: #0a0d14;
+    border: 1px solid #1e293b;
+    text-decoration: none !important;
+    color: #f8fafc !important;
+    transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s;
   }
-  .kp-b-row { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
-  .kp-b-med {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    padding: 3px;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+  .ko-rail-tile.active { display: flex; }
+  .ko-rail-tile:hover {
+    border-color: rgba(245, 158, 11, 0.55);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  }
+  .ko-rail-orb {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    padding: 7px;
+    background: rgba(30, 41, 59, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
   }
-  :root[data-theme='light'] .kp-b-med {
-    background: #ffffff;
-    border-color: var(--sl-color-hairline);
-  }
-  .kp-b-logo { max-width: 100%; max-height: 100%; object-fit: contain; }
-  .kp-b-mono { font-size: 0.74rem; font-weight: 800; color: var(--sl-color-accent-high); }
-  .kp-b-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-  .kp-b-tier { font-size: 0.55rem; font-weight: 800; letter-spacing: 0.08em; color: var(--sl-color-accent-high); }
-  .kp-b-meta strong { font-size: 0.8rem; line-height: 1.2; word-break: break-word; }
-  .kp-b-tag { font-size: 0.69rem; color: var(--sl-color-gray-2); line-height: 1.35; word-break: break-word; }
-  .kp-b-beam {
-    height: 2px;
-    border-radius: 2px;
-    background: rgba(255, 255, 255, 0.08);
-    overflow: hidden;
-    margin-top: 2px;
-  }
-  .kp-b-beam span {
-    display: block;
-    height: 100%;
-    background: linear-gradient(90deg, #f59e0b, #14b8a6);
-    transform-origin: left;
-    animation: kpb-beam 6s linear infinite;
-  }
-  .kp-beacon:hover .kp-b-beam span { animation-play-state: paused; }
-  .kp-b-dots { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
-  .kp-b-dot { width: 14px; height: 4px; border-radius: 4px; border: none; background: var(--sl-color-hairline); cursor: pointer; padding: 0; }
-  .kp-b-dot.active { background: var(--sl-color-accent); width: 22px; }
-  .kp-b-cta {
+  .ko-rail-logo { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .ko-rail-mono { font-size: 0.8rem; font-weight: 800; color: #5eead4; }
+  .ko-rail-tile strong { font-size: 0.86rem; font-weight: 700; color: #f8fafc; }
+  .ko-rail-tier { font-size: 0.58rem; font-weight: 800; letter-spacing: 0.13em; color: #fbbf24; }
+  .ko-rail-dots { display: flex; justify-content: center; gap: 5px; margin-top: 7px; }
+  .ko-rail-dot { width: 14px; height: 3px; border-radius: 3px; border: none; background: var(--sl-color-hairline); cursor: pointer; padding: 0; }
+  .ko-rail-dot.active { background: var(--sl-color-accent); width: 22px; }
+  .ko-rail-join {
     display: block;
     width: 100%;
     box-sizing: border-box;
     margin-top: 0.5rem;
     text-align: center;
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--sl-color-accent-high) !important;
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: var(--sl-color-gray-2) !important;
     text-decoration: none !important;
-    padding: 0.38rem 0.45rem;
+    padding: 0.36rem 0.5rem;
     border-radius: 8px;
-    border: 1px dashed rgba(245, 158, 11, 0.42);
-    background: rgba(245, 158, 11, 0.06);
-    white-space: normal;
-    line-height: 1.3;
-    transition: background 0.15s, border-color 0.15s;
+    border: 1px solid var(--sl-color-hairline);
+    transition: color 0.15s, border-color 0.15s;
   }
-  .kp-b-cta:hover { background: rgba(245, 158, 11, 0.14); border-color: var(--sl-color-accent); }
-
-  @media (prefers-reduced-motion: reduce) {
-    .kp-b-card::before, .kp-b-dot-live, .kp-b-beam span { animation: none !important; }
-  }
+  .ko-rail-join:hover { color: var(--sl-color-accent-high) !important; border-color: var(--sl-color-accent); }
 </style>
