@@ -1,30 +1,70 @@
 # kirana: language=en
-# kirana.path — Cross-platform Path, Directory & Environment helpers (VM + Native AOT safe).
+## kirana.path — Cross-Platform Path, Directory, Environment & Text I/O Helpers (VM + Native AOT Safe).
+##
+## Use `kirana.path` for filesystem inspection, path joining, extension/stem parsing,
+## environment lookup, and whole-file text reads/writes across Windows, Linux, and macOS.
 
+## Checks whether a file or directory exists on disk.
+## @param path: Filesystem path to inspect.
+## @returns `true` if `path` exists, otherwise `false`.
+## @example
+## ```kirana
+## from kirana.path import exists
+## if exists("kirana.json"):
+##     print("Found Kirana project manifest")
+## ```
 def exists(path: str) -> bool:
     return __kirana_file_exists(path)
 
+## Checks whether `path` exists and refers to a regular file.
+## @param path: Filesystem path.
+## @returns `true` if `path` is a regular file.
 def is_file(path: str) -> bool:
     return __kirana_file_is_file(path)
 
+## Checks whether `path` exists and refers to a directory.
+## @param path: Filesystem path.
+## @returns `true` if `path` is a directory.
 def is_dir(path: str) -> bool:
     return __kirana_file_is_dir(path)
 
+## Creates a new directory at `path`.
+## @param path: Directory path to create.
 def mkdir(path: str):
     return __kirana_file_mkdir(path)
 
+## Lists entry names (files and subdirectories) directly inside `path`.
+## @param path: Directory path to enumerate.
+## @returns List of entry name strings.
 def list_dir(path: str) -> list[str]:
     return __kirana_file_listdir(path)
 
+## Joins two path segments cleanly using the platform separator.
+## @param left: Base directory path.
+## @param right: Child segment or filename.
+## @returns Joined path string.
+## @example
+## ```kirana
+## full = path_join("docs", "guide.md")
+## ```
 def path_join(left: str, right: str) -> str:
     return __kirana_path_join(left, right)
 
+## Returns the final filename component of `path` (e.g., `"src/main.krn"` -> `"main.krn"`).
+## @param path: Full or relative path.
+## @returns Basename string.
 def basename(path: str) -> str:
     return __kirana_basename(path)
 
+## Returns the parent directory portion of `path` (e.g., `"src/main.krn"` -> `"src"`).
+## @param path: Full or relative path.
+## @returns Directory name string.
 def dirname(path: str) -> str:
     return __kirana_dirname(path)
 
+## Returns the final dot-prefixed file extension (e.g., `"archive.tar.gz"` -> `".gz"`), or `""`.
+## @param path: File path or filename.
+## @returns Extension string including leading dot, or `""` when none exists.
 def extension(path: str) -> str:
     base = __kirana_basename(path)
     idx = base.find(".")
@@ -39,6 +79,9 @@ def extension(path: str) -> str:
         pos = pos + 1 + next_dot
     return base[pos : base.length()]
 
+## Returns the filename without its final extension (e.g., `"src/main.krn"` -> `"main"`).
+## @param path: File path or filename.
+## @returns Filename stem string.
 def stem(path: str) -> str:
     base = __kirana_basename(path)
     ext = extension(base)
@@ -46,11 +89,24 @@ def stem(path: str) -> str:
         return base
     return base[0 : base.length() - ext.length()]
 
+## Reads an OS environment variable by name.
+## @param name: Environment variable name (e.g., `"PATH"` or `"HOME"`).
+## @returns Variable value string, or `none` if unset.
 def env_get(name: str):
     return __kirana_env(name)
 
+## Reads the full contents of a file on disk into a string.
+## @param path: Source file path.
+## @returns File contents as `str`.
+## @example
+## ```kirana
+## text = read_text("README.md")
+## ```
 def read_text(path: str) -> str:
     return __kirana_read_text(path)
 
+## Writes `content` to `path`, creating or replacing the file atomically.
+## @param path: Destination file path.
+## @param content: Text or raw byte string to write.
 def write_text(path: str, content: str):
     return __kirana_write_text(path, content)

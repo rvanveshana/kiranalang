@@ -1,24 +1,42 @@
 # kirana: language=en
-# kirana.collections — minimal functional collection helpers.
+## kirana.collections — Functional Collection Aggregation & Predicate Utilities.
 
+## Computes the numeric sum of all items in `values` starting from `0`.
+## @param values: Iterable collection of numbers (`list`, `tuple`, `range`, or `set`).
+## @returns Sum of all elements.
+## @example
+## ```kirana
+## from kirana.collections import sum
+## print(sum([10, 20, 30]))  # 60
+## ```
 def sum(values):
     total = 0
     for item in values:
         total = total + item
     return total
 
+## Computes the numeric sum of `values` starting from an explicit initial accumulator `start`.
+## @param values: Iterable collection of numbers.
+## @param start: Initial accumulator value.
+## @returns Accumulated total.
 def sum_from(values, start):
     total = start
     for item in values:
         total = total + item
     return total
 
+## Returns `true` if every element in `values` is truthy (short-circuits on the first falsy item).
+## @param values: Iterable collection.
+## @returns `true` if all elements are truthy.
 def all(values):
     for item in values:
         if not item:
             return false
     return true
 
+## Returns `true` if at least one element in `values` is truthy (short-circuits on the first truthy item).
+## @param values: Iterable collection.
+## @returns `true` if any element is truthy.
 def any(values):
     for item in values:
         if item:

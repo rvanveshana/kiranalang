@@ -1,30 +1,59 @@
 # kirana: language=en
-# kirana.math — numeric, floating-point, trigonometric, and random math utilities.
+## kirana.math — Numeric, Floating-Point, Trigonometric & Random Math Utilities.
+##
+## Exports constants `PI`, `E`, `TAU` and deterministic math helpers working identically
+## across the Kirana VM, Native AOT binaries, and WebAssembly.
 
 PI = 3.141592653589793
 E = 2.718281828459045
 TAU = 6.283185307179586
 
+## Returns the absolute magnitude of `value`.
+## @param value: Integer or float value.
+## @returns Non-negative magnitude of the same numeric type.
 def abs(value):
     if value < 0:
         return 0 - value
     return value
 
+## Returns the smaller of `left` and `right`.
+## @param left: First value.
+## @param right: Second value.
+## @returns Minimum value.
 def minimum(left, right):
     if left < right:
         return left
     return right
 
+## Returns the larger of `left` and `right`.
+## @param left: First value.
+## @param right: Second value.
+## @returns Maximum value.
 def maximum(left, right):
     if left > right:
         return left
     return right
 
+## Clamps `value` into the closed interval `[lower, upper]`.
+## @param value: Input number.
+## @param lower: Inclusive lower bound.
+## @param upper: Inclusive upper bound.
+## @returns Clamped value.
+## @raises ValueError: If `lower > upper`.
+## @example
+## ```kirana
+## from kirana.math import clamp
+## print(clamp(150, 0, 100))  # 100
+## ```
 def clamp(value, lower, upper):
     if lower > upper:
         raise "clamp: lower bound exceeds upper bound"
     return minimum(maximum(value, lower), upper)
 
+## Computes the greatest common divisor of two integers using Euclid's algorithm.
+## @param left: First integer.
+## @param right: Second integer.
+## @returns Non-negative GCD integer.
 def gcd(left: int, right: int):
     a = abs(left)
     b = abs(right)
@@ -34,6 +63,11 @@ def gcd(left: int, right: int):
         b = remainder
     return a
 
+## Raises integer `base` to non-negative integer power `exp` using exact integer arithmetic.
+## @param base: Integer base.
+## @param exp: Non-negative integer exponent.
+## @returns Exact integer power.
+## @raises ValueError: If `exp < 0`.
 def pow_int(base: int, exp: int):
     if exp < 0:
         raise "pow_int: negative exponent"
@@ -44,48 +78,96 @@ def pow_int(base: int, exp: int):
         i = i + 1
     return result
 
+## Raises `base` to the power `exp` (`base ** exp`).
+## @param base: Base number.
+## @param exp: Exponent.
+## @returns Power result.
 def pow(base, exp):
     return base ** exp
 
+## Returns the square root of `x`.
+## @param x: Non-negative numeric value.
+## @returns Square root as `float`.
 def sqrt(x) -> float:
     return __kirana_math_sqrt(x)
 
+## Returns the sine of angle `x` (in radians).
+## @param x: Angle in radians.
+## @returns Sine value in `[-1.0, 1.0]`.
 def sin(x) -> float:
     return __kirana_math_sin(x)
 
+## Returns the cosine of angle `x` (in radians).
+## @param x: Angle in radians.
+## @returns Cosine value in `[-1.0, 1.0]`.
 def cos(x) -> float:
     return __kirana_math_cos(x)
 
+## Returns the tangent of angle `x` (in radians).
+## @param x: Angle in radians.
+## @returns Tangent as `float`.
 def tan(x) -> float:
     return __kirana_math_tan(x)
 
+## Returns the two-argument arctangent `atan2(y, x)` in radians within `[-PI, PI]`.
+## @param y: Vertical component.
+## @param x: Horizontal component.
+## @returns Angle in radians.
 def atan2(y, x) -> float:
     return __kirana_math_atan2(y, x)
 
+## Returns the natural logarithm (`ln(x)`) of `x`.
+## @param x: Positive number.
+## @returns Natural log as `float`.
 def log(x) -> float:
     return __kirana_math_log(x)
 
+## Returns `e ** x` (exponential function).
+## @param x: Exponent value.
+## @returns Exponential result as `float`.
 def exp(x) -> float:
     return __kirana_math_exp(x)
 
+## Returns the largest integer less than or equal to `x`.
+## @param x: Numeric value.
+## @returns Floored `int`.
 def floor(x) -> int:
     return __kirana_math_floor(x)
 
+## Returns the smallest integer greater than or equal to `x`.
+## @param x: Numeric value.
+## @returns Ceiling `int`.
 def ceil(x) -> int:
     return __kirana_math_ceil(x)
 
+## Rounds `x` to the nearest integer.
+## @param x: Numeric value.
+## @returns Rounded `int`.
 def round(x) -> int:
     return __kirana_math_round(x)
 
+## Reports whether `x` is IEEE-754 `NaN` (Not a Number).
+## @param x: Float value.
+## @returns `true` if `x` is `NaN`.
 def isnan(x) -> bool:
     return __kirana_math_isnan(x)
 
+## Reports whether `x` is positive or negative infinity.
+## @param x: Float value.
+## @returns `true` if `x` is infinite.
 def isinf(x) -> bool:
     return __kirana_math_isinf(x)
 
+## Generates a pseudo-random floating-point number uniformly distributed in `[0.0, 1.0)`.
+## @returns Random `float`.
 def random() -> float:
     return __kirana_math_random()
 
+## Generates a random integer in the inclusive range `[low, high]`.
+## @param low: Inclusive lower bound.
+## @param high: Inclusive upper bound.
+## @returns Random integer between `low` and `high`.
+## @raises ValueError: If `low > high`.
 def randint(low: int, high: int) -> int:
     if low > high:
         raise "randint: low exceeds high"

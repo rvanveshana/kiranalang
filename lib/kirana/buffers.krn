@@ -1,48 +1,111 @@
 # kirana: language=en
-# kirana.buffers — contiguous raw Bytes and TypedBuffer (`u8`, `i32`, `i64`, `f32`, `f64`)
-# Zero-boxing memory primitives for binary I/O, DB wire protocols, FFI, and tensor math.
+## kirana.buffers — Contiguous Unboxed Raw Bytes & Typed Numeric Buffers (`u8`, `i32`, `i64`, `f32`, `f64`).
+##
+## Zero-boxing memory primitives powering high-throughput SIMD dot products, image RGBA frames,
+## ONNX tensors, database wire protocols, and zero-copy C-ABI FFI.
 
+## Allocates a zero-initialized contiguous typed buffer of `count` elements.
+## @param dtype: Element type string (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
+## @param count: Number of elements to allocate.
+## @returns Newly allocated `TypedBuffer`.
+## @example
+## ```kirana
+## from kirana.buffers import alloc, fill, sum
+## b = alloc("f64", 1000)
+## fill(b, 2.5)
+## print(sum(b))  # 2500.0
+## ```
 def alloc(dtype: string, count: int):
     return __kirana_buf_alloc(dtype, count)
 
+## Allocates a zero-initialized `u8` byte buffer of `count` bytes.
+## @param count: Buffer length in bytes.
+## @returns Newly allocated `u8` buffer.
 def bytes_alloc(count: int):
     return __kirana_buf_alloc("u8", count)
 
+## Encodes a UTF-8 string into a contiguous `u8` byte buffer.
+## @param text: Input string.
+## @returns `u8` buffer containing raw UTF-8 bytes.
 def from_string(text: string):
     return __kirana_buf_from_str(text)
 
+## Decodes a `u8` byte buffer back into a KiranaLang `str`.
+## @param buf: Source `u8` buffer.
+## @returns Decoded string.
 def to_string(buf):
     return __kirana_buf_to_str(buf)
 
+## Returns the number of elements in `buf`.
+## @param buf: Typed buffer.
+## @returns Element count as `int`.
 def length(buf):
     return __kirana_buf_len(buf)
 
+## Returns the element type name of `buf` (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
+## @param buf: Typed buffer.
+## @returns Dtype identifier string.
 def dtype(buf):
     return __kirana_buf_dtype(buf)
 
+## Reads the element at zero-based `index`.
+## @param buf: Typed buffer.
+## @param index: Element index.
+## @returns Element value.
 def get(buf, index: int):
     return __kirana_buf_get(buf, index)
 
+## Writes `value` into `buf` at zero-based `index`.
+## @param buf: Typed buffer.
+## @param index: Element index.
+## @param value: Numeric value to store.
 def set(buf, index: int, value):
     return __kirana_buf_set(buf, index, value)
 
+## Fills every element in `buf` with scalar `value`.
+## @param buf: Target typed buffer.
+## @param value: Fill scalar value.
 def fill(buf, value):
     return __kirana_buf_fill(buf, value)
 
+## Returns a new buffer copying elements in the half-open slice `[start, end)`.
+## @param buf: Source buffer.
+## @param start: Inclusive start index.
+## @param end: Exclusive end index.
+## @returns Sliced buffer copy.
 def slice(buf, start: int, end: int):
     return __kirana_buf_slice(buf, start, end)
 
+## Concatenates two same-dtype buffers into a new contiguous buffer.
+## @param left: First buffer.
+## @param right: Second buffer.
+## @returns Combined buffer.
 def concat(left, right):
     return __kirana_buf_concat(left, right)
 
+## Computes the fast native sum of all elements in `buf`.
+## @param buf: Numeric typed buffer.
+## @returns Numeric sum.
 def sum(buf):
     return __kirana_buf_sum(buf)
 
+## Computes the native SIMD dot product `sum(a[i] * b[i])` of two equal-length buffers.
+## @param a: First numeric buffer.
+## @param b: Second numeric buffer.
+## @returns Scalar dot product.
 def dot(a, b):
     return __kirana_buf_dot(a, b)
 
+## Writes a full-precision 64-bit signed integer parsed from decimal string `decimal` into an `i64` buffer.
+## @param buf: Target `i64` buffer.
+## @param index: Element index.
+## @param decimal: Decimal string (e.g., `"9223372036854775807"`).
 def set_i64_str(buf, index: int, decimal: string):
     return __kirana_buf_set_i64_str(buf, index, decimal)
 
+## Reads a full-precision 64-bit signed integer from an `i64` buffer as a decimal string.
+## @param buf: Source `i64` buffer.
+## @param index: Element index.
+## @returns Decimal string representation.
 def get_i64_str(buf, index: int):
     return __kirana_buf_get_i64_str(buf, index)

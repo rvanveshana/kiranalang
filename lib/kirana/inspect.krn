@@ -1,5 +1,16 @@
 # kirana: language=en
-# kirana.inspect — runtime reflection helpers for web routing, validation, and DI.
+## kirana.inspect — Runtime Function & Signature Reflection Utilities.
 
+## Inspects a KiranaLang function or method at runtime and returns its parameter names, types, and metadata.
+## Useful for web routing frameworks, dependency injection, and schema validation.
+## @param func: Function or method object to inspect.
+## @returns Dictionary containing `name`, `params`, and signature metadata.
+## @example
+## ```kirana
+## from kirana.inspect import fn_meta
+## def greet(name: str) -> str:
+##     return "Hello " + name
+## print(fn_meta(greet))
+## ```
 def fn_meta(func):
     return __kirana_fn_meta(func)

@@ -1,44 +1,102 @@
 # kirana: language=en
-# kirana.process — cross-platform OS process execution and interactive console I/O with read timeouts.
+## kirana.process — Cross-Platform OS Process Execution & Interactive Console I/O with Timeouts.
+##
+## Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes
+## (`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely.
 
+## Runs an external command to completion and returns its exit code, stdout, and stderr.
+## @param argv: Command and arguments list (e.g., `["git", "status"]`).
+## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
+## @returns Result dictionary with `code`, `stdout`, and `stderr`.
+## @example
+## ```kirana
+## from kirana.process import run_cmd
+## res = run_cmd(["kirana", "--version"], 3000)
+## print(res["stdout"])
+## ```
 def run_cmd(argv, timeout_ms: int = 5000):
     return __kirana_proc_exec(argv, "", timeout_ms)
 
+## Runs an external command feeding `stdin_text` into its standard input.
+## @param argv: Command and arguments list.
+## @param stdin_text: Text written to child `stdin` before closing.
+## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
+## @returns Result dictionary with `code`, `stdout`, and `stderr`.
 def exec(argv, stdin_text: string, timeout_ms: int = 5000):
     return __kirana_proc_exec(argv, stdin_text, timeout_ms)
 
+## Spawns an interactive background process with piped stdin, stdout, and stderr.
+## @param argv: Command and arguments list.
+## @returns Process handle (`int`).
 def start(argv):
     return __kirana_proc_spawn(argv)
 
+## Writes raw text to a running process's standard input.
+## @param proc: Process handle from `start()`.
+## @param text: Text to write.
 def write(proc: int, text: string):
     return __kirana_proc_write(proc, text)
 
+## Writes a line followed by newline to a running process's standard input.
+## @param proc: Process handle.
+## @param text: Line text.
 def write_line(proc: int, text: string):
     return __kirana_proc_write_line(proc, text)
 
+## Reads a single line from child `stdout` within `timeout_ms` milliseconds.
+## @param proc: Process handle.
+## @param timeout_ms: Read timeout in milliseconds (default `5000`).
+## @returns Line string, or `none` on timeout/EOF.
 def read_line(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_line(proc, timeout_ms)
 
+## Reads all currently buffered bytes from child `stdout`.
+## @param proc: Process handle.
+## @param timeout_ms: Wait timeout in milliseconds.
+## @returns Available output string.
 def read_available(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_available(proc, timeout_ms)
 
+## Reads from child `stdout` until `marker` is observed or `timeout_ms` elapses.
+## @param proc: Process handle.
+## @param marker: Substring marker to wait for (e.g., `">>> "`).
+## @param timeout_ms: Maximum wait in milliseconds.
+## @returns Captured text up to and including `marker`.
 def read_until(proc: int, marker: string, timeout_ms: int = 5000):
     return __kirana_proc_read_until(proc, marker, timeout_ms)
 
+## Reads a single line from child `stderr` within `timeout_ms` milliseconds.
+## @param proc: Process handle.
+## @param timeout_ms: Timeout in milliseconds.
+## @returns Error line string, or `none`.
 def read_err_line(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_err_line(proc, timeout_ms)
 
+## Reads all currently buffered text from child `stderr`.
+## @param proc: Process handle.
+## @param timeout_ms: Timeout in milliseconds.
+## @returns Available stderr string.
 def read_err_available(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_err_available(proc, timeout_ms)
 
+## Closes the child process's standard input stream (signals EOF).
+## @param proc: Process handle.
 def close_stdin(proc: int):
     return __kirana_proc_close_stdin(proc)
 
+## Returns `true` if the child process is still running.
+## @param proc: Process handle.
+## @returns Alive boolean.
 def is_alive(proc: int):
     return __kirana_proc_is_alive(proc)
 
+## Forcefully terminates the child process.
+## @param proc: Process handle.
 def kill(proc: int):
     return __kirana_proc_kill(proc)
 
+## Waits for the child process to exit and returns its numeric exit status code.
+## @param proc: Process handle.
+## @returns Exit status code (`int`).
 def join(proc: int):
     return __kirana_proc_wait(proc)

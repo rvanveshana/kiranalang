@@ -1,75 +1,161 @@
 # kirana: language=en
-# kirana.tasks — multi-core tasks, cancellation, bounded channels, and thread-safe shared memory.
+## kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels & Race-Free Shared Memory.
+##
+## Coordinates isolated-heap concurrent tasks (`async`/`await`) across CPU cores using
+## bounded message-passing channels and atomic shared integers/dictionaries.
 
+## Returns the number of logical CPU cores available to the Kirana scheduler.
+## @returns Core count as `int` (`>= 1`).
 def cpu_count():
     return __kirana_cpu_count()
 
+## Returns `true` if the currently executing task has been cancelled by its parent.
+## @returns Cancellation status boolean.
 def is_cancelled():
     return __kirana_task_is_cancelled()
 
+## Requests cooperative cancellation on a running async `task` handle.
+## @param task: Task handle returned by `async ...`.
 def cancel(task):
     return __kirana_task_cancel(task)
 
+## Reports whether `task` has finished executing (either completed, errored, or cancelled).
+## @param task: Task handle.
+## @returns `true` if finished.
 def done(task):
     return __kirana_task_done(task)
 
+## Waits up to `timeout_ms` milliseconds for `task` to complete.
+## @param task: Task handle.
+## @param timeout_ms: Timeout duration in milliseconds.
+## @returns Task result if completed before timeout, or `none`.
 def wait_for(task, timeout_ms: int):
     return __kirana_wait_for(task, timeout_ms)
 
+## Releases native scheduler resources associated with a completed `task`.
+## @param task: Task handle.
 def release(task):
     return __kirana_task_release(task)
 
+## Creates a thread-safe bounded FIFO channel with maximum `capacity` queued messages.
+## @param capacity: Buffer capacity (`>= 1`).
+## @returns Channel handle.
+## @example
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+## ch = channel(4)
+## send(ch, "ready")
+## print(receive(ch))
+## close(ch)
+## ```
 def channel(capacity: int):
     return __kirana_channel(capacity)
 
+## Sends `value` into channel `ch`, blocking if the channel buffer is full.
+## @param ch: Channel handle.
+## @param value: Value to send.
 def send(ch, value):
     return __kirana_send(ch, value)
 
+## Receives the next message from channel `ch`, blocking until data arrives or `ch` is closed.
+## @param ch: Channel handle.
+## @returns Next queued value, or `none` if closed and empty.
 def receive(ch):
     return __kirana_receive(ch)
 
+## Closes channel `ch`, waking any blocked receivers once buffered messages drain.
+## @param ch: Channel handle.
 def close(ch):
     return __kirana_close_channel(ch)
 
+## Attempts to send `value` into `ch` within `timeout_ms` milliseconds.
+## @param ch: Channel handle.
+## @param value: Value to send.
+## @param timeout_ms: Maximum wait in milliseconds.
+## @returns `true` if sent, `false` on timeout.
 def send_for(ch, value, timeout_ms: int):
     return __kirana_send_for(ch, value, timeout_ms)
 
+## Attempts to receive from `ch` within `timeout_ms` milliseconds.
+## @param ch: Channel handle.
+## @param timeout_ms: Maximum wait in milliseconds.
+## @returns Received value, or `none` on timeout.
 def receive_for(ch, timeout_ms: int):
     return __kirana_receive_for(ch, timeout_ms)
 
+## Non-blocking receive that returns immediately if `ch` has no queued message.
+## @param ch: Channel handle.
+## @returns Value if available, otherwise `none`.
 def try_receive(ch):
     return __kirana_try_receive(ch)
 
-# Thread-safe shared memory primitives (zero data races across threads)
+## Allocates an atomic, race-free shared integer accessible across concurrent tasks.
+## @param initial: Initial integer value (default `0`).
+## @returns Shared integer handle.
 def shared_int(initial: int = 0):
     return __kirana_shared_int(initial)
 
+## Atomically reads the current value of a `shared_int` handle.
+## @param handle: Shared integer handle.
+## @returns Current integer value.
 def shared_get(handle):
     return __kirana_shared_get(handle)
 
+## Atomically stores `value` into a `shared_int` handle.
+## @param handle: Shared integer handle.
+## @param value: New integer value.
 def shared_set(handle, value: int):
     return __kirana_shared_set(handle, value)
 
+## Atomically adds `delta` to a `shared_int` and returns the updated value.
+## @param handle: Shared integer handle.
+## @param delta: Signed increment.
+## @returns Updated integer value.
 def shared_add(handle, delta: int):
     return __kirana_shared_add(handle, delta)
 
+## Atomic compare-and-swap: sets `new_value` only if current value equals `expected`.
+## @param handle: Shared integer handle.
+## @param expected: Expected current value.
+## @param new_value: Replacement value.
+## @returns `true` if swap succeeded.
 def shared_cas(handle, expected: int, new_value: int):
     return __kirana_shared_cas(handle, expected, new_value)
 
+## Allocates a thread-safe shared key-value dictionary accessible across concurrent tasks.
+## @returns Shared dictionary handle.
 def shared_dict():
     return __kirana_shared_dict()
 
+## Atomically sets `key` -> `value` in a `shared_dict`.
+## @param handle: Shared dict handle.
+## @param key: String key.
+## @param value: Value to store.
 def shared_put(handle, key: string, value):
     return __kirana_shared_put(handle, key, value)
 
+## Atomically reads the value for `key` from a `shared_dict`.
+## @param handle: Shared dict handle.
+## @param key: String key.
+## @returns Stored value, or `none` if absent.
 def shared_get_key(handle, key: string):
     return __kirana_shared_get_key(handle, key)
 
+## Checks whether `key` exists in a `shared_dict`.
+## @param handle: Shared dict handle.
+## @param key: String key.
+## @returns `true` if present.
 def shared_has(handle, key: string):
     return __kirana_shared_has(handle, key)
 
+## Deletes `key` from a `shared_dict`.
+## @param handle: Shared dict handle.
+## @param key: String key.
 def shared_del(handle, key: string):
     return __kirana_shared_del(handle, key)
 
+## Returns the number of entries currently stored in a `shared_dict`.
+## @param handle: Shared dict handle.
+## @returns Entry count as `int`.
 def shared_len(handle):
     return __kirana_shared_len(handle)

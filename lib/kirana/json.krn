@@ -1,8 +1,26 @@
 # kirana: language=en
-# kirana.json — strict JSON encoding and decoding.
+## kirana.json — Strict RFC 8259 JSON Serialization & Deserialization.
 
+## Serializes a KiranaLang value (`dict`, `list`, `str`, `int`, `float`, `bool`, `none`) into a JSON string.
+## @param value: Value to encode.
+## @returns Compact RFC 8259 JSON string.
+## @example
+## ```kirana
+## from kirana.json import encode
+## raw = encode({"lang": "KiranaLang", "version": 0.6})
+## ```
 def encode(value):
     return __kirana_json_encode(value)
 
+## Parses a strict RFC 8259 JSON string into native KiranaLang dicts, lists, strings, numbers, and booleans.
+## @param text: JSON document string.
+## @returns Decoded KiranaLang value.
+## @raises ValueError: If `text` is malformed JSON.
+## @example
+## ```kirana
+## from kirana.json import decode
+## data = decode('{"ok": true, "count": 42}')
+## print(data["count"])
+## ```
 def decode(text: string):
     return __kirana_json_decode(text)

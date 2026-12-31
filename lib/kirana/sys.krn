@@ -1,17 +1,33 @@
 # kirana: language=en
-# kirana.sys — OS platform, architecture, CLI arguments, stdin, and exit utilities.
+## kirana.sys — OS Platform, CPU Architecture, CLI Arguments, Standard Input & Exit Codes.
 
+## Returns the process command-line arguments (`argv()[0]` is the script or executable path).
+## @returns List of argument strings.
+## @example
+## ```kirana
+## from kirana.sys import argv
+## args = argv()
+## print("CLI args:", args)
+## ```
 def argv() -> list[str]:
     return __kirana_sys_argv()
 
+## Returns the current operating system identifier (`"windows"`, `"linux"`, `"macos"`, or `"wasm"`).
+## @returns Platform identifier string.
 def platform() -> str:
     return __kirana_sys_platform()
 
+## Returns the current CPU architecture (`"x86_64"`, `"aarch64"`, `"wasm32"`, etc.).
+## @returns Architecture identifier string.
 def arch() -> str:
     return __kirana_sys_arch()
 
+## Immediately terminates the current process with numeric exit status `code`.
+## @param code: Process exit status (`0` indicates success; non-zero indicates failure).
 def exit(code: int = 0):
     return __kirana_sys_exit(code)
 
+## Reads a single line of text from standard input (`stdin`).
+## @returns Line string read from stdin.
 def stdin_read_line() -> str:
     return __kirana_sys_stdin_line()
