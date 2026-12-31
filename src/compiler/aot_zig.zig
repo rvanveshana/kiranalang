@@ -1,8 +1,4 @@
-//! Native AOT backend (`kirana build <file.krn>`): lowers full KiranaLang AST
-//! directly to idiomatic Zig and compiles via Zig's LLVM `-OReleaseFast` pipeline.
-//! Supports deterministic memory cleanup, `try`/`except`/`finally`, `with`, closures/lambdas,
-//! decorators, `kirana.http`, `kirana.net`, `async`/`await`, `kirana.tasks`, and `kirana.ffi`.
-
+//! Native AOT backend (`kirana build <file.krn>`): lowers full KiranaLang AST to Zig/LLVM.
 const std = @import("std");
 const ast = @import("kirana_ast");
 const config = @import("kirana_config");
@@ -25,6 +21,7 @@ pub const proc_runtime_source = @embedFile("aot_proc_rt.zig");
 pub const net_http_runtime_source = @embedFile("aot_net_http_rt.zig");
 pub const task_runtime_source = @embedFile("aot_task_rt.zig");
 pub const ffi_runtime_source = @embedFile("aot_ffi_rt.zig");
+pub const file_runtime_source = @embedFile("aot_file_rt.zig");
 
 pub const NestedFnInfo = struct {
     stmt_idx: usize,
@@ -51,6 +48,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
         \\const net_http_rt = @import("kirana_aot_net_http_rt.zig");
         \\const task_rt = @import("kirana_aot_task_rt.zig");
         \\const ffi_rt = @import("kirana_aot_ffi_rt.zig");
+        \\const file_rt = @import("kirana_aot_file_rt.zig");
         \\const kiranaWriteStr = rt.kiranaWriteStr;
         \\const kiranaWriteVal = rt.kiranaWriteVal;
         \\const kiranaPrint = rt.kiranaPrint;
@@ -179,15 +177,13 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
     try aot_class.emitModuleInit(AotError, &emitter);
 
     if (kind == .shared) {
-        try out.appendSlice(allocator, "export fn kirana_free_str(ptr: ?[*:0]u8) callconv(.c) void { proc_rt.freeCString(ptr); }\n");
+        try out.appendSlice(allocator, "export fn kirana_free_str(ptr: ?[*:0]u8) callconv(.c) void { proc_rt.freeCString(ptr); }\nexport fn kirana_proc_last_status(h: i64) callconv(.c) i64 { return proc_rt.procLastStatus(h); }\n");
         idx = 0;
         while (idx < module.statements.items.len) {
             const stmt = module.statements.items[idx];
             switch (stmt.kind) {
                 .function => |f| {
-                    if (!isBuiltinStdlibWrapper(f.name) and isRootExportFunction(f.name)) {
-                        try aot_class.emitSharedExport(AotError, &emitter, f);
-                    }
+                    if (!isBuiltinStdlibWrapper(f.name) and isRootExportFunction(f.name)) try aot_class.emitSharedExport(AotError, &emitter, f);
                     idx = @max(idx + 1, f.body_first + f.body_count);
                 },
                 .class_decl => |c| idx = @max(idx + 1, c.body_first + c.body_count),
@@ -223,6 +219,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
             \\    net_http_rt.initArgs(init.minimal.args, init.minimal.environ);
             \\    defer {
             \\        task_rt.deinitTasks();
+            \\        proc_rt.deinitAll();
             \\        net_http_rt.deinitNetHttp();
             \\        ffi_rt.deinitFfi();
             \\        rt.deinitRuntime();

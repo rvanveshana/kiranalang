@@ -46,6 +46,14 @@ pub const Value = enum(u64) {
         return @fromBackingInt(@intCast(QNAN | (TAG_NIL << 48)));
     }
 
+    pub inline fn missingArg() Value {
+        return @fromBackingInt(@intCast(QNAN | (TAG_NIL << 48) | 1));
+    }
+
+    pub inline fn isMissingArg(self: Value) bool {
+        return @backingInt(self) == (QNAN | (TAG_NIL << 48) | 1);
+    }
+
     pub inline fn fromPtr(ptr: *anyopaque) Value {
         const payload = @intFromPtr(ptr) & 0x0000FFFFFFFFFFFF;
         return @fromBackingInt(@intCast(QNAN | (TAG_OBJ << 48) | payload));
@@ -118,7 +126,7 @@ pub const Value = enum(u64) {
         if (self.isFloat()) {
             const number = self.asFloat();
             if (number == 0.0) {
-                bits = 0;
+                bits = @backingInt(Value.fromInt(0));
             } else if (std.math.isFinite(number)) {
                 const min_number = @as(f64, @floatFromInt(min_int));
                 const max_number = @as(f64, @floatFromInt(max_int));

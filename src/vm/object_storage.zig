@@ -152,6 +152,7 @@ pub fn newBuffer(self: anytype, dtype: heap.BufferDType, len: usize) errors.Runt
         const raw = self.allocator.alloc(u8, byte_len) catch return error.OutOfMemory;
         @memset(raw, 0);
         buffer.data = raw;
+        self.collector.recordBytes(byte_len);
     }
     self.collector.addRoot(@ptrCast(buffer)) catch return error.OutOfMemory;
     try appendGcRoot(self, @ptrCast(buffer));
@@ -219,6 +220,7 @@ pub fn refreshRoots(self: anytype) errors.RuntimeError!void {
     for (self.frames[0..@min(self.frame_top + 1, self.frames.len)]) |*frame| {
         for (frame.localsConstSlice()) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
         for (frame.captures) |value| if (value.isHandle()) try worklist.append(self.allocator, value);
+        if (frame.closure_handle.isHandle()) try worklist.append(self.allocator, frame.closure_handle);
     }
     if (self.last_exception.isHandle()) try worklist.append(self.allocator, self.last_exception);
     for (self.futures.items) |entry| if (entry.future) |future| {

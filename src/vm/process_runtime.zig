@@ -382,17 +382,6 @@ pub fn exec(vm: anytype, argv_val: Value, stdin_text: []const u8, timeout_val: V
         .stderr = .pipe,
     }) catch return error.IoError;
 
-    if (child.stdin) |f| {
-        if (stdin_text.len > 0) {
-            var wbuf: [4096]u8 = undefined;
-            var w = f.writer(io, &wbuf);
-            w.interface.writeAll(stdin_text) catch {};
-            w.interface.flush() catch {};
-        }
-        f.close(io);
-        child.stdin = null;
-    }
-
     const PipeDrain = struct {
         io: std.Io,
         file: ?std.Io.File,
@@ -428,6 +417,18 @@ pub fn exec(vm: anytype, argv_val: Value, stdin_text: []const u8, timeout_val: V
         t_out.join();
         return error.IoError;
     };
+
+    // Write stdin AFTER drain threads are running so stdout/stderr pipes never deadlock.
+    if (child.stdin) |f| {
+        if (stdin_text.len > 0) {
+            var wbuf: [4096]u8 = undefined;
+            var w = f.writer(io, &wbuf);
+            w.interface.writeAll(stdin_text) catch {};
+            w.interface.flush() catch {};
+        }
+        f.close(io);
+        child.stdin = null;
+    }
 
     const deadline: i96 = std.Io.Clock.now(.awake, io).nanoseconds + @as(i96, timeout_val.asInt()) * std.time.ns_per_ms;
     var timed_out = false;

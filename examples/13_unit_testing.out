@@ -1,3 +1,3 @@
-  PASS ExampleSuite :: gcd
-  PASS ExampleSuite :: division by zero raises
-Suite [ExampleSuite]: 2 passed, 0 failed
+  PASS ExampleSuite :: gcd (<ms>)
+  PASS ExampleSuite :: division by zero raises (<ms>)
+Suite [ExampleSuite]: 2 passed, 0 failed, 0 errored, 0 skipped (<ms>)

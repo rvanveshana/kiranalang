@@ -1,0 +1,346 @@
+# kirana: language=en
+## kirana.regex_parse — Thompson NFA Parser & Compiler for `kirana.regex`.
+##
+## Parses regular expression patterns into integer-opcode NFA programs with
+## pre-decoded character classes, repetition bounds validation, and literal
+## prefix metadata for linear-time PikeVM execution.
+
+# Opcode table: 0=char, 1=any, 2=class, 3=bol, 4=eol, 5=wb, 6=jmp, 7=split, 8=save, 9=match
+def _ascii_lower_cp(cp: int) -> int:
+    if cp >= 65 and cp <= 90:
+        return cp + 32
+    return cp
+
+def _is_digit_cp(cp: int) -> bool:
+    return cp >= 48 and cp <= 57
+
+def _decode_escape_cp(esc_cp: int) -> int:
+    if esc_cp == 110:
+        return 10
+    if esc_cp == 116:
+        return 9
+    if esc_cp == 114:
+        return 13
+    return esc_cp
+
+class _RegexParser:
+    def __init__(pattern: str):
+        self.cps = []
+        for cp in pattern:
+            self.cps.append(cp)
+        self.n = self.cps.length()
+        self.pos = 0
+        self.next_group = 1
+
+    ## Returns the current codepoint without advancing, or `-1` at end of pattern.
+    def peek() -> int:
+        return self.cps[self.pos] if self.pos < self.n else -1
+
+    ## Consumes and returns the current codepoint.
+    def take() -> int:
+        cp = self.cps[self.pos]
+        self.pos = self.pos + 1
+        return cp
+
+    ## Parses the full regular expression into an AST dictionary and capture group count.
+    def parse() -> dict:
+        node = self.parse_alt()
+        if self.pos < self.n:
+            raise "RegexError: unexpected token at index " + str(self.pos)
+        return {"ast": node, "groups": self.next_group}
+
+    ## Parses alternation branches separated by `|`.
+    def parse_alt() -> dict:
+        branches = [self.parse_concat()]
+        while self.peek() == 124:
+            self.take()
+            branches.append(self.parse_concat())
+        if branches.length() == 1:
+            return branches[0]
+        return {"k": "alt", "items": branches}
+
+    ## Parses a sequence of adjacent quantified regex terms.
+    def parse_concat() -> dict:
+        items = []
+        while self.pos < self.n:
+            cp = self.peek()
+            if cp == 124 or cp == 41:
+                break
+            items.append(self.parse_quant())
+        if items.length() == 0:
+            return {"k": "empty"}
+        if items.length() == 1:
+            return items[0]
+        return {"k": "seq", "items": items}
+
+    ## Parses an atom followed by zero or more greedy or lazy quantifiers.
+    def parse_quant() -> dict:
+        atom = self.parse_atom()
+        while self.pos < self.n:
+            cp = self.peek()
+            if cp == 42 or cp == 43 or cp == 63:
+                self.take()
+                lazy = false
+                if self.peek() == 63:
+                    self.take()
+                    lazy = true
+                lo = 1 if cp == 43 else 0
+                hi = 1 if cp == 63 else -1
+                atom = {"k": "rep", "sub": atom, "min": lo, "max": hi, "lazy": lazy}
+            elif cp == 123:
+                saved = self.pos
+                q = self.try_parse_brace()
+                if q == none:
+                    self.pos = saved
+                    break
+                lazy = false
+                if self.peek() == 63:
+                    self.take()
+                    lazy = true
+                atom = {"k": "rep", "sub": atom, "min": q[0], "max": q[1], "lazy": lazy}
+            else:
+                break
+        return atom
+
+    ## Attempts to parse a `{m}`, `{m,}`, or `{m,n}` quantifier, returning `[min, max]` or `none`.
+    def try_parse_brace():
+        self.take()
+        lo = 0
+        has_lo = false
+        while self.pos < self.n and _is_digit_cp(self.peek()):
+            has_lo = true
+            lo = lo * 10 + (self.take() - 48)
+        if not has_lo:
+            return none
+        hi = lo
+        if self.peek() == 44:
+            self.take()
+            hi_acc = 0
+            has_hi = false
+            while self.pos < self.n and _is_digit_cp(self.peek()):
+                has_hi = true
+                hi_acc = hi_acc * 10 + (self.take() - 48)
+            hi = -1 if not has_hi else hi_acc
+        if self.peek() != 125:
+            return none
+        self.take()
+        if hi != -1 and hi < lo:
+            raise "RegexError: invalid repetition range {" + str(lo) + "," + str(hi) + "}"
+        if lo > 1000 or (hi != -1 and hi > 1000):
+            raise "RegexError: repetition count exceeds limit 1000"
+        return [lo, hi]
+
+    ## Parses a single regex atom (literal, escape, anchor, character class, or group).
+    def parse_atom() -> dict:
+        cp = self.take()
+        if cp == 42 or cp == 43 or cp == 63:
+            raise "RegexError: nothing to repeat at index " + str(self.pos - 1)
+        if cp == 46:
+            return {"k": "any"}
+        if cp == 94:
+            return {"k": "bol"}
+        if cp == 36:
+            return {"k": "eol"}
+        if cp == 92:
+            if self.pos >= self.n:
+                raise "RegexError: trailing backslash"
+            esc = self.take()
+            if esc == 98:
+                return {"k": "wb"}
+            if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83:
+                return {"k": "class", "spec": {
+                    "negated": false,
+                    "chars": [],
+                    "chars_low": [],
+                    "ranges": [],
+                    "ranges_low": [],
+                    "shorthands": [esc]
+                }}
+            lit = _decode_escape_cp(esc)
+            return {"k": "char", "cp": lit, "cp_low": _ascii_lower_cp(lit)}
+        if cp == 91:
+            return self.parse_class()
+        if cp == 40:
+            capturing = true
+            gid = 0
+            if self.pos + 1 < self.n and self.cps[self.pos] == 63 and self.cps[self.pos + 1] == 58:
+                self.pos = self.pos + 2
+                capturing = false
+            else:
+                gid = self.next_group
+                self.next_group = gid + 1
+            sub = self.parse_alt()
+            if self.peek() != 41:
+                raise "RegexError: unclosed group '('"
+            self.take()
+            if capturing:
+                return {"k": "group", "id": gid, "sub": sub}
+            return sub
+        return {"k": "char", "cp": cp, "cp_low": _ascii_lower_cp(cp)}
+
+    ## Parses a bracketed character class `[...]` or negated class `[^...]`.
+    def parse_class() -> dict:
+        neg = false
+        if self.peek() == 94:
+            self.take()
+            neg = true
+        chars = []
+        chars_low = []
+        ranges = []
+        ranges_low = []
+        shorthands = []
+        first = true
+        while self.pos < self.n:
+            cp = self.peek()
+            if cp == 93 and not first:
+                self.take()
+                return {"k": "class", "spec": {
+                    "negated": neg,
+                    "chars": chars,
+                    "chars_low": chars_low,
+                    "ranges": ranges,
+                    "ranges_low": ranges_low,
+                    "shorthands": shorthands
+                }}
+            first = false
+            c1 = self.take()
+            if c1 == 92 and self.pos < self.n:
+                esc = self.take()
+                if esc == 100 or esc == 68 or esc == 119 or esc == 87 or esc == 115 or esc == 83:
+                    shorthands.append(esc)
+                    continue
+                c1 = _decode_escape_cp(esc)
+            if self.pos + 1 < self.n and self.cps[self.pos] == 45 and self.cps[self.pos + 1] != 93:
+                self.take()
+                c2 = self.take()
+                if c2 == 92 and self.pos < self.n:
+                    c2 = _decode_escape_cp(self.take())
+                ranges.append([c1, c2])
+                ranges_low.append([_ascii_lower_cp(c1), _ascii_lower_cp(c2)])
+            else:
+                chars.append(c1)
+                chars_low.append(_ascii_lower_cp(c1))
+        raise "RegexError: unclosed character class '['"
+
+def _emit_node(code: list, node: dict):
+    k = node["k"]
+    if k == "empty":
+        return none
+    if k == "char":
+        code.append({"op": 0, "cp": node["cp"], "cp_low": node["cp_low"]})
+    elif k == "any":
+        code.append({"op": 1})
+    elif k == "bol":
+        code.append({"op": 3})
+    elif k == "eol":
+        code.append({"op": 4})
+    elif k == "wb":
+        code.append({"op": 5})
+    elif k == "class":
+        code.append({"op": 2, "spec": node["spec"]})
+    elif k == "seq":
+        for sub in node["items"]:
+            _emit_node(code, sub)
+    elif k == "group":
+        gid = node["id"]
+        code.append({"op": 8, "slot": gid * 2})
+        _emit_node(code, node["sub"])
+        code.append({"op": 8, "slot": gid * 2 + 1})
+    elif k == "alt":
+        items = node["items"]
+        jmp_ends = []
+        i = 0
+        while i < items.length():
+            is_last = i == items.length() - 1
+            if not is_last:
+                sp_idx = code.length()
+                code.append({"op": 7, "x": sp_idx + 1, "y": 0})
+                _emit_node(code, items[i])
+                jmp_idx = code.length()
+                code.append({"op": 6, "x": 0})
+                jmp_ends.append(jmp_idx)
+                code[sp_idx]["y"] = code.length()
+            else:
+                _emit_node(code, items[i])
+            i = i + 1
+        end_pc = code.length()
+        for ji in jmp_ends:
+            code[ji]["x"] = end_pc
+    elif k == "rep":
+        sub = node["sub"]
+        lo = node["min"]
+        hi = node["max"]
+        lazy = node["lazy"]
+        c = 0
+        while c < lo:
+            _emit_node(code, sub)
+            c = c + 1
+        if hi == -1:
+            start_pc = code.length()
+            sp_idx = code.length()
+            code.append({"op": 7, "x": 0, "y": 0})
+            body_pc = code.length()
+            _emit_node(code, sub)
+            code.append({"op": 6, "x": start_pc})
+            after_pc = code.length()
+            if lazy:
+                code[sp_idx]["x"] = after_pc
+                code[sp_idx]["y"] = body_pc
+            else:
+                code[sp_idx]["x"] = body_pc
+                code[sp_idx]["y"] = after_pc
+        else:
+            rem = hi - lo
+            r = 0
+            while r < rem:
+                sp_idx = code.length()
+                code.append({"op": 7, "x": 0, "y": 0})
+                body_pc = code.length()
+                _emit_node(code, sub)
+                after_pc = code.length()
+                if lazy:
+                    code[sp_idx]["x"] = after_pc
+                    code[sp_idx]["y"] = body_pc
+                else:
+                    code[sp_idx]["x"] = body_pc
+                    code[sp_idx]["y"] = after_pc
+                r = r + 1
+
+def _extract_hints(code: list) -> dict:
+    bol_anchored = false
+    lead_cp = -1
+    lead_cp_low = -1
+    pc = 0
+    while pc < code.length():
+        op = code[pc]["op"]
+        if op == 8:
+            pc = pc + 1
+        elif op == 3:
+            bol_anchored = true
+            break
+        elif op == 0:
+            lead_cp = code[pc]["cp"]
+            lead_cp_low = code[pc]["cp_low"]
+            break
+        else:
+            break
+    return {"bol": bol_anchored, "lead_cp": lead_cp, "lead_cp_low": lead_cp_low}
+
+## Compiles a regular expression `pattern` string into a PikeVM NFA bytecode program.
+## @param pattern: Regular expression pattern string.
+## @returns Dictionary containing `code`, `groups`, `bol`, `lead_cp`, and `lead_cp_low`.
+def compile_nfa(pattern: str) -> dict:
+    p = _RegexParser(pattern)
+    parsed = p.parse()
+    code = [{"op": 8, "slot": 0}]
+    _emit_node(code, parsed["ast"])
+    code.append({"op": 8, "slot": 1})
+    code.append({"op": 9})
+    hints = _extract_hints(code)
+    return {
+        "code": code,
+        "groups": parsed["groups"],
+        "bol": hints["bol"],
+        "lead_cp": hints["lead_cp"],
+        "lead_cp_low": hints["lead_cp_low"]
+    }

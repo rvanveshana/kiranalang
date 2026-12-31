@@ -188,7 +188,7 @@ def _dispatch(session_id: int, method: str, url: str, base_headers, default_time
 ## Sends an HTTP/HTTPS request with the given `method` to `url`.
 ## @param method: HTTP verb (e.g., `"GET"`, `"POST"`, `"PUT"`).
 ## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
+## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
 ## @returns HTTP `Response`.
 def request(method: str, url: str, **opts) -> Response:
     return _dispatch(0, method, url, none, 5000, opts)
@@ -202,28 +202,28 @@ def get(url: str, **opts) -> Response:
 
 ## Sends an HTTP `POST` request to `url`.
 ## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
+## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
 ## @returns HTTP `Response`.
 def post(url: str, **opts) -> Response:
     return _dispatch(0, "POST", url, none, 5000, opts)
 
 ## Sends an HTTP `PUT` request to `url`.
 ## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
+## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
 ## @returns HTTP `Response`.
 def put(url: str, **opts) -> Response:
     return _dispatch(0, "PUT", url, none, 5000, opts)
 
 ## Sends an HTTP `PATCH` request to `url`.
 ## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
+## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
 ## @returns HTTP `Response`.
 def patch(url: str, **opts) -> Response:
     return _dispatch(0, "PATCH", url, none, 5000, opts)
 
 ## Sends an HTTP `DELETE` request to `url`.
 ## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
+## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
 ## @returns HTTP `Response`.
 def delete(url: str, **opts) -> Response:
     return _dispatch(0, "DELETE", url, none, 5000, opts)

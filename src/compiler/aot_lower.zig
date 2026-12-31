@@ -32,9 +32,7 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
             if (pi < fixed_count) fixed_count = pi;
         }
     }
-    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{params.len}) catch unreachable);
-    try self.write(", .fixed_count = ");
-    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{fixed_count}) catch unreachable);
+    try self.write(std.fmt.bufPrint(&nbuf, "{d}, .fixed_count = {d}", .{ params.len, fixed_count }) catch unreachable);
     try self.write(", .params = &.{");
     for (params, 0..) |p, pi| {
         if (pi > 0) try self.write(", ");
@@ -51,44 +49,32 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     }
     try self.write("}, .return_type = \"");
     try self.write(f.return_type orelse "dynamic");
-    try self.write("\", .has_varargs = ");
-    try self.write(if (has_varargs) "true" else "false");
-    try self.write(", .has_kwargs = ");
-    try self.write(if (has_kwargs) "true" else "false");
-    try self.write(" };\n");
+    try self.write(if (has_varargs) "\", .has_varargs = true" else "\", .has_varargs = false");
+    try self.write(if (has_kwargs) ", .has_kwargs = true };\n" else ", .has_kwargs = false };\n");
 
-    // Emit uniform trampoline fn(?*anyopaque, []const rt.RtVal) rt.KiranaError!rt.RtVal
     try self.write("fn _tramp_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
     try self.write("(_: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
     if (params.len == 0) try self.write("    _ = _args;\n");
-    if (std.mem.eql(u8, ret_type, "void")) {
-        try self.write("    try ");
-        try self.write(raw_prefix);
-        try self.writeIdent(f.name);
-        try self.write("(");
-        try emitTrampolineArgs(AotError, self, params);
-        try self.write(");\n    return .none;\n}\n");
-    } else {
-        try self.write("    return rt.RtVal.from(try ");
-        try self.write(raw_prefix);
-        try self.writeIdent(f.name);
-        try self.write("(");
-        try emitTrampolineArgs(AotError, self, params);
-        try self.write("));\n}\n");
-    }
+    const is_void = std.mem.eql(u8, ret_type, "void");
+    try self.write(if (is_void) "    try " else "    return rt.RtVal.from(try ");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write("(");
+    try emitTrampolineArgs(AotError, self, params);
+    try self.write(if (is_void) ");\n    return .none;\n}\n" else "));\n}\n");
 
     try self.write("fn _wrap_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
-    try self.write("() *rt.RtClosure {\n    return rt.RtClosure.create(null, null, &_tramp_");
+    try self.write("() *rt.RtClosure { return rt.RtClosure.create(null, null, &_tramp_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
     try self.write(", &_meta_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
-    try self.write(");\n}\n");
+    try self.write("); }\n");
 }
 
 fn emitTrampolineArgs(comptime AotError: type, self: anytype, params: []const ast.Parameter) AotError!void {
@@ -401,14 +387,12 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("{\n");
     if (try_stmt.finally_count > 0) {
         try self.indent(depth + 1);
-        try self.write("defer {\n");
-        try self.indent(depth + 2);
         try self.write("const _Fin_");
         try self.write(ts);
         try self.write(" = struct { fn run(_fin_in_");
         try self.write(ts);
         try self.write(": anytype) rt.KiranaError!void {\n");
-        try self.indent(depth + 3);
+        try self.indent(depth + 2);
         try self.write("var ");
         try self.write(fin_ctx_name);
         try self.write(" = _fin_in_");
@@ -433,17 +417,23 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         }
         var fin_locals = try locals.clone();
         defer fin_locals.deinit();
-        try self.emitSuite(try_stmt.finally_first, try_stmt.finally_count, depth + 3, &fin_locals, super_base);
-        try self.indent(depth + 2);
+        try self.emitSuite(try_stmt.finally_first, try_stmt.finally_count, depth + 2, &fin_locals, super_base);
+        try self.indent(depth + 1);
         try self.write("} };\n");
-        try self.indent(depth + 2);
-        try self.write("_Fin_");
+        try self.indent(depth + 1);
+        try self.write("var _fin_ran_");
+        try self.write(ts);
+        try self.write(" = false;\n");
+        try self.indent(depth + 1);
+        try self.write("defer if (!_fin_ran_");
+        try self.write(ts);
+        try self.write(") { _fin_ran_");
+        try self.write(ts);
+        try self.write(" = true; _Fin_");
         try self.write(ts);
         try self.write(".run(.{");
         try emitTryCaptureArgs(AotError, self, captured_names.items, saved_refs, old_ctx);
-        try self.write("}) catch {};\n");
-        try self.indent(depth + 1);
-        try self.write("}\n");
+        try self.write("}) catch {}; };\n");
     }
 
     const ret_is_void = std.mem.eql(u8, self.current_ret_type, "void");
@@ -586,6 +576,18 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("},\n");
     try self.indent(depth + 1);
     try self.write("}\n");
+    if (try_stmt.finally_count > 0) {
+        try self.indent(depth + 1);
+        try self.write("if (!_fin_ran_");
+        try self.write(ts);
+        try self.write(") { _fin_ran_");
+        try self.write(ts);
+        try self.write(" = true; try _Fin_");
+        try self.write(ts);
+        try self.write(".run(.{");
+        try emitTryCaptureArgs(AotError, self, captured_names.items, self.ref_vars, old_ctx);
+        try self.write("}); }\n");
+    }
     try self.indent(depth);
     try self.write("}\n");
 }

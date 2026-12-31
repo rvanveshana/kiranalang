@@ -21,6 +21,7 @@ pub const FunctionCaptureInfo = struct {
 
 pub const State = struct {
     return_type: ?[]const u8 = null,
+    current_class_index: ?usize = null,
     generated_names: std.ArrayListUnmanaged([]u8) = .empty,
     lambdas: []const LambdaInfo = &.{},
     function_count: usize = 0,

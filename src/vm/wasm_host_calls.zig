@@ -25,9 +25,41 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
         .clock_wall => Value.tryFromInt(if (vm.wall_ms_hook) |h| h() else 0) catch return error.IntegerOutOfRange,
         .json_encode => try @import("json_runtime.zig").encode(vm, args[0]),
         .json_decode => try @import("json_runtime.zig").decode(vm, try text(vm, args[0])),
+        .path_join => blk: {
+            const a = try text(vm, args[0]);
+            const b = try text(vm, args[1]);
+            if (a.len == 0) break :blk try state.internString(vm, b);
+            if (b.len == 0) break :blk try state.internString(vm, a);
+            const sep = if (a[a.len - 1] == '/' or a[a.len - 1] == '\\') "" else "/";
+            const joined = std.fmt.allocPrint(vm.allocator, "{s}{s}{s}", .{ a, sep, b }) catch return error.OutOfMemory;
+            defer vm.allocator.free(joined);
+            break :blk try state.internString(vm, joined);
+        },
+        .path_basename => try state.internString(vm, std.fs.path.basename(try text(vm, args[0]))),
+        .path_dirname => try state.internString(vm, std.fs.path.dirname(try text(vm, args[0])) orelse "."),
+        .bytes_encode => blk: {
+            const bytes = try text(vm, args[0]);
+            if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+            const slot = try storage.newArray(vm);
+            for (bytes) |byte| try collections.append(vm.arrays[slot], Value.fromInt(byte));
+            break :blk Value.fromHandle(.array, slot) catch return error.InvalidInstruction;
+        },
+        .bytes_decode => blk: {
+            if (args[0].handleKind() != .array and args[0].handleKind() != .tuple) return error.TypeGuardFailed;
+            if (storage.objectPointer(vm, args[0]) == null) return error.InvalidInstruction;
+            const array = vm.arrays[args[0].handleIndex().?];
+            if (array.len > 8 * 1024 * 1024) return error.StringTooLong;
+            const bytes = vm.allocator.alloc(u8, array.len) catch return error.OutOfMemory;
+            defer vm.allocator.free(bytes);
+            for (array.items[0..array.len], 0..) |value, i| {
+                if (!value.isInt() or value.asInt() < 0 or value.asInt() > 255) return error.TypeGuardFailed;
+                bytes[i] = @intCast(value.asInt());
+            }
+            if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+            break :blk try state.internString(vm, bytes);
+        },
         .assert_equal => blk: {
-            const equal = if (args[0].handleKind() == .string and args[1].handleKind() == .string) std.mem.eql(u8, try text(vm, args[0]), try text(vm, args[1])) else Value.eql(args[0], args[1]);
-            if (!equal) return error.AssertionFailed;
+            if (!@import("operators.zig").valuesEqual(vm, args[0], args[1], 0)) return error.AssertionFailed;
             break :blk Value.nil();
         },
         .buf_alloc => blk: {

@@ -9,7 +9,7 @@ pub const SourceLanguage = enum(u8) { en = 0, kn = 1, knu = 2 };
 pub const default_language: SourceLanguage = .en;
 pub const canonical_receiver_name = "tanna";
 pub const receiver_names = [_][]const u8{ "tanna", "self", "ತನ್ನ" };
-pub const super_names = [_][]const u8{ "super", "guru" };
+pub const super_names = [_][]const u8{ "super", "guru", "ಗುರು" };
 
 pub fn isReceiverName(name: []const u8) bool {
     for (receiver_names) |candidate| if (std.mem.eql(u8, candidate, name)) return true;
@@ -214,6 +214,7 @@ pub const HostBuiltin = enum(u8) {
     sys_arch,
     sys_stdin_line,
     channel_try_recv,
+    is_missing_arg,
 };
 
 pub const HostSpec = struct { name: []const u8, arguments: u8, blocking: bool = false };
@@ -406,6 +407,7 @@ pub const host_builtins = [_]HostSpec{
     .{ .name = "__kirana_sys_arch", .arguments = 0 },
     .{ .name = "__kirana_sys_stdin_line", .arguments = 0, .blocking = true },
     .{ .name = "__kirana_try_receive", .arguments = 1 },
+    .{ .name = "__kirana_is_missing_arg", .arguments = 1 },
 };
 
 const host_builtin_map = std.StaticStringMap(HostBuiltin).initComptime(blk: {
@@ -609,6 +611,7 @@ pub fn conversionItemsFor(language: SourceLanguage) []const [2][]const u8 {
             .{ "tuple", "tuple(iter) -> tuple" },
             .{ "ಗುಂಪು", "ಗುಂಪು(iter) -> set" },
             .{ "ತನ್ನ", "current class instance" },
+            .{ "ಗುರು", "parent class receiver" },
         },
     };
 }
@@ -722,8 +725,9 @@ pub fn belongsToOtherLanguage(language: SourceLanguage, spelling: []const u8) bo
 }
 
 pub fn languageFromHeader(source: []const u8) LanguageHeaderError!?SourceLanguage {
-    const end = std.mem.indexOfScalar(u8, source, '\n') orelse source.len;
-    const line = std.mem.trim(u8, source[0..end], " \t\r");
+    const clean = if (std.mem.startsWith(u8, source, "\xEF\xBB\xBF")) source[3..] else source;
+    const end = std.mem.indexOfScalar(u8, clean, '\n') orelse clean.len;
+    const line = std.mem.trim(u8, clean[0..end], " \t\r");
     const prefix = "# kirana: language=";
     if (!std.mem.startsWith(u8, line, prefix)) return null;
     const value = line[prefix.len..];

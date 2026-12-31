@@ -265,8 +265,10 @@ pub const Vm = struct {
         self.debugger = null;
     }
     pub fn collectGarbage(self: *Vm) RuntimeError!void {
+        const storage = @import("object_storage.zig");
+        try storage.refreshRoots(self);
         self.collector.collect() catch return error.OutOfMemory;
-        try @import("object_storage.zig").sweepDeadSlots(self);
+        try storage.sweepDeadSlots(self);
     }
     pub fn collectorStatistics(self: *const Vm) gc.Collector.Statistics {
         return self.collector.statistics();

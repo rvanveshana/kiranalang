@@ -44,7 +44,7 @@ def ptr_release(ptr: int):
 def buf_ptr(buf) -> int:
     return __kirana_ffi_buf_ptr(buf)
 
-## Returns an opaque pointer handle to the C-ABI callback trampoline `void fn(int64_t cb_id, int64_t arg1, int64_t arg2)`.
+## Returns an opaque handle to the callback trampoline `void fn(int64_t cb_id, int64_t a, int64_t b)`.
 ## @returns Opaque function pointer handle (`int`) safe to pass to C libraries via `call_ptr_cb()`.
 def callback_trampoline() -> int:
     return __kirana_ffi_callback_trampoline()
@@ -111,11 +111,12 @@ def call_buf_i64(lib: int, symbol: string, buf):
 def call_buf_f64(lib: int, symbol: string, buf):
     return __kirana_ffi_call_buf_f64(lib, symbol, buf)
 
-## Invokes a C symbol with signature `int64_t fn(uint8_t* a_data, size_t a_len, uint8_t a_dtype, uint8_t* b_data, size_t b_len, uint8_t b_dtype)`.
+## Invokes a C symbol `int64_t fn(uint8_t* a, size_t a_len, uint8_t* b, size_t b_len, uint8_t dtype)`.
+## Both buffers must share the same `dtype` matching `KiranaFnBuf2I64` in `include/kirana_abi.h`.
 ## @param lib: Library handle from `open()`.
 ## @param symbol: Exported C symbol name.
 ## @param a: First contiguous `TypedBuffer`.
-## @param b: Second contiguous `TypedBuffer`.
+## @param b: Second contiguous `TypedBuffer` (same dtype as `a`).
 ## @returns 64-bit integer result (`int`).
 def call_buf2_i64(lib: int, symbol: string, a, b):
     return __kirana_ffi_call_buf2_i64(lib, symbol, a, b)
@@ -256,7 +257,7 @@ def call_ptr_buf_i64(lib: int, symbol: string, p1: int, buf) -> int:
 def call_ptr_cb(lib: int, symbol: string, p1: int, cb_ptr: int, user_id: int) -> int:
     return __kirana_ffi_call_ptr_cb(lib, symbol, p1, cb_ptr, user_id)
 
-## Invokes a C symbol with signature `int64_t fn(void*, uint8_t* in_data, size_t in_bytes, uint8_t* out_data, size_t out_bytes)`.
+## Invokes a C symbol `int64_t fn(void*, uint8_t* in_data, size_t in_len, uint8_t* out_data, size_t out_len)`.
 ## @param lib: Library handle from `open()`.
 ## @param symbol: Exported C symbol name.
 ## @param p1: Opaque pointer handle argument.
@@ -358,7 +359,7 @@ class CallbackRegistry:
                     if self.error_handler != none:
                         try:
                             self.error_handler(str(err))
-                        except:
-                            pass
+                        except herr:
+                            print("[kirana.ffi] error_handler failed: " + str(herr))
                 count = count + 1
         return count

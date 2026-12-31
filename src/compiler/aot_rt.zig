@@ -17,22 +17,15 @@ pub fn allocator() std.mem.Allocator {
 // --- Deterministic Heap Tracking & Cleanup ---
 
 pub const CleanupKind = enum { list, dict, buf, cell, closure, object, bytes };
-const TrackedEntry = struct {
-    ptr: usize,
-    len: usize = 0,
-    kind: CleanupKind,
-};
-
+const TrackedEntry = struct { ptr: usize, len: usize = 0, kind: CleanupKind };
 var heap_lock: std.atomic.Value(bool) = .init(false);
 var tracked_entries: std.ArrayListUnmanaged(TrackedEntry) = .empty;
 var live_allocs: std.atomic.Value(usize) = .init(0);
-
 fn lockHeap() void {
     if (!is_wasm) while (heap_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
 }
-fn unlockHeap() void {
-    if (!is_wasm) heap_lock.store(false, .release);
-}
+fn unlockHeap() void { if (!is_wasm) heap_lock.store(false, .release); }
+pub fn heapLiveCount() i64 { return @intCast(live_allocs.load(.acquire)); }
 
 pub fn trackObject(ptr: *anyopaque, kind: CleanupKind) void {
     if (is_wasm) return;
@@ -48,10 +41,6 @@ pub fn trackBytes(slice: []u8) void {
     defer unlockHeap();
     tracked_entries.append(std.heap.smp_allocator, .{ .ptr = @intFromPtr(slice.ptr), .len = slice.len, .kind = .bytes }) catch {};
     _ = live_allocs.fetchAdd(1, .monotonic);
-}
-
-pub fn heapLiveCount() i64 {
-    return @intCast(live_allocs.load(.acquire));
 }
 
 pub fn deinitRuntime() void {
@@ -240,6 +229,9 @@ pub const MethodDispatchFn = *const fn (*RtObject, []const u8, []const RtVal) Ki
 
 pub const RtObject = struct {
     class_name: []const u8,
+    inline_keys: [4][]const u8 = undefined,
+    inline_vals: [4]RtVal = undefined,
+    inline_len: u8 = 0,
     fields: std.StringHashMapUnmanaged(RtVal) = .empty,
     dispatch: MethodDispatchFn,
 
@@ -251,11 +243,23 @@ pub const RtObject = struct {
     }
 
     pub fn getField(self: *const RtObject, name: []const u8) RtVal {
-        return self.fields.get(name) orelse .none;
+        for (self.inline_keys[0..self.inline_len], 0..) |k, i| if (k.ptr == name.ptr or std.mem.eql(u8, k, name)) return self.inline_vals[i];
+        return if (self.fields.size > 0) (self.fields.get(name) orelse .none) else .none;
     }
 
     pub fn setField(self: *RtObject, name: []const u8, val: anytype) void {
-        self.fields.put(allocator(), name, RtVal.from(val)) catch @panic("OOM");
+        const rv = RtVal.from(val);
+        for (self.inline_keys[0..self.inline_len], 0..) |k, i| if (k.ptr == name.ptr or std.mem.eql(u8, k, name)) {
+            self.inline_vals[i] = rv;
+            return;
+        };
+        if (self.inline_len < 4) {
+            self.inline_keys[self.inline_len] = name;
+            self.inline_vals[self.inline_len] = rv;
+            self.inline_len += 1;
+            return;
+        }
+        self.fields.put(allocator(), name, rv) catch @panic("OOM");
     }
 
     pub fn call(self: *RtObject, method: []const u8, args: []const RtVal) KiranaError!RtVal {
@@ -382,26 +386,16 @@ pub const RtVal = union(enum) {
     pub fn asInt(self: RtVal) i64 {
         return switch (self) {
             .int_v => |n| n,
-            .float_v => |f| @intFromFloat(f),
+            .float_v => |f| if (!std.math.isFinite(f)) 0 else if (f <= -9223372036854775808.0) std.math.minInt(i64) else if (f >= 9223372036854774784.0) std.math.maxInt(i64) else @intFromFloat(f),
             .bool_v => |b| if (b) 1 else 0,
             else => 0,
         };
     }
-
     pub fn asFloat(self: RtVal) f64 {
-        return switch (self) {
-            .float_v => |f| f,
-            .int_v => |n| @floatFromInt(n),
-            else => 0.0,
-        };
+        return switch (self) { .float_v => |f| f, .int_v => |n| @floatFromInt(n), else => 0.0 };
     }
-
     pub fn asPtr(self: RtVal) ?*anyopaque {
-        return switch (self) {
-            .ptr_v => |p| p,
-            .int_v => |n| if (n == 0) null else @ptrFromInt(@as(usize, @intCast(n))),
-            else => null,
-        };
+        return switch (self) { .ptr_v => |p| p, .int_v => |n| if (n == 0) null else @ptrFromInt(@as(usize, @intCast(n))), else => null };
     }
 
     pub fn truthy(self: RtVal) bool {
@@ -419,6 +413,11 @@ pub const RtVal = union(enum) {
     }
 
     pub fn eql(a: RtVal, b: RtVal) bool {
+        return eqlDepth(a, b, 0);
+    }
+
+    fn eqlDepth(a: RtVal, b: RtVal, depth: usize) bool {
+        if (depth > 16) return false;
         if (@as(std.meta.Tag(RtVal), a) != @as(std.meta.Tag(RtVal), b)) {
             if ((a == .int_v or a == .float_v) and (b == .int_v or b == .float_v)) return a.asFloat() == b.asFloat();
             return false;
@@ -432,10 +431,19 @@ pub const RtVal = union(enum) {
             .list_v => |x| blk: {
                 if (x == b.list_v) break :blk true;
                 if (x.items.items.len != b.list_v.items.items.len) break :blk false;
-                for (x.items.items, b.list_v.items.items) |av, bv| if (!av.eql(bv)) break :blk false;
+                for (x.items.items, b.list_v.items.items) |av, bv| if (!eqlDepth(av, bv, depth + 1)) break :blk false;
                 break :blk true;
             },
-            .dict_v => |x| x == b.dict_v,
+            .dict_v => |x| blk: {
+                if (x == b.dict_v) break :blk true;
+                if (x.map.count() != b.dict_v.map.count()) break :blk false;
+                var it = x.map.iterator();
+                while (it.next()) |e| {
+                    const bv = b.dict_v.map.get(e.key_ptr.*) orelse break :blk false;
+                    if (!eqlDepth(e.value_ptr.*, bv, depth + 1)) break :blk false;
+                }
+                break :blk true;
+            },
             .buf_v => |x| x == b.buf_v,
             .closure_v => |x| x == b.closure_v,
             .object_v => |x| x == b.object_v,
@@ -482,7 +490,14 @@ pub const RtVal = union(enum) {
             .none => 0,
             .bool_v => |b| if (b) 1 else 2,
             .int_v => |n| @bitCast(n),
-            .float_v => |f| @bitCast(f),
+            .float_v => |f| blk: {
+                if (f == 0.0) break :blk 0;
+                if (std.math.isFinite(f) and f >= -9223372036854775808.0 and f <= 9223372036854774784.0) {
+                    const iv: i64 = @intFromFloat(f);
+                    if (@as(f64, @floatFromInt(iv)) == f) break :blk @bitCast(iv);
+                }
+                break :blk @bitCast(f);
+            },
             .str_v => |s| std.hash.Wyhash.hash(0, s),
             .list_v => |p| @intFromPtr(p),
             .dict_v => |p| @intFromPtr(p),
@@ -760,6 +775,8 @@ pub const kiranaDiv = ops.kiranaDiv;
 pub const kiranaMod = ops.kiranaMod;
 pub const kiranaFloorDiv = ops.kiranaFloorDiv;
 pub const kiranaPow = ops.kiranaPow;
+pub const kiranaShl = ops.kiranaShl;
+pub const kiranaShr = ops.kiranaShr;
 pub const kiranaCoalesce = ops.kiranaCoalesce;
 pub const kiranaGet = ops.kiranaGet;
 pub const kiranaDictGet = ops.kiranaDictGet;

@@ -1,4 +1,5 @@
 const state_helpers = @import("state_helpers.zig");
+const conversions = @import("conversions.zig");
 const value_runtime = @import("value_runtime.zig");
 const Value = @import("kirana_vm_value").Value;
 
@@ -67,5 +68,5 @@ pub fn negate(comptime Error: type, self: anytype) Error!void {
 
 pub fn logicalNot(comptime Error: type, self: anytype) Error!void {
     if (self.stack_top == 0) return error.StackUnderflow;
-    self.stack[self.stack_top - 1] = Value.fromBool(!self.stack[self.stack_top - 1].truthy());
+    self.stack[self.stack_top - 1] = Value.fromBool(!conversions.isTruthy(self, self.stack[self.stack_top - 1]));
 }

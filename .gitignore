@@ -1,6 +1,7 @@
 .zig-cache/
 .zig-cache-global/
 zig-out/
+/dist/
 zig-cache/
 .zig-global*/
 .zig-local*/

@@ -115,12 +115,19 @@ pub fn valTypeName(vm: *const Vm, chunk: *const bytecode.Chunk, val: Value) []co
     return "any";
 }
 
+fn utf8Truncate(s: []const u8, max_bytes: usize) []const u8 {
+    if (s.len <= max_bytes) return s;
+    var end = max_bytes;
+    while (end > 0 and (s[end] & 0xC0) == 0x80) end -= 1;
+    return s[0..end];
+}
+
 fn formatScalar(vm: *const Vm, chunk: *const bytecode.Chunk, val: Value, buf: []u8) []const u8 {
     if (val.isInt()) return std.fmt.bufPrint(buf, "{d}", .{val.asInt()}) catch "<int>";
     if (val.isFloat()) return std.fmt.bufPrint(buf, "{d}", .{val.asFloat()}) catch "<float>";
     if (val.isBool()) return if (val.asBool()) "true" else "false";
     if (val.isNil()) return "none";
-    if (vm.stringSlice(val)) |s| return std.fmt.bufPrint(buf, "\"{s}\"", .{s[0..@min(s.len, 80)]}) catch "\"...\"";
+    if (vm.stringSlice(val)) |s| return std.fmt.bufPrint(buf, "\"{s}\"", .{utf8Truncate(s, 80)}) catch "\"...\"";
     return valTypeName(vm, chunk, val);
 }
 
@@ -217,7 +224,10 @@ pub fn appendEscaped(out: *std.ArrayListUnmanaged(u8), allocator: std.mem.Alloca
         '\n' => try out.appendSlice(allocator, "\\n"),
         '\r' => try out.appendSlice(allocator, "\\r"),
         '\t' => try out.appendSlice(allocator, "\\t"),
-        else => if (ch >= 0x20) try out.append(allocator, ch),
+        else => if (ch < 0x20) {
+            var esc: [6]u8 = undefined;
+            try out.appendSlice(allocator, std.fmt.bufPrint(&esc, "\\u00{x:0>2}", .{ch}) catch "");
+        } else try out.append(allocator, ch),
     };
 }
 
@@ -261,6 +271,10 @@ pub fn writeVariablesJson(allocator: std.mem.Allocator, out: *std.ArrayListUnman
 
     if (vref >= container_base) {
         const raw = vref - container_base;
+        if ((raw & 3) > 2) {
+            try out.appendSlice(allocator, "]}");
+            return;
+        }
         const tag: ContainerTag = @fromBackingInt(@intCast(raw & 3));
         const slot = raw >> 2;
         switch (tag) {

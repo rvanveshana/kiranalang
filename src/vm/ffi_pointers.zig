@@ -15,6 +15,8 @@ const max_ptrs: usize = 4096;
 var ptr_lock: if (is_freestanding) u8 else std.atomic.Value(u32) = if (is_freestanding) 0 else std.atomic.Value(u32).init(0);
 var ptr_slots: [max_ptrs]?*anyopaque = @splat(null);
 var ptr_used: [max_ptrs]bool = @splat(false);
+var ptr_owner: [max_ptrs]usize = @splat(0);
+var trampoline_slot: usize = 0;
 
 const EventItem = struct { cb_id: i64, arg1: i64, arg2: i64 };
 const max_events: usize = 4096;
@@ -40,7 +42,7 @@ fn unlockEvents() void {
     ev_lock.store(0, .release);
 }
 
-fn storePtr(raw: ?*anyopaque) Error!Value {
+fn storePtrOwned(owner: usize, raw: ?*anyopaque) Error!Value {
     const p = raw orelse return Value.fromInt(0);
     lockPtrs();
     defer unlockPtrs();
@@ -48,10 +50,30 @@ fn storePtr(raw: ?*anyopaque) Error!Value {
         if (!u.*) {
             u.* = true;
             ptr_slots[i] = p;
+            ptr_owner[i] = owner;
             return Value.fromInt(@intCast(i + 1));
         }
     }
     return error.OutOfMemory;
+}
+
+fn storePtr(raw: ?*anyopaque) Error!Value {
+    return storePtrOwned(0, raw);
+}
+
+pub fn closeOwned(vm: anytype) void {
+    if (comptime is_freestanding) return;
+    const owner = @intFromPtr(vm);
+    if (owner == 0) return;
+    lockPtrs();
+    defer unlockPtrs();
+    for (&ptr_used, 0..) |*u, i| {
+        if (u.* and ptr_owner[i] == owner) {
+            u.* = false;
+            ptr_slots[i] = null;
+            ptr_owner[i] = 0;
+        }
+    }
 }
 
 fn loadPtr(handle: Value) Error!?*anyopaque {
@@ -84,15 +106,17 @@ pub fn ptrRelease(handle: Value) Error!Value {
     lockPtrs();
     defer unlockPtrs();
     const idx: usize = @intCast(raw - 1);
+    if (idx + 1 == trampoline_slot) return Value.nil();
     ptr_used[idx] = false;
     ptr_slots[idx] = null;
+    ptr_owner[idx] = 0;
     return Value.nil();
 }
 
 pub fn bufPtr(vm: anytype, buf_handle: Value) Error!Value {
     const buf = try buffers.resolve(vm, buf_handle);
     if (buf.data.len == 0) return Value.fromInt(0);
-    return storePtr(@ptrCast(buf.data.ptr));
+    return storePtrOwned(vm.resourceOwnerId(), @ptrCast(buf.data.ptr));
 }
 
 fn cCallbackTrampoline(cb_id: i64, arg1: i64, arg2: i64) callconv(.c) void {
@@ -107,7 +131,19 @@ fn cCallbackTrampoline(cb_id: i64, arg1: i64, arg2: i64) callconv(.c) void {
 
 pub fn callbackTrampoline() Error!Value {
     if (is_freestanding) return Value.fromInt(0);
-    return storePtr(@ptrCast(@constCast(&cCallbackTrampoline)));
+    lockPtrs();
+    defer unlockPtrs();
+    if (trampoline_slot != 0) return Value.fromInt(@intCast(trampoline_slot));
+    for (&ptr_used, 0..) |*u, i| {
+        if (!u.*) {
+            u.* = true;
+            ptr_slots[i] = @ptrCast(@constCast(&cCallbackTrampoline));
+            ptr_owner[i] = 0;
+            trampoline_slot = i + 1;
+            return Value.fromInt(@intCast(trampoline_slot));
+        }
+    }
+    return error.OutOfMemory;
 }
 
 pub fn pollEvent(vm: anytype) Error!Value {

@@ -1,5 +1,8 @@
 const std = @import("std");
 const bytecode = @import("kirana_bytecode");
+const config = @import("kirana_config");
+const collections = @import("kirana_vm_collections");
+const conversions = @import("conversions.zig");
 const Value = @import("kirana_vm_value").Value;
 const values = @import("value_runtime.zig");
 const state = @import("state_helpers.zig");
@@ -15,6 +18,7 @@ pub fn binary(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
         if (left_slot >= self.strings.items.len or right_slot >= self.strings.items.len) return error.InvalidInstruction;
         const left = self.strings.items[left_slot].bytes;
         const right = self.strings.items[right_slot].bytes;
+        if (left.len + right.len > config.max_string_bytes) return error.StringTooLong;
         const combined = try self.allocator.alloc(u8, left.len + right.len);
         defer self.allocator.free(combined);
         @memcpy(combined[0..left.len], left);
@@ -51,7 +55,7 @@ pub fn binary(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
     self.stack_top -= 1;
 }
 
-fn valuesEqual(self: anytype, lhs: Value, rhs: Value, depth: usize) bool {
+pub fn valuesEqual(self: anytype, lhs: Value, rhs: Value, depth: usize) bool {
     if (Value.eql(lhs, rhs)) return true;
     if (depth > 16) return false;
     if ((lhs.isFloat() or lhs.isInt()) and (rhs.isFloat() or rhs.isInt()) and (lhs.isFloat() or rhs.isFloat())) {
@@ -74,6 +78,32 @@ fn valuesEqual(self: anytype, lhs: Value, rhs: Value, depth: usize) bool {
             for (a, b) |av, bv| if (!valuesEqual(self, av, bv, depth + 1)) break :blk false;
             break :blk true;
         },
+        .set => blk: {
+            if (li >= self.array_count or ri >= self.array_count) break :blk false;
+            const a = self.arrays[li].items[0..self.arrays[li].len];
+            const b = self.arrays[ri].items[0..self.arrays[ri].len];
+            if (a.len != b.len) break :blk false;
+            for (a) |av| {
+                var found = false;
+                for (b) |bv| if (valuesEqual(self, av, bv, depth + 1)) {
+                    found = true;
+                    break;
+                };
+                if (!found) break :blk false;
+            }
+            break :blk true;
+        },
+        .dictionary => blk: {
+            if (li >= self.dict_count or ri >= self.dict_count) break :blk false;
+            const da = self.dicts[li];
+            const db = self.dicts[ri];
+            if (da.len != db.len) break :blk false;
+            for (da.occupied, 0..) |occ, idx| if (occ) {
+                const bv = collections.get(db, da.keys[idx]) orelse break :blk false;
+                if (!valuesEqual(self, da.values[idx], bv, depth + 1)) break :blk false;
+            };
+            break :blk true;
+        },
         else => false,
     };
 }
@@ -88,32 +118,31 @@ pub fn compare(self: anytype, op: bytecode.OpCode) errors.RuntimeError!void {
         self.stack_top -= 1;
         return;
     }
+    if (op == .logic_and or op == .logic_or) {
+        const lt = conversions.isTruthy(self, lhs);
+        const rt = conversions.isTruthy(self, rhs);
+        self.stack[self.stack_top - 2] = Value.fromBool(if (op == .logic_and) (lt and rt) else (lt or rt));
+        self.stack_top -= 1;
+        return;
+    }
     if ((lhs.isFloat() or lhs.isInt()) and (rhs.isFloat() or rhs.isInt()) and (lhs.isFloat() or rhs.isFloat())) {
         const left = if (lhs.isFloat()) lhs.asFloat() else @as(f64, @floatFromInt(lhs.asInt()));
         const right = if (rhs.isFloat()) rhs.asFloat() else @as(f64, @floatFromInt(rhs.asInt()));
         self.stack[self.stack_top - 2] = switch (op) {
-            .equal => Value.fromBool(left == right),
-            .not_equal => Value.fromBool(left != right),
             .less => Value.fromBool(left < right),
             .less_equal => Value.fromBool(left <= right),
             .greater => Value.fromBool(left > right),
             .greater_equal => Value.fromBool(left >= right),
-            .logic_and => Value.fromBool(lhs.truthy() and rhs.truthy()),
-            .logic_or => Value.fromBool(lhs.truthy() or rhs.truthy()),
             else => return error.InvalidInstruction,
         };
         self.stack_top -= 1;
         return;
     }
     self.stack[self.stack_top - 2] = switch (op) {
-        .equal => Value.fromBool(Value.eql(lhs, rhs)),
-        .not_equal => Value.fromBool(!Value.eql(lhs, rhs)),
         .less => Value.fromBool((try values.requireInteger(lhs)) < (try values.requireInteger(rhs))),
         .less_equal => Value.fromBool((try values.requireInteger(lhs)) <= (try values.requireInteger(rhs))),
         .greater => Value.fromBool((try values.requireInteger(lhs)) > (try values.requireInteger(rhs))),
         .greater_equal => Value.fromBool((try values.requireInteger(lhs)) >= (try values.requireInteger(rhs))),
-        .logic_and => Value.fromBool(lhs.truthy() and rhs.truthy()),
-        .logic_or => Value.fromBool(lhs.truthy() or rhs.truthy()),
         else => return error.InvalidInstruction,
     };
     self.stack_top -= 1;

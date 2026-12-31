@@ -106,7 +106,10 @@ pub const Context = struct {
             const values = try self.input.?.restore(child);
             defer child.allocator.free(values);
             try @import("task_execution.zig").initialize(child, &self.program.chunk, self.function_index, values[1..]);
-            if (values[0].handleKind() == .closure) child.frames[1].captures = child.closures[values[0].handleIndex().?].captures;
+            if (values[0].handleKind() == .closure) {
+                child.frames[1].captures = child.closures[values[0].handleIndex().?].captures;
+                child.frames[1].closure_handle = values[0];
+            }
             self.input.?.destroy();
             self.input = null;
         }

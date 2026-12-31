@@ -387,11 +387,30 @@ pub fn main(init: std.process.Init) !void {
                 var stdin_file = std.Io.File.stdin();
                 var rbuf: [4096]u8 = undefined;
                 var r = stdin_file.reader(init.io, &rbuf);
-                r.interface.readSliceAll(body_buf) catch {};
-                body = body_buf;
+                const got = r.interface.readSliceShort(body_buf) catch 0;
+                body = body_buf[0..got];
             }
         } else |_| {}
-        const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path, .body = body });
+        var cgi_hdrs: std.ArrayList(u8) = .empty;
+        const cgi_env_map = [_]struct { env: []const u8, hdr: []const u8 }{
+            .{ .env = "CONTENT_TYPE", .hdr = "Content-Type" },
+            .{ .env = "HTTP_HOST", .hdr = "Host" },
+            .{ .env = "HTTP_AUTHORIZATION", .hdr = "Authorization" },
+            .{ .env = "HTTP_ACCEPT", .hdr = "Accept" },
+            .{ .env = "HTTP_USER_AGENT", .hdr = "User-Agent" },
+            .{ .env = "HTTP_COOKIE", .hdr = "Cookie" },
+            .{ .env = "HTTP_X_REQUESTED_WITH", .hdr = "X-Requested-With" },
+            .{ .env = "HTTP_X_FORWARDED_FOR", .hdr = "X-Forwarded-For" },
+        };
+        for (cgi_env_map) |entry| {
+            if (init.minimal.environ.getAlloc(collector.allocator(), entry.env)) |val| {
+                try cgi_hdrs.appendSlice(collector.allocator(), entry.hdr);
+                try cgi_hdrs.appendSlice(collector.allocator(), ": ");
+                try cgi_hdrs.appendSlice(collector.allocator(), val);
+                try cgi_hdrs.appendSlice(collector.allocator(), "\r\n");
+            } else |_| {}
+        }
+        const res = try @import("kirana_vm").http.serveOnce(std.heap.smp_allocator, init.io, init.minimal.environ, &chunk, .{ .method = method, .path = req_path, .headers_raw = cgi_hdrs.items, .body = body });
         defer res.deinit(std.heap.smp_allocator);
         writeStdout(init.io, "Status: {d} {s}\r\nContent-Type: {s}\r\n", .{ res.status, @import("kirana_vm").http.statusText(res.status), res.content_type });
         for (res.headers) |h| {
@@ -435,6 +454,7 @@ pub fn main(init: std.process.Init) !void {
         const net_http_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_net_http_rt.zig" });
         const task_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_task_rt.zig" });
         const ffi_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ffi_rt.zig" });
+        const file_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_file_rt.zig" });
         const tmp_zig = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem}) });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rt_path, .data = aot_zig.runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ops_rt_path, .data = aot_zig.ops_runtime_source });
@@ -443,6 +463,7 @@ pub fn main(init: std.process.Init) !void {
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = net_http_rt_path, .data = aot_zig.net_http_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = task_rt_path, .data = aot_zig.task_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ffi_rt_path, .data = aot_zig.ffi_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = file_rt_path, .data = aot_zig.file_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
         const target_is_win = if (build_target) |t| std.mem.indexOf(u8, t, "windows") != null else (@import("builtin").os.tag == .windows);
         const target_is_mac = if (build_target) |t| std.mem.indexOf(u8, t, "macos") != null else (@import("builtin").os.tag == .macos);
@@ -471,12 +492,12 @@ pub fn main(init: std.process.Init) !void {
         var zig_argv: std.ArrayListUnmanaged([]const u8) = .empty;
         try zig_argv.append(collector.allocator(), "zig");
         if (build_shared) {
-            try zig_argv.appendSlice(collector.allocator(), &.{ "build-lib", "-dynamic", "-OReleaseFast" });
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-lib", "-dynamic", "-OReleaseFast", "-mcpu=baseline" });
             if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
         } else if (is_wasm_target) {
             try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseSmall", "-target", "wasm32-freestanding", "-fno-entry", "-rdynamic" });
         } else {
-            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast" });
+            try zig_argv.appendSlice(collector.allocator(), &.{ "build-exe", "-OReleaseFast", "-mcpu=baseline" });
             if (!build_debug_info) try zig_argv.append(collector.allocator(), "-fstrip");
             const use_gui = build_gui or (if (project_cfg) |pc| pc.gui_subsystem else false);
             if (use_gui and target_is_win) {
@@ -491,6 +512,7 @@ pub fn main(init: std.process.Init) !void {
         var child = try std.process.spawn(init.io, .{ .argv = zig_argv.items });
         const term = try child.wait(init.io);
         if (term != .exited or term.exited != 0) {
+            std.Io.Dir.cwd().deleteTree(init.io, tmp_dir_path) catch {};
             std.debug.print("AOT native compilation failed\n", .{});
             std.process.exit(1);
         }

@@ -42,11 +42,19 @@ const NativeLib = if (is_wasm) struct {
 } else if (is_windows) WinDynLib else std.DynLib;
 
 const max_libs: usize = 256;
+const max_cached_syms: usize = 16;
+const SymEntry = struct {
+    len: u8 = 0,
+    name: [64]u8 = undefined,
+    ptr: ?*const anyopaque = null,
+};
 const LibSlot = struct {
     lib: ?NativeLib = null,
     refs: u32 = 0,
     path_len: u16 = 0,
     path_buf: [512]u8 = undefined,
+    syms: [max_cached_syms]SymEntry = @splat(.{}),
+    sym_next: usize = 0,
     fn matches(self: *const LibSlot, p: []const u8) bool {
         return self.lib != null and self.path_len == p.len and std.mem.eql(u8, self.path_buf[0..self.path_len], p);
     }
@@ -59,6 +67,62 @@ fn lockFfi() void {
 }
 fn unlockFfi() void {
     ffi_lock.store(false, .release);
+}
+
+fn tryOpenCandidate(buf: []u8, dir: []const u8, file: []const u8) ?NativeLib {
+    const sep = if (dir.len == 0 or dir[dir.len - 1] == '/' or dir[dir.len - 1] == '\\') "" else "/";
+    const full = std.fmt.bufPrint(buf, "{s}{s}{s}", .{ dir, sep, file }) catch return null;
+    return NativeLib.open(full) catch null;
+}
+
+fn openWithDiscovery(raw_path: []const u8) ?NativeLib {
+    if (NativeLib.open(raw_path)) |lib| return lib else |_| {}
+    const has_sep = std.mem.indexOfAny(u8, raw_path, "/\\") != null;
+    const ext = switch (builtin.os.tag) {
+        .windows => ".dll",
+        .macos => ".dylib",
+        else => ".so",
+    };
+    const prefix = if (builtin.os.tag == .windows) "" else "lib";
+    var fname_buf: [256]u8 = undefined;
+    var fname2_buf: [256]u8 = undefined;
+    const has_ext = std.mem.endsWith(u8, raw_path, ext) or std.mem.endsWith(u8, raw_path, ".dll") or std.mem.endsWith(u8, raw_path, ".so") or std.mem.endsWith(u8, raw_path, ".dylib");
+    const cand1 = if (has_ext) raw_path else std.fmt.bufPrint(&fname_buf, "{s}{s}{s}", .{ prefix, raw_path, ext }) catch return null;
+    const cand2: ?[]const u8 = if (!has_ext and prefix.len > 0) (std.fmt.bufPrint(&fname2_buf, "{s}{s}", .{ raw_path, ext }) catch null) else null;
+    if (!has_sep) {
+        if (NativeLib.open(cand1)) |lib| return lib else |_| {}
+        if (cand2) |c2| if (NativeLib.open(c2)) |lib| return lib else |_| {};
+    }
+    var pbuf: [2048]u8 = undefined;
+    var exe_buf: [1024]u8 = undefined;
+    if (!is_wasm) {
+        if (std.process.executableDirPath(rt.kirana_io, &exe_buf)) |exe_len| {
+            const exe_dir = exe_buf[0..exe_len];
+            const exe_subs = [_][]const u8{ "", "/lib", "/../lib" };
+            for (exe_subs) |sub| {
+                var dbuf: [1200]u8 = undefined;
+                const d = std.fmt.bufPrint(&dbuf, "{s}{s}", .{ exe_dir, sub }) catch continue;
+                if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+                if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+            }
+        } else |_| {}
+    }
+    const local_dirs = [_][]const u8{ ".", "lib", "dist/lib", "zig-out/bin", "zig-out/lib" };
+    for (local_dirs) |d| {
+        if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+        if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+    }
+    if (!has_sep) {
+        const stem = if (std.mem.endsWith(u8, raw_path, ext)) raw_path[0 .. raw_path.len - ext.len] else raw_path;
+        const sib_subs = [_][]const u8{ "/dist/lib", "/zig-out/bin", "/zig-out/lib" };
+        for (sib_subs) |sub| {
+            var dbuf: [512]u8 = undefined;
+            const d = std.fmt.bufPrint(&dbuf, "../{s}{s}", .{ stem, sub }) catch continue;
+            if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+            if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+        }
+    }
+    return null;
 }
 
 pub fn open(path_in: anytype) KiranaError!i64 {
@@ -75,7 +139,7 @@ pub fn open(path_in: anytype) KiranaError!i64 {
         }
     }
     unlockFfi();
-    const lib = NativeLib.open(path) catch return rt.throwBuiltin("IoError", "failed to load dynamic library");
+    const lib = openWithDiscovery(path) orelse return rt.throwBuiltin("IoError", "failed to load dynamic library");
     lockFfi();
     defer unlockFfi();
     if (path.len <= 512) {
@@ -127,13 +191,30 @@ pub fn closeAny(x: anytype) void {
 fn lookupFn(comptime T: type, handle: i64, sym: []const u8) KiranaError!T {
     if (is_wasm or handle < 0 or handle >= max_libs) return rt.throwBuiltin("IoError", "invalid FFI handle");
     const idx: usize = @intCast(handle);
+    lockFfi();
+    defer unlockFfi();
     if (libs[idx].lib == null) return rt.throwBuiltin("IoError", "closed FFI handle");
+    if (sym.len <= 64) {
+        for (libs[idx].syms) |entry| {
+            if (entry.ptr != null and entry.len == sym.len and std.mem.eql(u8, entry.name[0..entry.len], sym)) {
+                return @ptrCast(@alignCast(entry.ptr.?));
+            }
+        }
+    }
     var zbuf: [256]u8 = undefined;
-    if (sym.len >= zbuf.len) return rt.throwBuiltin("ValueError", "symbol too long");
+    if (sym.len >= zbuf.len or std.mem.indexOfScalar(u8, sym, 0) != null) return rt.throwBuiltin("ValueError", "invalid symbol");
     @memcpy(zbuf[0..sym.len], sym);
     zbuf[sym.len] = 0;
     const zname: [:0]const u8 = zbuf[0..sym.len :0];
-    return libs[idx].lib.?.lookup(T, zname) orelse rt.throwBuiltin("AttributeError", "FFI symbol not found");
+    const raw_ptr = libs[idx].lib.?.lookup(*const anyopaque, zname) orelse return rt.throwBuiltin("AttributeError", "FFI symbol not found");
+    if (sym.len <= 64) {
+        const dst = &libs[idx].syms[libs[idx].sym_next];
+        libs[idx].sym_next = (libs[idx].sym_next + 1) % max_cached_syms;
+        @memcpy(dst.name[0..sym.len], sym);
+        dst.len = @intCast(sym.len);
+        dst.ptr = raw_ptr;
+    }
+    return @ptrCast(@alignCast(raw_ptr));
 }
 
 pub fn hasSymbol(handle: i64, sym: []const u8) bool {
@@ -154,6 +235,7 @@ pub fn callF64_2(h: i64, sym: []const u8, a: f64, b: f64) KiranaError!f64 {
     return f(a, b);
 }
 fn allocZ(s: []const u8) KiranaError![:0]u8 {
+    if (std.mem.indexOfScalar(u8, s, 0) != null) return rt.throwBuiltin("ValueError", "embedded NUL in C string");
     const z = std.heap.smp_allocator.allocSentinel(u8, s.len, 0) catch return rt.throwBuiltin("MemoryError", "OOM");
     @memcpy(z[0..s.len], s);
     return z;
@@ -185,8 +267,9 @@ pub fn callBufF64(h: i64, sym: []const u8, b_in: anytype) KiranaError!f64 {
 pub fn callBuf2I64(h: i64, sym: []const u8, a_in: anytype, b_in: anytype) KiranaError!i64 {
     const a = try extractBuf(a_in);
     const b = try extractBuf(b_in);
-    const f = try lookupFn(*const fn (?[*]u8, usize, u8, ?[*]u8, usize, u8) callconv(.c) i64, h, sym);
-    return f(if (a.data.len == 0) null else a.data.ptr, a.len, @backingInt(a.dtype), if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
+    if (a.dtype != b.dtype) return rt.throwBuiltin("TypeError", "buffer dtype mismatch");
+    const f = try lookupFn(*const fn (?[*]u8, usize, ?[*]u8, usize, u8) callconv(.c) i64, h, sym);
+    return f(if (a.data.len == 0) null else a.data.ptr, a.len, if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(a.dtype));
 }
 
 // --- Lossless 64-bit Pointer Handle Table & C-Callback Event Queue ---

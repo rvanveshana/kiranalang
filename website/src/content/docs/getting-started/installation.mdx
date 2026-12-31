@@ -20,7 +20,7 @@ Installs to `%LOCALAPPDATA%\kirana` and adds it to your User `PATH`.
 To pin a specific version or custom directory:
 
 ```powershell
-$env:KIRANA_VERSION = "v0.3.0"
+$env:KIRANA_VERSION = "v0.6.0"
 $env:KIRANA_INSTALL_DIR = "$HOME\tools\kirana"
 irm https://rvanveshana.github.io/kiranalang/install.ps1 | iex
 ```
@@ -36,7 +36,7 @@ Installs to `~/.local/kirana` and adds it to your shell profile (`~/.zshrc`, `~/
 To pin a specific version or custom directory:
 
 ```bash
-KIRANA_VERSION=v0.3.0 KIRANA_INSTALL_DIR="$HOME/kirana" \
+KIRANA_VERSION=v0.6.0 KIRANA_INSTALL_DIR="$HOME/kirana" \
   curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
 ```
 
@@ -82,14 +82,14 @@ You can use the default `kirana` on your `PATH`, point a project to any full exe
   "name": "my-app",
   "version": "0.1.0",
   "entry": "src/main.krn",
-  "kiranaVersion": "v0.5.0"
+  "kiranaVersion": "v0.6.0"
 }
 ```
 
 Each archive contains:
 - `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, debugger, and HTTP/CGI server
 - `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary
-- `lib/kirana/` — the 12 standard library modules
+- `lib/kirana/` — the 16 standard library modules
 - `include/kirana_abi.h` — C99 header for native FFI extensions
 
 ### Verify Checksums & Extract

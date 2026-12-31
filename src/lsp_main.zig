@@ -491,12 +491,15 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                     for (analyzer.warnings.items) |w| {
                         const line_idx = w.span.line -| 1;
                         const col_u16 = byteColToUtf16(source, line_idx, w.span.column -| 1);
-                        const span_len = @max(w.span.end_offset -| w.span.start_offset, 1);
+                        const span_u16 = if (w.span.end_offset <= source.len and w.span.start_offset < w.span.end_offset)
+                            @max(utf16Len(source[w.span.start_offset..w.span.end_offset]), 1)
+                        else
+                            1;
                         const wmsg = if (w.note) |n|
                             try std.fmt.allocPrint(allocator, "{s}\nHint: {s}", .{ w.message, n })
                         else
                             try allocator.dupe(u8, w.message);
-                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_len, .severity = 2, .code = w.code, .message = wmsg, .owned = true });
+                        try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + span_u16, .severity = 2, .code = w.code, .message = wmsg, .owned = true });
                     }
                     if (sem_res) |_| {
                         if (!has_imports) {

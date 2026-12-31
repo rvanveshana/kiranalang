@@ -19,6 +19,7 @@ pub const FunctionInfo = struct {
     name: []const u8,
     method_name: ?[]const u8 = null,
     defaults: [64]?i64 = @splat(null),
+    has_default: [64]bool = @splat(false),
     param_names: [64][]const u8 = @splat(""),
     param_types: [64][]const u8 = @splat("dynamic"),
     local_names: [][]const u8 = &.{},

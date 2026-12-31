@@ -65,6 +65,18 @@ from kirana.ffi import (
 | `call_ptr_buf_i64(lib, sym, p1, buf)` | `int64_t fn(void *, uint8_t *data, size_t byte_len)` |
 | `call_ptr_cb(lib, sym, p1, cb_ptr, user_id)` | `int64_t fn(void *, const void *cb_fn, int64_t user_id)` |
 
+## Automatic Shared-Library Discovery
+
+You do not need to hardcode `.dll`, `.so`, or `.dylib` extensions or absolute paths. Passing a bare library name such as `open("kiranaui")` resolves the platform naming convention automatically (`kiranaui.dll` on Windows, `libkiranaui.so` on Linux, `libkiranaui.dylib` on macOS) and searches in order:
+
+1. Direct path (when a path separator or explicit extension is provided)
+2. Executable directory (`<exe_dir>/`, `<exe_dir>/lib/`)
+3. Current project working directory (`./`, `./lib/`, `./zig-out/bin/`, `./zig-out/lib/`)
+4. Any directories listed in `KIRANA_LIB_DIRS` (`;` separated on Windows, `:` on Unix)
+5. KEP-003 sibling package layouts (`../<name>/zig-out/bin/`, `../<name>/zig-out/lib/`)
+
+Symbol lookups are cached per library handle, and `open`/`close` use atomic refcounting with in-flight call tracking so concurrent worker threads cannot unload a library while another call is executing.
+
 ## Native Linking in `kirana build`
 
 When building standalone AOT executables that link native C libraries:
@@ -75,6 +87,7 @@ kirana build app.krn -L ./lib --link kiranaui -o app_native
 
 ## Platform Support
 
-- Full parity across `kirana run` (VM) and `kirana build` (Native AOT) on Windows, Linux, and macOS.
+- Full parity across `kirana run` (VM) and `kirana build` (Native AOT) on Windows, Linux (`glibc` builds with `dlopen`), and macOS.
 - Opaque 64-bit pointers are stored in a lossless native handle table so 64-bit addresses never suffer 48-bit integer truncation in the VM.
+- Strings passed across FFI reject embedded NUL bytes (`\0`) rather than silently truncating C strings.
 - Unavailable in the browser WASM playground (`open` raises `IoError`).

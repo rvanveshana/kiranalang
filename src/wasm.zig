@@ -573,7 +573,15 @@ fn executePipeline(ptr: [*]const u8, len: usize, profile_id: u32, execute_vm: bo
         var out: std.ArrayListUnmanaged(u8) = .empty;
         defer out.deinit(diag_alloc);
         const info = friendlyRuntimeError(err);
-        const detail = vm.errorDetail() orelse info.msg;
+        var raised_buf: [256]u8 = undefined;
+        const detail = if (err == error.RaisedException) blk: {
+            if (vm.stringSlice(vm.last_exception)) |s| break :blk s;
+            if (vm.last_exception.handleKind() == .exception) {
+                const eslot = vm.last_exception.handleIndex().?;
+                if (eslot < vm.exception_count) break :blk std.fmt.bufPrint(&raised_buf, "{s}", .{vm.exceptions[eslot].name}) catch info.msg;
+            }
+            break :blk vm.errorDetail() orelse info.msg;
+        } else (vm.errorDetail() orelse info.msg);
         out.appendSlice(diag_alloc, "Traceback (most recent call last):\n") catch {};
         if (vm.trace_count == 0) {
             appendOut(&out, diag_alloc, "  File \"main.krn\", line {d}, in <module>\n", .{err_line});

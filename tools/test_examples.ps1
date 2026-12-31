@@ -46,7 +46,8 @@ foreach ($file in $files) {
         }
         $output = ($stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()).Replace("`r`n", "`n").TrimEnd("`n")
         $expected = [IO.File]::ReadAllText($snapshot).Replace("`r`n", "`n").TrimEnd("`n")
-        if ($process.ExitCode -eq 0 -and $output -ceq $expected) {
+        $normOutput = [regex]::Replace($output, '\(\d+ms\)', '(<ms>)')
+        if ($process.ExitCode -eq 0 -and ($output -ceq $expected -or $normOutput -ceq $expected)) {
             Write-Output "PASS $name"
             $passed++
         } else {

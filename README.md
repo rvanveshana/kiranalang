@@ -28,13 +28,13 @@ Measured inside each process via `./tools/run_modern_benchmarks.ps1` (excluding 
 
 | Workload | Output | Kirana VM | **Kirana AOT** | Python 3.13 | Node V8 | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cpu_loop` (10M) | `29999994` | 980 ms | **11 ms** | 1652 ms | 56 ms | 30 ms |
-| `cpu_fib(32)` | `2178309` | 939 ms | **7 ms** | 431 ms | 62 ms | 18 ms |
-| `cpu_float` (5M) | `11` | 586 ms | **14 ms** | 1449 ms | 17 ms | 13 ms |
-| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 514 ms | 11 ms | 3 ms |
-| `oop_dispatch` (100k) | `10000000000` | 109 ms | **< 1 ms** | 55 ms | 13 ms | < 1 ms |
-| `dict_churn` (50k) | `3749925000` | 25 ms | **6 ms** | 22 ms | 11 ms | 3 ms |
-| `json_roundtrip` (2k) | `1999000` | 20 ms | **2 ms** | 12 ms | 2 ms | 4 ms |
+| `cpu_loop` (10M) | `29999994` | 531 ms | **17 ms** | 2368 ms | 33 ms | 15 ms |
+| `cpu_fib(32)` | `2178309` | 503 ms | **29 ms** | 791 ms | 41 ms | 14 ms |
+| `cpu_float` (5M) | `11` | 326 ms | **14 ms** | 1738 ms | 18 ms | 13 ms |
+| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **4 ms** | 710 ms | 9 ms | 2 ms |
+| `oop_dispatch` (100k) | `10000000000` | 79 ms | **25 ms** | 91 ms | 15 ms | < 1 ms |
+| `dict_churn` (50k) | `3749925000` | 24 ms | **6 ms** | 47 ms | 17 ms | 5 ms |
+| `json_roundtrip` (2k) | `1999000` | 12 ms | **9 ms** | 20 ms | 3 ms | 10 ms |
 
 ## Quick Example
 
@@ -94,6 +94,7 @@ Full documentation lives in [`website/src/content/docs/`](website/src/content/do
 | **[KiranaLint](https://github.com/rvanveshana/kiranalint)** | Configurable KEP-001/KEP-002 static analyzer | [Docs](https://rvanveshana.github.io/kiranalint/) |
 | **[KiranaDoc](https://github.com/rvanveshana/kiranadoc)** | Versioned HTML/Markdown & KEP-002 docs generator | [Docs](https://rvanveshana.github.io/kiranadoc/) |
 | **[Kirana VS Code](https://github.com/rvanveshana/kirana-vscode)** | Official VS Code extension with LSP, DAP & KiranaLint | [Guide](https://rvanveshana.github.io/kiranalang/tooling/vscode-extension/) |
+| **[kproc](https://github.com/rvanveshana/kproc)** | Zero-dependency interactive OS process & console control for Python | [PyPI](https://pypi.org/project/kproc/) |
 
 ## Author, Sponsor & License
 

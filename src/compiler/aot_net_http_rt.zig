@@ -15,6 +15,8 @@ const KiranaError = rt.KiranaError;
 const max_sessions: usize = 32;
 const HttpSessionSlot = struct {
     in_use: bool = false,
+    closing: bool = false,
+    in_flight: u32 = 0,
     client: *std.http.Client = undefined,
 };
 var http_sessions: [max_sessions]HttpSessionSlot = @splat(.{});
@@ -65,8 +67,13 @@ pub fn httpSessionClose(sid_in: anytype) void {
         unlockHttp();
         return;
     }
+    if (http_sessions[idx].in_flight > 0) {
+        http_sessions[idx].closing = true;
+        unlockHttp();
+        return;
+    }
     const c = http_sessions[idx].client;
-    http_sessions[idx].in_use = false;
+    http_sessions[idx] = .{};
     unlockHttp();
     c.deinit();
     std.heap.smp_allocator.destroy(c);
@@ -94,15 +101,33 @@ pub fn httpSend(session_id_in: anytype, method_in: anytype, url_in: anytype, bod
     defer if (owned) |*c| c.deinit();
     var client_ptr: *std.http.Client = undefined;
     var keep_alive = false;
-    if (session_id > 0 and session_id <= max_sessions) {
+    var leased_slot: ?usize = null;
+    defer if (leased_slot) |sidx| {
         lockHttp();
-        const slot = &http_sessions[@intCast(session_id - 1)];
-        if (!slot.in_use) {
+        http_sessions[sidx].in_flight -|= 1;
+        var to_destroy: ?*std.http.Client = null;
+        if (http_sessions[sidx].closing and http_sessions[sidx].in_flight == 0) {
+            to_destroy = http_sessions[sidx].client;
+            http_sessions[sidx] = .{};
+        }
+        unlockHttp();
+        if (to_destroy) |c| {
+            c.deinit();
+            std.heap.smp_allocator.destroy(c);
+        }
+    };
+    if (session_id > 0 and session_id <= max_sessions) {
+        const sidx: usize = @intCast(session_id - 1);
+        lockHttp();
+        const slot = &http_sessions[sidx];
+        if (!slot.in_use or slot.closing) {
             unlockHttp();
             return rt.throwBuiltin("IoError", "closed HTTP session");
         }
+        slot.in_flight += 1;
         client_ptr = slot.client;
         keep_alive = true;
+        leased_slot = sidx;
         unlockHttp();
     } else {
         owned = .{ .allocator = a, .io = rt.kirana_io };
@@ -190,7 +215,14 @@ pub fn httpDownload(url_in: anytype, dest_in: anytype, timeout_ms: anytype) Kira
     };
     var total: i64 = 0;
     while (true) {
-        const chunk = reader.peekGreedy(1) catch break;
+        const chunk = reader.peekGreedy(1) catch |err| switch (err) {
+            error.EndOfStream => break,
+            else => {
+                file.close(rt.kirana_io);
+                std.Io.Dir.cwd().deleteFile(rt.kirana_io, dest) catch {};
+                return rt.throwBuiltin("IoError", "HTTP download stream failed");
+            },
+        };
         if (chunk.len == 0) break;
         fw.interface.writeAll(chunk) catch return rt.throwBuiltin("IoError", "download write failed");
         total += @intCast(chunk.len);
@@ -674,13 +706,32 @@ pub fn mathExp(x: anytype) f64 {
     return @exp(RtVal.from(x).asFloat());
 }
 pub fn mathFloor(x: anytype) i64 {
-    return @intFromFloat(@floor(RtVal.from(x).asFloat()));
+    return (RtVal{ .float_v = @floor(RtVal.from(x).asFloat()) }).asInt();
 }
 pub fn mathCeil(x: anytype) i64 {
-    return @intFromFloat(@ceil(RtVal.from(x).asFloat()));
+    return (RtVal{ .float_v = @ceil(RtVal.from(x).asFloat()) }).asInt();
 }
 pub fn mathRound(x: anytype) i64 {
-    return @intFromFloat(@round(RtVal.from(x).asFloat()));
+    return (RtVal{ .float_v = @round(RtVal.from(x).asFloat()) }).asInt();
+}
+pub fn mathIsNan(x: anytype) bool {
+    return std.math.isNan(RtVal.from(x).asFloat());
+}
+pub fn mathIsInf(x: anytype) bool {
+    return std.math.isInf(RtVal.from(x).asFloat());
+}
+var aot_rng: std.atomic.Value(u64) = .init(0x9e3779b97f4a7c15);
+pub fn mathRandom() f64 {
+    var x = aot_rng.fetchAdd(0x9e3779b97f4a7c15, .acq_rel);
+    x = (x ^ (x >> 30)) *% 0xbf58476d1ce4e5b9;
+    x = (x ^ (x >> 27)) *% 0x94d049bb133111eb;
+    x = x ^ (x >> 31);
+    return @as(f64, @floatFromInt(x >> 11)) * (1.0 / 9007199254740992.0);
+}
+pub fn sysExit(code_in: anytype) void {
+    const code = RtVal.from(code_in).asInt();
+    const clamped: u8 = @intCast(@max(0, @min(code, 255)));
+    if (!is_wasm) std.process.exit(clamped);
 }
 pub fn sysPlatform() []const u8 {
     return switch (builtin.os.tag) {

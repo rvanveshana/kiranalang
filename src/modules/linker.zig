@@ -300,10 +300,18 @@ fn shadowed(module: *const ast.Module, span: ast.Span, name: []const u8) bool {
         for (module.statements.items[function.body_first .. function.body_first + function.body_count]) |body| {
             if (body.kind == .expression) {
                 const expression = module.expressions.items[body.kind.expression];
-                if (expression.kind == .assignment and std.mem.eql(u8, expression.kind.assignment.name, name)) return true;
+                if (expression.kind == .assignment and expression.kind.assignment.target == null and std.mem.eql(u8, expression.kind.assignment.name, name)) return true;
             }
             if (body.kind == .function and std.mem.eql(u8, body.kind.function.name, name)) return true;
             if (body.kind == .control) if (body.kind.control.target) |target| if (std.mem.eql(u8, target, name)) return true;
+            if (body.kind == .try_stmt) {
+                const ts = body.kind.try_stmt;
+                if (ts.except_binding) |b| if (std.mem.eql(u8, b, name)) return true;
+                for (module.except_clauses.items[ts.except_clauses_first .. ts.except_clauses_first + ts.except_clauses_count]) |cl| {
+                    if (cl.binding) |b| if (std.mem.eql(u8, b, name)) return true;
+                }
+            }
+            if (body.kind == .context) if (body.kind.context.binding) |b| if (std.mem.eql(u8, b, name)) return true;
         }
     };
     return false;

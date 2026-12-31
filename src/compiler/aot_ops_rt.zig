@@ -74,25 +74,32 @@ pub fn kiranaMul(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
     }
 }
 
-pub fn kiranaLt(a: anytype, b: anytype) bool {
-    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return a < b;
-    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return a < b;
-    return RtVal.from(a).asFloat() < RtVal.from(b).asFloat();
+fn kiranaCmp(a: anytype, b: anytype) i8 {
+    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return if (a < b) -1 else if (a > b) 1 else 0;
+    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return if (a < b) -1 else if (a > b) 1 else 0;
+    const av = RtVal.from(a);
+    const bv = RtVal.from(b);
+    if (av == .str_v and bv == .str_v) return switch (std.mem.order(u8, av.str_v, bv.str_v)) {
+        .lt => -1,
+        .eq => 0,
+        .gt => 1,
+    };
+    const af = av.asFloat();
+    const bf = bv.asFloat();
+    return if (af < bf) -1 else if (af > bf) 1 else 0;
 }
-pub fn kiranaLe(a: anytype, b: anytype) bool {
-    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return a <= b;
-    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return a <= b;
-    return RtVal.from(a).asFloat() <= RtVal.from(b).asFloat();
+pub fn kiranaLt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) < 0; }
+pub fn kiranaLe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) <= 0; }
+pub fn kiranaGt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) > 0; }
+pub fn kiranaGe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) >= 0; }
+pub fn kiranaShl(a: anytype, b: anytype) i64 {
+    const bi = RtVal.from(b).asInt();
+    return if (bi < 0 or bi >= 63) 0 else RtVal.from(a).asInt() << @intCast(bi);
 }
-pub fn kiranaGt(a: anytype, b: anytype) bool {
-    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return a > b;
-    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return a > b;
-    return RtVal.from(a).asFloat() > RtVal.from(b).asFloat();
-}
-pub fn kiranaGe(a: anytype, b: anytype) bool {
-    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return a >= b;
-    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return a >= b;
-    return RtVal.from(a).asFloat() >= RtVal.from(b).asFloat();
+pub fn kiranaShr(a: anytype, b: anytype) i64 {
+    const ai = RtVal.from(a).asInt();
+    const bi = RtVal.from(b).asInt();
+    return if (bi < 0 or bi >= 63) (if (ai < 0) -1 else 0) else ai >> @intCast(bi);
 }
 
 pub fn kiranaEq(a: anytype, b: anytype) bool {
@@ -240,8 +247,35 @@ pub fn kiranaToStr(v: anytype) []const u8 {
             rt.trackBytes(out);
             break :blk out;
         },
-        .list_v => "<list>",
-        .dict_v => "<dict>",
+        .list_v => |l| blk: {
+            var out: std.ArrayListUnmanaged(u8) = .empty;
+            out.append(rt.allocator(), '[') catch break :blk "[]";
+            for (l.items.items, 0..) |it, idx| {
+                if (idx > 0) out.appendSlice(rt.allocator(), ", ") catch {};
+                out.appendSlice(rt.allocator(), kiranaToStr(it)) catch {};
+            }
+            out.append(rt.allocator(), ']') catch {};
+            const owned = out.toOwnedSlice(rt.allocator()) catch break :blk "[]";
+            rt.trackBytes(owned);
+            break :blk owned;
+        },
+        .dict_v => |d| blk: {
+            var out: std.ArrayListUnmanaged(u8) = .empty;
+            out.append(rt.allocator(), '{') catch break :blk "{}";
+            var it = d.map.iterator();
+            var first = true;
+            while (it.next()) |e| {
+                if (!first) out.appendSlice(rt.allocator(), ", ") catch {};
+                first = false;
+                out.appendSlice(rt.allocator(), kiranaToStr(e.key_ptr.*)) catch {};
+                out.appendSlice(rt.allocator(), ": ") catch {};
+                out.appendSlice(rt.allocator(), kiranaToStr(e.value_ptr.*)) catch {};
+            }
+            out.append(rt.allocator(), '}') catch {};
+            const owned = out.toOwnedSlice(rt.allocator()) catch break :blk "{}";
+            rt.trackBytes(owned);
+            break :blk owned;
+        },
         .buf_v => "<buffer>",
         .closure_v => "<function>",
         .object_v => |o| blk: {
@@ -295,12 +329,23 @@ pub fn kiranaStrFind(s: []const u8, needle: []const u8) i64 {
     return @intCast(std.unicode.utf8CountCodepoints(s[0..byte_idx]) catch byte_idx);
 }
 pub fn kiranaStrReplace(s: []const u8, from: []const u8, to: []const u8) []const u8 {
+    if (from.len == 0) return s;
     const out = std.mem.replaceOwned(u8, rt.allocator(), s, from, to) catch @panic("OOM");
     rt.trackBytes(out);
     return out;
 }
 pub fn kiranaStrSplit(s: []const u8, delim: []const u8) *RtList {
     const out = RtList.create(&.{});
+    if (delim.len == 0) {
+        var i: usize = 0;
+        while (i < s.len) {
+            const clen = std.unicode.utf8ByteSequenceLength(s[i]) catch 1;
+            const end = @min(i + clen, s.len);
+            out.append(s[i..end]);
+            i = end;
+        }
+        return out;
+    }
     var it = std.mem.splitSequence(u8, s, delim);
     while (it.next()) |part| out.append(part);
     return out;
@@ -419,6 +464,7 @@ pub fn kiranaFloorDiv(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a),
         const ai = av.asInt();
         const bi = bv.asInt();
         if (bi == 0) return rt.throwBuiltin("ZeroDivisionError", "integer floor division by zero");
+        if (ai == std.math.minInt(i64) and bi == -1) return rt.throwBuiltin("OverflowError", "integer floor division overflow");
         return .{ .int_v = @divFloor(ai, bi) };
     }
     if (R == f64) {
@@ -430,6 +476,7 @@ pub fn kiranaFloorDiv(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a),
     const ai: i64 = @intCast(a);
     const bi: i64 = @intCast(b);
     if (bi == 0) return rt.throwBuiltin("ZeroDivisionError", "integer floor division by zero");
+    if (ai == std.math.minInt(i64) and bi == -1) return rt.throwBuiltin("OverflowError", "integer floor division overflow");
     return @divFloor(ai, bi);
 }
 pub fn kiranaPow(a: anytype, b: anytype) f64 {
@@ -440,40 +487,37 @@ pub fn kiranaCoalesce(a: anytype, b: anytype) RtVal {
     return if (av == .none) RtVal.from(b) else av;
 }
 
+fn utf8CodepointAt(s: []const u8, raw_i: i64) KiranaError!i64 {
+    const cp_len: i64 = @intCast(std.unicode.utf8CountCodepoints(s) catch s.len);
+    const idx = if (raw_i < 0) cp_len + raw_i else raw_i;
+    if (idx < 0 or idx >= cp_len) return rt.throwBuiltin("IndexError", "string index out of range");
+    const target: usize = @intCast(idx);
+    var bi: usize = 0;
+    var ci: usize = 0;
+    while (bi < s.len) : (ci += 1) {
+        const clen = std.unicode.utf8ByteSequenceLength(s[bi]) catch 1;
+        if (ci == target) return if (bi + clen <= s.len) @intCast(std.unicode.utf8Decode(s[bi .. bi + clen]) catch s[bi]) else s[bi];
+        bi += @min(clen, s.len - bi);
+    }
+    return rt.throwBuiltin("IndexError", "string index out of range");
+}
 pub fn kiranaGet(obj: anytype, key: anytype) KiranaError!RtVal {
     const T = @TypeOf(obj);
     if (T == *RtDict) return obj.getRequired(key);
     if (T == *RtList) return obj.get(RtVal.from(key).asInt());
-    if (T == []const u8 or T == []u8) {
-        const len: i64 = @intCast(obj.len);
-        const raw_i = RtVal.from(key).asInt();
-        const idx = if (raw_i < 0) len + raw_i else raw_i;
-        if (idx < 0 or idx >= len) return rt.throwBuiltin("IndexError", "string index out of range");
-        return .{ .int_v = obj[@intCast(idx)] };
-    }
+    if (T == []const u8 or T == []u8) return .{ .int_v = try utf8CodepointAt(obj, RtVal.from(key).asInt()) };
     if (T == RtVal) return switch (obj) {
         .dict_v => |d| d.getRequired(key),
         .list_v => |l| l.get(RtVal.from(key).asInt()),
-        .str_v => |s| blk: {
-            const len: i64 = @intCast(s.len);
-            const raw_i = RtVal.from(key).asInt();
-            const idx = if (raw_i < 0) len + raw_i else raw_i;
-            if (idx < 0 or idx >= len) return rt.throwBuiltin("IndexError", "string index out of range");
-            break :blk .{ .int_v = s[@intCast(idx)] };
-        },
+        .str_v => |s| .{ .int_v = try utf8CodepointAt(s, RtVal.from(key).asInt()) },
         else => .none,
     };
     return .none;
 }
-
 pub fn kiranaDictGet(obj: anytype, key: anytype) RtVal {
     const T = @TypeOf(obj);
     if (T == *RtDict or T == *const RtDict) return obj.get(key);
-    if (T == RtVal) return switch (obj) {
-        .dict_v => |d| d.get(key),
-        else => .none,
-    };
-    return .none;
+    return if (T == RtVal and obj == .dict_v) obj.dict_v.get(key) else .none;
 }
 
 pub fn bufGet(b_in: anytype, idx_in: anytype) KiranaError!RtVal {
@@ -627,31 +671,13 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
             return rt.throwBuiltin("AttributeError", name);
         },
         .list_v => |l| {
-            if (std.mem.eql(u8, name, "append") and args.len >= 1) {
-                l.append(args[0]);
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "insert") and args.len >= 2) {
-                l.insert(args[0].asInt(), args[1]);
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
-                l.remove(args[0]);
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "clear")) {
-                l.clear();
-                return .none;
-            }
+            if (std.mem.eql(u8, name, "append") and args.len >= 1) { l.append(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "insert") and args.len >= 2) { l.insert(args[0].asInt(), args[1]); return .none; }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { l.remove(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "clear")) { l.clear(); return .none; }
             if (std.mem.eql(u8, name, "pop")) return try l.pop();
-            if (std.mem.eql(u8, name, "reverse")) {
-                l.reverse();
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "sort")) {
-                l.sort();
-                return .none;
-            }
+            if (std.mem.eql(u8, name, "reverse")) { l.reverse(); return .none; }
+            if (std.mem.eql(u8, name, "sort")) { l.sort(); return .none; }
             if (std.mem.eql(u8, name, "length") or std.mem.eql(u8, name, "count")) return .{ .int_v = l.length() };
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = l.contains(args[0]) };
             if (std.mem.eql(u8, name, "union") and args.len >= 1 and args[0] == .list_v) return .{ .list_v = l.unionSet(args[0].list_v) };
@@ -662,18 +688,9 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
         .dict_v => |d| {
             if (std.mem.eql(u8, name, "get") and args.len >= 1) return if (d.contains(args[0])) d.get(args[0]) else (if (args.len >= 2) args[1] else .none);
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
-            if (std.mem.eql(u8, name, "remove") and args.len >= 1) {
-                d.remove(args[0]);
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "clear")) {
-                d.clear();
-                return .none;
-            }
-            if (std.mem.eql(u8, name, "update") and args.len >= 2) {
-                d.update(args[0], args[1]);
-                return .none;
-            }
+            if (std.mem.eql(u8, name, "remove") and args.len >= 1) { d.remove(args[0]); return .none; }
+            if (std.mem.eql(u8, name, "clear")) { d.clear(); return .none; }
+            if (std.mem.eql(u8, name, "update") and args.len >= 2) { d.update(args[0], args[1]); return .none; }
             if (std.mem.eql(u8, name, "pop") and args.len >= 1) return try d.pop(args[0]);
             if (std.mem.eql(u8, name, "keys")) return .{ .list_v = d.keys() };
             if (std.mem.eql(u8, name, "values")) return .{ .list_v = d.values() };
@@ -771,21 +788,11 @@ pub const RtBuf = struct {
         const self = unwrap(v);
         var acc: f64 = 0.0;
         switch (self.dtype) {
-            .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| {
-                acc += x;
-            },
-            .f32 => for (@as([*]align(1) const f32, @ptrCast(self.data.ptr))[0..self.len]) |x| {
-                acc += @as(f64, x);
-            },
-            .i32 => for (0..self.len) |i| {
-                acc += @floatFromInt(std.mem.readInt(i32, self.data[i * 4 ..][0..4], .little));
-            },
-            .i64 => for (0..self.len) |i| {
-                acc += @floatFromInt(std.mem.readInt(i64, self.data[i * 8 ..][0..8], .little));
-            },
-            .u8 => for (self.data[0..self.len]) |x| {
-                acc += @floatFromInt(x);
-            },
+            .f64 => for (@as([*]align(1) const f64, @ptrCast(self.data.ptr))[0..self.len]) |x| { acc += x; },
+            .f32 => for (@as([*]align(1) const f32, @ptrCast(self.data.ptr))[0..self.len]) |x| { acc += @as(f64, x); },
+            .i32 => for (0..self.len) |i| { acc += @floatFromInt(std.mem.readInt(i32, self.data[i * 4 ..][0..4], .little)); },
+            .i64 => for (0..self.len) |i| { acc += @floatFromInt(std.mem.readInt(i64, self.data[i * 8 ..][0..8], .little)); },
+            .u8 => for (self.data[0..self.len]) |x| { acc += @floatFromInt(x); },
         }
         return acc;
     }

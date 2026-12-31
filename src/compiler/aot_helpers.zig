@@ -33,7 +33,8 @@ pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
         "read_text",      "write_text",     "read_bytes",    "write_bytes",        "exists",
         "remove",         "sqrt",           "sin",           "cos",                "tan",
         "atan2",          "log",            "exp",           "floor",              "ceil",
-        "round",          "platform",       "arch",
+        "round",          "platform",       "arch",          "exit",               "is_nan",
+        "is_inf",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;

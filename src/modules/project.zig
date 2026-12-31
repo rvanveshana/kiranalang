@@ -159,7 +159,7 @@ pub fn discover(allocator: std.mem.Allocator, io: std.Io, start_path: ?[]const u
     if (start_path) |p| {
         dir_buf = std.fs.path.dirname(p) orelse ".";
     }
-    var current = allocator.dupe(u8, dir_buf) catch return null;
+    var current = std.Io.Dir.cwd().realPathFileAlloc(io, dir_buf, allocator) catch (allocator.dupe(u8, dir_buf) catch return null);
     defer allocator.free(current);
 
     var depth: usize = 0;

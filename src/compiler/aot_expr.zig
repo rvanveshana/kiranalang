@@ -202,18 +202,24 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                 try emitExpr(AotError, self, b.right, super_base);
                 try self.write(").truthy())");
             } else if (b.op == .bit_and or b.op == .bit_or or b.op == .bit_xor or b.op == .shl or b.op == .shr) {
-                try self.write("(");
-                try emitExpr(AotError, self, b.left, super_base);
-                try self.write(switch (b.op) {
-                    .bit_and => " & ",
-                    .bit_or => " | ",
-                    .bit_xor => " ^ ",
-                    .shl => " << @intCast(",
-                    .shr => " >> @intCast(",
-                    else => unreachable,
-                });
-                try emitExpr(AotError, self, b.right, super_base);
-                try self.write(if (b.op == .shl or b.op == .shr) "))" else ")");
+                if (b.op == .shl or b.op == .shr) {
+                    try self.write(if (b.op == .shl) "rt.kiranaShl(" else "rt.kiranaShr(");
+                    try emitExpr(AotError, self, b.left, super_base);
+                    try self.write(", ");
+                    try emitExpr(AotError, self, b.right, super_base);
+                    try self.write(")");
+                } else {
+                    try self.write("(");
+                    try emitExpr(AotError, self, b.left, super_base);
+                    try self.write(switch (b.op) {
+                        .bit_and => " & ",
+                        .bit_or => " | ",
+                        .bit_xor => " ^ ",
+                        else => unreachable,
+                    });
+                    try emitExpr(AotError, self, b.right, super_base);
+                    try self.write(")");
+                }
             } else return self.fail(expr.span.line, "unsupported binary operator in AOT mode");
         },
         .call => |call| try emitCall(AotError, self, expr.span.line, call, super_base),
@@ -275,7 +281,7 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
     if (callee.kind == .member) {
         const m = callee.kind.member;
         const obj = self.module.expressions.items[m.object];
-        if (obj.kind == .name and (std.mem.eql(u8, obj.kind.name, "super") or std.mem.endsWith(u8, obj.kind.name, ":super")) and super_base != null) {
+        if (obj.kind == .name and config.isSuperName(unprefix(obj.kind.name)) and super_base != null) {
             if (std.mem.eql(u8, unprefix(m.name), "__init__")) {
                 try self.write("(try ");
                 try self.writeIdent(super_base.?);
@@ -437,15 +443,33 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             }
             if (p.kind == .keyword_variadic) {
                 try self.write("rt.RtDict.create(&.{");
-                for (kw_names, 0..) |kwn, ki| {
-                    if (ki > 0) try self.write(", ");
+                var emitted_kw: usize = 0;
+                for (kw_names) |kwn| {
+                    const bare_k = unprefix(kwn);
+                    var is_named = false;
+                    for (params) |np| if (np.kind == .positional and std.mem.eql(u8, unprefix(np.name), bare_k)) {
+                        is_named = true;
+                        break;
+                    };
+                    if (is_named) continue;
+                    if (emitted_kw > 0) try self.write(", ");
+                    emitted_kw += 1;
                     try self.write("rt.RtVal.from(\"");
-                    try self.write(unprefix(kwn));
+                    try self.write(bare_k);
                     try self.write("\")");
                 }
                 try self.write("}, &.{");
-                for (kw_names, 0..) |_, ki| {
-                    if (ki > 0) try self.write(", ");
+                emitted_kw = 0;
+                for (kw_names, 0..) |kwn, ki| {
+                    const bare_k = unprefix(kwn);
+                    var is_named = false;
+                    for (params) |np| if (np.kind == .positional and std.mem.eql(u8, unprefix(np.name), bare_k)) {
+                        is_named = true;
+                        break;
+                    };
+                    if (is_named) continue;
+                    if (emitted_kw > 0) try self.write(", ");
+                    emitted_kw += 1;
                     try self.write("rt.RtVal.from(");
                     try emitExpr(AotError, self, args[pos_count + ki], super_base);
                     try self.write(")");
