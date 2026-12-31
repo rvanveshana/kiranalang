@@ -7,14 +7,10 @@ interface SponsorItem {
   url: string;
   logo?: string;
   logoDark?: string;
+  showName?: boolean;
   tagline?: string;
 }
 
-interface Props {
-  compact?: boolean;
-}
-
-const { compact = false } = Astro.props;
 const enabled = sponsorsData.enabled !== false;
 const items: SponsorItem[] = Array.isArray(sponsorsData.items) ? sponsorsData.items : [];
 const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
@@ -27,311 +23,413 @@ function resolveLogo(src?: string): string {
 
 function monogram(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'S';
+  if (parts.length === 0) return 'SP';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-const platinum = items.filter((s) => (s.tier || '').toLowerCase() === 'platinum' || (s.tier || '').toLowerCase() === 'founding');
+const platinum = items.filter((s) => ['platinum', 'founding'].includes((s.tier || '').toLowerCase()));
 const gold = items.filter((s) => (s.tier || '').toLowerCase() === 'gold');
-const backers = items.filter((s) => {
-  const t = (s.tier || 'backer').toLowerCase();
-  return t !== 'platinum' && t !== 'founding' && t !== 'gold';
-});
+const backers = items.filter((s) => !['platinum', 'founding', 'gold'].includes((s.tier || 'backer').toLowerCase()));
 ---
 
 {enabled && (
-  <section class:list={['k-sponsors', { 'k-sponsors-compact': compact }]} aria-label="Sponsors">
-    <div class="k-sponsors-head">
-      <div>
-        <span class="k-sponsors-eyebrow">Community &amp; Sponsorship</span>
-        <h3>{sponsorsData.title}</h3>
-        <p>{sponsorsData.subtitle}</p>
-      </div>
-      <div class="k-sponsors-actions">
-        <a class="k-sp-btn k-sp-btn-primary" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-          {sponsorsData.ctaLabel}
-        </a>
-        <a class="k-sp-btn k-sp-btn-outline" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
-          {sponsorsData.corporateLabel} &rarr;
-        </a>
-      </div>
-    </div>
-
-    {platinum.length > 0 && (
-      <div class="k-sp-tier">
-        <div class="k-sp-tier-label">Founding &amp; Platinum Sponsors</div>
-        <div class="k-sp-grid k-sp-grid-plat">
-          {platinum.map((sp) => {
-            const logoUrl = resolveLogo(sp.logo);
-            const logoDarkUrl = resolveLogo(sp.logoDark);
-            return (
-              <a class="k-sp-card k-sp-card-plat" href={sp.url} target="_blank" rel="noopener">
-                {logoUrl ? (
-                  <div class="k-sp-logo-wrap">
-                    <img class:list={['k-sp-logo', { 'k-sp-logo-light': !!logoDarkUrl }]} src={logoUrl} alt={sp.name} loading="lazy" />
-                    {logoDarkUrl && <img class="k-sp-logo k-sp-logo-dark" src={logoDarkUrl} alt={sp.name} loading="lazy" />}
-                  </div>
-                ) : (
-                  <div class="k-sp-monogram-row">
-                    <span class="k-sp-monogram">{monogram(sp.name)}</span>
-                    <strong>{sp.name}</strong>
-                  </div>
-                )}
-                {sp.tagline && <span class="k-sp-tagline">{sp.tagline}</span>}
-              </a>
-            );
-          })}
-          <a class="k-sp-card k-sp-card-slot" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
-            <strong>Your Logo Here</strong>
-            <span>Showcase your brand across all KiranaLang docs, releases &amp; READMEs &rarr;</span>
+  <section class="kp-stage" aria-label="Sponsors Showcase">
+    <div class="kp-aurora" aria-hidden="true"></div>
+    <div class="kp-inner">
+      <div class="kp-top">
+        <div>
+          <span class="kp-live-pill"><span class="kp-dot"></span>SPONSORS &amp; ECOSYSTEM CREDIT</span>
+          <h2 class="kp-title">{sponsorsData.title}</h2>
+          <p class="kp-sub">{sponsorsData.subtitle}</p>
+        </div>
+        <div class="kp-actions">
+          <a class="kp-btn kp-btn-glow" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+            {sponsorsData.ctaLabel}
+          </a>
+          <a class="kp-btn kp-btn-glass" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+            {sponsorsData.corporateLabel} &rarr;
           </a>
         </div>
       </div>
-    )}
 
-    {gold.length > 0 && (
-      <div class="k-sp-tier">
-        <div class="k-sp-tier-label">Gold Sponsors</div>
-        <div class="k-sp-grid k-sp-grid-gold">
-          {gold.map((sp) => {
+      {platinum.length > 0 && (
+        <div class="kp-grid kp-grid-plat">
+          {platinum.map((sp) => {
             const logoUrl = resolveLogo(sp.logo);
+            const logoDarkUrl = resolveLogo(sp.logoDark);
+            const showName = sp.showName !== false;
             return (
-              <a class="k-sp-card k-sp-card-gold" href={sp.url} target="_blank" rel="noopener">
-                {logoUrl ? (
-                  <img class="k-sp-logo-sm" src={logoUrl} alt={sp.name} loading="lazy" />
-                ) : (
-                  <span class="k-sp-monogram">{monogram(sp.name)}</span>
-                )}
-                <div>
-                  <strong>{sp.name}</strong>
-                  {sp.tagline && <span class="k-sp-tagline">{sp.tagline}</span>}
+              <a class="kp-prism" href={sp.url} target="_blank" rel="noopener">
+                <div class="kp-prism-in">
+                  {logoUrl ? (
+                    <div class="kp-medallion">
+                      <img class:list={['kp-emblem-img', { 'kp-img-light': !!logoDarkUrl }]} src={logoUrl} alt={sp.name} loading="lazy" />
+                      {logoDarkUrl && <img class="kp-emblem-img kp-img-dark" src={logoDarkUrl} alt={sp.name} loading="lazy" />}
+                    </div>
+                  ) : (
+                    <div class="kp-medallion kp-mono">{monogram(sp.name)}</div>
+                  )}
+                  <div class="kp-meta">
+                    <span class="kp-tier-chip">FOUNDING &middot; PLATINUM</span>
+                    {showName && <strong>{sp.name}</strong>}
+                    {sp.tagline && <span class="kp-tag">{sp.tagline}</span>}
+                  </div>
+                  <span class="kp-arrow">&nearr;</span>
                 </div>
               </a>
             );
           })}
+          <a class="kp-slot" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+            <div class="kp-slot-shine" aria-hidden="true"></div>
+            <span class="kp-slot-badge">&#10022; OPEN SPOTLIGHT</span>
+            <strong>Put Your Brand in the Beam</strong>
+            <span>Feature your logo, tagline &amp; backlink live across all 11 KiranaLang OSS docs, guides &amp; READMEs &rarr;</span>
+          </a>
         </div>
-      </div>
-    )}
+      )}
 
-    {backers.length > 0 && (
-      <div class="k-sp-tier">
-        <div class="k-sp-tier-label">Community Backers</div>
-        <div class="k-sp-pills">
-          {backers.map((sp) => {
-            const logoUrl = resolveLogo(sp.logo);
-            return (
-              <a class="k-sp-backer-pill" href={sp.url} target="_blank" rel="noopener">
-                {logoUrl ? (
-                  <img class="k-sp-avatar" src={logoUrl} alt={sp.name} loading="lazy" />
-                ) : (
-                  <span class="k-sp-avatar-txt">{monogram(sp.name)}</span>
-                )}
-                <span>{sp.name}</span>
+      {gold.length > 0 && (
+        <div class="kp-tier-row">
+          <div class="kp-tier-lbl">Gold Sponsors</div>
+          <div class="kp-grid kp-grid-gold">
+            {gold.map((sp) => {
+              const logoUrl = resolveLogo(sp.logo);
+              return (
+                <a class="kp-gold-card" href={sp.url} target="_blank" rel="noopener">
+                  {logoUrl ? (
+                    <div class="kp-medallion-sm"><img class="kp-gold-img" src={logoUrl} alt={sp.name} loading="lazy" /></div>
+                  ) : (
+                    <div class="kp-medallion-sm kp-mono">{monogram(sp.name)}</div>
+                  )}
+                  <div>
+                    <strong>{sp.name}</strong>
+                    {sp.tagline && <span class="kp-tag">{sp.tagline}</span>}
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {backers.length > 0 && (
+        <div class="kp-tier-row">
+          <div class="kp-tier-lbl">Community Backers</div>
+          <div class="kp-backers">
+            {backers.map((sp) => {
+              const logoUrl = resolveLogo(sp.logo);
+              return (
+                <a class="kp-backer-pill" href={sp.url} target="_blank" rel="noopener">
+                  {logoUrl ? <img class="kp-av-img" src={logoUrl} alt={sp.name} loading="lazy" /> : <span class="kp-av-txt">{monogram(sp.name)}</span>}
+                  <span>{sp.name}</span>
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div class="kp-ticker" aria-label="Live Sponsor Stream">
+        <div class="kp-ticker-track">
+          {[0, 1, 2].map(() => (
+            <>
+              {items.map((sp) => (
+                <a class="kp-tick-item" href={sp.url} target="_blank" rel="noopener">
+                  <span class="kp-star">&#10022;</span>
+                  <strong>{sp.name}</strong>
+                  <em>{(sp.tier || 'sponsor').toUpperCase()}</em>
+                </a>
+              ))}
+              <a class="kp-tick-item" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+                <span class="kp-star">&#10022;</span>
+                <span>Corporate Sponsorship &amp; Commercial Support via <strong>RV Anveshana</strong></span>
               </a>
-            );
-          })}
+              <a class="kp-tick-item" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
+                <span class="kp-star">&#10022;</span>
+                <span>Back Independent Open-Source R&amp;D via <strong>Razorpay</strong></span>
+              </a>
+            </>
+          ))}
         </div>
       </div>
-    )}
+    </div>
   </section>
 )}
 
+<script>
+  document.querySelectorAll('.kp-prism').forEach((card) => {
+    card.addEventListener('mousemove', (e) => {
+      const ev = e as MouseEvent;
+      const r = card.getBoundingClientRect();
+      (card as HTMLElement).style.setProperty('--mx', `${ev.clientX - r.left}px`);
+      (card as HTMLElement).style.setProperty('--my', `${ev.clientY - r.top}px`);
+    });
+  });
+</script>
+
 <style>
-  .k-sponsors {
-    margin: 2rem 0 1.25rem;
-    padding: 1.5rem 1.65rem;
+  @keyframes kp-spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  @keyframes kp-aurora { 0%, 100% { transform: translate3d(-4%, -4%, 0) scale(1); } 50% { transform: translate3d(4%, 4%, 0) scale(1.06); } }
+  @keyframes kp-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); } 50% { opacity: 0.7; box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); } }
+  @keyframes kp-marquee { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-33.333%, 0, 0); } }
+  @keyframes kp-sheen { 0% { transform: translateX(-120%) skewX(-22deg); } 100% { transform: translateX(260%) skewX(-22deg); } }
+
+  .kp-stage {
+    position: relative;
+    margin: 2rem 0 1.75rem;
     border-radius: 1rem;
     border: 1px solid var(--sl-color-hairline);
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(20, 184, 166, 0.06));
+    background:
+      radial-gradient(120% 100% at 10% 0%, rgba(245, 158, 11, 0.13), transparent 55%),
+      radial-gradient(90% 90% at 95% 100%, rgba(20, 184, 166, 0.14), transparent 55%),
+      var(--sl-color-bg-nav);
+    overflow: hidden;
   }
-  .k-sponsors-head {
+  .kp-aurora {
+    position: absolute;
+    inset: -40%;
+    background:
+      radial-gradient(circle at 25% 30%, rgba(245, 158, 11, 0.12), transparent 42%),
+      radial-gradient(circle at 75% 70%, rgba(20, 184, 166, 0.12), transparent 42%);
+    animation: kp-aurora 14s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .kp-inner {
+    position: relative;
+    z-index: 1;
+    padding: 1.45rem 1.55rem 1.1rem;
+  }
+  .kp-top {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.15rem;
   }
-  .k-sponsors-eyebrow {
-    display: inline-block;
-    font-size: 0.72rem;
+  .kp-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.68rem;
     font-weight: 800;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    letter-spacing: 0.1em;
     color: var(--sl-color-accent-high);
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.3rem;
   }
-  .k-sponsors-head h3 {
-    margin: 0 0 0.3rem !important;
-    font-size: 1.25rem;
+  .kp-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #f59e0b;
+    display: inline-block;
+    animation: kp-pulse 2.2s infinite;
   }
-  .k-sponsors-head p {
+  .kp-title {
+    margin: 0 0 0.25rem !important;
+    font-size: 1.3rem !important;
+    line-height: 1.25;
+  }
+  .kp-sub {
     margin: 0 !important;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--sl-color-gray-2);
     max-width: 58ch;
   }
-  .k-sponsors-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-  }
-  .k-sp-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.52rem 0.95rem;
-    border-radius: 0.6rem;
-    font-size: 0.85rem;
-    font-weight: 700;
-    text-decoration: none !important;
-    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-  }
-  .k-sp-btn:hover {
-    transform: translateY(-1px);
-  }
-  .k-sp-btn-primary {
-    background: linear-gradient(135deg, #f59e0b, #ea580c);
-    color: #0f172a !important;
-    border: 1px solid transparent;
-  }
-  .k-sp-btn-outline {
-    background: var(--sl-color-bg);
-    color: var(--sl-color-text) !important;
-    border: 1px solid var(--sl-color-hairline);
-  }
-  .k-sp-btn-outline:hover {
-    border-color: var(--sl-color-accent);
-  }
-  .k-sp-tier {
-    margin-top: 1rem;
-  }
-  .k-sp-tier-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--sl-color-gray-3);
-    margin-bottom: 0.6rem;
-  }
-  .k-sp-grid {
-    display: grid;
-    gap: 0.85rem;
-  }
-  .k-sp-grid-plat {
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  }
-  .k-sp-grid-gold {
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  }
-  .k-sp-card {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.45rem;
-    padding: 1rem 1.15rem;
-    border-radius: 0.8rem;
-    border: 1px solid var(--sl-color-hairline);
-    background: var(--sl-color-bg);
-    text-decoration: none !important;
-    color: var(--sl-color-text) !important;
-    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  .k-sp-card:hover {
-    border-color: var(--sl-color-accent);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
-  }
-  .k-sp-card-slot {
-    border-style: dashed;
-    background: transparent;
-    text-align: left;
-  }
-  .k-sp-card-slot strong {
-    font-size: 0.95rem;
-    color: var(--sl-color-accent-high);
-  }
-  .k-sp-card-slot span {
-    font-size: 0.82rem;
-    color: var(--sl-color-gray-2);
-  }
-  .k-sp-logo-wrap {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-  }
-  .k-sp-logo {
-    max-height: 42px;
-    max-width: 220px;
-    width: auto;
-    height: auto;
-    object-fit: contain;
-  }
-  .k-sp-logo-dark { display: none; }
-  :root[data-theme='dark'] .k-sp-logo-light { display: none; }
-  :root[data-theme='dark'] .k-sp-logo-dark { display: block; }
-  .k-sp-logo-sm {
-    max-height: 30px;
-    max-width: 120px;
-    object-fit: contain;
-  }
-  .k-sp-monogram-row {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-  }
-  .k-sp-monogram {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    background: linear-gradient(135deg, #f59e0b, #14b8a6);
-    color: #0f172a;
-    font-weight: 800;
-    font-size: 0.85rem;
-    flex-shrink: 0;
-  }
-  .k-sp-tagline {
-    font-size: 0.82rem;
-    color: var(--sl-color-gray-2);
-    line-height: 1.45;
-  }
-  .k-sp-pills {
+  .kp-actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.55rem;
   }
-  .k-sp-backer-pill {
+  .kp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.5rem 0.92rem;
+    border-radius: 0.58rem;
+    font-size: 0.83rem;
+    font-weight: 700;
+    text-decoration: none !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  }
+  .kp-btn:hover { transform: translateY(-1px); }
+  .kp-btn-glow {
+    background: linear-gradient(135deg, #f59e0b, #14b8a6);
+    color: #041316 !important;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.28);
+  }
+  .kp-btn-glass {
+    background: var(--sl-color-bg);
+    color: var(--sl-color-text) !important;
+    border: 1px solid var(--sl-color-hairline);
+  }
+  .kp-btn-glass:hover { border-color: var(--sl-color-accent); }
+
+  .kp-grid { display: grid; gap: 0.85rem; }
+  .kp-grid-plat { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .kp-grid-gold { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+  .kp-prism {
+    position: relative;
+    display: block;
+    padding: 1.5px;
+    border-radius: 0.85rem;
+    text-decoration: none !important;
+    color: var(--sl-color-text) !important;
+    overflow: hidden;
+    transition: transform 0.18s ease, box-shadow 0.2s ease;
+  }
+  .kp-prism::before {
+    content: "";
+    position: absolute;
+    inset: -65%;
+    background: conic-gradient(from 0deg, transparent 0deg, rgba(245, 158, 11, 0.9) 60deg, rgba(20, 184, 166, 0.95) 135deg, transparent 215deg);
+    animation: kp-spin 7s linear infinite;
+  }
+  .kp-prism:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(245, 158, 11, 0.18);
+  }
+  .kp-prism-in {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.95rem;
+    padding: 1rem 1.1rem;
+    border-radius: 0.78rem;
+    height: 100%;
+    background:
+      radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(245, 158, 11, 0.16), transparent 65%),
+      var(--sl-color-bg);
+  }
+  .kp-medallion {
+    width: 58px;
+    height: 58px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    flex-shrink: 0;
+    box-shadow: 0 0 18px rgba(20, 184, 166, 0.18);
+  }
+  :root[data-theme='light'] .kp-medallion {
+    background: #ffffff;
+    border-color: var(--sl-color-hairline);
+  }
+  .kp-emblem-img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.24));
+  }
+  .kp-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .kp-tier-chip {
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: var(--sl-color-accent-high);
+  }
+  .kp-meta strong { font-size: 1.08rem; line-height: 1.2; }
+  .kp-tag { font-size: 0.8rem; color: var(--sl-color-gray-2); line-height: 1.4; }
+  .kp-arrow { font-size: 1rem; color: var(--sl-color-accent-high); opacity: 0.7; transition: transform 0.16s, opacity 0.16s; }
+  .kp-prism:hover .kp-arrow { transform: translate(2px, -2px); opacity: 1; }
+
+  .kp-slot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.28rem;
+    padding: 1rem 1.15rem;
+    border-radius: 0.85rem;
+    border: 1px dashed rgba(245, 158, 11, 0.48);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(20, 184, 166, 0.06));
+    text-decoration: none !important;
+    color: var(--sl-color-text) !important;
+    overflow: hidden;
+    transition: border-color 0.16s, transform 0.16s;
+  }
+  .kp-slot:hover { border-color: var(--sl-color-accent); transform: translateY(-2px); }
+  .kp-slot-shine {
+    position: absolute;
+    top: 0; bottom: 0; width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.09), transparent);
+    animation: kp-sheen 4.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+  .kp-slot-badge { font-size: 0.65rem; font-weight: 800; letter-spacing: 0.09em; color: var(--sl-color-accent-high); }
+  .kp-slot strong { font-size: 1rem; }
+  .kp-slot span:last-child { font-size: 0.8rem; color: var(--sl-color-gray-2); line-height: 1.42; }
+
+  .kp-tier-row { margin-top: 0.9rem; }
+  .kp-tier-lbl { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--sl-color-gray-3); margin-bottom: 0.45rem; }
+  .kp-gold-card {
+    display: flex; align-items: center; gap: 0.7rem;
+    padding: 0.7rem 0.85rem; border-radius: 0.65rem;
+    border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg);
+    text-decoration: none !important; color: var(--sl-color-text) !important;
+  }
+  .kp-medallion-sm { width: 40px; height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; padding: 4px; background: rgba(15, 23, 42, 0.7); flex-shrink: 0; }
+  .kp-gold-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .kp-mono { font-weight: 800; color: var(--sl-color-accent-high); font-size: 0.88rem; }
+  .kp-backers { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .kp-backer-pill {
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    padding: 0.32rem 0.72rem; border-radius: 999px;
+    border: 1px solid var(--sl-color-hairline); background: var(--sl-color-bg);
+    font-size: 0.82rem; font-weight: 600; color: var(--sl-color-text) !important; text-decoration: none !important;
+  }
+  .kp-av-img, .kp-av-txt {
+    width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.66rem; font-weight: 800; background: rgba(245, 158, 11, 0.16); color: var(--sl-color-accent-high);
+  }
+  .kp-img-dark { display: none; }
+  :root[data-theme='dark'] .kp-img-light { display: none; }
+  :root[data-theme='dark'] .kp-img-dark { display: block; }
+
+  .kp-ticker {
+    margin-top: 1.05rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  }
+  .kp-ticker-track {
+    display: flex;
+    width: max-content;
+    gap: 1.6rem;
+    animation: kp-marquee 26s linear infinite;
+  }
+  .kp-ticker:hover .kp-ticker-track { animation-play-state: paused; }
+  .kp-tick-item {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    padding: 0.35rem 0.72rem;
-    border-radius: 999px;
-    border: 1px solid var(--sl-color-hairline);
-    background: var(--sl-color-bg);
-    font-size: 0.83rem;
-    font-weight: 600;
-    color: var(--sl-color-text) !important;
+    font-size: 0.8rem;
+    color: var(--sl-color-gray-2) !important;
     text-decoration: none !important;
+    white-space: nowrap;
   }
-  .k-sp-backer-pill:hover {
-    border-color: var(--sl-color-accent);
+  .kp-tick-item:hover { color: var(--sl-color-text) !important; }
+  .kp-tick-item strong { color: var(--sl-color-text); font-weight: 700; }
+  .kp-tick-item em {
+    font-style: normal; font-size: 0.65rem; font-weight: 700;
+    padding: 1px 6px; border-radius: 999px;
+    background: rgba(245, 158, 11, 0.15); color: var(--sl-color-accent-high);
   }
-  .k-sp-avatar, .k-sp-avatar-txt {
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    object-fit: cover;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.68rem;
-    font-weight: 800;
-    background: rgba(245, 158, 11, 0.16);
-    color: var(--sl-color-accent-high);
+  .kp-star { color: #f59e0b; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kp-aurora, .kp-prism::before, .kp-ticker-track, .kp-slot-shine, .kp-dot { animation: none !important; }
   }
 </style>

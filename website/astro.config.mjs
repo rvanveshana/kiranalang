@@ -121,6 +121,7 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css'],
       components: {
         SocialIcons: './src/components/VersionSelect.astro',
+        TableOfContents: './src/components/TableOfContentsWithSponsor.astro',
       },
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       social: [
