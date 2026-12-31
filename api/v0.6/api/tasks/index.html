@@ -21,28 +21,28 @@ Returns the number of logical CPU cores available to the Kirana scheduler.","url
 <a href="../../guides/kep-002-kdoc/">KEP 002 Kdoc</a>
 <a href="../../guides/kep-003-project-layout/">KEP 003 Project Layout</a>
 <h3>API Reference</h3>
-<a href="../../api/net/">net</a>
 <a class="active" href="../../api/tasks/">tasks</a>
-<a href="../../api/testing/">testing</a>
-<a href="../../api/sys/">sys</a>
-<a href="../../api/buffers/">buffers</a>
-<a href="../../api/ffi/">ffi</a>
-<a href="../../api/regex/">regex</a>
-<a href="../../api/time/">time</a>
-<a href="../../api/collections/">collections</a>
-<a href="../../api/inspect/">inspect</a>
-<a href="../../api/json/">json</a>
-<a href="../../api/path/">path</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
-<a href="../../api/math/">math</a>
+<a href="../../api/ffi/">ffi</a>
+<a href="../../api/time/">time</a>
+<a href="../../api/process/">process</a>
+<a href="../../api/regex/">regex</a>
 <a href="../../api/files/">files</a>
+<a href="../../api/path/">path</a>
+<a href="../../api/math/">math</a>
+<a href="../../api/json/">json</a>
+<a href="../../api/buffers/">buffers</a>
+<a href="../../api/inspect/">inspect</a>
 <a href="../../api/http/">http</a>
-<a href="../../api/process/">process</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>tasks</code></h1></div>
+<a href="../../api/net/">net</a>
+<a href="../../api/collections/">collections</a>
+<a href="../../api/testing/">testing</a>
+<a href="../../api/sys/">sys</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>tasks</code></h1></div>
 <div class="kdoc-summary"><p>kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Race-Free Shared Memory.</p>
 <p>Coordinates isolated-heap concurrent tasks (<code>async</code>/<code>await</code>) across CPU cores using</p>
 <p>bounded message-passing channels and atomic shared integers/dictionaries.</p>
 <p>Returns the number of logical CPU cores available to the Kirana scheduler.</p></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Core count as `int` (`&gt;= 1`).</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Core count as <code>int</code> (<code>&gt;= 1</code>).</span></div>
 <h2 id="functions">Functions</h2>
 <section class="api-card" id="fn-cpu_count">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>cpu_count</strong>(<span class="args"></span>)</div>
@@ -57,7 +57,7 @@ Returns the number of logical CPU cores available to the Kirana scheduler.","url
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>cancel</strong>(<span class="args">task</span>)</div>
 <div class="kdoc-summary"><p>Requests cooperative cancellation on a running async <code>task</code> handle.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>task</code></td><td>Task handle returned by `async ...`.</td></tr>
+<tr><td><code>task</code></td><td>Task handle returned by <code>async ...</code>.</td></tr>
 </tbody></table></div></div>
 </section>
 <section class="api-card" id="fn-done">
@@ -66,7 +66,7 @@ Returns the number of logical CPU cores available to the Kirana scheduler.","url
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>task</code></td><td>Task handle.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>`true` if finished.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if finished.</span></div>
 </section>
 <section class="api-card" id="fn-wait_for">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>wait_for</strong>(<span class="args">task, timeout_ms: int</span>)</div>
@@ -75,7 +75,7 @@ Returns the number of logical CPU cores available to the Kirana scheduler.","url
 <tr><td><code>task</code></td><td>Task handle.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Timeout duration in milliseconds.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Task result if completed before timeout, or `none`.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Task result if completed before timeout, or <code>none</code>.</span></div>
 </section>
 <section class="api-card" id="fn-release">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>release</strong>(<span class="args">task</span>)</div>
@@ -88,7 +88,7 @@ Returns the number of logical CPU cores available to the Kirana scheduler.","url
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>channel</strong>(<span class="args">capacity: int</span>)</div>
 <div class="kdoc-summary"><p>Creates a thread-safe bounded FIFO channel with maximum <code>capacity</code> queued messages.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>capacity</code></td><td>Buffer capacity (`&gt;= 1`).</td></tr>
+<tr><td><code>capacity</code></td><td>Buffer capacity (<code>&gt;= 1</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Channel handle.</span></div>
 <div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
@@ -111,7 +111,7 @@ close(ch)</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Next queued value, or `none` if closed and empty.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Next queued value, or <code>none</code> if closed and empty.</span></div>
 </section>
 <section class="api-card" id="fn-close">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>close</strong>(<span class="args">ch</span>)</div>
@@ -128,7 +128,7 @@ close(ch)</code></pre></div></div>
 <tr><td><code>value</code></td><td>Value to send.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Maximum wait in milliseconds.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>`true` if sent, `false` on timeout.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if sent, <code>false</code> on timeout.</span></div>
 </section>
 <section class="api-card" id="fn-receive_for">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>receive_for</strong>(<span class="args">ch, timeout_ms: int</span>)</div>
@@ -137,7 +137,7 @@ close(ch)</code></pre></div></div>
 <tr><td><code>ch</code></td><td>Channel handle.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Maximum wait in milliseconds.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Received value, or `none` on timeout.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Received value, or <code>none</code> on timeout.</span></div>
 </section>
 <section class="api-card" id="fn-try_receive">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>try_receive</strong>(<span class="args">ch</span>)</div>
@@ -145,13 +145,13 @@ close(ch)</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Value if available, otherwise `none`.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Value if available, otherwise <code>none</code>.</span></div>
 </section>
 <section class="api-card" id="fn-shared_int">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>shared_int</strong>(<span class="args">initial: int = 0</span>)</div>
 <div class="kdoc-summary"><p>Allocates an atomic, race-free shared integer accessible across concurrent tasks.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>initial</code></td><td>Initial integer value (default `0`).</td></tr>
+<tr><td><code>initial</code></td><td>Initial integer value (default <code>0</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Shared integer handle.</span></div>
 </section>
@@ -188,7 +188,7 @@ close(ch)</code></pre></div></div>
 <tr><td><code>expected</code></td><td>Expected current value.</td></tr>
 <tr><td><code>new_value</code></td><td>Replacement value.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>`true` if swap succeeded.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if swap succeeded.</span></div>
 </section>
 <section class="api-card" id="fn-shared_dict">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>shared_dict</strong>(<span class="args"></span>)</div>
@@ -211,7 +211,7 @@ close(ch)</code></pre></div></div>
 <tr><td><code>handle</code></td><td>Shared dict handle.</td></tr>
 <tr><td><code>key</code></td><td>String key.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Stored value, or `none` if absent.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Stored value, or <code>none</code> if absent.</span></div>
 </section>
 <section class="api-card" id="fn-shared_has">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>shared_has</strong>(<span class="args">handle, key: string</span>)</div>
@@ -220,7 +220,7 @@ close(ch)</code></pre></div></div>
 <tr><td><code>handle</code></td><td>Shared dict handle.</td></tr>
 <tr><td><code>key</code></td><td>String key.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>`true` if present.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if present.</span></div>
 </section>
 <section class="api-card" id="fn-shared_del">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>shared_del</strong>(<span class="args">handle, key: string</span>)</div>
@@ -236,8 +236,8 @@ close(ch)</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dict handle.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Entry count as `int`.</span></div>
-</section><div class="pager"><a class="pager-card" href="../../api/net/"><small>&larr; Previous</small><strong>net</strong></a><a class="pager-card right" href="../../api/testing/"><small>Next &rarr;</small><strong>testing</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.6</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Entry count as <code>int</code>.</span></div>
+</section><div class="pager"><a class="pager-card" href="../../guides/kep-003-project-layout/"><small>&larr; Previous</small><strong>KEP 003 Project Layout</strong></a><a class="pager-card right" href="../../api/regex-nfa/"><small>Next &rarr;</small><strong>regex_nfa</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.6</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-cpu_count">cpu_count()</a>
 <a class="toc-h3" href="#fn-is_cancelled">is_cancelled()</a>

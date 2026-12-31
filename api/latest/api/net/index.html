@@ -21,23 +21,23 @@ Connected TCP stream socket supporting line/chunk I/O and `with` resource manage
 <a href="../../guides/kep-002-kdoc/">KEP 002 Kdoc</a>
 <a href="../../guides/kep-003-project-layout/">KEP 003 Project Layout</a>
 <h3>API Reference</h3>
-<a class="active" href="../../api/net/">net</a>
 <a href="../../api/tasks/">tasks</a>
-<a href="../../api/testing/">testing</a>
-<a href="../../api/sys/">sys</a>
-<a href="../../api/buffers/">buffers</a>
-<a href="../../api/ffi/">ffi</a>
-<a href="../../api/regex/">regex</a>
-<a href="../../api/time/">time</a>
-<a href="../../api/collections/">collections</a>
-<a href="../../api/inspect/">inspect</a>
-<a href="../../api/json/">json</a>
-<a href="../../api/path/">path</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
-<a href="../../api/math/">math</a>
+<a href="../../api/ffi/">ffi</a>
+<a href="../../api/time/">time</a>
+<a href="../../api/process/">process</a>
+<a href="../../api/regex/">regex</a>
 <a href="../../api/files/">files</a>
+<a href="../../api/path/">path</a>
+<a href="../../api/math/">math</a>
+<a href="../../api/json/">json</a>
+<a href="../../api/buffers/">buffers</a>
+<a href="../../api/inspect/">inspect</a>
 <a href="../../api/http/">http</a>
-<a href="../../api/process/">process</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>net</code></h1></div>
+<a class="active" href="../../api/net/">net</a>
+<a href="../../api/collections/">collections</a>
+<a href="../../api/testing/">testing</a>
+<a href="../../api/sys/">sys</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>net</code></h1></div>
 <div class="kdoc-summary"><p>kirana.net — High-Performance TCP and UDP Sockets with <code>with</code> Context Manager Support.</p>
 <p>Provides connected <code>TcpSocket</code> streams, listening <code>TcpListener</code> servers, datagram <code>UdpSocket</code></p>
 <p>endpoints, and top-level constructors (<code>tcp_connect</code>, <code>tcp_listen</code>, <code>udp_bind</code>).</p>
@@ -202,7 +202,7 @@ Connected TCP stream socket supporting line/chunk I/O and `with` resource manage
 <tr><td><code>port</code></td><td>Local UDP port (default <code>0</code> for an ephemeral port).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Bound <code>UdpSocket</code>.</span></div>
-</section><div class="pager"><a class="pager-card" href="../../guides/kep-003-project-layout/"><small>&larr; Previous</small><strong>KEP 003 Project Layout</strong></a><a class="pager-card right" href="../../api/tasks/"><small>Next &rarr;</small><strong>tasks</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+</section><div class="pager"><a class="pager-card" href="../../api/http/"><small>&larr; Previous</small><strong>http</strong></a><a class="pager-card right" href="../../api/collections/"><small>Next &rarr;</small><strong>collections</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#classes">Classes</a>
 <a class="toc-h3" href="#class-TcpSocket">TcpSocket</a>
 <a class="toc-h3" href="#class-TcpListener">TcpListener</a>
