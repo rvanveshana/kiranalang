@@ -16,10 +16,28 @@ const compact_threshold: usize = 64 * 1024;
 var shared_io_state: std.atomic.Value(u8) = .init(0); // 0=uninit, 1=initing, 2=ready
 var shared_threaded: std.Io.Threaded = undefined;
 
+fn hostEnviron() std.process.Environ {
+    if (comptime is_windows) return .{ .block = .global };
+    if (comptime !is_wasm and builtin.link_libc) {
+        const c_envp: [*:null]?[*:0]u8 = if (comptime builtin.os.tag.isDarwin()) blk: {
+            const mac = struct {
+                extern "c" fn _NSGetEnviron() *[*:null]?[*:0]u8;
+            };
+            break :blk mac._NSGetEnviron().*;
+        } else std.c.environ;
+        var count: usize = 0;
+        while (c_envp[count] != null) : (count += 1) {}
+        return .{ .block = .{ .slice = @ptrCast(c_envp[0..count :null]) } };
+    }
+    return .empty;
+}
+
 pub fn ensureIo() std.Io {
     if (shared_io_state.load(.acquire) == 2) return shared_threaded.io();
     if (shared_io_state.cmpxchgStrong(0, 1, .acq_rel, .acquire) == null) {
-        shared_threaded = std.Io.Threaded.init(std.heap.smp_allocator, .{});
+        shared_threaded = std.Io.Threaded.init(std.heap.smp_allocator, .{
+            .environ = hostEnviron(),
+        });
         shared_io_state.store(2, .release);
     } else {
         while (shared_io_state.load(.acquire) != 2) std.atomic.spinLoopHint();
