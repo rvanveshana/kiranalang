@@ -6,7 +6,153 @@ const std = @import("std");
 const rt = @import("kirana_aot_rt.zig");
 const RtVal = rt.RtVal;
 const RtList = rt.RtList;
-const RtDict = rt.RtDict;
+const KiranaError = rt.KiranaError;
+
+const IntKeyCtx = struct {
+    pub inline fn hash(_: @This(), k: i64) u64 {
+        const x: u64 = @bitCast(k);
+        return (x ^ (x >> 30)) *% 0xbf58476d1ce4e5b9;
+    }
+    pub inline fn eql(_: @This(), a: i64, b: i64) bool {
+        return a == b;
+    }
+};
+
+pub const RtDict = struct {
+    int_map: std.HashMapUnmanaged(i64, i64, IntKeyCtx, 80) = .empty,
+    map: std.HashMapUnmanaged(RtVal, RtVal, rt.RtValContext, 80) = .empty,
+    int_only: bool = true,
+
+    pub inline fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
+        const a = rt.allocator();
+        const self = rt.allocDict();
+        var all_int = true;
+        for (ks, vs) |k, v| if (k != .int_v or v != .int_v) {
+            all_int = false;
+            break;
+        };
+        self.* = .{ .int_only = all_int };
+        if (ks.len > 0) {
+            if (all_int) {
+                self.int_map.ensureTotalCapacity(a, @intCast(ks.len)) catch @panic("OOM");
+                for (ks, vs) |k, v| self.int_map.putAssumeCapacity(k.int_v, v.int_v);
+            } else {
+                self.map.ensureTotalCapacity(a, @intCast(ks.len)) catch @panic("OOM");
+                for (ks, vs) |k, v| self.map.putAssumeCapacity(k, v);
+            }
+        }
+        return self;
+    }
+
+    pub fn ensureDynamic(self: *RtDict) void {
+        if (self.int_only) self.promote();
+    }
+
+    fn promote(self: *RtDict) void {
+        const a = rt.allocator();
+        if (self.int_map.count() > 0) {
+            self.map.ensureTotalCapacity(a, self.int_map.count()) catch @panic("OOM");
+            var it = self.int_map.iterator();
+            while (it.next()) |e| self.map.putAssumeCapacity(.{ .int_v = e.key_ptr.* }, .{ .int_v = e.value_ptr.* });
+            self.int_map.deinit(a);
+            self.int_map = .empty;
+        }
+        self.int_only = false;
+    }
+
+    pub inline fn update(self: *RtDict, k: anytype, v: anytype) void {
+        const kv = RtVal.from(k);
+        const vv = RtVal.from(v);
+        if (self.int_only) {
+            if (kv == .int_v and vv == .int_v) {
+                self.int_map.put(rt.allocator(), kv.int_v, vv.int_v) catch @panic("OOM");
+                return;
+            }
+            self.promote();
+        }
+        self.map.put(rt.allocator(), kv, vv) catch @panic("OOM");
+    }
+
+    pub fn set(self: *RtDict, k: anytype, v: anytype) KiranaError!void {
+        self.update(k, v);
+    }
+
+    pub inline fn getOpt(self: *const RtDict, k: RtVal) ?RtVal {
+        if (self.int_only) return if (k == .int_v) (if (self.int_map.get(k.int_v)) |v| .{ .int_v = v } else null) else null;
+        return self.map.get(k);
+    }
+
+    pub inline fn get(self: *const RtDict, k: anytype) RtVal {
+        return self.getOpt(RtVal.from(k)) orelse .none;
+    }
+
+    pub fn getRequired(self: *const RtDict, k: anytype) KiranaError!RtVal {
+        return self.getOpt(RtVal.from(k)) orelse rt.throwBuiltin("KeyError", "key not found");
+    }
+
+    pub inline fn contains(self: *const RtDict, k: anytype) bool {
+        return self.getOpt(RtVal.from(k)) != null;
+    }
+
+    pub inline fn length(self: *const RtDict) i64 {
+        return @intCast(if (self.int_only) self.int_map.count() else self.map.count());
+    }
+
+    pub fn pop(self: *RtDict, k: anytype) KiranaError!RtVal {
+        const kv = RtVal.from(k);
+        if (self.int_only) return if (kv == .int_v) (if (self.int_map.fetchRemove(kv.int_v)) |r| .{ .int_v = r.value } else rt.throwBuiltin("KeyError", "key not found")) else rt.throwBuiltin("KeyError", "key not found");
+        const r = self.map.fetchRemove(kv) orelse return rt.throwBuiltin("KeyError", "key not found");
+        return r.value;
+    }
+
+    pub fn remove(self: *RtDict, k: anytype) void {
+        const kv = RtVal.from(k);
+        if (self.int_only) {
+            if (kv == .int_v) _ = self.int_map.remove(kv.int_v);
+        } else _ = self.map.remove(kv);
+    }
+
+    pub fn clear(self: *RtDict) void {
+        self.int_map.clearRetainingCapacity();
+        self.map.clearRetainingCapacity();
+    }
+
+    pub fn keys(self: *const RtDict) *RtList {
+        const out = RtList.create(&.{});
+        if (self.int_only) {
+            var it = self.int_map.keyIterator();
+            while (it.next()) |k| out.append(k.*);
+            return out;
+        }
+        var it = self.map.keyIterator();
+        while (it.next()) |k| out.append(k.*);
+        return out;
+    }
+
+    pub fn values(self: *const RtDict) *RtList {
+        const out = RtList.create(&.{});
+        if (self.int_only) {
+            var it = self.int_map.valueIterator();
+            while (it.next()) |v| out.append(v.*);
+            return out;
+        }
+        var it = self.map.valueIterator();
+        while (it.next()) |v| out.append(v.*);
+        return out;
+    }
+
+    pub fn items(self: *const RtDict) *RtList {
+        const out = RtList.create(&.{});
+        if (self.int_only) {
+            var it = self.int_map.iterator();
+            while (it.next()) |e| out.append(RtList.create(&.{ .{ .int_v = e.key_ptr.* }, .{ .int_v = e.value_ptr.* } }));
+            return out;
+        }
+        var it = self.map.iterator();
+        while (it.next()) |e| out.append(RtList.create(&.{ e.key_ptr.*, e.value_ptr.* }));
+        return out;
+    }
+};
 
 const max_json_depth: usize = 64;
 
@@ -48,10 +194,21 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
         .int_v => |n| {
             var tmp: [24]u8 = undefined;
             var neg = false;
-            var u: u64 = if (n < 0) blk: { neg = true; break :blk @as(u64, 0) -% @as(u64, @bitCast(n)); } else @intCast(n);
+            var u: u64 = if (n < 0) blk: {
+                neg = true;
+                break :blk @as(u64, 0) -% @as(u64, @bitCast(n));
+            } else @intCast(n);
             var pos: usize = tmp.len;
-            while (true) { pos -= 1; tmp[pos] = @intCast('0' + (u % 10)); u /= 10; if (u == 0) break; }
-            if (neg) { pos -= 1; tmp[pos] = '-'; }
+            while (true) {
+                pos -= 1;
+                tmp[pos] = @intCast('0' + (u % 10));
+                u /= 10;
+                if (u == 0) break;
+            }
+            if (neg) {
+                pos -= 1;
+                tmp[pos] = '-';
+            }
             out.appendSlice(a, tmp[pos..]) catch {};
         },
         .float_v => |f| {

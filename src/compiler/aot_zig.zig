@@ -32,7 +32,6 @@ pub const NestedFnInfo = struct {
 pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError![]u8 {
     return emitZigDetailed(allocator, module, .executable, null);
 }
-
 pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, kind: BuildKind) AotError![]u8 {
     return emitZigDetailed(allocator, module, kind, null);
 }
@@ -145,7 +144,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
                     const prefix: []const u8 = if (is_deco) "_raw_" else "";
                     const emit_res = blk: {
                         emitter.emitFunction(f, prefix) catch |err| break :blk err;
-                        aot_lower.emitFunctionTrampoline(AotError, &emitter, f, prefix) catch |err| break :blk err;
+                        aot_class.emitFunctionTrampoline(AotError, &emitter, f, prefix) catch |err| break :blk err;
                         if (is_deco) {
                             emitter.write("var ") catch |err| break :blk err;
                             emitter.writeIdent(f.name) catch |err| break :blk err;
@@ -239,7 +238,6 @@ const Emitter = struct {
     diag: ?*AotDiag = null,
     var_classes: std.StringHashMapUnmanaged([]const u8) = .empty,
     class_bases: std.StringHashMapUnmanaged([]const u8) = .empty,
-    class_fields: std.StringHashMapUnmanaged(std.StringHashMapUnmanaged(void)) = .empty,
     class_name_map: std.StringHashMapUnmanaged([]const u8) = .empty,
     owned_strs: std.ArrayListUnmanaged([]u8) = .empty,
     lambdas: std.ArrayListUnmanaged(ast_helpers.LambdaInfo) = .empty,
@@ -258,7 +256,6 @@ const Emitter = struct {
     return_as_rtval: bool = false,
     current_ret_type: []const u8 = "void",
     current_class_name: ?[]const u8 = null,
-    current_class_ptr_type: ?[]const u8 = null,
     in_try_body: bool = false,
     active_ctx_name: []const u8 = "",
     loop_counter: usize = 0,
@@ -266,9 +263,6 @@ const Emitter = struct {
     fn deinit(self: *Emitter) void {
         self.var_classes.deinit(self.allocator);
         self.class_bases.deinit(self.allocator);
-        var it = self.class_fields.valueIterator();
-        while (it.next()) |set| set.deinit(self.allocator);
-        self.class_fields.deinit(self.allocator);
         self.class_name_map.deinit(self.allocator);
         for (self.owned_strs.items) |s| self.allocator.free(s);
         self.owned_strs.deinit(self.allocator);
@@ -287,14 +281,21 @@ const Emitter = struct {
     }
 
     pub fn fail(self: *Emitter, line: usize, reason: []const u8) AotError {
-        if (self.diag) |d| { d.line = line; d.reason = reason; }
+        if (self.diag) |d| {
+            d.line = line;
+            d.reason = reason;
+        }
         return error.UnsupportedAotConstruct;
     }
-    pub fn write(self: *Emitter, s: []const u8) AotError!void { try self.out.appendSlice(self.allocator, s); }
+    pub fn write(self: *Emitter, s: []const u8) AotError!void {
+        try self.out.appendSlice(self.allocator, s);
+    }
     pub fn writeIdent(self: *Emitter, s: []const u8) AotError!void {
         for (s) |ch| try self.out.append(self.allocator, if (ch == '@' or ch == ':') '_' else ch);
     }
-    pub fn indent(self: *Emitter, depth: usize) AotError!void { for (0..depth) |_| try self.write("    "); }
+    pub fn indent(self: *Emitter, depth: usize) AotError!void {
+        for (0..depth) |_| try self.write("    ");
+    }
 
     pub fn zigType(name: ?[]const u8) []const u8 {
         const n = name orelse return "i64";
@@ -444,21 +445,6 @@ const Emitter = struct {
     pub fn findLambdaIndex(self: *const Emitter, expr_id: ast.ExprId) ?usize {
         for (self.lambdas.items, 0..) |lam, li| if (lam.expression == expr_id) return li;
         return null;
-    }
-
-    pub fn inheritedFieldSuperHops(self: *const Emitter, var_name: []const u8, field_name: []const u8) usize {
-        var cur = if (self.isReceiverIdent(var_name))
-            (self.current_class_name orelse return 0)
-        else
-            (self.var_classes.get(var_name) orelse return 0);
-        var hops: usize = 0;
-        while (hops < 16) : (hops += 1) {
-            if (self.class_fields.get(cur)) |fields| {
-                if (fields.contains(field_name)) return hops;
-            }
-            cur = self.class_bases.get(cur) orelse return 0;
-        }
-        return 0;
     }
 
     fn emitFunction(self: *Emitter, f: anytype, prefix: []const u8) AotError!void {
