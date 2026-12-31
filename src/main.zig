@@ -506,7 +506,7 @@ pub fn main(init: std.process.Init) !void {
             if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
         }
         try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });
-        if (link_libs.items.len > 0) try zig_argv.append(collector.allocator(), "-lc");
+        if (link_libs.items.len > 0 or build_shared) try zig_argv.append(collector.allocator(), "-lc");
         for (lib_dirs.items) |d| try zig_argv.appendSlice(collector.allocator(), &.{ "-L", d });
         for (link_libs.items) |l| try zig_argv.append(collector.allocator(), try std.fmt.allocPrint(collector.allocator(), "-l{s}", .{l}));
         var child = try std.process.spawn(init.io, .{ .argv = zig_argv.items });

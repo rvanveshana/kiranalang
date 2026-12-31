@@ -23,7 +23,7 @@ pub const RtDict = struct {
     map: std.HashMapUnmanaged(RtVal, RtVal, rt.RtValContext, 80) = .empty,
     int_only: bool = true,
 
-    pub inline fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
+    pub fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
         const a = rt.allocator();
         const self = rt.allocDict();
         var all_int = true;
@@ -60,7 +60,7 @@ pub const RtDict = struct {
         self.int_only = false;
     }
 
-    pub inline fn update(self: *RtDict, k: anytype, v: anytype) void {
+    pub fn update(self: *RtDict, k: anytype, v: anytype) void {
         const kv = RtVal.from(k);
         const vv = RtVal.from(v);
         if (self.int_only) {
@@ -77,12 +77,12 @@ pub const RtDict = struct {
         self.update(k, v);
     }
 
-    pub inline fn getOpt(self: *const RtDict, k: RtVal) ?RtVal {
+    pub fn getOpt(self: *const RtDict, k: RtVal) ?RtVal {
         if (self.int_only) return if (k == .int_v) (if (self.int_map.get(k.int_v)) |v| .{ .int_v = v } else null) else null;
         return self.map.get(k);
     }
 
-    pub inline fn get(self: *const RtDict, k: anytype) RtVal {
+    pub fn get(self: *const RtDict, k: anytype) RtVal {
         return self.getOpt(RtVal.from(k)) orelse .none;
     }
 
@@ -90,11 +90,11 @@ pub const RtDict = struct {
         return self.getOpt(RtVal.from(k)) orelse rt.throwBuiltin("KeyError", "key not found");
     }
 
-    pub inline fn contains(self: *const RtDict, k: anytype) bool {
+    pub fn contains(self: *const RtDict, k: anytype) bool {
         return self.getOpt(RtVal.from(k)) != null;
     }
 
-    pub inline fn length(self: *const RtDict) i64 {
+    pub fn length(self: *const RtDict) i64 {
         return @intCast(if (self.int_only) self.int_map.count() else self.map.count());
     }
 

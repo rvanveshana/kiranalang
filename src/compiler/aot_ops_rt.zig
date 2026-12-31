@@ -653,16 +653,16 @@ pub fn kiranaSleepMs(ms: i64) i64 {
     return 0;
 }
 
-pub inline fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
+pub fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
     const T = @TypeOf(obj);
     return if (T == *rt.RtObject or T == *const rt.RtObject) obj.getField(name) else if (T == RtVal and obj == .object_v) obj.object_v.getField(name) else .none;
 }
-pub inline fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
+pub fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
     const T = @TypeOf(obj);
     if (T == *rt.RtObject) obj.setField(name, val) else if (T == RtVal and obj == .object_v) obj.object_v.setField(name, val);
 }
 
-pub inline fn kiranaCallMethod(recv: anytype, comptime name: []const u8, args: []const RtVal) KiranaError!RtVal {
+pub fn kiranaCallMethod(recv: anytype, comptime name: []const u8, args: []const RtVal) KiranaError!RtVal {
     const T = @TypeOf(recv);
     if (comptime T == *rt.RtObject) return recv.call(name, args);
     if (comptime T == *RtDict) {
