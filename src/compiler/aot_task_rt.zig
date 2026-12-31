@@ -25,16 +25,22 @@ pub fn isCancelled() bool {
 }
 
 fn cloneVal(v: RtVal) RtVal {
+    return cloneValDepth(v, 0);
+}
+
+fn cloneValDepth(v: RtVal, depth: usize) RtVal {
+    if (depth > 16) return v;
     return switch (v) {
         .list_v => |l| blk: {
             const copy = RtList.create(&.{});
-            for (l.items.items) |item| copy.append(cloneVal(item));
+            for (l.items.items) |item| copy.append(cloneValDepth(item, depth + 1));
             break :blk .{ .list_v = copy };
         },
         .dict_v => |d| blk: {
+            d.ensureDynamic();
             const copy = RtDict.create(&.{}, &.{});
             var it = d.map.iterator();
-            while (it.next()) |e| copy.update(cloneVal(e.key_ptr.*), cloneVal(e.value_ptr.*));
+            while (it.next()) |e| copy.update(cloneValDepth(e.key_ptr.*, depth + 1), cloneValDepth(e.value_ptr.*, depth + 1));
             break :blk .{ .dict_v = copy };
         },
         .buf_v => |b| blk: {
@@ -99,6 +105,7 @@ pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!
     };
     for (args, 0..) |arg, i| cloned[i] = cloneVal(arg);
     fut.* = .{ .closure = closure, .args = cloned };
+    rt.is_multithreaded = true;
     fut.thread = std.Thread.spawn(.{}, RtFuture.runThread, .{fut}) catch {
         a.free(cloned);
         a.destroy(fut);
@@ -110,15 +117,15 @@ pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!
     return fut;
 }
 
-fn asFuture(v: anytype) *RtFuture {
+fn asFuture(v: anytype) KiranaError!*RtFuture {
     const T = @TypeOf(v);
     if (T == *RtFuture) return v;
-    const p = rt.RtVal.from(v).asPtr() orelse @panic("expected async future");
+    const p = rt.RtVal.from(v).asPtr() orelse return rt.throwBuiltin("TypeError", "expected async future");
     return @ptrCast(@alignCast(p));
 }
 
 pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
-    const fut = asFuture(fut_in);
+    const fut = try asFuture(fut_in);
     fut.mutex.lockUncancelable(rt.kirana_io);
     while (!fut.done_flag.load(.acquire)) {
         fut.cond.waitUncancelable(rt.kirana_io, &fut.mutex);
@@ -127,17 +134,16 @@ pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
     const res = fut.result;
     const ename = fut.err_name;
     const emsg = fut.err_msg;
+    const join_thread = fut.thread;
+    fut.thread = null;
     fut.mutex.unlock(rt.kirana_io);
-    if (fut.thread) |t| {
-        t.join();
-        fut.thread = null;
-    }
+    if (join_thread) |t| t.join();
     if (failed) return rt.throwBuiltin(ename, emsg);
     return res;
 }
 
 pub fn waitFor(fut_in: anytype, timeout_ms_in: anytype) KiranaError!RtVal {
-    const fut = asFuture(fut_in);
+    const fut = try asFuture(fut_in);
     const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
     const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
     const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
@@ -157,10 +163,11 @@ pub fn waitFor(fut_in: anytype, timeout_ms_in: anytype) KiranaError!RtVal {
 }
 
 pub fn taskDone(fut_in: anytype) bool {
-    return asFuture(fut_in).done_flag.load(.acquire);
+    const fut = asFuture(fut_in) catch return true;
+    return fut.done_flag.load(.acquire);
 }
 pub fn taskCancel(fut_in: anytype) void {
-    asFuture(fut_in).cancelled.store(true, .release);
+    if (asFuture(fut_in)) |fut| fut.cancelled.store(true, .release) else |_| {}
 }
 pub fn taskRelease(fut_in: anytype) void {
     _ = fut_in;
@@ -316,6 +323,7 @@ pub const RtSharedDict = struct {
     pub fn del(self: *RtSharedDict, k: []const u8) bool {
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
+        self.dict.ensureDynamic();
         return self.dict.map.remove(RtVal.from(k));
     }
     pub fn len(self: *RtSharedDict) i64 {

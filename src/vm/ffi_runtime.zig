@@ -68,15 +68,25 @@ fn toNumF64(val: Value) Error!f64 {
 }
 
 const max_ffi_libs: usize = 256;
+const max_cached_syms: usize = 16;
+const SymEntry = struct {
+    len: u8 = 0,
+    name: [64]u8 = undefined,
+    ptr: ?*const anyopaque = null,
+};
 const FfiSlot = struct {
     in_use: bool = false,
+    closing: bool = false,
     owner: usize = 0,
     refs: u32 = 0,
+    in_flight: u32 = 0,
     path_len: u16 = 0,
     path_buf: [512]u8 = undefined,
     lib: NativeLib = undefined,
+    syms: [max_cached_syms]SymEntry = @splat(.{}),
+    sym_next: usize = 0,
     fn matches(self: *const FfiSlot, owner: usize, p: []const u8) bool {
-        return self.in_use and self.owner == owner and self.path_len == p.len and std.mem.eql(u8, self.path_buf[0..self.path_len], p);
+        return self.in_use and !self.closing and self.owner == owner and self.path_len == p.len and std.mem.eql(u8, self.path_buf[0..self.path_len], p);
     }
 };
 var ffi_slots: [max_ffi_libs]FfiSlot = @splat(.{});
@@ -89,6 +99,83 @@ fn lockLibs() void {
 fn unlockLibs() void {
     if (comptime is_freestanding) return;
     ffi_lock.store(0, .release);
+}
+
+fn tryOpenCandidate(buf: []u8, dir: []const u8, file: []const u8) ?NativeLib {
+    const sep = if (dir.len == 0 or dir[dir.len - 1] == '/' or dir[dir.len - 1] == '\\') "" else "/";
+    const full = std.fmt.bufPrint(buf, "{s}{s}{s}", .{ dir, sep, file }) catch return null;
+    return NativeLib.open(full) catch null;
+}
+
+fn openWithDiscovery(vm: anytype, raw_path: []const u8) Error!NativeLib {
+    if (NativeLib.open(raw_path)) |lib| return lib else |_| {}
+    const has_sep = std.mem.indexOfAny(u8, raw_path, "/\\") != null;
+    const ext = switch (builtin.os.tag) {
+        .windows => ".dll",
+        .macos => ".dylib",
+        else => ".so",
+    };
+    const prefix = if (builtin.os.tag == .windows) "" else "lib";
+    var fname_buf: [256]u8 = undefined;
+    var fname2_buf: [256]u8 = undefined;
+    const has_ext = std.mem.endsWith(u8, raw_path, ext) or std.mem.endsWith(u8, raw_path, ".dll") or std.mem.endsWith(u8, raw_path, ".so") or std.mem.endsWith(u8, raw_path, ".dylib");
+    const cand1 = if (has_ext) raw_path else std.fmt.bufPrint(&fname_buf, "{s}{s}{s}", .{ prefix, raw_path, ext }) catch return error.IoError;
+    const cand2: ?[]const u8 = if (!has_ext and prefix.len > 0) (std.fmt.bufPrint(&fname2_buf, "{s}{s}", .{ raw_path, ext }) catch null) else null;
+    if (!has_sep) {
+        if (NativeLib.open(cand1)) |lib| return lib else |_| {}
+        if (cand2) |c2| if (NativeLib.open(c2)) |lib| return lib else |_| {};
+    }
+    var pbuf: [2048]u8 = undefined;
+    // 1. Executable directory and adjacent lib/ folders
+    var exe_buf: [1024]u8 = undefined;
+    if (vm.host_io) |io| {
+        if (std.process.executableDirPath(io, &exe_buf)) |exe_len| {
+            const exe_dir = exe_buf[0..exe_len];
+            const exe_subs = [_][]const u8{ "", "/lib", "/../lib" };
+            for (exe_subs) |sub| {
+                var dbuf: [1200]u8 = undefined;
+                const d = std.fmt.bufPrint(&dbuf, "{s}{s}", .{ exe_dir, sub }) catch continue;
+                if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+                if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+            }
+        } else |_| {}
+    }
+    // 2. KIRANA_LIB_DIRS environment variable
+    if (!is_freestanding) {
+        if (vm.environ.getAlloc(vm.allocator, "KIRANA_LIB_DIRS")) |env_dirs| {
+            defer vm.allocator.free(env_dirs);
+            const delim: u8 = if (builtin.os.tag == .windows) ';' else ':';
+            var it = std.mem.splitScalar(u8, env_dirs, delim);
+            while (it.next()) |raw_dir| {
+                const dir = std.mem.trim(u8, raw_dir, " \t\"");
+                if (dir.len == 0) continue;
+                const subs = [_][]const u8{ "", "/../dist/lib", "/../zig-out/bin", "/../zig-out/lib" };
+                for (subs) |sub| {
+                    var dbuf: [1200]u8 = undefined;
+                    const d = std.fmt.bufPrint(&dbuf, "{s}{s}", .{ dir, sub }) catch continue;
+                    if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+                    if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+                }
+            }
+        } else |_| {}
+    }
+    // 3. CWD & standard KEP-003 sibling package layouts
+    const local_dirs = [_][]const u8{ ".", "lib", "dist/lib", "zig-out/bin", "zig-out/lib" };
+    for (local_dirs) |d| {
+        if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+        if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+    }
+    if (!has_sep) {
+        const stem = if (std.mem.endsWith(u8, raw_path, ext)) raw_path[0 .. raw_path.len - ext.len] else raw_path;
+        const sib_subs = [_][]const u8{ "/dist/lib", "/zig-out/bin", "/zig-out/lib" };
+        for (sib_subs) |sub| {
+            var dbuf: [512]u8 = undefined;
+            const d = std.fmt.bufPrint(&dbuf, "../{s}{s}", .{ stem, sub }) catch continue;
+            if (tryOpenCandidate(&pbuf, d, cand1)) |lib| return lib;
+            if (cand2) |c2| if (tryOpenCandidate(&pbuf, d, c2)) |lib| return lib;
+        }
+    }
+    return error.IoError;
 }
 
 pub fn open(vm: anytype, path: []const u8) Error!Value {
@@ -106,7 +193,7 @@ pub fn open(vm: anytype, path: []const u8) Error!Value {
         }
         unlockLibs();
     }
-    var lib = NativeLib.open(path) catch return error.IoError;
+    var lib = try openWithDiscovery(vm, path);
     errdefer lib.close();
     lockLibs();
     defer unlockLibs();
@@ -148,6 +235,12 @@ pub fn close(_: anytype, handle: Value) Error!Value {
         unlockLibs();
         return Value.nil();
     }
+    if (ffi_slots[idx].in_flight > 0) {
+        ffi_slots[idx].closing = true;
+        ffi_slots[idx].refs = 0;
+        unlockLibs();
+        return Value.nil();
+    }
     var lib = ffi_slots[idx].lib;
     ffi_slots[idx] = .{};
     unlockLibs();
@@ -157,15 +250,21 @@ pub fn close(_: anytype, handle: Value) Error!Value {
 
 pub fn closeOwned(vm: anytype) void {
     if (is_freestanding) return;
+    @import("ffi_pointers.zig").closeOwned(vm);
     const owner = @intFromPtr(vm);
     var to_close: [max_ffi_libs]NativeLib = undefined;
     var count: usize = 0;
     lockLibs();
     for (&ffi_slots) |*slot| {
         if (slot.in_use and slot.owner == owner) {
-            to_close[count] = slot.lib;
-            count += 1;
-            slot.* = .{};
+            if (slot.in_flight > 0) {
+                slot.closing = true;
+                slot.refs = 0;
+            } else {
+                to_close[count] = slot.lib;
+                count += 1;
+                slot.* = .{};
+            }
         }
     }
     unlockLibs();
@@ -180,15 +279,37 @@ pub fn resolveLib(_: anytype, handle: Value) Error!*NativeLib {
     const idx: usize = @intCast(raw);
     lockLibs();
     defer unlockLibs();
-    return if (ffi_slots[idx].in_use) &ffi_slots[idx].lib else error.IoError;
+    return if (ffi_slots[idx].in_use and !ffi_slots[idx].closing) &ffi_slots[idx].lib else error.IoError;
 }
 
 pub fn lookupSymbol(comptime FnType: type, lib: *NativeLib, symbol: []const u8) Error!FnType {
     try validateName(symbol);
+    const slot: *FfiSlot = @fieldParentPtr("lib", lib);
+    lockLibs();
+    if (symbol.len <= 64) {
+        for (slot.syms) |entry| {
+            if (entry.ptr != null and entry.len == symbol.len and std.mem.eql(u8, entry.name[0..entry.len], symbol)) {
+                unlockLibs();
+                return @ptrCast(@alignCast(entry.ptr.?));
+            }
+        }
+    }
     var zbuf: [256:0]u8 = undefined;
     @memcpy(zbuf[0..symbol.len], symbol);
     zbuf[symbol.len] = 0;
-    return lib.lookup(FnType, zbuf[0..symbol.len :0]) orelse error.IoError;
+    const raw_ptr = lib.lookup(*const anyopaque, zbuf[0..symbol.len :0]) orelse {
+        unlockLibs();
+        return error.IoError;
+    };
+    if (symbol.len <= 64) {
+        const dst = &slot.syms[slot.sym_next];
+        slot.sym_next = (slot.sym_next + 1) % max_cached_syms;
+        @memcpy(dst.name[0..symbol.len], symbol);
+        dst.len = @intCast(symbol.len);
+        dst.ptr = raw_ptr;
+    }
+    unlockLibs();
+    return @ptrCast(@alignCast(raw_ptr));
 }
 
 pub fn hasSymbol(vm: anytype, handle: Value, symbol: []const u8) Error!Value {

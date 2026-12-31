@@ -41,17 +41,20 @@ pub fn toFloat(vm: anytype, val: Value) Error!Value {
     return error.TypeGuardFailed;
 }
 
+pub inline fn isTruthy(vm: anytype, val: Value) bool {
+    if (!val.isHandle()) return val.truthy();
+    const kind = val.handleKind() orelse return true;
+    const slot = val.handleIndex() orelse return false;
+    return switch (kind) {
+        .string => slot < vm.strings.items.len and vm.strings.items[slot].bytes.len != 0,
+        .array, .tuple, .set => slot < vm.array_count and vm.arrays[slot].len != 0,
+        .dictionary => slot < vm.dict_count and vm.dicts[slot].len != 0,
+        else => true,
+    };
+}
+
 pub fn toBool(vm: anytype, val: Value) Value {
-    if (vm.stringSlice(val)) |s| return Value.fromBool(s.len != 0);
-    if (val.handleKind()) |kind| {
-        const slot = val.handleIndex() orelse return Value.fromBool(false);
-        return switch (kind) {
-            .array, .tuple, .set => Value.fromBool(slot < vm.array_count and vm.arrays[slot].len != 0),
-            .dictionary => Value.fromBool(slot < vm.dict_count and vm.dicts[slot].len != 0),
-            else => Value.fromBool(true),
-        };
-    }
-    return Value.fromBool(val.truthy());
+    return Value.fromBool(isTruthy(vm, val));
 }
 
 pub fn formatValueInto(vm: anytype, out: *std.ArrayListUnmanaged(u8), val: Value, depth: usize) Error!void {

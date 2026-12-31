@@ -320,24 +320,53 @@ pub fn expression(comptime Error: type, self: anytype, chunk: *bytecode.Chunk, m
                 const member = module.expressions.items[call.callee].kind.member;
                 try expression(Error, self, chunk, module, member.object, names);
                 const method = member.name;
+                const member_obj = module.expressions.items[member.object].kind;
+                const is_self_receiver = member_obj == .name and config.isReceiverName(member_obj.name);
                 var method_index: ?usize = null;
                 var public_method_index: ?usize = null;
+                var exact_method_index: ?usize = null;
+                var exact_public_index: ?usize = null;
+                var min_arity: usize = std.math.maxInt(usize);
+                var min_public_arity: usize = std.math.maxInt(usize);
                 var method_name_exists = false;
                 var all_matching_private = true;
-                for (chunk.methods.items) |method_info| {
-                    if (std.mem.eql(u8, method_info.name, method)) {
-                        method_name_exists = true;
-                        const fn_info = chunk.functions.items[method_info.function_index];
-                        if (canBindCall(self, module, method_info.function_index, fn_info, call)) {
-                            if (method_index == null) method_index = method_info.function_index;
-                            if (method_info.visibility != 1) {
+                if (is_self_receiver) {
+                    if (self.ast_state.current_class_index) |cur_cid| {
+                        if (bytecode.lookupMethod(chunk.classes.items, chunk.methods.items, cur_cid, method)) |self_fn| {
+                            method_name_exists = true;
+                            const fn_info = chunk.functions.items[self_fn];
+                            if (canBindCall(self, module, self_fn, fn_info, call)) {
+                                exact_public_index = self_fn;
                                 all_matching_private = false;
-                                if (public_method_index == null) public_method_index = method_info.function_index;
                             }
                         }
                     }
                 }
-                const resolved_method = public_method_index orelse method_index;
+                if (exact_public_index == null) {
+                    for (chunk.methods.items) |method_info| {
+                        if (std.mem.eql(u8, method_info.name, method)) {
+                            method_name_exists = true;
+                            const fn_info = chunk.functions.items[method_info.function_index];
+                            if (canBindCall(self, module, method_info.function_index, fn_info, call)) {
+                                const is_exact = call.keyword_count == 0 and fn_info.arity == call.arg_count and fn_info.varargs_index == null and fn_info.kwargs_index == null;
+                                if (is_exact and exact_method_index == null) exact_method_index = method_info.function_index;
+                                if (fn_info.arity < min_arity) {
+                                    min_arity = fn_info.arity;
+                                    method_index = method_info.function_index;
+                                }
+                                if (method_info.visibility != 1) {
+                                    all_matching_private = false;
+                                    if (is_exact and exact_public_index == null) exact_public_index = method_info.function_index;
+                                    if (fn_info.arity < min_public_arity) {
+                                        min_public_arity = fn_info.arity;
+                                        public_method_index = method_info.function_index;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                const resolved_method = exact_public_index orelse exact_method_index orelse public_method_index orelse method_index;
                 const builtin_index = if (call.keyword_count == 0) method_catalog.resolve(method, language, call.arg_count) else null;
 
                 if (builtin_index) |b_idx| {

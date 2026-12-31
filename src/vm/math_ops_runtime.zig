@@ -17,6 +17,16 @@ fn asFloat(v: Value) Error!f64 {
     return error.TypeGuardFailed;
 }
 
+fn floatToValueInt(f: f64) Error!Value {
+    if (!std.math.isFinite(f)) return error.IntegerOutOfRange;
+    const min_f: f64 = @floatFromInt(Value.min_int);
+    const max_f: f64 = @floatFromInt(Value.max_int);
+    if (f < min_f or f > max_f) return error.IntegerOutOfRange;
+    return Value.tryFromInt(@intFromFloat(f)) catch return error.IntegerOutOfRange;
+}
+
+var rng_seeded: if (builtin.os.tag == .freestanding) bool else std.atomic.Value(bool) = if (builtin.os.tag == .freestanding) true else .init(false);
+
 fn requireInt(v: Value) Error!i64 {
     if (v.isInt()) return v.asInt();
     return error.TypeGuardFailed;
@@ -81,12 +91,18 @@ pub fn eval(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!?Val
         .math_atan2 => Value.fromFloat(std.math.atan2(try asFloat(args[0]), try asFloat(args[1]))),
         .math_log => Value.fromFloat(@log(try asFloat(args[0]))),
         .math_exp => Value.fromFloat(@exp(try asFloat(args[0]))),
-        .math_floor => Value.tryFromInt(@intFromFloat(@floor(try asFloat(args[0])))) catch return error.IntegerOutOfRange,
-        .math_ceil => Value.tryFromInt(@intFromFloat(@ceil(try asFloat(args[0])))) catch return error.IntegerOutOfRange,
-        .math_round => Value.tryFromInt(@intFromFloat(@round(try asFloat(args[0])))) catch return error.IntegerOutOfRange,
+        .math_floor => try floatToValueInt(@floor(try asFloat(args[0]))),
+        .math_ceil => try floatToValueInt(@ceil(try asFloat(args[0]))),
+        .math_round => try floatToValueInt(@round(try asFloat(args[0]))),
         .math_isnan => Value.fromBool(std.math.isNan(try asFloat(args[0]))),
         .math_isinf => Value.fromBool(std.math.isInf(try asFloat(args[0]))),
         .math_random => blk: {
+            if (builtin.os.tag != .freestanding and !rng_seeded.swap(true, .acq_rel)) {
+                if (vm.host_io) |io| {
+                    const now_ns: u64 = @bitCast(@as(i64, @truncate(std.Io.Clock.now(.real, io).nanoseconds)));
+                    _ = rng_state.fetchXor(now_ns ^ 0x9e3779b97f4a7c15, .acq_rel);
+                }
+            }
             var x: u64 = if (builtin.os.tag == .freestanding) blk2: {
                 rng_state +%= 0x9e3779b97f4a7c15;
                 break :blk2 rng_state;
@@ -97,6 +113,7 @@ pub fn eval(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!?Val
             const f: f64 = @as(f64, @floatFromInt(x >> 11)) * (1.0 / 9007199254740992.0);
             break :blk Value.fromFloat(f);
         },
+        .is_missing_arg => Value.fromBool(args[0].isMissingArg()),
         .sys_platform => blk: {
             const p = switch (builtin.os.tag) {
                 .windows => "windows",

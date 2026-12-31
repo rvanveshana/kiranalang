@@ -32,11 +32,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            target: x86_64-linux-musl
+            target: x86_64-linux-gnu.2.28
             target_name: linux-x86_64
             archive: tar.gz
           - os: ubuntu-latest
-            target: aarch64-linux-musl
+            target: aarch64-linux-gnu.2.28
             target_name: linux-aarch64
             archive: tar.gz
           - os: windows-latest
@@ -53,8 +53,8 @@ jobs:
           use-cache: false
       - name: Build CLI and LSP binaries
         run: |
-          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
-          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcpu=baseline "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcpu=baseline "-Dversion=${{ inputs.tag || github.ref_name }}"
       - name: Build WebAssembly module
         if: matrix.target_name == 'linux-x86_64'
         run: zig build wasm
@@ -64,7 +64,7 @@ jobs:
         run: |
           mkdir -p dist/pkg/lib dist/pkg/include
           cp zig-out/bin/kirana zig-out/bin/kirana-lsp dist/pkg/
-          cp -r lib/* dist/pkg/lib/
+          cp -r lib/kirana dist/pkg/lib/
           cp -r include/* dist/pkg/include/
           cp README.md LICENSE dist/pkg/
           tar -czf "dist/kirana-${{ matrix.target_name }}.tar.gz" -C dist/pkg .
@@ -77,7 +77,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/pkg/lib, dist/pkg/include | Out-Null
           Copy-Item zig-out/bin/kirana.exe, zig-out/bin/kirana-lsp.exe dist/pkg/
-          Copy-Item -Recurse lib/* dist/pkg/lib/
+          Copy-Item -Recurse lib/kirana dist/pkg/lib/
           Copy-Item -Recurse include/* dist/pkg/include/
           Copy-Item README.md, LICENSE dist/pkg/
           Compress-Archive -Path dist/pkg/* -DestinationPath "dist/kirana-${{ matrix.target_name }}.zip"
@@ -114,14 +114,14 @@ jobs:
           use-cache: false
       - name: Build CLI and LSP binaries
         run: |
-          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
-          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcpu=baseline "-Dversion=${{ inputs.tag || github.ref_name }}"
+          zig build lsp -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcpu=baseline "-Dversion=${{ inputs.tag || github.ref_name }}"
       - name: Package release archive (macOS)
         shell: bash
         run: |
           mkdir -p dist/pkg/lib dist/pkg/include
           cp zig-out/bin/kirana zig-out/bin/kirana-lsp dist/pkg/
-          cp -r lib/* dist/pkg/lib/
+          cp -r lib/kirana dist/pkg/lib/
           cp -r include/* dist/pkg/include/
           cp README.md LICENSE dist/pkg/
           tar -czf "dist/kirana-${{ matrix.target_name }}.tar.gz" -C dist/pkg .

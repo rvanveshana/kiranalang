@@ -193,11 +193,25 @@ pub fn tcpRead(vm: anytype, handle_val: Value, max_val: Value) Error!Value {
     const stream = tcp_slots[idx].stream;
     release();
 
-    const buf = vm.allocator.alloc(u8, @min(limit, 65536)) catch return error.OutOfMemory;
+    const buf_size = @min(@max(limit, 1), 4096);
+    const buf = vm.allocator.alloc(u8, buf_size) catch return error.OutOfMemory;
     defer vm.allocator.free(buf);
     var reader = stream.reader(io, buf);
-    const chunk = reader.interface.peekGreedy(1) catch return state.internString(vm, "");
+    const chunk = reader.interface.peekGreedy(1) catch |err| switch (err) {
+        error.EndOfStream => return state.internString(vm, ""),
+        else => return error.IoError,
+    };
     const take = @min(chunk.len, limit);
+    const extra = chunk.len - take;
+    if (extra > 0) {
+        acquire();
+        if (tcp_slots[idx].in_use and extra <= tcp_slots[idx].read_buf.len) {
+            @memcpy(tcp_slots[idx].read_buf[0..extra], chunk[take..chunk.len]);
+            tcp_slots[idx].read_pos = 0;
+            tcp_slots[idx].read_len = extra;
+        }
+        release();
+    }
     if (!std.unicode.utf8ValidateSlice(chunk[0..take])) return error.InvalidUtf8;
     return state.internString(vm, chunk[0..take]);
 }

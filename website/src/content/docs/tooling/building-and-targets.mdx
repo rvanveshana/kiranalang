@@ -30,11 +30,14 @@ kirana build app.krn -o dist/my_tool
 
 ### Cross-Compiling for Other Platforms (`--target`)
 
+`kirana build` targets the portable baseline CPU instruction set (`-mcpu=baseline`) by default so compiled binaries run safely across older and newer x86_64 and ARM64 CPUs without AVX/AVX2 crashes.
+
 | Target OS & Architecture | Command | Output Artifact |
 | :--- | :--- | :--- |
 | **Windows x86_64** | `kirana build app.krn --target x86_64-windows-gnu -o app.exe` | Windows PE executable (`app.exe`) |
-| **Linux x86_64 (static)** | `kirana build app.krn --target x86_64-linux-musl -o app-linux-x64` | Static ELF binary (no glibc dependency) |
-| **Linux ARM64 (static)** | `kirana build app.krn --target aarch64-linux-musl -o app-linux-arm64` | Static ARM64 ELF binary |
+| **Linux x86_64 (glibc 2.28+, FFI enabled)** | `kirana build app.krn --target x86_64-linux-gnu.2.28 -o app-linux-x64` | Dynamic ELF binary with `dlopen` / `kirana.ffi` support |
+| **Linux ARM64 (glibc 2.28+, FFI enabled)** | `kirana build app.krn --target aarch64-linux-gnu.2.28 -o app-linux-arm64` | Dynamic ARM64 ELF binary with `dlopen` / `kirana.ffi` support |
+| **Linux x86_64 (static, no FFI)** | `kirana build app.krn --target x86_64-linux-musl -o app-linux-static` | Fully static ELF binary (zero runtime deps; `dlopen` disabled by musl) |
 | **macOS Apple Silicon** | `kirana build app.krn --target aarch64-macos -o app-macos-arm64` | ARM64 Mach-O binary |
 | **macOS Intel** | `kirana build app.krn --target x86_64-macos -o app-macos-x64` | x86_64 Mach-O binary |
 | **WebAssembly** | `kirana build app.krn --target wasm -o app.wasm` | Freestanding `.wasm` (exports `kirana_main`) |
@@ -45,7 +48,7 @@ kirana build app.krn -o dist/my_tool
 
 Pass `--shared` to compile top-level KiranaLang functions—including `int`, `float`, `bool`, and `str` parameters/return values as well as `kirana.process` interactive controllers—into a native dynamic library exporting standard C-ABI symbols.
 
-When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to release the string cleanly.
+When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to release the string cleanly. Shared libraries that use `kirana.process` also export `kirana_proc_last_status()` (`0` = ok, `1` = EOF, `2` = timeout, `3` = error) so foreign callers can distinguish empty reads, timeouts, and EOF deterministically.
 
 ### Example `fastmath.krn`
 

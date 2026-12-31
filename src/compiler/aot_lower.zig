@@ -8,152 +8,6 @@ const aot_expr = @import("aot_expr.zig");
 const aot_helpers = @import("aot_helpers.zig");
 const unprefix = aot_helpers.unprefix;
 
-pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype, raw_prefix: []const u8) AotError!void {
-    const params = self.module.parameters.items[f.params_first .. f.params_first + f.params_count];
-    const ret_type = self.inferReturnType(f);
-
-    // Emit static FnMeta for kirana.inspect.fn_meta
-    try self.write("const _meta_");
-    try self.write(raw_prefix);
-    try self.writeIdent(f.name);
-    try self.write(" = rt.FnMeta{ .name = \"");
-    try self.write(unprefix(f.name));
-    try self.write("\", .arity = ");
-    var nbuf: [32]u8 = undefined;
-    var fixed_count: usize = params.len;
-    var has_varargs = false;
-    var has_kwargs = false;
-    for (params, 0..) |p, pi| {
-        if (p.kind == .variadic) {
-            has_varargs = true;
-            if (pi < fixed_count) fixed_count = pi;
-        } else if (p.kind == .keyword_variadic) {
-            has_kwargs = true;
-            if (pi < fixed_count) fixed_count = pi;
-        }
-    }
-    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{params.len}) catch unreachable);
-    try self.write(", .fixed_count = ");
-    try self.write(std.fmt.bufPrint(&nbuf, "{d}", .{fixed_count}) catch unreachable);
-    try self.write(", .params = &.{");
-    for (params, 0..) |p, pi| {
-        if (pi > 0) try self.write(", ");
-        try self.write("\"");
-        try self.write(unprefix(p.name));
-        try self.write("\"");
-    }
-    try self.write("}, .param_types = &.{");
-    for (params, 0..) |p, pi| {
-        if (pi > 0) try self.write(", ");
-        try self.write("\"");
-        try self.write(p.annotation orelse "dynamic");
-        try self.write("\"");
-    }
-    try self.write("}, .return_type = \"");
-    try self.write(f.return_type orelse "dynamic");
-    try self.write("\", .has_varargs = ");
-    try self.write(if (has_varargs) "true" else "false");
-    try self.write(", .has_kwargs = ");
-    try self.write(if (has_kwargs) "true" else "false");
-    try self.write(" };\n");
-
-    // Emit uniform trampoline fn(?*anyopaque, []const rt.RtVal) rt.KiranaError!rt.RtVal
-    try self.write("fn _tramp_");
-    try self.write(raw_prefix);
-    try self.writeIdent(f.name);
-    try self.write("(_: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
-    if (params.len == 0) try self.write("    _ = _args;\n");
-    if (std.mem.eql(u8, ret_type, "void")) {
-        try self.write("    try ");
-        try self.write(raw_prefix);
-        try self.writeIdent(f.name);
-        try self.write("(");
-        try emitTrampolineArgs(AotError, self, params);
-        try self.write(");\n    return .none;\n}\n");
-    } else {
-        try self.write("    return rt.RtVal.from(try ");
-        try self.write(raw_prefix);
-        try self.writeIdent(f.name);
-        try self.write("(");
-        try emitTrampolineArgs(AotError, self, params);
-        try self.write("));\n}\n");
-    }
-
-    try self.write("fn _wrap_");
-    try self.write(raw_prefix);
-    try self.writeIdent(f.name);
-    try self.write("() *rt.RtClosure {\n    return rt.RtClosure.create(null, null, &_tramp_");
-    try self.write(raw_prefix);
-    try self.writeIdent(f.name);
-    try self.write(", &_meta_");
-    try self.write(raw_prefix);
-    try self.writeIdent(f.name);
-    try self.write(");\n}\n");
-}
-
-fn emitTrampolineArgs(comptime AotError: type, self: anytype, params: []const ast.Parameter) AotError!void {
-    for (params, 0..) |p, pi| {
-        if (pi > 0) try self.write(", ");
-        var idx_buf: [32]u8 = undefined;
-        const idx_s = std.fmt.bufPrint(&idx_buf, "{d}", .{pi}) catch unreachable;
-        if (p.kind == .variadic) {
-            try self.write("(if (_args.len > ");
-            try self.write(idx_s);
-            try self.write(") rt.RtList.create(_args[");
-            try self.write(idx_s);
-            try self.write("..]) else rt.RtList.create(&.{}))");
-            continue;
-        }
-        if (p.kind == .keyword_variadic) {
-            try self.write("rt.RtDict.create(&.{}, &.{})");
-            continue;
-        }
-        const zt = self.paramZigType(p);
-        try self.write("(if (_args.len > ");
-        try self.write(idx_s);
-        if (std.mem.eql(u8, zt, "rt.RtVal")) {
-            try self.write(") _args[");
-            try self.write(idx_s);
-            try self.write("] else ");
-            if (p.default_expr) |de| {
-                try self.write("rt.RtVal.from(");
-                try aot_expr.emitExpr(AotError, self, de, null);
-                try self.write(")");
-            } else try self.write("rt.RtVal.none");
-            try self.write(")");
-        } else if (std.mem.eql(u8, zt, "f64")) {
-            try self.write(") _args[");
-            try self.write(idx_s);
-            try self.write("].asFloat() else ");
-            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("0.0");
-            try self.write(")");
-        } else if (std.mem.eql(u8, zt, "bool")) {
-            try self.write(") _args[");
-            try self.write(idx_s);
-            try self.write("].truthy() else ");
-            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("false");
-            try self.write(")");
-        } else if (std.mem.eql(u8, zt, "[]const u8")) {
-            try self.write(") rt.kiranaToStr(_args[");
-            try self.write(idx_s);
-            try self.write("]) else ");
-            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("\"\"");
-            try self.write(")");
-        } else {
-            try self.write(") _args[");
-            try self.write(idx_s);
-            try self.write("].asInt() else ");
-            if (p.default_expr) |de| {
-                try aot_expr.emitExpr(AotError, self, de, null);
-            } else if (p.default_value) |dv| {
-                var dvbuf: [32]u8 = undefined;
-                try self.write(std.fmt.bufPrint(&dvbuf, "{d}", .{dv}) catch unreachable);
-            } else try self.write("0");
-            try self.write(")");
-        }
-    }
-}
-
 pub fn emitAllLambdas(comptime AotError: type, self: anytype) AotError!void {
     for (self.lambdas.items, 0..) |lam, li| {
         var id_buf: [32]u8 = undefined;
@@ -401,14 +255,12 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("{\n");
     if (try_stmt.finally_count > 0) {
         try self.indent(depth + 1);
-        try self.write("defer {\n");
-        try self.indent(depth + 2);
         try self.write("const _Fin_");
         try self.write(ts);
         try self.write(" = struct { fn run(_fin_in_");
         try self.write(ts);
         try self.write(": anytype) rt.KiranaError!void {\n");
-        try self.indent(depth + 3);
+        try self.indent(depth + 2);
         try self.write("var ");
         try self.write(fin_ctx_name);
         try self.write(" = _fin_in_");
@@ -433,17 +285,23 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         }
         var fin_locals = try locals.clone();
         defer fin_locals.deinit();
-        try self.emitSuite(try_stmt.finally_first, try_stmt.finally_count, depth + 3, &fin_locals, super_base);
-        try self.indent(depth + 2);
+        try self.emitSuite(try_stmt.finally_first, try_stmt.finally_count, depth + 2, &fin_locals, super_base);
+        try self.indent(depth + 1);
         try self.write("} };\n");
-        try self.indent(depth + 2);
-        try self.write("_Fin_");
+        try self.indent(depth + 1);
+        try self.write("var _fin_ran_");
+        try self.write(ts);
+        try self.write(" = false;\n");
+        try self.indent(depth + 1);
+        try self.write("defer if (!_fin_ran_");
+        try self.write(ts);
+        try self.write(") { _fin_ran_");
+        try self.write(ts);
+        try self.write(" = true; _Fin_");
         try self.write(ts);
         try self.write(".run(.{");
         try emitTryCaptureArgs(AotError, self, captured_names.items, saved_refs, old_ctx);
-        try self.write("}) catch {};\n");
-        try self.indent(depth + 1);
-        try self.write("}\n");
+        try self.write("}) catch {}; };\n");
     }
 
     const ret_is_void = std.mem.eql(u8, self.current_ret_type, "void");
@@ -586,6 +444,18 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write("},\n");
     try self.indent(depth + 1);
     try self.write("}\n");
+    if (try_stmt.finally_count > 0) {
+        try self.indent(depth + 1);
+        try self.write("if (!_fin_ran_");
+        try self.write(ts);
+        try self.write(") { _fin_ran_");
+        try self.write(ts);
+        try self.write(" = true; try _Fin_");
+        try self.write(ts);
+        try self.write(".run(.{");
+        try emitTryCaptureArgs(AotError, self, captured_names.items, self.ref_vars, old_ctx);
+        try self.write("}); }\n");
+    }
     try self.indent(depth);
     try self.write("}\n");
 }
@@ -704,43 +574,58 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
         try aot_expr.emitExpr(AotError, self, if (call.arg_count == 1) args[0] else args[1], super_base);
         try self.write(";\n");
 
-        try self.indent(depth + 1);
-        try self.write("const _k_step_");
-        try self.write(ls);
-        try self.write(": i64 = ");
-        if (call.arg_count == 3) try aot_expr.emitExpr(AotError, self, args[2], super_base) else try self.write("1");
-        try self.write(";\n");
-
-        try self.indent(depth + 1);
-        try self.write("if (_k_step_");
-        try self.write(ls);
-        try self.write(" == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
-
-        try self.indent(depth + 1);
-        try self.write("while (if (_k_step_");
-        try self.write(ls);
-        try self.write(" > 0) ");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+        if (call.arg_count <= 2) {
+            try self.indent(depth + 1);
+            try self.write("while (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+                try self.write("_k_idx_");
+                try self.write(ls);
+            } else try self.writeIdent(target);
+            try self.write(" < _k_end_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" < _k_end_");
-        try self.write(ls);
-        try self.write(" else ");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+            try self.write(") : (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+                try self.write("_k_idx_");
+                try self.write(ls);
+            } else try self.writeIdent(target);
+            try self.write(" += 1) {\n");
+        } else {
+            try self.indent(depth + 1);
+            try self.write("const _k_step_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" > _k_end_");
-        try self.write(ls);
-        try self.write(") : (");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+            try self.write(": i64 = ");
+            try aot_expr.emitExpr(AotError, self, args[2], super_base);
+            try self.write(";\n");
+            try self.indent(depth + 1);
+            try self.write("if (_k_step_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" += _k_step_");
-        try self.write(ls);
-        try self.write(") {\n");
+            try self.write(" == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
+            try self.indent(depth + 1);
+            try self.write("while (if (_k_step_");
+            try self.write(ls);
+            try self.write(" > 0) ");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+                try self.write("_k_idx_");
+                try self.write(ls);
+            } else try self.writeIdent(target);
+            try self.write(" < _k_end_");
+            try self.write(ls);
+            try self.write(" else ");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+                try self.write("_k_idx_");
+                try self.write(ls);
+            } else try self.writeIdent(target);
+            try self.write(" > _k_end_");
+            try self.write(ls);
+            try self.write(") : (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
+                try self.write("_k_idx_");
+                try self.write(ls);
+            } else try self.writeIdent(target);
+            try self.write(" += _k_step_");
+            try self.write(ls);
+            try self.write(") {\n");
+        }
         if (already_in_scope) {
             try self.indent(depth + 2);
             if (self.module_globals.contains(target) and !locals.contains(target)) {

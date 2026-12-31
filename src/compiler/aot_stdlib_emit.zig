@@ -98,6 +98,14 @@ pub fn emitHostIntrinsic(comptime AotError: type, self: anytype, line: usize, n:
         .{ .k = "__kirana_write_text", .z = "net_http_rt.fileWriteText(", .is_try = true },
         .{ .k = "__kirana_file_read_bytes", .z = "net_http_rt.fileReadBytes(", .is_try = true },
         .{ .k = "__kirana_file_write_bytes", .z = "net_http_rt.fileWriteBytes(", .is_try = true },
+        .{ .k = "__kirana_file_open", .z = "file_rt.fileOpen(", .is_try = true },
+        .{ .k = "__kirana_file_read", .z = "file_rt.fileRead(", .is_try = true },
+        .{ .k = "__kirana_file_readline", .z = "file_rt.fileReadline(", .is_try = true },
+        .{ .k = "__kirana_file_write", .z = "file_rt.fileWrite(", .is_try = true },
+        .{ .k = "__kirana_file_flush", .z = "file_rt.fileFlush(", .is_try = true },
+        .{ .k = "__kirana_file_seek", .z = "file_rt.fileSeek(", .is_try = true },
+        .{ .k = "__kirana_file_tell", .z = "file_rt.fileTell(", .is_try = true },
+        .{ .k = "__kirana_file_close", .z = "file_rt.fileClose(" },
         .{ .k = "__kirana_file_exists", .z = "net_http_rt.fileExists(" },
         .{ .k = "__kirana_file_is_file", .z = "net_http_rt.fileIsFile(" },
         .{ .k = "__kirana_file_is_dir", .z = "net_http_rt.fileIsDir(" },
@@ -124,9 +132,13 @@ pub fn emitHostIntrinsic(comptime AotError: type, self: anytype, line: usize, n:
         .{ .k = "__kirana_math_floor", .z = "net_http_rt.mathFloor(" },
         .{ .k = "__kirana_math_ceil", .z = "net_http_rt.mathCeil(" },
         .{ .k = "__kirana_math_round", .z = "net_http_rt.mathRound(" },
+        .{ .k = "__kirana_math_isnan", .z = "net_http_rt.mathIsNan(" },
+        .{ .k = "__kirana_math_isinf", .z = "net_http_rt.mathIsInf(" },
+        .{ .k = "__kirana_math_random", .z = "net_http_rt.mathRandom(" },
         .{ .k = "__kirana_sys_platform", .z = "net_http_rt.sysPlatform(" },
         .{ .k = "__kirana_sys_arch", .z = "net_http_rt.sysArch(" },
         .{ .k = "__kirana_sys_argv", .z = "net_http_rt.sysArgv(" },
+        .{ .k = "__kirana_sys_exit", .z = "net_http_rt.sysExit(" },
     };
     for (table) |e| if (std.mem.eql(u8, n, e.k)) {
         if (e.is_try) try self.write("(try ");
@@ -156,6 +168,8 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
             .{ .k = "platform", .z = "net_http_rt.sysPlatform()" },
             .{ .k = "arch", .z = "net_http_rt.sysArch()" },
             .{ .k = "argv", .z = "net_http_rt.sysArgv()" },
+            .{ .k = "random", .z = "net_http_rt.mathRandom()" },
+            .{ .k = "exit", .z = "net_http_rt.sysExit(0)" },
         };
         for (map0) |m| if (std.mem.eql(u8, name, m.k)) {
             try self.write(m.z);
@@ -196,6 +210,7 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
             .{ .k = "bytes_alloc", .z = "rt.RtBuf.alloc(\"u8\", " },
             .{ .k = "from_string", .z = "rt.RtBuf.fromString(" },
             .{ .k = "to_string", .z = "rt.RtBuf.toString(" },
+            .{ .k = "length", .z = "rt.kiranaLen(" },
             .{ .k = "sum", .z = "rt.RtBuf.sum(" },
             .{ .k = "encode", .z = "rt.jsonEncode(" },
             .{ .k = "decode", .z = "rt.jsonDecode(", .is_try = true },
@@ -224,6 +239,9 @@ pub fn emitStdlibCall(comptime AotError: type, self: anytype, raw_name: []const 
             .{ .k = "floor", .z = "net_http_rt.mathFloor(" },
             .{ .k = "ceil", .z = "net_http_rt.mathCeil(" },
             .{ .k = "round", .z = "net_http_rt.mathRound(" },
+            .{ .k = "is_nan", .z = "net_http_rt.mathIsNan(" },
+            .{ .k = "is_inf", .z = "net_http_rt.mathIsInf(" },
+            .{ .k = "exit", .z = "net_http_rt.sysExit(" },
         };
         for (map1) |m| if (std.mem.eql(u8, name, m.k)) {
             if (m.is_try) try self.write("(try ");
@@ -392,10 +410,45 @@ pub fn emitDecodedZigString(comptime AotError: type, self: anytype, raw: []const
     try self.write("\"");
 }
 
+fn emitZigEscapedKiranaLit(comptime AotError: type, self: anytype, raw: []const u8) AotError!void {
+    try self.write("\"");
+    var i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        const ch = if (raw[i] == '\\' and i + 1 < raw.len) blk: {
+            i += 1;
+            break :blk switch (raw[i]) {
+                'n' => @as(u8, '\n'),
+                'r' => '\r',
+                't' => '\t',
+                '\\' => '\\',
+                '\'' => '\'',
+                '"' => '"',
+                else => raw[i],
+            };
+        } else raw[i];
+        switch (ch) {
+            '\\' => try self.write("\\\\"),
+            '"' => try self.write("\\\""),
+            '\n' => try self.write("\\n"),
+            '\r' => try self.write("\\r"),
+            '\t' => try self.write("\\t"),
+            0 => try self.write("\\x00"),
+            else => try self.write(&.{ch}),
+        }
+    }
+    try self.write("\"");
+}
+
+fn fstringInner(tmpl: []const u8) ?[]const u8 {
+    if (tmpl.len >= 7 and (std.mem.startsWith(u8, tmpl, "f\"\"\"") or std.mem.startsWith(u8, tmpl, "f'''"))) {
+        return tmpl[4 .. tmpl.len - 3];
+    }
+    if (tmpl.len >= 3) return tmpl[2 .. tmpl.len - 1];
+    return null;
+}
+
 pub fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, fmt: anytype, super_base: ?[]const u8, emitExpr: anytype) AotError!void {
-    const tmpl = fmt.template;
-    if (tmpl.len < 3) return self.fail(line, "malformed f-string in AOT mode");
-    const inner = tmpl[2 .. tmpl.len - 1];
+    const inner = fstringInner(fmt.template) orelse return self.fail(line, "malformed f-string in AOT mode");
     try self.write("blk_fmt: {\n");
     var i: usize = 0;
     var arg_idx: usize = 0;
@@ -404,7 +457,7 @@ pub fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, f
         if (inner[i] == '{' and i + 1 < inner.len and inner[i + 1] == '{') {
             if (i > lit_start) {
                 try self.write("kiranaWriteStr(");
-                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..i]);
                 try self.write("); ");
             }
             try self.write("kiranaWriteStr(\"{\"); ");
@@ -413,7 +466,7 @@ pub fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, f
         } else if (inner[i] == '}' and i + 1 < inner.len and inner[i + 1] == '}') {
             if (i > lit_start) {
                 try self.write("kiranaWriteStr(");
-                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..i]);
                 try self.write("); ");
             }
             try self.write("kiranaWriteStr(\"}\"); ");
@@ -422,7 +475,7 @@ pub fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, f
         } else if (inner[i] == '{') {
             if (i > lit_start) {
                 try self.write("kiranaWriteStr(");
-                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..i]);
                 try self.write("); ");
             }
             const close = std.mem.indexOfScalarPos(u8, inner, i + 1, '}') orelse return self.fail(line, "unclosed '{' in f-string");
@@ -437,16 +490,14 @@ pub fn emitPrintFormatted(comptime AotError: type, self: anytype, line: usize, f
     }
     if (lit_start < inner.len) {
         try self.write("kiranaWriteStr(");
-        try emitZigEscapedBytes(AotError, self, inner[lit_start..]);
+        try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..]);
         try self.write("); ");
     }
     try self.write("kiranaWriteStr(\"\\n\"); break :blk_fmt; }");
 }
 
 pub fn emitFormattedStringExpr(comptime AotError: type, self: anytype, line: usize, fmt: anytype, super_base: ?[]const u8, emitExpr: anytype) AotError!void {
-    const tmpl = fmt.template;
-    if (tmpl.len < 3) return self.fail(line, "malformed f-string in AOT mode");
-    const inner = tmpl[2 .. tmpl.len - 1];
+    const inner = fstringInner(fmt.template) orelse return self.fail(line, "malformed f-string in AOT mode");
     try self.write("rt.kiranaFormat(&.{");
     var i: usize = 0;
     var arg_idx: usize = 0;
@@ -458,7 +509,7 @@ pub fn emitFormattedStringExpr(comptime AotError: type, self: anytype, line: usi
                 if (!first) try self.write(", ");
                 first = false;
                 try self.write("rt.RtVal.from(");
-                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..i]);
                 try self.write(")");
             }
             if (!first) try self.write(", ");
@@ -471,7 +522,7 @@ pub fn emitFormattedStringExpr(comptime AotError: type, self: anytype, line: usi
                 if (!first) try self.write(", ");
                 first = false;
                 try self.write("rt.RtVal.from(");
-                try emitZigEscapedBytes(AotError, self, inner[lit_start..i]);
+                try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..i]);
                 try self.write(")");
             }
             const close = std.mem.indexOfScalarPos(u8, inner, i + 1, '}') orelse return self.fail(line, "unclosed '{' in f-string");
@@ -489,7 +540,7 @@ pub fn emitFormattedStringExpr(comptime AotError: type, self: anytype, line: usi
     if (lit_start < inner.len) {
         if (!first) try self.write(", ");
         try self.write("rt.RtVal.from(");
-        try emitZigEscapedBytes(AotError, self, inner[lit_start..]);
+        try emitZigEscapedKiranaLit(AotError, self, inner[lit_start..]);
         try self.write(")");
     }
     try self.write("})");

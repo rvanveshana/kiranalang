@@ -10,6 +10,8 @@ pub const Frame = struct {
     inline_locals: [inline_local_capacity]Value = @splat(Value.nil()),
     heap_locals: []Value = &.{},
     captures: []const Value = &.{},
+    /// Rooted handle to the ManagedClosure backing `captures` (prevents GC UAF).
+    closure_handle: Value = Value.nil(),
     /// Owning receiver class for method frames; null for free functions.
     owner_class: ?usize = null,
     /// Bytecode function index for debug/traceback local name resolution.
@@ -28,6 +30,7 @@ pub const Frame = struct {
         self.heap_locals = &.{};
         self.local_count = 0;
         self.captures = &.{};
+        self.closure_handle = Value.nil();
         self.owner_class = null;
         self.function_index = null;
         self.return_ip = 0;

@@ -7,7 +7,7 @@
 ## Runs an external command to completion and returns its exit code, stdout, and stderr.
 ## @param argv: Command and arguments list (e.g., `["git", "status"]`).
 ## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
-## @returns Result dictionary with `code`, `stdout`, and `stderr`.
+## @returns Result dictionary with `exit_code`, `ok`, `stdout`, and `stderr`.
 ## @example
 ## ```kirana
 ## from kirana.process import run_cmd
@@ -21,7 +21,7 @@ def run_cmd(argv, timeout_ms: int = 5000):
 ## @param argv: Command and arguments list.
 ## @param stdin_text: Text written to child `stdin` before closing.
 ## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
-## @returns Result dictionary with `code`, `stdout`, and `stderr`.
+## @returns Result dictionary with `exit_code`, `ok`, `stdout`, and `stderr`.
 def exec(argv, stdin_text: string, timeout_ms: int = 5000):
     return __kirana_proc_exec(argv, stdin_text, timeout_ms)
 

@@ -235,6 +235,10 @@ try {
         $passed++
     } finally { $dapProc.Dispose() }
 
+    # Verify stdlib regex PikeVM & AOT OOP/closures regression suites
+    Assert-Result (Invoke-Kirana @('test', (Join-Path $workspace 'tests\regex_test.krn'))) 0 '5 passed, 0 failed' 'stdlib regex suite'
+    Assert-Result (Invoke-Kirana @('run', (Join-Path $workspace 'tests\aot_oop_closures_test.krn'))) 0 'AOT_OOP_OK|v1=12|v2=found:ok|v3=no|lbl=aot!|type=SmartCounter' 'AOT OOP & closures suite'
+
     Write-Output "CLI & language test regressions: $passed passed"
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixtureRoot)

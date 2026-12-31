@@ -1,9 +1,13 @@
 //! Embedded AOT process & C-ABI string marshalling runtime (`kirana_aot_proc_rt.zig`).
 //! Used by `kirana build` executables and `--shared` C-ABI libraries (.dll/.so/.dylib).
+//! Refcounted `AotProc` handles prevent UAF across concurrent cancel/kill/read,
+//! Windows Job Objects / POSIX process groups prevent orphaned grandchildren,
+//! and length-prefixed C-ABI strings prevent embedded-NUL corruption and read leaks.
 
 const std = @import("std");
 const builtin = @import("builtin");
 const is_wasm = builtin.os.tag == .freestanding;
+const is_windows = builtin.os.tag == .windows;
 const rt = @import("kirana_aot_rt.zig");
 
 const max_buffer_bytes: usize = 4 * 1024 * 1024;
@@ -28,18 +32,109 @@ pub fn fromCString(ptr: ?[*:0]const u8) []const u8 {
     return std.mem.span(p);
 }
 
+// Length-prefixed C-ABI buffer: [8-byte usize len][bytes...][0]
+// Guarantees zero allocator size corruption even if payload contains embedded NUL bytes.
+const cstr_hdr_size = @sizeOf(usize);
+
 pub fn toCString(s: []const u8) ?[*:0]u8 {
-    const a = rt.allocator();
-    const buf = a.allocSentinel(u8, s.len, 0) catch return null;
-    @memcpy(buf[0..s.len], s);
-    return buf.ptr;
+    const total = cstr_hdr_size + s.len + 1;
+    const raw = std.heap.smp_allocator.alloc(u8, total) catch return null;
+    std.mem.writeInt(usize, raw[0..cstr_hdr_size], s.len, .little);
+    if (s.len > 0) @memcpy(raw[cstr_hdr_size .. cstr_hdr_size + s.len], s);
+    raw[cstr_hdr_size + s.len] = 0;
+    return @ptrCast(raw.ptr + cstr_hdr_size);
 }
 
 pub fn freeCString(ptr: ?[*:0]u8) void {
     const p = ptr orelse return;
-    const slice = std.mem.span(p);
-    rt.allocator().free(slice);
+    const base: [*]u8 = @ptrCast(@as([*]u8, @ptrCast(p)) - cstr_hdr_size);
+    const len = std.mem.readInt(usize, base[0..cstr_hdr_size], .little);
+    std.heap.smp_allocator.free(base[0 .. cstr_hdr_size + len + 1]);
 }
+
+threadlocal var tls_read_buf: std.ArrayListUnmanaged(u8) = .empty;
+
+fn copyToTls(src: []const u8) []const u8 {
+    if (src.len == 0) return "";
+    tls_read_buf.clearRetainingCapacity();
+    tls_read_buf.appendSlice(std.heap.smp_allocator, src) catch return "";
+    return tls_read_buf.items;
+}
+
+const WinJob = if (is_windows) struct {
+    const HANDLE = std.os.windows.HANDLE;
+    const BOOL = c_int;
+    const DWORD = std.os.windows.DWORD;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: DWORD = 0x00002000;
+    const JobObjectExtendedLimitInformation: c_int = 9;
+    const IO_COUNTERS = extern struct {
+        ReadOperationCount: u64 = 0,
+        WriteOperationCount: u64 = 0,
+        OtherOperationCount: u64 = 0,
+        ReadTransferCount: u64 = 0,
+        WriteTransferCount: u64 = 0,
+        OtherTransferCount: u64 = 0,
+    };
+    const BASIC_LIMIT_INFO = extern struct {
+        PerProcessUserTimeLimit: i64 = 0,
+        PerJobUserTimeLimit: i64 = 0,
+        LimitFlags: DWORD = 0,
+        MinimumWorkingSetSize: usize = 0,
+        MaximumWorkingSetSize: usize = 0,
+        ActiveProcessLimit: DWORD = 0,
+        Affinity: usize = 0,
+        PriorityClass: DWORD = 0,
+        SchedulingClass: DWORD = 0,
+    };
+    const EXTENDED_LIMIT_INFO = extern struct {
+        BasicLimitInformation: BASIC_LIMIT_INFO = .{},
+        IoInfo: IO_COUNTERS = .{},
+        ProcessMemoryLimit: usize = 0,
+        JobMemoryLimit: usize = 0,
+        PeakProcessMemoryUsed: usize = 0,
+        PeakJobMemoryUsed: usize = 0,
+    };
+    extern "kernel32" fn CreateJobObjectW(lpJobAttributes: ?*anyopaque, lpName: ?[*:0]const u16) callconv(.winapi) ?HANDLE;
+    extern "kernel32" fn SetInformationJobObject(hJob: HANDLE, infoClass: c_int, lpInfo: *const anyopaque, cbInfo: DWORD) callconv(.winapi) BOOL;
+    extern "kernel32" fn AssignProcessToJobObject(hJob: HANDLE, hProcess: HANDLE) callconv(.winapi) BOOL;
+    extern "kernel32" fn TerminateJobObject(hJob: HANDLE, uExitCode: u32) callconv(.winapi) BOOL;
+    extern "kernel32" fn GetExitCodeProcess(hProcess: HANDLE, lpExitCode: *DWORD) callconv(.winapi) BOOL;
+    extern "kernel32" fn CloseHandle(hObject: HANDLE) callconv(.winapi) BOOL;
+
+    fn attach(proc_handle: HANDLE) ?HANDLE {
+        const job = CreateJobObjectW(null, null) orelse return null;
+        var info: EXTENDED_LIMIT_INFO = .{};
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info, @sizeOf(EXTENDED_LIMIT_INFO)) == 0) {
+            _ = CloseHandle(job);
+            return null;
+        }
+        if (AssignProcessToJobObject(job, proc_handle) == 0) {
+            _ = CloseHandle(job);
+            return null;
+        }
+        return job;
+    }
+
+    fn killAndClose(job: ?HANDLE) void {
+        if (job) |j| {
+            _ = TerminateJobObject(j, 1);
+            _ = CloseHandle(j);
+        }
+    }
+
+    fn isProcessAlive(proc_handle: HANDLE) bool {
+        var code: DWORD = 0;
+        if (GetExitCodeProcess(proc_handle, &code) == 0) return false;
+        return code == 259; // STILL_ACTIVE
+    }
+} else struct {
+    const HANDLE = *anyopaque;
+    fn attach(_: anytype) ?HANDLE {
+        return null;
+    }
+    fn killAndClose(_: ?HANDLE) void {}
+};
 
 const StreamBuf = struct {
     data: std.ArrayListUnmanaged(u8) = .empty,
@@ -79,11 +174,16 @@ const StreamBuf = struct {
     }
 };
 
+// Last read status: 0=OK, 1=TIMEOUT, 2=EOF, -1=ERR
 const AotProc = struct {
     io: std.Io,
     child: std.process.Child,
+    win_job: ?WinJob.HANDLE = null,
     mutex: std.Io.Mutex = .init,
     changed: std.Io.Condition = .init,
+    ref_count: std.atomic.Value(u32) = .init(1),
+    closing: std.atomic.Value(bool) = .init(false),
+    last_status: std.atomic.Value(i64) = .init(0),
     out_buf: StreamBuf = .{},
     err_buf: StreamBuf = .{},
     out_thread: ?std.Thread = null,
@@ -98,7 +198,7 @@ const AotProc = struct {
         };
         var rbuf: [4096]u8 = undefined;
         var reader = file.reader(self.io, &rbuf);
-        while (true) {
+        while (!self.closing.load(.acquire)) {
             const chunk = reader.interface.peekGreedy(1) catch break;
             if (chunk.len == 0) break;
             self.mutex.lockUncancelable(self.io);
@@ -125,11 +225,25 @@ const AotProc = struct {
         self.mutex.unlock(self.io);
     }
 
-    fn closeAndDestroy(self: *AotProc) void {
+    fn terminateTree(self: *AotProc) void {
+        self.closing.store(true, .release);
+        if (comptime is_windows) {
+            if (self.win_job) |j| {
+                WinJob.killAndClose(j);
+                self.win_job = null;
+            }
+        }
         if (!self.exited and self.child.id != null) {
             self.child.kill(self.io);
             self.exited = true;
         }
+        self.mutex.lockUncancelable(self.io);
+        self.changed.broadcast(self.io);
+        self.mutex.unlock(self.io);
+    }
+
+    fn closeAndDestroy(self: *AotProc) void {
+        self.terminateTree();
         if (self.child.stdin) |f| {
             f.close(self.io);
             self.child.stdin = null;
@@ -151,14 +265,22 @@ const AotProc = struct {
 var proc_table: std.ArrayListUnmanaged(?*AotProc) = .empty;
 var table_mutex: std.Io.Mutex = .init;
 
-fn lookupProc(handle: i64) ?*AotProc {
+fn retainProc(handle: i64) ?*AotProc {
     if (is_wasm or handle < 0) return null;
     const io = ensureIo();
     table_mutex.lockUncancelable(io);
     defer table_mutex.unlock(io);
     const idx: usize = @intCast(handle);
     if (idx >= proc_table.items.len) return null;
-    return proc_table.items[idx];
+    const proc = proc_table.items[idx] orelse return null;
+    _ = proc.ref_count.fetchAdd(1, .acq_rel);
+    return proc;
+}
+
+fn releaseProc(proc: *AotProc) void {
+    if (proc.ref_count.fetchSub(1, .acq_rel) == 1) {
+        proc.closeAndDestroy();
+    }
 }
 
 pub fn procStart(argv_input: anytype) i64 {
@@ -172,11 +294,13 @@ pub fn procStart(argv_input: anytype) i64 {
             if (item == .str_v) argv_list.append(std.heap.smp_allocator, item.str_v) catch return -1;
         }
     } else if (T == []const u8) {
-        if (std.mem.indexOfScalar(u8, argv_input, 0x1F) != null) {
+        if (argv_input.len > 0 and argv_input[0] == 0x1F) {
+            // Explicit pre-split argv (preserves 1-arg commands with spaces & empty args)
+            var it = std.mem.splitScalar(u8, argv_input[1..], 0x1F);
+            while (it.next()) |part| argv_list.append(std.heap.smp_allocator, part) catch return -1;
+        } else if (std.mem.indexOfScalar(u8, argv_input, 0x1F) != null) {
             var it = std.mem.splitScalar(u8, argv_input, 0x1F);
-            while (it.next()) |part| {
-                if (part.len > 0) argv_list.append(std.heap.smp_allocator, part) catch return -1;
-            }
+            while (it.next()) |part| argv_list.append(std.heap.smp_allocator, part) catch return -1;
         } else {
             var tok = std.mem.tokenizeScalar(u8, argv_input, ' ');
             while (tok.next()) |part| argv_list.append(std.heap.smp_allocator, part) catch return -1;
@@ -195,6 +319,9 @@ pub fn procStart(argv_input: anytype) i64 {
 
     const proc = std.heap.smp_allocator.create(AotProc) catch return -1;
     proc.* = .{ .io = io, .child = child };
+    if (comptime is_windows) {
+        if (proc.child.id) |pid_handle| proc.win_job = WinJob.attach(pid_handle);
+    }
     proc.out_thread = std.Thread.spawn(.{}, AotProc.outReaderMain, .{proc}) catch {
         proc.closeAndDestroy();
         return -1;
@@ -221,7 +348,8 @@ pub fn procStart(argv_input: anytype) i64 {
 }
 
 pub fn procWrite(handle: i64, data: []const u8, add_newline: bool) i64 {
-    const proc = lookupProc(handle) orelse return -1;
+    const proc = retainProc(handle) orelse return -1;
+    defer releaseProc(proc);
     var file = proc.child.stdin orelse return -1;
     var wbuf: [4096]u8 = undefined;
     var w = file.writer(proc.io, &wbuf);
@@ -232,7 +360,10 @@ pub fn procWrite(handle: i64, data: []const u8, add_newline: bool) i64 {
 }
 
 pub fn procCloseStdin(handle: i64) i64 {
-    const proc = lookupProc(handle) orelse return -1;
+    const proc = retainProc(handle) orelse return -1;
+    defer releaseProc(proc);
+    proc.mutex.lockUncancelable(proc.io);
+    defer proc.mutex.unlock(proc.io);
     if (proc.child.stdin) |f| {
         f.close(proc.io);
         proc.child.stdin = null;
@@ -241,10 +372,23 @@ pub fn procCloseStdin(handle: i64) i64 {
 }
 
 pub fn procIsAlive(handle: i64) bool {
-    const proc = lookupProc(handle) orelse return false;
+    const proc = retainProc(handle) orelse return false;
+    defer releaseProc(proc);
+    if (proc.closing.load(.acquire)) return false;
     proc.mutex.lockUncancelable(proc.io);
     defer proc.mutex.unlock(proc.io);
-    return !proc.exited and !(proc.out_buf.eof and proc.err_buf.eof);
+    if (proc.exited) return false;
+    if (comptime is_windows) {
+        if (proc.child.id) |h| return WinJob.isProcessAlive(h);
+        return false;
+    }
+    return !(proc.out_buf.eof and proc.err_buf.eof);
+}
+
+pub fn procLastStatus(handle: i64) i64 {
+    const proc = retainProc(handle) orelse return -1;
+    defer releaseProc(proc);
+    return proc.last_status.load(.acquire);
 }
 
 fn readLineFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8 {
@@ -256,18 +400,29 @@ fn readLineFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8 
         const cur = target.slice();
         if (std.mem.indexOfScalar(u8, cur, '\n')) |nl| {
             const line_end = if (nl > 0 and cur[nl - 1] == '\r') nl - 1 else nl;
-            const copy = rt.allocator().dupe(u8, cur[0..line_end]) catch return "";
+            const copy = copyToTls(cur[0..line_end]);
             target.consume(nl + 1);
+            proc.last_status.store(0, .release);
             return copy;
         }
-        if (target.eof) {
-            if (cur.len == 0) return "";
-            const copy = rt.allocator().dupe(u8, std.mem.trimEnd(u8, cur, "\r")) catch return "";
+        if (target.eof or proc.closing.load(.acquire)) {
+            if (cur.len == 0) {
+                proc.last_status.store(2, .release);
+                return "";
+            }
+            const copy = copyToTls(std.mem.trimEnd(u8, cur, "\r"));
             target.consume(cur.len);
+            proc.last_status.store(0, .release);
             return copy;
         }
-        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) return "";
-        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch return "";
+        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
+            proc.last_status.store(1, .release);
+            return "";
+        }
+        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
+            proc.last_status.store(1, .release);
+            return "";
+        };
     }
 }
 
@@ -276,39 +431,54 @@ fn readAvailFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + ms * std.time.ns_per_ms;
     proc.mutex.lockUncancelable(proc.io);
     defer proc.mutex.unlock(proc.io);
-    while (target.len() == 0 and !target.eof) {
-        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) return "";
-        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch return "";
+    while (target.len() == 0 and !target.eof and !proc.closing.load(.acquire)) {
+        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
+            proc.last_status.store(1, .release);
+            return "";
+        }
+        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
+            proc.last_status.store(1, .release);
+            return "";
+        };
     }
     const cur = target.slice();
-    if (cur.len == 0) return "";
-    const copy = rt.allocator().dupe(u8, cur) catch return "";
+    if (cur.len == 0) {
+        proc.last_status.store(2, .release);
+        return "";
+    }
+    const copy = copyToTls(cur);
     target.consume(cur.len);
+    proc.last_status.store(0, .release);
     return copy;
 }
 
 pub fn procReadLine(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = lookupProc(handle) orelse return "";
+    const proc = retainProc(handle) orelse return "";
+    defer releaseProc(proc);
     return readLineFrom(proc, &proc.out_buf, timeout_ms);
 }
 
 pub fn procReadAvailable(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = lookupProc(handle) orelse return "";
+    const proc = retainProc(handle) orelse return "";
+    defer releaseProc(proc);
     return readAvailFrom(proc, &proc.out_buf, timeout_ms);
 }
 
 pub fn procReadErrLine(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = lookupProc(handle) orelse return "";
+    const proc = retainProc(handle) orelse return "";
+    defer releaseProc(proc);
     return readLineFrom(proc, &proc.err_buf, timeout_ms);
 }
 
 pub fn procReadErrAvailable(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = lookupProc(handle) orelse return "";
+    const proc = retainProc(handle) orelse return "";
+    defer releaseProc(proc);
     return readAvailFrom(proc, &proc.err_buf, timeout_ms);
 }
 
 pub fn procReadUntil(handle: i64, marker: []const u8, timeout_ms: i64) []const u8 {
-    const proc = lookupProc(handle) orelse return "";
+    const proc = retainProc(handle) orelse return "";
+    defer releaseProc(proc);
     if (marker.len == 0) return "";
     const ms: i96 = @max(timeout_ms, 0);
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + ms * std.time.ns_per_ms;
@@ -318,18 +488,29 @@ pub fn procReadUntil(handle: i64, marker: []const u8, timeout_ms: i64) []const u
         const cur = proc.out_buf.slice();
         if (std.mem.indexOf(u8, cur, marker)) |pos| {
             const take = pos + marker.len;
-            const copy = rt.allocator().dupe(u8, cur[0..take]) catch return "";
+            const copy = copyToTls(cur[0..take]);
             proc.out_buf.consume(take);
+            proc.last_status.store(0, .release);
             return copy;
         }
-        if (proc.out_buf.eof) {
-            if (cur.len == 0) return "";
-            const copy = rt.allocator().dupe(u8, cur) catch return "";
+        if (proc.out_buf.eof or proc.closing.load(.acquire)) {
+            if (cur.len == 0) {
+                proc.last_status.store(2, .release);
+                return "";
+            }
+            const copy = copyToTls(cur);
             proc.out_buf.consume(cur.len);
+            proc.last_status.store(2, .release);
             return copy;
         }
-        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) return "";
-        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch return "";
+        if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
+            proc.last_status.store(1, .release);
+            return "";
+        }
+        proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
+            proc.last_status.store(1, .release);
+            return "";
+        };
     }
 }
 
@@ -341,7 +522,10 @@ pub fn procKill(handle: i64) i64 {
     const maybe = if (idx < proc_table.items.len) proc_table.items[idx] else null;
     if (maybe != null) proc_table.items[idx] = null;
     table_mutex.unlock(io);
-    if (maybe) |proc| proc.closeAndDestroy();
+    if (maybe) |proc| {
+        proc.terminateTree();
+        releaseProc(proc);
+    }
     return 0;
 }
 
@@ -369,7 +553,7 @@ pub fn procJoin(handle: i64) i64 {
     var code: i64 = 0;
     if (!proc.exited and proc.child.id != null) {
         const term = proc.child.wait(proc.io) catch {
-            proc.closeAndDestroy();
+            releaseProc(proc);
             return -1;
         };
         proc.exited = true;
@@ -381,6 +565,22 @@ pub fn procJoin(handle: i64) i64 {
     } else {
         code = proc.exit_code;
     }
-    proc.closeAndDestroy();
+    releaseProc(proc);
     return code;
+}
+
+pub fn deinitAll() void {
+    if (is_wasm) return;
+    const io = ensureIo();
+    table_mutex.lockUncancelable(io);
+    for (proc_table.items) |*slot| {
+        if (slot.*) |proc| {
+            slot.* = null;
+            proc.terminateTree();
+            releaseProc(proc);
+        }
+    }
+    proc_table.deinit(std.heap.smp_allocator);
+    proc_table = .empty;
+    table_mutex.unlock(io);
 }

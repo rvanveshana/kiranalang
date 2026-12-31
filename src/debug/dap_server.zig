@@ -400,7 +400,7 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, environ: std.process.Enviro
             if (session.chunk) |*chunk| {
                 const src_path = if (args) |a| (if (a.get("source")) |s| (if (s == .object) (if (s.object.get("path")) |p| (if (p == .string) p.string else "") else "") else "") else "") else "";
                 const src_id = session.findSourceId(src_path);
-                session.debugger.clearBreakpoints();
+                session.debugger.clearBreakpointsInFile(src_id);
                 if (args) |a| {
                     if (a.get("breakpoints")) |bps| {
                         if (bps == .array) {

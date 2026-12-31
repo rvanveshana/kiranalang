@@ -5,10 +5,11 @@
 ## `before_each`, `after_each`), skipping, parameterized `subtest`, per-test logs, millisecond
 ## timing, and `TestRunner` aggregation with structured JSON-compatible reports.
 
-from kirana.time import now_ms
-
 def _fail_with(msg: str):
     raise "AssertionError: " + msg
+
+def _make_subtest_fn(fn_case, val):
+    return lambda: fn_case(val)
 
 ## Unconditionally raises an `AssertionError` with message `msg`.
 ## @param msg: Failure description (default `"explicit failure"`).
@@ -245,8 +246,7 @@ class TestSuite:
         if not self._before_all_ran:
             self._before_all_ran = true
             if self._before_all_hook != none:
-                fn = self._before_all_hook
-                fn()
+                self._before_all_hook()
 
     ## Records a skipped test case without executing it.
     ## @param label: Test case name.
@@ -284,7 +284,7 @@ class TestSuite:
     def test(label: str, fn_case):
         self._ensure_before_all()
         self._active_logs = []
-        t0 = now_ms()
+        t0 = __kirana_monotonic()
         status = "passed"
         err_txt = ""
         try:
@@ -302,9 +302,12 @@ class TestSuite:
                 self.errored = self.errored + 1
         finally:
             if self.after_hook != none:
-                after = self.after_hook
-                after()
-        dt = now_ms() - t0
+                try:
+                    after = self.after_hook
+                    after()
+                except after_err:
+                    self._active_logs.append("after_each error: " + str(after_err))
+        dt = __kirana_monotonic() - t0
         if dt < 0:
             dt = 0
         self.duration_ms = self.duration_ms + dt
@@ -319,6 +322,8 @@ class TestSuite:
         if not self.quiet:
             tag = "PASS" if status == "passed" else ("FAIL" if status == "failed" else "ERR ")
             print("  " + tag + " " + self.name + " :: " + label + " (" + str(dt) + "ms)")
+            if status != "passed" and err_txt != "":
+                print("       -> " + err_txt)
         return self
 
     ## Runs parameterized test cases by invoking `fn_case(val)` for each element in `params`.
@@ -331,7 +336,7 @@ class TestSuite:
         while i < params.length():
             val = params[i]
             case_lbl = label + "[" + str(i) + "=" + str(val) + "]"
-            self.test(case_lbl, lambda: fn_case(val))
+            self.test(case_lbl, _make_subtest_fn(fn_case, val))
             i = i + 1
         return self
 
@@ -343,28 +348,24 @@ class TestSuite:
                 fn()
 
     ## Finalizes `after_all` teardown and builds a structured summary dictionary for this suite.
-    ## @returns Suite report dictionary (`name`, `description`, `total`, `passed`, `failed`, `errored`, `skipped`, `duration_ms`, `cases`).
+    ## @returns Suite report dict (`name`, `total`, `passed`, `failed`, `errored`, `skipped`, `duration_ms`, `cases`).
     def report() -> dict:
         self._run_after_all()
         total = self.passed + self.failed + self.errored + self.skipped
         return {
-            "name": self.name,
-            "description": self.description,
-            "total": total,
-            "passed": self.passed,
-            "failed": self.failed,
-            "errored": self.errored,
-            "skipped": self.skipped,
-            "duration_ms": self.duration_ms,
-            "cases": self.cases
+            "name": self.name, "description": self.description, "total": total,
+            "passed": self.passed, "failed": self.failed, "errored": self.errored,
+            "skipped": self.skipped, "duration_ms": self.duration_ms, "cases": self.cases
         }
 
-    ## Finalizes the suite, prints a summary (unless `self.quiet`), and raises `AssertionError` if any test failed or errored.
+    ## Finalizes the suite, prints a summary (unless `self.quiet`), and raises if any test failed.
     ## @returns Number of passed test cases (`int`).
     def finish() -> int:
         rep = self.report()
         if not self.quiet:
-            print("Suite [" + self.name + "]: " + str(rep["passed"]) + " passed, " + str(rep["failed"]) + " failed, " + str(rep["errored"]) + " errored, " + str(rep["skipped"]) + " skipped (" + str(rep["duration_ms"]) + "ms)")
+            counts = str(rep["passed"]) + " passed, " + str(rep["failed"]) + " failed, "
+            counts = counts + str(rep["errored"]) + " errored, " + str(rep["skipped"]) + " skipped"
+            print("Suite [" + self.name + "]: " + counts + " (" + str(rep["duration_ms"]) + "ms)")
         if rep["failed"] > 0 or rep["errored"] > 0:
             _fail_with("Suite '" + self.name + "' had failures")
         return rep["passed"]
@@ -400,7 +401,7 @@ class TestRunner:
     ## @param raise_on_fail: If `true` (default), raises `AssertionError` when total failed or errored > 0.
     ## @returns Aggregated test report dictionary (`schema_version`, `metadata`, `summary`, `suites`).
     def run(raise_on_fail: bool = true) -> dict:
-        started_ms = now_ms()
+        started_ms = __kirana_wall_time()
         suite_reports = []
         tot_p = 0
         tot_f = 0
@@ -415,7 +416,7 @@ class TestRunner:
             tot_e = tot_e + rep["errored"]
             tot_s = tot_s + rep["skipped"]
             tot_ms = tot_ms + rep["duration_ms"]
-        finished_ms = now_ms()
+        finished_ms = __kirana_wall_time()
         total = tot_p + tot_f + tot_e + tot_s
         pass_pct = (float(tot_p) * 100.0 / float(total)) if total > 0 else 100.0
         report = {

@@ -146,8 +146,7 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
             return Value.nil();
         },
         .assert_equal => {
-            const equal = if (args[0].handleKind() == .string and args[1].handleKind() == .string) std.mem.eql(u8, try text(vm, args[0]), try text(vm, args[1])) else Value.eql(args[0], args[1]);
-            if (!equal) return error.AssertionFailed;
+            if (!@import("operators.zig").valuesEqual(vm, args[0], args[1], 0)) return error.AssertionFailed;
             return Value.nil();
         },
         .env_get => {

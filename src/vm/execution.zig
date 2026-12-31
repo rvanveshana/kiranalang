@@ -33,47 +33,48 @@ pub fn execute(self: anytype, chunk: *const bytecode.Chunk) RuntimeError!Value {
     errdefer if (!is_freestanding) @import("tasks.zig").cancelScope(self);
     const result = try executeInternal(self, chunk, null, 0, null, true);
     if (!is_freestanding) try @import("tasks.zig").joinScope(self);
-    try object_storage.refreshRoots(self);
-    self.collector.collect() catch return error.OutOfMemory;
-    try object_storage.sweepDeadSlots(self);
-    return switch (result) {
+    const ret = switch (result) {
         .completed => |value| value,
         .suspended => unreachable,
     };
+    // Keep the returned value rooted on the stack during final GC sweep.
+    try state_helpers.push(self, ret);
+    defer self.stack_top -|= 1;
+    try object_storage.refreshRoots(self);
+    self.collector.collect() catch return error.OutOfMemory;
+    try object_storage.sweepDeadSlots(self);
+    return ret;
 }
 
 pub fn executeResumable(self: anytype, chunk: *const bytecode.Chunk, machine: *async_state.Machine, next_ip: *usize, reset: bool) RuntimeError!ResumableResult {
     return executeInternal(self, chunk, machine, next_ip.*, next_ip, reset);
 }
-
 pub fn invokeMethodZeroArg(self: anytype, chunk: *const bytecode.Chunk, fn_idx: usize, declaring_class: usize, receiver: Value) RuntimeError!Value {
-    const saved_frames = self.frames;
     const saved_frame_top = self.frame_top;
     const saved_stack_top = self.stack_top;
     const saved_trace_count = self.trace_count;
     const saved_handlers_len = self.handlers.items.len;
-    if (saved_frame_top + 2 >= saved_frames.len) return error.CallStackOverflow;
-    self.frames = saved_frames[saved_frame_top + 1 ..];
-    self.frame_top = 0;
+    try state_helpers.ensureCallCapacity(self);
+    const stop_frame = saved_frame_top + 1;
+    self.frame_top = stop_frame;
     defer {
-        self.frames[0].deinit(self.allocator);
-        self.frames = saved_frames;
+        state_helpers.unwindFrames(self, saved_frame_top);
         self.frame_top = saved_frame_top;
         self.stack_top = saved_stack_top;
         self.trace_count = saved_trace_count;
         self.handlers.shrinkRetainingCapacity(saved_handlers_len);
     }
-    self.frames[0] = .{ .return_ip = 0, .base = saved_stack_top, .owner_class = declaring_class, .function_index = fn_idx };
-    try self.frames[0].ensureLocals(self.allocator, 1);
-    self.frames[0].localsSlice()[0] = receiver;
-    const res = try executeInternal(self, chunk, null, chunk.functions.items[fn_idx].entry, null, false);
-    return switch (res) {
-        .completed => |val| val,
-        .suspended => error.InvalidInstruction,
-    };
+    self.frames[stop_frame] = .{ .return_ip = 0, .base = saved_stack_top, .owner_class = declaring_class, .function_index = fn_idx };
+    try self.frames[stop_frame].ensureLocals(self.allocator, 1);
+    self.frames[stop_frame].localsSlice()[0] = receiver;
+    const res = try executeInternalBounded(self, chunk, null, chunk.functions.items[fn_idx].entry, null, false, stop_frame);
+    return if (res == .completed) res.completed else error.InvalidInstruction;
+}
+pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, reset: bool) RuntimeError!ResumableResult {
+    return executeInternalBounded(self, chunk, machine, ip_start, next_ip, reset, 0);
 }
 
-pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, reset: bool) RuntimeError!ResumableResult {
+fn executeInternalBounded(self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, reset: bool, stop_frame: usize) RuntimeError!ResumableResult {
     const prev_chunk = self.active_chunk;
     self.active_chunk = chunk;
     defer self.active_chunk = prev_chunk;
@@ -103,8 +104,8 @@ pub fn executeInternal(self: anytype, chunk: *const bytecode.Chunk, machine: ?*a
         self.fault_ip = 0;
     }
     const has_hooks = self.cooperative or self.debugger != null or self.metrics.enabled;
-    if (!has_hooks) return executeLoop(true, self, chunk, machine, ip_start, next_ip);
-    return executeLoop(false, self, chunk, machine, ip_start, next_ip);
+    if (!has_hooks) return executeLoop(true, self, chunk, machine, ip_start, next_ip, stop_frame);
+    return executeLoop(false, self, chunk, machine, ip_start, next_ip, stop_frame);
 }
 
 inline fn tickSafepoint(self: anytype, ticks: *u16) RuntimeError!void {
@@ -114,7 +115,7 @@ inline fn tickSafepoint(self: anytype, ticks: *u16) RuntimeError!void {
     } else ticks.* -= 1;
 }
 
-fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize) RuntimeError!ResumableResult {
+fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk, machine: ?*async_state.Machine, ip_start: usize, next_ip: ?*usize, stop_frame: usize) RuntimeError!ResumableResult {
     var ip: usize = ip_start;
     const code = chunk.code.items;
     const code_len = code.len;
@@ -333,7 +334,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                 .jump_if_false, .jump_if_true => |j_op| {
                     const opnd = code[ip].operand;
                     if (self.stack_top > 0 and opnd >= 0 and opnd < @as(i64, @intCast(code_len))) {
-                        const cond = self.stack[self.stack_top - 1].truthy();
+                        const cond = @import("conversions.zig").isTruthy(self, self.stack[self.stack_top - 1]);
                         self.stack_top -= 1;
                         const take = if (j_op == .jump_if_true) cond else !cond;
                         const target: usize = @intCast(opnd);
@@ -356,7 +357,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                         try control_flow.jumpIfFalse(RuntimeError, self, opnd, &ip, code_len);
                     } else {
                         if (self.stack_top == 0) return error.StackUnderflow;
-                        const cond = self.stack[self.stack_top - 1].truthy();
+                        const cond = @import("conversions.zig").isTruthy(self, self.stack[self.stack_top - 1]);
                         self.stack_top -= 1;
                         if (cond) try control_flow.jump(RuntimeError, opnd, &ip, code_len);
                     }
@@ -478,14 +479,58 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                     if (locals[info.target_slot].handleKind() != .cell) {
                         const col = locals[info.collection_slot];
                         const idx_v = locals[info.index_slot];
-                        if (idx_v.isInt()) {
+                        if (idx_v.isInt() and idx_v.asInt() >= 0) {
                             const idx_i = idx_v.asInt();
                             if (info.mode == .auto) {
                                 if (value_runtime.arraySlot(col)) |slot| {
-                                    const arr = self.arrays[slot];
-                                    const pos: usize = @intCast(idx_i);
-                                    if (pos < arr.len) {
-                                        locals[info.target_slot] = arr.items[pos];
+                                    if (slot < self.array_count) {
+                                        const arr = self.arrays[slot];
+                                        const pos: usize = @intCast(idx_i);
+                                        if (pos < arr.len) {
+                                            locals[info.target_slot] = arr.items[pos];
+                                            locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
+                                            if (fast) {
+                                                try tickSafepoint(self, &safepoint_ticks);
+                                                ip = info.body_ip;
+                                                continue :sw code[ip].op;
+                                            }
+                                            ip = @as(usize, info.body_ip) - 1;
+                                            break :blk {};
+                                        }
+                                        if (fast) {
+                                            ip += 1;
+                                            if (ip < code_len) continue :sw code[ip].op;
+                                        }
+                                        break :blk {};
+                                    }
+                                } else if (col.handleKind() == .string) {
+                                    const s_slot = col.handleIndex().?;
+                                    if (s_slot < self.strings.items.len) {
+                                        const bytes = self.strings.items[s_slot].bytes;
+                                        const pos: usize = @intCast(idx_i);
+                                        if (pos < bytes.len and bytes[pos] < 0x80) {
+                                            locals[info.target_slot] = Value.fromInt(bytes[pos]);
+                                            locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
+                                            if (fast) {
+                                                try tickSafepoint(self, &safepoint_ticks);
+                                                ip = info.body_ip;
+                                                continue :sw code[ip].op;
+                                            }
+                                            ip = @as(usize, info.body_ip) - 1;
+                                            break :blk {};
+                                        }
+                                    }
+                                }
+                            }
+                            if (col.handleKind() == .dictionary) {
+                                const d_slot = col.handleIndex().?;
+                                if (d_slot < self.dict_count) {
+                                    const d = self.dicts[d_slot];
+                                    var pos: usize = @intCast(idx_i);
+                                    const occ = d.occupied;
+                                    while (pos < occ.len and !occ[pos]) : (pos += 1) {}
+                                    if (pos < occ.len) {
+                                        locals[info.target_slot] = if (info.mode == .dict_values) d.values[pos] else d.keys[pos];
                                         locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
                                         if (fast) {
                                             try tickSafepoint(self, &safepoint_ticks);
@@ -500,43 +545,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                                         if (ip < code_len) continue :sw code[ip].op;
                                     }
                                     break :blk {};
-                                } else if (col.handleKind() == .string) {
-                                    const bytes = self.strings.items[col.handleIndex().?].bytes;
-                                    const pos: usize = @intCast(idx_i);
-                                    if (pos < bytes.len and bytes[pos] < 0x80) {
-                                        locals[info.target_slot] = Value.fromInt(bytes[pos]);
-                                        locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
-                                        if (fast) {
-                                            try tickSafepoint(self, &safepoint_ticks);
-                                            ip = info.body_ip;
-                                            continue :sw code[ip].op;
-                                        }
-                                        ip = @as(usize, info.body_ip) - 1;
-                                        break :blk {};
-                                    }
                                 }
-                            }
-                            if (col.handleKind() == .dictionary) {
-                                const d = self.dicts[col.handleIndex().?];
-                                var pos: usize = @intCast(idx_i);
-                                const occ = d.occupied;
-                                while (pos < occ.len and !occ[pos]) : (pos += 1) {}
-                                if (pos < occ.len) {
-                                    locals[info.target_slot] = if (info.mode == .dict_values) d.values[pos] else d.keys[pos];
-                                    locals[info.index_slot] = Value.fromInt(@intCast(pos + 1));
-                                    if (fast) {
-                                        try tickSafepoint(self, &safepoint_ticks);
-                                        ip = info.body_ip;
-                                        continue :sw code[ip].op;
-                                    }
-                                    ip = @as(usize, info.body_ip) - 1;
-                                    break :blk {};
-                                }
-                                if (fast) {
-                                    ip += 1;
-                                    if (ip < code_len) continue :sw code[ip].op;
-                                }
-                                break :blk {};
                             }
                         }
                     }
@@ -737,13 +746,14 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                     try range_operations.tailCallSlow(RuntimeError, self, chunk, opnd, &ip);
                 },
                 .return_value => {
-                    if (fast and self.frame_top > 0 and self.stack_top > 0 and (self.handlers.items.len == 0 or self.handlers.items[self.handlers.items.len - 1].frame_top < self.frame_top)) {
+                    if (fast and self.frame_top > stop_frame and self.stack_top > 0 and (self.handlers.items.len == 0 or self.handlers.items[self.handlers.items.len - 1].frame_top < self.frame_top)) {
                         const frame = &self.frames[self.frame_top];
                         if (frame.heap_locals.len == 0) {
                             const ret_val = self.stack[self.stack_top - 1];
                             const old_base = frame.base;
                             const return_ip = frame.return_ip;
                             frame.local_count = 0;
+                            frame.closure_handle = Value.nil();
                             self.frame_top -= 1;
                             self.stack_top = old_base + 1;
                             self.stack[old_base] = ret_val;
@@ -752,7 +762,7 @@ fn executeLoop(comptime fast: bool, self: anytype, chunk: *const bytecode.Chunk,
                             break :blk {};
                         }
                     }
-                    if (try control_flow.returnValue(RuntimeError, self, &ip)) |value| {
+                    if (try control_flow.returnValue(RuntimeError, self, &ip, stop_frame)) |value| {
                         if (machine) |state| state.complete(value) catch |err| return machineError(err);
                         return .{ .completed = value };
                     }

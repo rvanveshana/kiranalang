@@ -91,7 +91,8 @@ kill(p)
 
 ## Limits & Platform Support
 
-- `argv` must be a non-empty list/tuple of strings (1..256 entries, no NUL bytes), or a command string in AOT mode.
+- `argv` must be a non-empty list/tuple of strings (1..256 entries, no NUL bytes), or a command string (including `\x1f`-delimited exact argv vectors in AOT `--shared` callers).
 - Buffered `stdout` and `stderr` are each capped at **4 MiB** per child process.
+- On Windows, spawned child processes are attached to a `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object so child trees are cleaned up automatically if the parent terminates unexpectedly.
 - Blocking calls (`run_cmd`, `exec`, `read_line`, `read_available`, `read_until`, `read_err_line`, `read_err_available`, `join`) automatically offload to worker threads inside `async` tasks.
 - Supported in native CLI (`kirana run`, `kirana serve`) and native AOT (`kirana build` / `kirana build --shared`). Unavailable in the browser WASM playground (`IoError`).

@@ -32,13 +32,19 @@ pub fn index(comptime Error: type, self: anytype) Error!void {
     self.stack_top -= 2;
     if (handle.handleKind() == .string) {
         const slot = handle.handleIndex().?;
-        const position = try value_runtime.requireInteger(key);
-        if (slot >= self.strings.items.len or position < 0) {
-            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{position});
+        const raw_pos = try value_runtime.requireInteger(key);
+        if (slot >= self.strings.items.len) {
+            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{raw_pos});
             return error.InvalidIndex;
         }
-        const codepoint = string_runtime.at(self.strings.items[slot].bytes, @intCast(position)) orelse {
-            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{position});
+        const text = self.strings.items[slot].bytes;
+        const pos: i64 = if (raw_pos < 0) @as(i64, @intCast(string_runtime.length(text))) + raw_pos else raw_pos;
+        if (pos < 0) {
+            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{raw_pos});
+            return error.InvalidIndex;
+        }
+        const codepoint = string_runtime.at(text, @intCast(pos)) orelse {
+            self.setErrorDetailFmt("IndexError: string index {d} out of range", .{raw_pos});
             return error.InvalidIndex;
         };
         try state_helpers.push(self, try value_runtime.integer(codepoint));

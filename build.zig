@@ -27,18 +27,26 @@ fn normalizeSemver(allocator: std.mem.Allocator, raw: []const u8) []const u8 {
     return allocator.dupe(u8, no_v) catch no_v;
 }
 
+const fallback_version = "0.6.0-dev";
+
 fn resolveVersion(b: *std.Build) []const u8 {
-    if (b.option([]const u8, "version", "KiranaLang release version (e.g. v0.5.0 or 0.5.0)")) |opt| {
+    if (b.option([]const u8, "version", "KiranaLang release version (e.g. v0.6.0 or 0.6.0)")) |opt| {
         return normalizeSemver(b.allocator, opt);
     }
     var code: u8 = 0;
-    const git_out = b.runAllowFail(&.{ "git", "describe", "--tags", "--match", "v*" }, &code, .ignore) catch return "0.0.0-dev";
+    const git_out = b.runAllowFail(&.{ "git", "describe", "--tags", "--long", "--match", "v*" }, &code, .ignore) catch return fallback_version;
     const trimmed = std.mem.trim(u8, git_out, " \t\r\n");
-    if (trimmed.len == 0) return "0.0.0-dev";
-    // On an exact tag (no `-N-gHASH` suffix), return normalized 3-digit semver; otherwise `<tag>-dev`
-    if (std.mem.indexOfScalar(u8, trimmed, '-')) |dash| {
-        const base = normalizeSemver(b.allocator, trimmed[0..dash]);
-        return std.fmt.allocPrint(b.allocator, "{s}-dev", .{base}) catch base;
+    if (trimmed.len == 0) return fallback_version;
+    // Format: <tag>-<N>-g<hash>
+    if (std.mem.lastIndexOf(u8, trimmed, "-g")) |g_idx| {
+        const before_g = trimmed[0..g_idx];
+        if (std.mem.lastIndexOfScalar(u8, before_g, '-')) |n_idx| {
+            const tag = before_g[0..n_idx];
+            const commits_str = before_g[n_idx + 1 ..];
+            const base = normalizeSemver(b.allocator, tag);
+            if (std.mem.eql(u8, commits_str, "0")) return base;
+            return std.fmt.allocPrint(b.allocator, "{s}-dev", .{base}) catch base;
+        }
     }
     return normalizeSemver(b.allocator, trimmed);
 }

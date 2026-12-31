@@ -118,6 +118,7 @@ pub const Compiler = struct {
             const function = module.statements.items[statement_index].kind.function;
             if (function.params_count > 64) return error.InvalidFunction;
             var defaults: [64]?i64 = @splat(null);
+            var has_default: [64]bool = @splat(false);
             var param_names: [64][]const u8 = @splat("");
             var param_types: [64][]const u8 = @splat("dynamic");
             var fixed_count: usize = function.params_count;
@@ -125,6 +126,7 @@ pub const Compiler = struct {
             var kwargs_index: ?usize = null;
             for (module.parameters.items[function.params_first .. function.params_first + function.params_count], 0..) |parameter, parameter_index| {
                 defaults[parameter_index] = parameter.default_value;
+                has_default[parameter_index] = parameter.default_value != null or parameter.default_expr != null;
                 param_names[parameter_index] = parameter.name;
                 param_types[parameter_index] = parameter.annotation orelse "dynamic";
                 switch (parameter.kind) {
@@ -151,6 +153,7 @@ pub const Compiler = struct {
                 .name = function.name,
                 .method_name = method_name,
                 .defaults = defaults,
+                .has_default = has_default,
                 .param_names = param_names,
                 .param_types = param_types,
                 .return_type = function.return_type orelse "dynamic",
@@ -196,12 +199,42 @@ pub const Compiler = struct {
             chunk.functions.items[function_index].entry = chunk.code.items.len;
             var function_names: std.ArrayListUnmanaged([]const u8) = .empty;
             defer function_names.deinit(self.allocator);
-            for (module.statements.items) |statement| switch (statement.kind) {
-                .class_decl => |class_decl| if (statement_index >= class_decl.body_first and statement_index < class_decl.body_first + class_decl.body_count) try function_names.append(self.allocator, config.canonical_receiver_name),
-                else => {},
-            };
+            var method_class_index: ?usize = null;
+            {
+                var cid: usize = 0;
+                for (module.statements.items) |statement| switch (statement.kind) {
+                    .class_decl => |class_decl| {
+                        if (statement_index >= class_decl.body_first and statement_index < class_decl.body_first + class_decl.body_count) {
+                            try function_names.append(self.allocator, config.canonical_receiver_name);
+                            method_class_index = cid;
+                        }
+                        cid += 1;
+                    },
+                    else => {},
+                };
+            }
             for (module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| try function_names.append(self.allocator, parameter.name);
             chunk.setSourceLocation(.{ .source_id = module.statements.items[statement_index].span.source_id, .start_offset = module.statements.items[statement_index].span.start_offset, .end_offset = module.statements.items[statement_index].span.end_offset, .line = module.statements.items[statement_index].span.line, .column = 1 });
+            self.ast_state.current_class_index = method_class_index;
+            defer self.ast_state.current_class_index = null;
+            if (method_class_index != null) {
+                for (module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
+                    if (parameter.kind == .positional and (parameter.default_expr != null or parameter.default_value != null)) {
+                        const p_slot = helpers.findLocal(function_names.items, parameter.name).?;
+                        try chunk.emit(.{ .op = .load_local, .operand = @intCast(p_slot) });
+                        try chunk.emit(.{ .op = .host_call, .operand = @as(i64, @backingInt(config.HostBuiltin.is_missing_arg)) * 256 + 1 });
+                        const skip_jump = chunk.code.items.len;
+                        try chunk.emit(.{ .op = .jump_if_false, .operand = 0 });
+                        if (parameter.default_expr) |def_expr| {
+                            try self.compileAstExpression(&chunk, module, def_expr, &function_names);
+                        } else if (parameter.default_value) |def_val| {
+                            try chunk.emit(.{ .op = .constant, .operand = def_val });
+                        }
+                        try chunk.emit(.{ .op = .store_local_pop, .operand = @intCast(p_slot) });
+                        chunk.code.items[skip_jump].operand = @intCast(chunk.code.items.len);
+                    }
+                }
+            }
             for (module.parameters.items[function.params_first .. function.params_first + function.params_count]) |parameter| {
                 if (parameter.annotation != null and parameter.kind == .positional) {
                     try chunk.emit(.{ .op = .load_local, .operand = @intCast(helpers.findLocal(function_names.items, parameter.name).?) });

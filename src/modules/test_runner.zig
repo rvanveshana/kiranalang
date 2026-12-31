@@ -210,7 +210,7 @@ pub fn runDiscovery(
 
     for (files.items) |file_path| {
         const t0 = std.Io.Clock.now(.awake, io).nanoseconds;
-        const res = try std.process.run(allocator, io, .{ .argv = &.{ exe_path, "run", file_path } });
+        const res = try std.process.run(allocator, io, .{ .argv = &.{ exe_path, "test", file_path } });
         const t1 = std.Io.Clock.now(.awake, io).nanoseconds;
         const dt_ms: i64 = @intCast(@divTrunc(@max(0, t1 - t0), 1_000_000));
         total_ms += dt_ms;
@@ -222,6 +222,7 @@ pub fn runDiscovery(
         } else {
             failed += 1;
             writeLine(io, "FAIL  {s} ({d}ms)\n", .{ file_path, dt_ms });
+            if (res.stdout.len > 0) writeLine(io, "{s}\n", .{res.stdout});
             if (res.stderr.len > 0) writeLine(io, "{s}\n", .{res.stderr});
         }
         try records.append(allocator, .{

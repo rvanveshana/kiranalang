@@ -102,8 +102,11 @@ pub const SharedDict = struct {
     }
 
     fn lock(self: *SharedDict) void {
+        if (comptime @import("builtin").os.tag == .freestanding) return;
+        var spins: u32 = 0;
         while (self.locked.cmpxchgWeak(false, true, .acquire, .monotonic) != null) {
-            std.atomic.spinLoopHint();
+            spins += 1;
+            if (spins < 64) std.atomic.spinLoopHint() else std.Thread.yield() catch std.atomic.spinLoopHint();
         }
     }
 

@@ -23,6 +23,35 @@ pub fn defaultValueForType(ftype: []const u8) []const u8 {
     return ".{}";
 }
 
+pub fn emitStackObjectInit(comptime AotError: type, self: anytype, var_name: []const u8, cn: []const u8, call: anytype, super_base: ?[]const u8) AotError!void {
+    const cargs = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+    try self.stack_obj_classes.put(self.allocator, var_name, cn);
+    try self.write("var _stk_");
+    try self.writeIdent(var_name);
+    try self.write(" = rt.RtObject{ .class_name = \"");
+    try self.write(unprefix(cn));
+    try self.write("\", .dispatch = &");
+    try self.writeIdent(cn);
+    try self.write("._dispatch }; try ");
+    try self.writeIdent(cn);
+    try self.write("._init_on(&_stk_");
+    try self.writeIdent(var_name);
+    try self.write(", &.{");
+    for (cargs, 0..) |ca, ci| {
+        if (ci > 0) try self.write(", ");
+        try self.write("rt.RtVal.from(");
+        try aot_expr.emitExpr(AotError, self, ca, super_base);
+        try self.write(")");
+    }
+    try self.write("}); const ");
+    try self.writeIdent(var_name);
+    try self.write(": *rt.RtObject = &_stk_");
+    try self.writeIdent(var_name);
+    try self.write("; _ = &");
+    try self.writeIdent(var_name);
+    try self.write(";\n");
+}
+
 pub fn emitModuleInit(comptime AotError: type, self: anytype) AotError!void {
     try self.write("fn _kirana_init() rt.KiranaError!void {\n");
     var idx: usize = 0;
@@ -176,7 +205,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
 
             if (std.mem.eql(u8, mname, "__init__")) {
                 has_init = true;
-                try self.write("    pub fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
+                try self.write("    pub inline fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
                 if (!try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "tanna", true) and !try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "super", false)) {
                     try self.write("        _ = tanna;\n");
                 }
@@ -221,7 +250,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
     }
 
     if (!has_init) {
-        try self.write("    pub fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
+        try self.write("    pub inline fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
         if (c.base) |base| {
             try self.write("        try ");
             try self.writeIdent(base);
@@ -238,6 +267,25 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
     try self.write("\", &_dispatch);\n");
     try self.write("        try _init_on(tanna, _args);\n");
     try self.write("        return tanna;\n");
+    try self.write("    }\n");
+
+    try self.write("    pub inline fn _dispatch_static(tanna: *rt.RtObject, comptime _mname: []const u8, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
+    for (method_names.items) |mn| {
+        try self.write("        if (comptime std.mem.eql(u8, _mname, \"");
+        try self.write(unprefix(mn));
+        try self.write("\")) return ");
+        try self.writeIdent(mn);
+        try self.write("(tanna, _args);\n");
+    }
+    if (c.base) |base| {
+        try self.write("        return ");
+        try self.writeIdent(base);
+        try self.write("._dispatch_static(tanna, _mname, _args);\n");
+    } else {
+        try self.write("        const _fv = tanna.getField(_mname);\n");
+        try self.write("        if (_fv == .closure_v) return _fv.closure_v.invoke(_args);\n");
+        try self.write("        return rt.throwBuiltin(\"AttributeError\", _mname);\n");
+    }
     try self.write("    }\n");
 
     try self.write("    pub fn _dispatch(tanna: *rt.RtObject, _mname: []const u8, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
@@ -288,11 +336,145 @@ pub fn emitSharedExport(comptime AotError: type, self: anytype, f: anytype) AotE
         try self.writeIdent(p.name);
         if (is_s) try self.write(")");
     }
+    const is_pure = self.pure_fns.contains(f.name);
     if (ret_is_str) {
-        try self.write(") catch return null;\n    return proc_rt.toCString(_res);\n}\n");
+        try self.write(if (is_pure) ");\n    return proc_rt.toCString(_res);\n}\n" else ") catch return null;\n    return proc_rt.toCString(_res);\n}\n");
+    } else if (is_pure) {
+        try self.write(");\n}\n");
     } else {
         try self.write(") catch ");
         try self.write(defaultValueForType(ret_type));
         try self.write(";\n}\n");
+    }
+}
+
+pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype, raw_prefix: []const u8) AotError!void {
+    const params = self.module.parameters.items[f.params_first .. f.params_first + f.params_count];
+    const ret_type = self.inferReturnType(f);
+
+    try self.write("const _meta_");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write(" = rt.FnMeta{ .name = \"");
+    try self.write(unprefix(f.name));
+    try self.write("\", .arity = ");
+    var nbuf: [32]u8 = undefined;
+    var fixed_count: usize = params.len;
+    var has_varargs = false;
+    var has_kwargs = false;
+    for (params, 0..) |p, pi| {
+        if (p.kind == .variadic) {
+            has_varargs = true;
+            if (pi < fixed_count) fixed_count = pi;
+        } else if (p.kind == .keyword_variadic) {
+            has_kwargs = true;
+            if (pi < fixed_count) fixed_count = pi;
+        }
+    }
+    try self.write(std.fmt.bufPrint(&nbuf, "{d}, .fixed_count = {d}", .{ params.len, fixed_count }) catch unreachable);
+    try self.write(", .params = &.{");
+    for (params, 0..) |p, pi| {
+        if (pi > 0) try self.write(", ");
+        try self.write("\"");
+        try self.write(unprefix(p.name));
+        try self.write("\"");
+    }
+    try self.write("}, .param_types = &.{");
+    for (params, 0..) |p, pi| {
+        if (pi > 0) try self.write(", ");
+        try self.write("\"");
+        try self.write(p.annotation orelse "dynamic");
+        try self.write("\"");
+    }
+    try self.write("}, .return_type = \"");
+    try self.write(f.return_type orelse "dynamic");
+    try self.write(if (has_varargs) "\", .has_varargs = true" else "\", .has_varargs = false");
+    try self.write(if (has_kwargs) ", .has_kwargs = true };\n" else ", .has_kwargs = false };\n");
+
+    try self.write("fn _tramp_");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write("(_: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
+    if (params.len == 0) try self.write("    _ = _args;\n");
+    const is_void = std.mem.eql(u8, ret_type, "void");
+    const is_pure = self.pure_fns.contains(f.name);
+    try self.write(if (is_void) (if (is_pure) "    " else "    try ") else (if (is_pure) "    return rt.RtVal.from(" else "    return rt.RtVal.from(try "));
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write("(");
+    try emitTrampolineArgs(AotError, self, params);
+    try self.write(if (is_void) ");\n    return .none;\n}\n" else "));\n}\n");
+    try self.write("fn _wrap_");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write("() *rt.RtClosure { return rt.RtClosure.create(null, null, &_tramp_");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write(", &_meta_");
+    try self.write(raw_prefix);
+    try self.writeIdent(f.name);
+    try self.write("); }\n");
+}
+
+fn emitTrampolineArgs(comptime AotError: type, self: anytype, params: []const ast.Parameter) AotError!void {
+    for (params, 0..) |p, pi| {
+        if (pi > 0) try self.write(", ");
+        var idx_buf: [32]u8 = undefined;
+        const idx_s = std.fmt.bufPrint(&idx_buf, "{d}", .{pi}) catch unreachable;
+        if (p.kind == .variadic) {
+            try self.write("(if (_args.len > ");
+            try self.write(idx_s);
+            try self.write(") rt.RtList.create(_args[");
+            try self.write(idx_s);
+            try self.write("..]) else rt.RtList.create(&.{}))");
+            continue;
+        }
+        if (p.kind == .keyword_variadic) {
+            try self.write("rt.RtDict.create(&.{}, &.{})");
+            continue;
+        }
+        const zt = self.paramZigType(p);
+        try self.write("(if (_args.len > ");
+        try self.write(idx_s);
+        if (std.mem.eql(u8, zt, "rt.RtVal")) {
+            try self.write(") _args[");
+            try self.write(idx_s);
+            try self.write("] else ");
+            if (p.default_expr) |de| {
+                try self.write("rt.RtVal.from(");
+                try aot_expr.emitExpr(AotError, self, de, null);
+                try self.write(")");
+            } else try self.write("rt.RtVal.none");
+            try self.write(")");
+        } else if (std.mem.eql(u8, zt, "f64")) {
+            try self.write(") _args[");
+            try self.write(idx_s);
+            try self.write("].asFloat() else ");
+            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("0.0");
+            try self.write(")");
+        } else if (std.mem.eql(u8, zt, "bool")) {
+            try self.write(") _args[");
+            try self.write(idx_s);
+            try self.write("].truthy() else ");
+            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("false");
+            try self.write(")");
+        } else if (std.mem.eql(u8, zt, "[]const u8")) {
+            try self.write(") rt.kiranaToStr(_args[");
+            try self.write(idx_s);
+            try self.write("]) else ");
+            if (p.default_expr) |de| try aot_expr.emitExpr(AotError, self, de, null) else try self.write("\"\"");
+            try self.write(")");
+        } else {
+            try self.write(") _args[");
+            try self.write(idx_s);
+            try self.write("].asInt() else ");
+            if (p.default_expr) |de| {
+                try aot_expr.emitExpr(AotError, self, de, null);
+            } else if (p.default_value) |dv| {
+                var dvbuf: [32]u8 = undefined;
+                try self.write(std.fmt.bufPrint(&dvbuf, "{d}", .{dv}) catch unreachable);
+            } else try self.write("0");
+            try self.write(")");
+        }
     }
 }

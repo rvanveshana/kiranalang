@@ -1,7 +1,7 @@
 const std = @import("std");
 const bytecode = @import("kirana_bytecode");
 
-pub const Breakpoint = struct { id: usize, instruction: usize, enabled: bool = true };
+pub const Breakpoint = struct { id: usize, instruction: usize, source_id: ?u32 = null, enabled: bool = true };
 pub const Frame = struct { function: []const u8, instruction: usize, line: usize, column: usize = 1, source: ?[]const u8 = null };
 pub const Variable = struct { name: []const u8, value: i64, mutable: bool = true };
 pub const Scope = struct { name: []const u8, variables: []const Variable };
@@ -101,15 +101,31 @@ pub const Debugger = struct {
         if (candidate) |instruction| return self.addBreakpoint(instruction);
         return error.NoExecutableLocation;
     }
+    pub fn clearBreakpointsInFile(self: *Debugger, source_id: u32) void {
+        var i: usize = 0;
+        while (i < self.breakpoints.items.len) {
+            if (self.breakpoints.items[i].source_id == source_id) {
+                _ = self.breakpoints.orderedRemove(i);
+            } else i += 1;
+        }
+    }
     pub fn addSourceBreakpointInFile(self: *Debugger, chunk: *const bytecode.Chunk, source_id: u32, line: usize) !usize {
         var candidate: ?usize = null;
         for (chunk.source_map.items, 0..) |location_value, instruction| {
             if (location_value.source_id != source_id) continue;
-            if (location_value.line == line) return self.addBreakpoint(instruction);
+            if (location_value.line == line) {
+                const id = try self.addBreakpoint(instruction);
+                self.breakpoints.items[self.breakpoints.items.len - 1].source_id = source_id;
+                return id;
+            }
             if (location_value.line > line and candidate == null) candidate = instruction;
         }
-        if (candidate) |instruction| return self.addBreakpoint(instruction);
-        return self.addSourceBreakpoint(chunk, line);
+        if (candidate) |instruction| {
+            const id = try self.addBreakpoint(instruction);
+            self.breakpoints.items[self.breakpoints.items.len - 1].source_id = source_id;
+            return id;
+        }
+        return error.NoExecutableLocation;
     }
     pub fn requestPause(self: *Debugger) void {
         self.paused = true;

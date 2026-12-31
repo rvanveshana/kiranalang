@@ -11,12 +11,12 @@ KiranaLang ships **16 standard library modules** under the `kirana.*` namespace.
 
 | Module | Category | Summary | VM | Native AOT | WASM |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`kirana.path`](../path/) | Paths & I/O | Cross-platform `exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`, `path_join`, `basename`, `dirname`, `extension`, `stem`, `env_get`, `read_text`, `write_text` | Yes | Yes | No |
-| [`kirana.files`](../files/) | Files | Pythonic `open()` & `File` context manager, streaming reads/writes, `rename`, `remove`, `read_bytes`, `write_bytes` | Yes | Partial | No |
+| [`kirana.path`](../path/) | Paths & I/O | Cross-platform `exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`, `path_join`, `basename`, `dirname`, `extension`, `stem`, `env_get`, `read_text`, `write_text` | Yes | Yes | Partial |
+| [`kirana.files`](../files/) | Files | Pythonic `open()` & `File` context manager, streaming reads/writes, `rename`, `remove`, `read_bytes`, `write_bytes` | Yes | Yes | No |
 | [`kirana.regex`](../regex/) | Text & Regex | Linear-time ReDoS-proof Thompson NFA / PikeVM regex (`compile`, `search`, `match`, `full_match`, `find_all`, `replace`, `split`, `escape`) | Yes | Yes | Yes |
 | [`kirana.sys`](../sys/) | System & CLI | Command-line arguments (`argv`), OS `platform()`, CPU `arch()`, `stdin_read_line()`, `exit()` | Yes | Yes | Partial |
 | [`kirana.time`](../time/) | Time | Monotonic & wall clocks, `sleep_ms`/`sleep_s`, deadlines, UTC calendar math, ISO-8601 format/parse, `format_duration` | Yes | Yes | Yes |
-| [`kirana.math`](../math/) | Math | `abs`, `minimum`, `maximum`, `clamp`, `gcd`, `pow_int` | Yes | Yes | Yes |
+| [`kirana.math`](../math/) | Math | `abs`, `minimum`, `maximum`, `clamp`, `gcd`, `pow_int`, `sqrt`, `sin`/`cos`/`tan`, `log`/`exp`, `floor`/`ceil`/`round`, `is_nan`/`is_inf`, `random`, `PI`/`E`/`TAU` | Yes | Yes | Yes |
 | [`kirana.collections`](../collections/) | Collections | Functional helpers: `sum`, `sum_from`, `all`, `any` | Yes | Yes | Yes |
 | [`kirana.json`](../json/) | Data | Strict RFC 8259 JSON `encode` and `decode` | Yes | Yes | Yes |
 | [`kirana.tasks`](../tasks/) | Concurrency | Multi-core `cpu_count`, cancellation, `channel`, `shared_int`, `shared_dict` | Yes | Yes | Partial* |

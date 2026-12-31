@@ -4,9 +4,13 @@
 ## Provides millisecond/second clocks, delay helpers, deadline arithmetic, proleptic Gregorian UTC
 ## decomposition, ISO-8601 formatting/parsing, and human-readable duration formatting.
 
+## Number of milliseconds in one second (`1000`).
 MS_PER_SECOND = 1000
+## Number of milliseconds in one minute (`60000`).
 MS_PER_MINUTE = 60000
+## Number of milliseconds in one hour (`3600000`).
 MS_PER_HOUR = 3600000
+## Number of milliseconds in one day (`86400000`).
 MS_PER_DAY = 86400000
 
 def _floor_div(a: int, b: int) -> int:
@@ -214,7 +218,7 @@ def _yearday(year: int, month: int, day: int) -> int:
 
 ## Decomposes a Unix epoch millisecond timestamp `epoch_ms` into proleptic Gregorian UTC components.
 ## @param epoch_ms: Signed milliseconds relative to `1970-01-01T00:00:00Z`.
-## @returns Dictionary with keys `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`, `weekday` (`0`=Mon..`6`=Sun), `weekday_name`, and `yearday`.
+## @returns Dict with `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`, `weekday`, `weekday_name`, `yearday`.
 def utc_from_ms(epoch_ms: int) -> dict:
     total_sec = _floor_div(epoch_ms, 1000)
     ms = _floor_mod(epoch_ms, 1000)
@@ -308,7 +312,9 @@ def format_time(epoch_ms: int) -> str:
 ## @returns Formatted UTC ISO-8601 timestamp string (`str`).
 def format_iso(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
-    return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}T{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}.{_pad3(dt['ms'])}Z"
+    d_part = f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}"
+    t_part = f"{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}.{_pad3(dt['ms'])}Z"
+    return f"{d_part}T{t_part}"
 
 ## Returns the current UTC wall-clock time formatted as an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
 ## @returns Current UTC ISO-8601 timestamp string (`str`).
@@ -348,7 +354,7 @@ def parse_iso(text: str) -> int:
 
 # --- Human-Readable Duration Formatting ---
 
-## Formats a signed duration `ms` in milliseconds as a concise human-readable string (e.g., `"250ms"`, `"1.50s"`, `"1h 2m 3s"`).
+## Formats a signed duration `ms` in milliseconds as a concise string (e.g., `"250ms"`, `"1.50s"`, `"1h 2m 3s"`).
 ## @param ms: Duration in milliseconds (negative values are prefixed with `"-"`).
 ## @returns Human-readable duration string (`str`).
 def format_duration(ms: int) -> str:

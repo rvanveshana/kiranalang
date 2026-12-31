@@ -217,13 +217,23 @@ var session_slots: [max_http_sessions]HttpSessionSlot = @splat(.{});
 var session_lock: std.atomic.Value(bool) = .init(false);
 
 fn acquireSessions() void {
-    while (session_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    if (comptime @import("builtin").os.tag == .freestanding) return;
+    var spins: u32 = 0;
+    while (session_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) {
+        spins += 1;
+        if (spins < 64) std.atomic.spinLoopHint() else std.Thread.yield() catch std.atomic.spinLoopHint();
+    }
 }
 fn releaseSessions() void {
     session_lock.store(false, .release);
 }
 fn acquireSlotBusy(slot: *HttpSessionSlot) void {
-    while (slot.busy.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    if (comptime @import("builtin").os.tag == .freestanding) return;
+    var spins: u32 = 0;
+    while (slot.busy.cmpxchgWeak(false, true, .acquire, .monotonic) != null) {
+        spins += 1;
+        if (spins < 64) std.atomic.spinLoopHint() else std.Thread.yield() catch std.atomic.spinLoopHint();
+    }
 }
 fn releaseSlotBusy(slot: *HttpSessionSlot) void {
     slot.busy.store(false, .release);
@@ -483,7 +493,14 @@ pub fn downloadFile(vm: anytype, url: []const u8, dest_path: []const u8, timeout
     };
     var total: i64 = 0;
     while (true) {
-        const chunk = reader.peekGreedy(1) catch break;
+        const chunk = reader.peekGreedy(1) catch |err| switch (err) {
+            error.EndOfStream => break,
+            else => {
+                file.close(io);
+                std.Io.Dir.cwd().deleteFile(io, dest_path) catch {};
+                return error.IoError;
+            },
+        };
         if (chunk.len == 0) break;
         fw.interface.writeAll(chunk) catch return error.IoError;
         total += @intCast(chunk.len);

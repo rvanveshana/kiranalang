@@ -55,7 +55,8 @@ pub const Lexer = struct {
     pub fn init(allocator: std.mem.Allocator, source: []const u8) !Lexer {
         var indents: std.ArrayListUnmanaged(usize) = .empty;
         try indents.append(allocator, 0);
-        return .{ .source = source, .allocator = allocator, .indents = indents };
+        const clean = if (std.mem.startsWith(u8, source, "\xEF\xBB\xBF")) source[3..] else source;
+        return .{ .source = clean, .allocator = allocator, .indents = indents };
     }
 
     pub fn initWithLanguage(allocator: std.mem.Allocator, source: []const u8, language: config.SourceLanguage) !Lexer {

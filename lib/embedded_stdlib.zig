@@ -15,5 +15,9 @@ pub fn lookup(path: []const u8) ?[]const u8 {
     if (std.mem.endsWith(u8, path, "kirana/ffi.krn") or std.mem.endsWith(u8, path, "kirana\\ffi.krn")) return @embedFile("kirana/ffi.krn");
     if (std.mem.endsWith(u8, path, "kirana/process.krn") or std.mem.endsWith(u8, path, "kirana\\process.krn")) return @embedFile("kirana/process.krn");
     if (std.mem.endsWith(u8, path, "kirana/sys.krn") or std.mem.endsWith(u8, path, "kirana\\sys.krn")) return @embedFile("kirana/sys.krn");
+    if (std.mem.endsWith(u8, path, "kirana/path.krn") or std.mem.endsWith(u8, path, "kirana\\path.krn")) return @embedFile("kirana/path.krn");
+    if (std.mem.endsWith(u8, path, "kirana/regex.krn") or std.mem.endsWith(u8, path, "kirana\\regex.krn")) return @embedFile("kirana/regex.krn");
+    if (std.mem.endsWith(u8, path, "kirana/regex_parse.krn") or std.mem.endsWith(u8, path, "kirana\\regex_parse.krn")) return @embedFile("kirana/regex_parse.krn");
+    if (std.mem.endsWith(u8, path, "kirana/regex_nfa.krn") or std.mem.endsWith(u8, path, "kirana\\regex_nfa.krn")) return @embedFile("kirana/regex_nfa.krn");
     return null;
 }

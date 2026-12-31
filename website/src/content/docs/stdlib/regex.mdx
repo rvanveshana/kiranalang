@@ -56,8 +56,8 @@ from kirana.regex import (
 
 ### `Match`
 - `m.group(index: int = 0)` → `str` (`0` is the full match; `1..N` are capture groups)
-- `m.start(index: int = 0)` → `int` (inclusive start byte index)
-- `m.end(index: int = 0)` → `int` (exclusive end byte index)
+- `m.start(index: int = 0)` → `int` (inclusive start codepoint index — matches `text[m.start():m.end()]`)
+- `m.end(index: int = 0)` → `int` (exclusive end codepoint index)
 
 ## Practical Examples
 
