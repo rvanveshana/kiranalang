@@ -1,7 +1,7 @@
 # KiranaLang (`kirana`)
 
 [![Docs](https://img.shields.io/badge/docs-KiranaLang-14b8a6.svg)](https://rvanveshana.github.io/kiranalang/)
-[![Stdlib API](https://img.shields.io/badge/api-KiranaDoc-0ea5e9.svg)](https://rvanveshana.github.io/kiranalang/api/latest/index.html)
+[![Stdlib API](https://img.shields.io/badge/api-KiranaDoc-0ea5e9.svg)](https://rvanveshana.github.io/kiranalang/api/latest/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com)
 
@@ -77,7 +77,7 @@ Full documentation lives in [`website/src/content/docs/`](website/src/content/do
 - [Data Types](https://rvanveshana.github.io/kiranalang/types/overview/)
 - [Language Features](https://rvanveshana.github.io/kiranalang/language/operators/)
 - [Standard Library API (All 13 Built-In Modules)](https://rvanveshana.github.io/kiranalang/stdlib/overview/)
-- [Standard Library API Reference (KDoc)](https://rvanveshana.github.io/kiranalang/api/latest/index.html)
+- [Standard Library API Reference (KDoc)](https://rvanveshana.github.io/kiranalang/api/latest/)
 - [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)
 - [24 Runnable Examples](examples/)
 

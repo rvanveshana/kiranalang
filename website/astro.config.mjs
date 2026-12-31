@@ -183,7 +183,7 @@ export default defineConfig({
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },
             { label: 'kirana.inspect', slug: 'stdlib/inspect' },
-            { label: 'Generated Stdlib API (KDoc)', link: '/kiranalang/api/latest/index.html' },
+            { label: 'Generated Stdlib API (KDoc)', link: '/kiranalang/api/latest/' },
           ],
         },
         {
