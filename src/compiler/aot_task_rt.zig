@@ -104,6 +104,7 @@ pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!
     };
     for (args, 0..) |arg, i| cloned[i] = cloneVal(arg);
     fut.* = .{ .closure = closure, .args = cloned };
+    rt.is_multithreaded = true;
     fut.thread = std.Thread.spawn(.{}, RtFuture.runThread, .{fut}) catch {
         a.free(cloned);
         a.destroy(fut);

@@ -270,3 +270,154 @@ pub fn collectModuleGlobals(allocator: std.mem.Allocator, module: *const ast.Mod
     }
     return globals;
 }
+
+fn exprIsPure(module: *const ast.Module, eid: ast.ExprId, self_fn: []const u8) bool {
+    const e = module.expressions.items[eid];
+    return switch (e.kind) {
+        .integer, .float, .boolean, .none, .string, .name => true,
+        .unary => |u| exprIsPure(module, u.operand, self_fn),
+        .binary => |b| switch (b.op) {
+            .divide, .modulo, .floor_div => false,
+            else => exprIsPure(module, b.left, self_fn) and exprIsPure(module, b.right, self_fn),
+        },
+        .ternary => |t| exprIsPure(module, t.cond, self_fn) and exprIsPure(module, t.then_expr, self_fn) and exprIsPure(module, t.else_expr, self_fn),
+        .assignment => |a| a.target == null and exprIsPure(module, a.value, self_fn),
+        .call => |c| blk: {
+            if (c.keyword_count != 0) break :blk false;
+            const cal = module.expressions.items[c.callee];
+            if (cal.kind != .name or !std.mem.eql(u8, cal.kind.name, self_fn)) break :blk false;
+            for (module.call_args.items[c.first_arg .. c.first_arg + c.arg_count]) |arg| {
+                if (!exprIsPure(module, arg, self_fn)) break :blk false;
+            }
+            break :blk true;
+        },
+        else => false,
+    };
+}
+
+fn suiteIsPure(module: *const ast.Module, first: usize, count: usize, self_fn: []const u8) bool {
+    var i = first;
+    while (i < first + count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        const ok = switch (st.kind) {
+            .transfer => true,
+            .return_stmt => |opt| if (opt) |eid| exprIsPure(module, eid, self_fn) else true,
+            .expression => |eid| exprIsPure(module, eid, self_fn),
+            .control => |ctrl| blk: {
+                if (!std.mem.eql(u8, ctrl.keyword, "if") and !std.mem.eql(u8, ctrl.keyword, "elif") and !std.mem.eql(u8, ctrl.keyword, "else") and !std.mem.eql(u8, ctrl.keyword, "while")) break :blk false;
+                if (ctrl.condition) |cid| if (!exprIsPure(module, cid, self_fn)) break :blk false;
+                if (!suiteIsPure(module, ctrl.body_first, ctrl.body_count, self_fn)) break :blk false;
+                if (ctrl.else_count > 0 and !suiteIsPure(module, ctrl.else_first, ctrl.else_count, self_fn)) break :blk false;
+                break :blk true;
+            },
+            else => false,
+        };
+        if (!ok) return false;
+        i = nextStmtIdx(module, st, i);
+    }
+    return true;
+}
+
+pub fn isPureNonThrowingFn(module: *const ast.Module, f: anytype) bool {
+    if (f.decorators_count > 0) return false;
+    const params = module.parameters.items[f.params_first .. f.params_first + f.params_count];
+    for (params) |p| if (p.kind != .positional) return false;
+    return suiteIsPure(module, f.body_first, f.body_count, f.name);
+}
+
+fn exprLeaksName(module: *const ast.Module, eid: ast.ExprId, name: []const u8, check_receiver: bool) bool {
+    const e = module.expressions.items[eid];
+    return switch (e.kind) {
+        .name => |n| if (check_receiver) config.isReceiverName(unprefix(n)) else std.mem.eql(u8, n, name),
+        .member => |m| blk: {
+            const obj = module.expressions.items[m.object];
+            if (obj.kind == .name) {
+                const is_match = if (check_receiver) config.isReceiverName(unprefix(obj.kind.name)) else std.mem.eql(u8, obj.kind.name, name);
+                if (is_match) break :blk false;
+            }
+            break :blk exprLeaksName(module, m.object, name, check_receiver);
+        },
+        .assignment => |a| blk: {
+            if (a.target == null and !check_receiver and std.mem.eql(u8, a.name, name)) break :blk true;
+            if (a.target) |t| if (exprLeaksName(module, t, name, check_receiver)) break :blk true;
+            break :blk exprLeaksName(module, a.value, name, check_receiver);
+        },
+        .unary => |u| exprLeaksName(module, u.operand, name, check_receiver),
+        .binary => |b| exprLeaksName(module, b.left, name, check_receiver) or exprLeaksName(module, b.right, name, check_receiver),
+        .call => |c| blk: {
+            if (exprLeaksName(module, c.callee, name, check_receiver)) break :blk true;
+            for (module.call_args.items[c.first_arg .. c.first_arg + c.arg_count]) |arg| {
+                if (exprLeaksName(module, arg, name, check_receiver)) break :blk true;
+            }
+            break :blk false;
+        },
+        .index => |ix| exprLeaksName(module, ix.object, name, check_receiver) or exprLeaksName(module, ix.index, name, check_receiver),
+        inline .array, .tuple, .set, .map => |l| blk: {
+            for (module.collection_items.items[l.first .. l.first + l.count]) |it| if (exprLeaksName(module, it, name, check_receiver)) break :blk true;
+            break :blk false;
+        },
+        .ternary => |t| exprLeaksName(module, t.cond, name, check_receiver) or exprLeaksName(module, t.then_expr, name, check_receiver) or exprLeaksName(module, t.else_expr, name, check_receiver),
+        .formatted_string => |fs| blk: {
+            for (module.format_args.items[fs.first_arg .. fs.first_arg + fs.arg_count]) |arg| if (exprLeaksName(module, arg, name, check_receiver)) break :blk true;
+            break :blk false;
+        },
+        .lambda => true,
+        .spawn, .wait => |inner| exprLeaksName(module, inner, name, check_receiver),
+        .slice => |sl| exprLeaksName(module, sl.object, name, check_receiver) or (if (sl.start) |s| exprLeaksName(module, s, name, check_receiver) else false) or (if (sl.end) |en| exprLeaksName(module, en, name, check_receiver) else false),
+        else => false,
+    };
+}
+
+fn suiteLeaksName(module: *const ast.Module, first: usize, count: usize, name: []const u8, check_receiver: bool) bool {
+    var i = first;
+    while (i < first + count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        const leaks = switch (st.kind) {
+            .expression => |eid| exprLeaksName(module, eid, name, check_receiver),
+            .return_stmt, .raise_stmt, .yield_stmt => |opt| if (opt) |eid| exprLeaksName(module, eid, name, check_receiver) else false,
+            .control => |ctrl| (if (ctrl.condition) |cid| exprLeaksName(module, cid, name, check_receiver) else false) or
+                (if (ctrl.iterable) |it| exprLeaksName(module, it, name, check_receiver) else false) or
+                suiteLeaksName(module, ctrl.body_first, ctrl.body_count, name, check_receiver) or
+                (ctrl.else_count > 0 and suiteLeaksName(module, ctrl.else_first, ctrl.else_count, name, check_receiver)),
+            .try_stmt, .context, .function, .class_decl => true,
+            else => false,
+        };
+        if (leaks) return true;
+        i = nextStmtIdx(module, st, i);
+    }
+    return false;
+}
+
+pub fn classEscapesSelf(module: *const ast.Module, class_name: []const u8) bool {
+    var cur: ?[]const u8 = class_name;
+    var depth: usize = 0;
+    while (cur) |cname| : (depth += 1) {
+        if (depth > 16) return true;
+        var found = false;
+        for (module.statements.items) |st| {
+            if (st.kind == .class_decl and std.mem.eql(u8, st.kind.class_decl.name, cname)) {
+                const c = st.kind.class_decl;
+                found = true;
+                var mi = c.body_first;
+                while (mi < c.body_first + c.body_count and mi < module.statements.items.len) {
+                    const mst = module.statements.items[mi];
+                    if (mst.kind == .function) {
+                        const mf = mst.kind.function;
+                        if (suiteLeaksName(module, mf.body_first, mf.body_count, "", true)) return true;
+                    }
+                    mi = nextStmtIdx(module, mst, mi);
+                }
+                cur = c.base;
+                break;
+            }
+        }
+        if (!found) return true;
+    }
+    return false;
+}
+
+pub fn isNonEscapingClassLocal(module: *const ast.Module, after_stmt: usize, suite_end: usize, var_name: []const u8, class_name: []const u8) bool {
+    if (classEscapesSelf(module, class_name)) return false;
+    if (after_stmt >= suite_end) return true;
+    return !suiteLeaksName(module, after_stmt, suite_end - after_stmt, var_name, false);
+}

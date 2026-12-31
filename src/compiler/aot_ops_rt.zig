@@ -21,17 +21,20 @@ fn AddReturn(comptime TA: type, comptime TB: type) type {
     return i64;
 }
 
-pub fn kiranaAdd(a: anytype, b: anytype) AddReturn(@TypeOf(a), @TypeOf(b)) {
+fn isIntT(comptime T: type) bool { return T == i64 or T == comptime_int; }
+fn isFloatT(comptime T: type) bool { return T == f64 or T == comptime_float; }
+
+pub inline fn kiranaAdd(a: anytype, b: anytype) AddReturn(@TypeOf(a), @TypeOf(b)) {
     const TA = @TypeOf(a);
     const TB = @TypeOf(b);
     if (comptime isZigStr(TA) or isZigStr(TB)) {
         const out = std.mem.concat(rt.allocator(), u8, &.{ kiranaToStr(a), kiranaToStr(b) }) catch @panic("OOM");
         rt.trackBytes(out);
         return out;
-    } else if (comptime TA == i64 and TB == i64) {
-        return a + b;
-    } else if (comptime TA == f64 and TB == f64) {
-        return a + b;
+    } else if (comptime isIntT(TA) and isIntT(TB)) {
+        return @as(i64, a) + @as(i64, b);
+    } else if (comptime isFloatT(TA) and isFloatT(TB)) {
+        return @as(f64, a) + @as(f64, b);
     } else if (comptime TA == RtVal or TB == RtVal) {
         const av = RtVal.from(a);
         const bv = RtVal.from(b);
@@ -48,8 +51,12 @@ pub fn kiranaAdd(a: anytype, b: anytype) AddReturn(@TypeOf(a), @TypeOf(b)) {
     }
 }
 
-pub fn kiranaSub(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
-    const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
+pub inline fn kiranaSub(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
+    const TA = @TypeOf(a);
+    const TB = @TypeOf(b);
+    const R = RuntimeNum(TA, TB);
+    if (comptime isIntT(TA) and isIntT(TB)) return @as(i64, a) - @as(i64, b);
+    if (comptime isFloatT(TA) and isFloatT(TB)) return @as(f64, a) - @as(f64, b);
     if (comptime R == RtVal) {
         const av = RtVal.from(a);
         const bv = RtVal.from(b);
@@ -61,8 +68,12 @@ pub fn kiranaSub(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
     }
 }
 
-pub fn kiranaMul(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
-    const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
+pub inline fn kiranaMul(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
+    const TA = @TypeOf(a);
+    const TB = @TypeOf(b);
+    const R = RuntimeNum(TA, TB);
+    if (comptime isIntT(TA) and isIntT(TB)) return @as(i64, a) * @as(i64, b);
+    if (comptime isFloatT(TA) and isFloatT(TB)) return @as(f64, a) * @as(f64, b);
     if (comptime R == RtVal) {
         const av = RtVal.from(a);
         const bv = RtVal.from(b);
@@ -74,9 +85,19 @@ pub fn kiranaMul(a: anytype, b: anytype) RuntimeNum(@TypeOf(a), @TypeOf(b)) {
     }
 }
 
-fn kiranaCmp(a: anytype, b: anytype) i8 {
-    if (@TypeOf(a) == i64 and @TypeOf(b) == i64) return if (a < b) -1 else if (a > b) 1 else 0;
-    if (@TypeOf(a) == f64 and @TypeOf(b) == f64) return if (a < b) -1 else if (a > b) 1 else 0;
+inline fn kiranaCmp(a: anytype, b: anytype) i8 {
+    const TA = @TypeOf(a);
+    const TB = @TypeOf(b);
+    if (comptime isIntT(TA) and isIntT(TB)) {
+        const ai: i64 = a;
+        const bi: i64 = b;
+        return if (ai < bi) -1 else if (ai > bi) 1 else 0;
+    }
+    if (comptime isFloatT(TA) and isFloatT(TB)) {
+        const af: f64 = a;
+        const bf: f64 = b;
+        return if (af < bf) -1 else if (af > bf) 1 else 0;
+    }
     const av = RtVal.from(a);
     const bv = RtVal.from(b);
     if (av == .str_v and bv == .str_v) return switch (std.mem.order(u8, av.str_v, bv.str_v)) {
@@ -88,10 +109,10 @@ fn kiranaCmp(a: anytype, b: anytype) i8 {
     const bf = bv.asFloat();
     return if (af < bf) -1 else if (af > bf) 1 else 0;
 }
-pub fn kiranaLt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) < 0; }
-pub fn kiranaLe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) <= 0; }
-pub fn kiranaGt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) > 0; }
-pub fn kiranaGe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) >= 0; }
+pub inline fn kiranaLt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) < 0; }
+pub inline fn kiranaLe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) <= 0; }
+pub inline fn kiranaGt(a: anytype, b: anytype) bool { return kiranaCmp(a, b) > 0; }
+pub inline fn kiranaGe(a: anytype, b: anytype) bool { return kiranaCmp(a, b) >= 0; }
 pub fn kiranaShl(a: anytype, b: anytype) i64 {
     const bi = RtVal.from(b).asInt();
     return if (bi < 0 or bi >= 63) 0 else RtVal.from(a).asInt() << @intCast(bi);
@@ -102,7 +123,9 @@ pub fn kiranaShr(a: anytype, b: anytype) i64 {
     return if (bi < 0 or bi >= 63) (if (ai < 0) -1 else 0) else ai >> @intCast(bi);
 }
 
-pub fn kiranaEq(a: anytype, b: anytype) bool {
+pub inline fn kiranaEq(a: anytype, b: anytype) bool {
+    if (comptime isIntT(@TypeOf(a)) and isIntT(@TypeOf(b))) return @as(i64, a) == @as(i64, b);
+    if (comptime isFloatT(@TypeOf(a)) and isFloatT(@TypeOf(b))) return @as(f64, a) == @as(f64, b);
     return RtVal.from(a).eql(RtVal.from(b));
 }
 
@@ -423,7 +446,7 @@ pub fn kiranaDiv(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a), @Typ
     if (ai == std.math.minInt(i64) and bi == -1) return rt.throwBuiltin("OverflowError", "integer overflow");
     return @divTrunc(ai, bi);
 }
-pub fn kiranaMod(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a), @TypeOf(b)) {
+pub inline fn kiranaMod(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a), @TypeOf(b)) {
     const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
     if (R == RtVal) {
         const av = RtVal.from(a);
@@ -641,19 +664,23 @@ pub fn kiranaSleepMs(ms: i64) i64 {
     return 0;
 }
 
-pub fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
+pub inline fn kiranaGetAttr(obj: anytype, name: []const u8) RtVal {
     const T = @TypeOf(obj);
-    if (T == *rt.RtObject or T == *const rt.RtObject) return obj.getField(name);
-    if (T == RtVal and obj == .object_v) return obj.object_v.getField(name);
-    return .none;
+    return if (T == *rt.RtObject or T == *const rt.RtObject) obj.getField(name) else if (T == RtVal and obj == .object_v) obj.object_v.getField(name) else .none;
 }
-
-pub fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
+pub inline fn kiranaSetAttr(obj: anytype, name: []const u8, val: anytype) void {
     const T = @TypeOf(obj);
     if (T == *rt.RtObject) obj.setField(name, val) else if (T == RtVal and obj == .object_v) obj.object_v.setField(name, val);
 }
 
-pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) KiranaError!RtVal {
+pub inline fn kiranaCallMethod(recv: anytype, comptime name: []const u8, args: []const RtVal) KiranaError!RtVal {
+    const T = @TypeOf(recv);
+    if (comptime T == *rt.RtObject) return recv.call(name, args);
+    if (comptime T == *RtDict) {
+        if (comptime std.mem.eql(u8, name, "get")) return if (args.len >= 1) (recv.map.get(args[0]) orelse (if (args.len >= 2) args[1] else .none)) else .none;
+        if (comptime std.mem.eql(u8, name, "update")) { if (args.len >= 2) recv.update(args[0], args[1]); return .none; }
+        if (comptime std.mem.eql(u8, name, "contains")) return .{ .bool_v = if (args.len >= 1) recv.contains(args[0]) else false };
+    }
     const rv = RtVal.from(recv);
     switch (rv) {
         .object_v => |obj| return obj.call(name, args),
@@ -686,7 +713,7 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
             return rt.throwBuiltin("AttributeError", name);
         },
         .dict_v => |d| {
-            if (std.mem.eql(u8, name, "get") and args.len >= 1) return if (d.contains(args[0])) d.get(args[0]) else (if (args.len >= 2) args[1] else .none);
+            if (std.mem.eql(u8, name, "get") and args.len >= 1) return d.map.get(args[0]) orelse (if (args.len >= 2) args[1] else .none);
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
             if (std.mem.eql(u8, name, "remove") and args.len >= 1) { d.remove(args[0]); return .none; }
             if (std.mem.eql(u8, name, "clear")) { d.clear(); return .none; }
@@ -703,38 +730,22 @@ pub fn kiranaCallMethod(recv: anytype, name: []const u8, args: []const RtVal) Ki
 }
 
 pub const DType = enum(u8) {
-    u8 = 0,
-    i32 = 1,
-    i64 = 2,
-    f32 = 3,
-    f64 = 4,
-
-    pub fn elemSize(self: DType) usize {
-        return switch (self) {
-            .u8 => 1,
-            .i32, .f32 => 4,
-            .i64, .f64 => 8,
-        };
-    }
+    u8 = 0, i32 = 1, i64 = 2, f32 = 3, f64 = 4,
+    pub fn elemSize(self: DType) usize { return switch (self) { .u8 => 1, .i32, .f32 => 4, .i64, .f64 => 8 }; }
     pub fn parse(s: []const u8) DType {
         if (std.mem.eql(u8, s, "u8")) return .u8;
         if (std.mem.eql(u8, s, "i32")) return .i32;
         if (std.mem.eql(u8, s, "i64")) return .i64;
-        if (std.mem.eql(u8, s, "f32")) return .f32;
-        return .f64;
+        return if (std.mem.eql(u8, s, "f32")) .f32 else .f64;
     }
 };
 
 pub const RtBuf = struct {
-    dtype: DType,
-    len: usize,
-    data: []u8,
-
+    dtype: DType, len: usize, data: []u8,
     pub fn alloc(dtype_s: []const u8, count_in: anytype) *RtBuf {
-        const count_i = RtVal.from(count_in).asInt();
         const a = rt.allocator();
         const dt = DType.parse(dtype_s);
-        const cnt: usize = @intCast(@max(0, count_i));
+        const cnt: usize = @intCast(@max(0, RtVal.from(count_in).asInt()));
         const bytes = a.alloc(u8, cnt * dt.elemSize()) catch @panic("OOM");
         @memset(bytes, 0);
         const self = a.create(RtBuf) catch @panic("OOM");
@@ -742,17 +753,9 @@ pub const RtBuf = struct {
         rt.trackObject(self, .buf);
         return self;
     }
-    pub fn fromString(s: []const u8) *RtBuf {
-        const b = alloc("u8", @as(i64, @intCast(s.len)));
-        @memcpy(b.data, s);
-        return b;
-    }
-    fn unwrap(v: anytype) *RtBuf {
-        return if (@TypeOf(v) == *RtBuf) v else if (@TypeOf(v) == *const RtBuf) @constCast(v) else v.buf_v;
-    }
-    pub fn toString(v: anytype) []const u8 {
-        return unwrap(v).data;
-    }
+    pub fn fromString(s: []const u8) *RtBuf { const b = alloc("u8", @as(i64, @intCast(s.len))); @memcpy(b.data, s); return b; }
+    fn unwrap(v: anytype) *RtBuf { return if (@TypeOf(v) == *RtBuf) v else if (@TypeOf(v) == *const RtBuf) @constCast(v) else v.buf_v; }
+    pub fn toString(v: anytype) []const u8 { return unwrap(v).data; }
     pub fn fill(v: anytype, val: anytype) void {
         const self = unwrap(v);
         const rv = RtVal.from(val);
@@ -770,13 +773,9 @@ pub const RtBuf = struct {
         const n = @min(a.len, b.len);
         var acc: f64 = 0.0;
         if (a.dtype == .f64 and b.dtype == .f64) {
-            const ap = @as([*]align(1) const f64, @ptrCast(a.data.ptr))[0..n];
-            const bp = @as([*]align(1) const f64, @ptrCast(b.data.ptr))[0..n];
-            for (ap, bp) |x, y| acc += x * y;
+            for (@as([*]align(1) const f64, @ptrCast(a.data.ptr))[0..n], @as([*]align(1) const f64, @ptrCast(b.data.ptr))[0..n]) |x, y| acc += x * y;
         } else if (a.dtype == .f32 and b.dtype == .f32) {
-            const ap = @as([*]align(1) const f32, @ptrCast(a.data.ptr))[0..n];
-            const bp = @as([*]align(1) const f32, @ptrCast(b.data.ptr))[0..n];
-            for (ap, bp) |x, y| acc += @as(f64, x) * @as(f64, y);
+            for (@as([*]align(1) const f32, @ptrCast(a.data.ptr))[0..n], @as([*]align(1) const f32, @ptrCast(b.data.ptr))[0..n]) |x, y| acc += @as(f64, x) * @as(f64, y);
         } else if (a.dtype == .i64 and b.dtype == .i64) {
             for (0..n) |i| acc += @floatFromInt(std.mem.readInt(i64, a.data[i * 8 ..][0..8], .little) *% std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little));
         } else {

@@ -1,6 +1,6 @@
 //! Embedded AOT JSON encoder/decoder runtime (`kirana_aot_json_rt.zig`).
-//! Uses `std.json` for standards-compliant parsing (escape sequences, `\uXXXX`,
-//! surrogate pairs, strict validation) with bounded recursion depth.
+//! Single-pass streaming `std.json.Scanner` decoder (no intermediate AST) with
+//! full RFC 8259 compliance, `\uXXXX` surrogate pairs, and bounded recursion depth.
 
 const std = @import("std");
 const rt = @import("kirana_aot_rt.zig");
@@ -12,22 +12,28 @@ const max_json_depth: usize = 64;
 
 fn appendJsonStr(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, s: []const u8) void {
     out.append(a, '"') catch {};
-    for (s) |ch| switch (ch) {
-        '"' => out.appendSlice(a, "\\\"") catch {},
-        '\\' => out.appendSlice(a, "\\\\") catch {},
-        '\n' => out.appendSlice(a, "\\n") catch {},
-        '\r' => out.appendSlice(a, "\\r") catch {},
-        '\t' => out.appendSlice(a, "\\t") catch {},
-        0x08 => out.appendSlice(a, "\\b") catch {},
-        0x0c => out.appendSlice(a, "\\f") catch {},
-        else => if (ch < 0x20) {
-            var esc: [6]u8 = undefined;
-            const text = std.fmt.bufPrint(&esc, "\\u00{x:0>2}", .{ch}) catch "";
-            out.appendSlice(a, text) catch {};
-        } else {
-            out.append(a, ch) catch {};
-        },
-    };
+    var start: usize = 0;
+    for (s, 0..) |ch, i| {
+        if (ch < 0x20 or ch == '"' or ch == '\\') {
+            if (i > start) out.appendSlice(a, s[start..i]) catch {};
+            switch (ch) {
+                '"' => out.appendSlice(a, "\\\"") catch {},
+                '\\' => out.appendSlice(a, "\\\\") catch {},
+                '\n' => out.appendSlice(a, "\\n") catch {},
+                '\r' => out.appendSlice(a, "\\r") catch {},
+                '\t' => out.appendSlice(a, "\\t") catch {},
+                0x08 => out.appendSlice(a, "\\b") catch {},
+                0x0c => out.appendSlice(a, "\\f") catch {},
+                else => {
+                    var esc: [6]u8 = undefined;
+                    const text = std.fmt.bufPrint(&esc, "\\u00{x:0>2}", .{ch}) catch "";
+                    out.appendSlice(a, text) catch {};
+                },
+            }
+            start = i + 1;
+        }
+    }
+    if (start < s.len) out.appendSlice(a, s[start..]) catch {};
     out.append(a, '"') catch {};
 }
 
@@ -82,53 +88,75 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
 pub fn jsonEncode(v: anytype) []const u8 {
     const a = rt.allocator();
     var out: std.ArrayListUnmanaged(u8) = .empty;
+    out.ensureTotalCapacity(a, 128) catch {};
     appendJsonVal(&out, a, RtVal.from(v), 0);
     const owned = out.toOwnedSlice(a) catch return "";
     rt.trackBytes(owned);
     return owned;
 }
 
-fn convertJson(val: std.json.Value, depth: usize) rt.KiranaError!RtVal {
+fn decodeToken(sc: *std.json.Scanner, tok: std.json.Token, depth: usize) rt.KiranaError!RtVal {
     if (depth > max_json_depth) return rt.throwBuiltin("JsonError", "JSON nesting too deep");
     const a = rt.allocator();
-    return switch (val) {
+    return switch (tok) {
         .null => .none,
-        .bool => |b| .{ .bool_v = b },
-        .integer => |n| .{ .int_v = n },
-        .float => |f| .{ .float_v = f },
-        .number_string => |ns| blk: {
+        .true => .{ .bool_v = true },
+        .false => .{ .bool_v = false },
+        .number => |ns| blk: {
             if (std.fmt.parseInt(i64, ns, 10)) |iv| break :blk .{ .int_v = iv } else |_| {}
             if (std.fmt.parseFloat(f64, ns)) |fv| break :blk .{ .float_v = fv } else |_| {}
             return rt.throwBuiltin("JsonError", "invalid JSON number");
         },
-        .string => |s| blk: {
-            const owned = a.dupe(u8, s) catch return rt.throwBuiltin("MemoryError", "OOM");
+        .allocated_number => |ns| blk: {
+            defer a.free(ns);
+            if (std.fmt.parseInt(i64, ns, 10)) |iv| break :blk .{ .int_v = iv } else |_| {}
+            if (std.fmt.parseFloat(f64, ns)) |fv| break :blk .{ .float_v = fv } else |_| {}
+            return rt.throwBuiltin("JsonError", "invalid JSON number");
+        },
+        .string => |slice| .{ .str_v = slice },
+        .allocated_string => |owned| blk: {
             rt.trackBytes(owned);
             break :blk .{ .str_v = owned };
         },
-        .array => |arr| blk: {
+        .array_begin => blk: {
             const list = RtList.create(&.{});
-            for (arr.items) |item| list.append(try convertJson(item, depth + 1));
+            while (true) {
+                const nt = sc.nextAlloc(a, .alloc_if_needed) catch return rt.throwBuiltin("JsonError", "invalid JSON array");
+                if (nt == .array_end) break;
+                list.append(try decodeToken(sc, nt, depth + 1));
+            }
             break :blk .{ .list_v = list };
         },
-        .object => |obj| blk: {
+        .object_begin => blk: {
             const dict = RtDict.create(&.{}, &.{});
-            var it = obj.iterator();
-            while (it.next()) |e| {
-                const k = a.dupe(u8, e.key_ptr.*) catch return rt.throwBuiltin("MemoryError", "OOM");
-                rt.trackBytes(k);
-                dict.update(k, try convertJson(e.value_ptr.*, depth + 1));
+            while (true) {
+                const kt = sc.nextAlloc(a, .alloc_if_needed) catch return rt.throwBuiltin("JsonError", "invalid JSON object");
+                if (kt == .object_end) break;
+                const key: []const u8 = switch (kt) {
+                    .string => |sl| sl,
+                    .allocated_string => |ow| blk_k: {
+                        rt.trackBytes(ow);
+                        break :blk_k ow;
+                    },
+                    else => return rt.throwBuiltin("JsonError", "expected JSON object key"),
+                };
+                const vt = sc.nextAlloc(a, .alloc_if_needed) catch return rt.throwBuiltin("JsonError", "invalid JSON value");
+                dict.update(key, try decodeToken(sc, vt, depth + 1));
             }
             break :blk .{ .dict_v = dict };
         },
+        else => return rt.throwBuiltin("JsonError", "unexpected JSON token"),
     };
 }
 
 pub fn jsonDecode(s_in: anytype) rt.KiranaError!RtVal {
     const s = rt.kiranaToStr(s_in);
-    const parsed = std.json.parseFromSlice(std.json.Value, rt.allocator(), s, .{ .allocate = .alloc_always }) catch {
-        return rt.throwBuiltin("JsonError", "invalid JSON");
-    };
-    defer parsed.deinit();
-    return convertJson(parsed.value, 0);
+    const a = rt.allocator();
+    var sc = std.json.Scanner.initCompleteInput(a, s);
+    defer sc.deinit();
+    const first = sc.nextAlloc(a, .alloc_if_needed) catch return rt.throwBuiltin("JsonError", "invalid JSON");
+    const val = try decodeToken(&sc, first, 0);
+    const tail = sc.next() catch return rt.throwBuiltin("JsonError", "trailing JSON data");
+    if (tail != .end_of_document) return rt.throwBuiltin("JsonError", "trailing JSON data");
+    return val;
 }

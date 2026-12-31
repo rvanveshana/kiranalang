@@ -58,13 +58,13 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     try self.write("(_: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
     if (params.len == 0) try self.write("    _ = _args;\n");
     const is_void = std.mem.eql(u8, ret_type, "void");
-    try self.write(if (is_void) "    try " else "    return rt.RtVal.from(try ");
+    const is_pure = self.pure_fns.contains(f.name);
+    try self.write(if (is_void) (if (is_pure) "    " else "    try ") else (if (is_pure) "    return rt.RtVal.from(" else "    return rt.RtVal.from(try "));
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
     try self.write("(");
     try emitTrampolineArgs(AotError, self, params);
     try self.write(if (is_void) ");\n    return .none;\n}\n" else "));\n}\n");
-
     try self.write("fn _wrap_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
@@ -706,43 +706,43 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
         try aot_expr.emitExpr(AotError, self, if (call.arg_count == 1) args[0] else args[1], super_base);
         try self.write(";\n");
 
-        try self.indent(depth + 1);
-        try self.write("const _k_step_");
-        try self.write(ls);
-        try self.write(": i64 = ");
-        if (call.arg_count == 3) try aot_expr.emitExpr(AotError, self, args[2], super_base) else try self.write("1");
-        try self.write(";\n");
-
-        try self.indent(depth + 1);
-        try self.write("if (_k_step_");
-        try self.write(ls);
-        try self.write(" == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
-
-        try self.indent(depth + 1);
-        try self.write("while (if (_k_step_");
-        try self.write(ls);
-        try self.write(" > 0) ");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+        if (call.arg_count <= 2) {
+            try self.indent(depth + 1);
+            try self.write("while (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) { try self.write("_k_idx_"); try self.write(ls); } else try self.writeIdent(target);
+            try self.write(" < _k_end_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" < _k_end_");
-        try self.write(ls);
-        try self.write(" else ");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+            try self.write(") : (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) { try self.write("_k_idx_"); try self.write(ls); } else try self.writeIdent(target);
+            try self.write(" += 1) {\n");
+        } else {
+            try self.indent(depth + 1);
+            try self.write("const _k_step_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" > _k_end_");
-        try self.write(ls);
-        try self.write(") : (");
-        if (idx_name) |inm| try self.write(inm) else if (already_in_scope) {
-            try self.write("_k_idx_");
+            try self.write(": i64 = ");
+            try aot_expr.emitExpr(AotError, self, args[2], super_base);
+            try self.write(";\n");
+            try self.indent(depth + 1);
+            try self.write("if (_k_step_");
             try self.write(ls);
-        } else try self.writeIdent(target);
-        try self.write(" += _k_step_");
-        try self.write(ls);
-        try self.write(") {\n");
+            try self.write(" == 0) return rt.throwBuiltin(\"ZeroDivisionError\", \"range step is 0\");\n");
+            try self.indent(depth + 1);
+            try self.write("while (if (_k_step_");
+            try self.write(ls);
+            try self.write(" > 0) ");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) { try self.write("_k_idx_"); try self.write(ls); } else try self.writeIdent(target);
+            try self.write(" < _k_end_");
+            try self.write(ls);
+            try self.write(" else ");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) { try self.write("_k_idx_"); try self.write(ls); } else try self.writeIdent(target);
+            try self.write(" > _k_end_");
+            try self.write(ls);
+            try self.write(") : (");
+            if (idx_name) |inm| try self.write(inm) else if (already_in_scope) { try self.write("_k_idx_"); try self.write(ls); } else try self.writeIdent(target);
+            try self.write(" += _k_step_");
+            try self.write(ls);
+            try self.write(") {\n");
+        }
         if (already_in_scope) {
             try self.indent(depth + 2);
             if (self.module_globals.contains(target) and !locals.contains(target)) {

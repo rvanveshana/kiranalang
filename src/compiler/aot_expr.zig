@@ -302,6 +302,25 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             try self.write("}))");
             return;
         }
+        if (obj.kind == .name) {
+            if (self.stack_obj_classes.get(obj.kind.name)) |stk_cn| {
+                try self.write("(try ");
+                try self.writeIdent(stk_cn);
+                try self.write("._dispatch(");
+                try emitExpr(AotError, self, m.object, super_base);
+                try self.write(", \"");
+                try self.write(unprefix(m.name));
+                try self.write("\", &.{");
+                for (args, 0..) |arg, ai| {
+                    if (ai > 0) try self.write(", ");
+                    try self.write("rt.RtVal.from(");
+                    try emitExpr(AotError, self, arg, super_base);
+                    try self.write(")");
+                }
+                try self.write("}))");
+                return;
+            }
+        }
         try self.write("(try rt.kiranaCallMethod(");
         try emitExpr(AotError, self, m.object, super_base);
         try self.write(", \"");
@@ -423,7 +442,7 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
         const kw_count = call.keyword_count;
         const pos_count = args.len - kw_count;
         const kw_names = if (kw_count > 0) self.module.call_keywords.items[call.keyword_first .. call.keyword_first + kw_count] else &[_][]const u8{};
-        try self.write("(try ");
+        try self.write(if (self.pure_fns.contains(n)) "(" else "(try ");
         try self.writeIdent(n);
         try self.write("(");
         for (params, 0..) |p, pi| {

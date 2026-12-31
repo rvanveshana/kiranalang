@@ -23,6 +23,35 @@ pub fn defaultValueForType(ftype: []const u8) []const u8 {
     return ".{}";
 }
 
+pub fn emitStackObjectInit(comptime AotError: type, self: anytype, var_name: []const u8, cn: []const u8, call: anytype, super_base: ?[]const u8) AotError!void {
+    const cargs = self.module.call_args.items[call.first_arg .. call.first_arg + call.arg_count];
+    try self.stack_obj_classes.put(self.allocator, var_name, cn);
+    try self.write("var _stk_");
+    try self.writeIdent(var_name);
+    try self.write(" = rt.RtObject{ .class_name = \"");
+    try self.write(unprefix(cn));
+    try self.write("\", .dispatch = &");
+    try self.writeIdent(cn);
+    try self.write("._dispatch }; try ");
+    try self.writeIdent(cn);
+    try self.write("._init_on(&_stk_");
+    try self.writeIdent(var_name);
+    try self.write(", &.{");
+    for (cargs, 0..) |ca, ci| {
+        if (ci > 0) try self.write(", ");
+        try self.write("rt.RtVal.from(");
+        try aot_expr.emitExpr(AotError, self, ca, super_base);
+        try self.write(")");
+    }
+    try self.write("}); const ");
+    try self.writeIdent(var_name);
+    try self.write(": *rt.RtObject = &_stk_");
+    try self.writeIdent(var_name);
+    try self.write("; _ = &");
+    try self.writeIdent(var_name);
+    try self.write(";\n");
+}
+
 pub fn emitModuleInit(comptime AotError: type, self: anytype) AotError!void {
     try self.write("fn _kirana_init() rt.KiranaError!void {\n");
     var idx: usize = 0;
@@ -288,8 +317,11 @@ pub fn emitSharedExport(comptime AotError: type, self: anytype, f: anytype) AotE
         try self.writeIdent(p.name);
         if (is_s) try self.write(")");
     }
+    const is_pure = self.pure_fns.contains(f.name);
     if (ret_is_str) {
-        try self.write(") catch return null;\n    return proc_rt.toCString(_res);\n}\n");
+        try self.write(if (is_pure) ");\n    return proc_rt.toCString(_res);\n}\n" else ") catch return null;\n    return proc_rt.toCString(_res);\n}\n");
+    } else if (is_pure) {
+        try self.write(");\n}\n");
     } else {
         try self.write(") catch ");
         try self.write(defaultValueForType(ret_type));

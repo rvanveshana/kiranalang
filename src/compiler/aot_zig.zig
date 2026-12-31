@@ -99,7 +99,7 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
                 try top_fn_set.put(top_idx, {});
                 if (!isBuiltinStdlibWrapper(f.name) and (isRootExportFunction(f.name) or reachable.contains(f.name))) {
                     try emitter.top_level_fns.put(allocator, f.name, top_idx);
-                    if (f.decorators_count > 0) try emitter.decorated_fns.put(allocator, f.name, top_idx);
+                    if (f.decorators_count > 0) try emitter.decorated_fns.put(allocator, f.name, top_idx) else if (aot_helpers.isPureNonThrowingFn(module, f)) try emitter.pure_fns.put(allocator, f.name, {});
                 }
                 top_idx = @max(top_idx + 1, f.body_first + f.body_count);
             },
@@ -249,9 +249,12 @@ const Emitter = struct {
     cell_vars: std.StringHashMapUnmanaged(void) = .empty,
     ref_vars: std.StringHashMapUnmanaged(void) = .empty,
     top_level_fns: std.StringHashMapUnmanaged(usize) = .empty,
+    pure_fns: std.StringHashMapUnmanaged(void) = .empty,
     decorated_fns: std.StringHashMapUnmanaged(usize) = .empty,
     module_globals: std.StringHashMapUnmanaged(void) = .empty,
     closure_locals: std.StringHashMapUnmanaged(void) = .empty,
+    stack_obj_classes: std.StringHashMapUnmanaged([]const u8) = .empty,
+    current_suite_end: usize = 0,
     return_as_rtval: bool = false,
     current_ret_type: []const u8 = "void",
     current_class_name: ?[]const u8 = null,
@@ -276,36 +279,22 @@ const Emitter = struct {
         self.cell_vars.deinit(self.allocator);
         self.ref_vars.deinit(self.allocator);
         self.top_level_fns.deinit(self.allocator);
+        self.pure_fns.deinit(self.allocator);
         self.decorated_fns.deinit(self.allocator);
         self.module_globals.deinit(self.allocator);
         self.closure_locals.deinit(self.allocator);
+        self.stack_obj_classes.deinit(self.allocator);
     }
 
     pub fn fail(self: *Emitter, line: usize, reason: []const u8) AotError {
-        if (self.diag) |d| {
-            d.line = line;
-            d.reason = reason;
-        }
+        if (self.diag) |d| { d.line = line; d.reason = reason; }
         return error.UnsupportedAotConstruct;
     }
-
-    pub fn write(self: *Emitter, s: []const u8) AotError!void {
-        try self.out.appendSlice(self.allocator, s);
-    }
-
+    pub fn write(self: *Emitter, s: []const u8) AotError!void { try self.out.appendSlice(self.allocator, s); }
     pub fn writeIdent(self: *Emitter, s: []const u8) AotError!void {
-        for (s) |ch| {
-            if (ch == '@' or ch == ':') {
-                try self.out.append(self.allocator, '_');
-            } else {
-                try self.out.append(self.allocator, ch);
-            }
-        }
+        for (s) |ch| try self.out.append(self.allocator, if (ch == '@' or ch == ':') '_' else ch);
     }
-
-    pub fn indent(self: *Emitter, depth: usize) AotError!void {
-        for (0..depth) |_| try self.write("    ");
-    }
+    pub fn indent(self: *Emitter, depth: usize) AotError!void { for (0..depth) |_| try self.write("    "); }
 
     pub fn zigType(name: ?[]const u8) []const u8 {
         const n = name orelse return "i64";
@@ -496,7 +485,7 @@ const Emitter = struct {
             try self.write(self.paramZigType(p));
             try locals.put(p.name, {});
         }
-        try self.write(") rt.KiranaError!");
+        try self.write(if (self.pure_fns.contains(f.name)) ") " else ") rt.KiranaError!");
         try self.write(ret_t);
         try self.write(" {\n");
         for (params) |p| {
@@ -529,6 +518,15 @@ const Emitter = struct {
     }
 
     pub fn emitSuite(self: *Emitter, first: usize, count: usize, depth: usize, locals: *std.StringHashMap(void), super_base: ?[]const u8) AotError!void {
+        const saved_end = self.current_suite_end;
+        const saved_stk = self.stack_obj_classes;
+        self.current_suite_end = first + count;
+        self.stack_obj_classes = .empty;
+        defer {
+            self.stack_obj_classes.deinit(self.allocator);
+            self.stack_obj_classes = saved_stk;
+            self.current_suite_end = saved_end;
+        }
         var i = first;
         while (i < first + count) {
             const st = self.module.statements.items[i];
@@ -677,6 +675,8 @@ const Emitter = struct {
                             try self.write("); _ = &");
                             try self.writeIdent(a.name);
                             try self.write(";\n");
+                        } else if (rhs.kind == .call and rhs.kind.call.keyword_count == 0 and self.module.expressions.items[rhs.kind.call.callee].kind == .name and self.isClassName(self.module.expressions.items[rhs.kind.call.callee].kind.name) and aot_helpers.isNonEscapingClassLocal(self.module, idx + 1, self.current_suite_end, a.name, self.module.expressions.items[rhs.kind.call.callee].kind.name)) {
+                            try aot_class.emitStackObjectInit(AotError, self, a.name, self.module.expressions.items[rhs.kind.call.callee].kind.name, rhs.kind.call, super_base);
                         } else {
                             try self.write("var ");
                             try self.writeIdent(a.name);
