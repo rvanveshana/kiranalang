@@ -1,0 +1,5 @@
+# Native GitHub Sponsor Button Configuration
+# Supports both individual backers (Razorpay / UPI / Cards) and corporate sponsors (RV Anveshana)
+custom:
+  - https://razorpay.me/@ravikiranabyadarahalli
+  - https://rvanveshana.com

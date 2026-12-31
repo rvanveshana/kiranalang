@@ -1,0 +1,337 @@
+---
+import sponsorsData from '../data/sponsors.json';
+
+interface SponsorItem {
+  name: string;
+  tier?: string;
+  url: string;
+  logo?: string;
+  logoDark?: string;
+  tagline?: string;
+}
+
+interface Props {
+  compact?: boolean;
+}
+
+const { compact = false } = Astro.props;
+const enabled = sponsorsData.enabled !== false;
+const items: SponsorItem[] = Array.isArray(sponsorsData.items) ? sponsorsData.items : [];
+const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+
+function resolveLogo(src?: string): string {
+  if (!src) return '';
+  if (/^(https?:\/\/|data:|\/)/i.test(src)) return src;
+  return `${base}${src.replace(/^\.?\//, '')}`;
+}
+
+function monogram(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'S';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+const platinum = items.filter((s) => (s.tier || '').toLowerCase() === 'platinum' || (s.tier || '').toLowerCase() === 'founding');
+const gold = items.filter((s) => (s.tier || '').toLowerCase() === 'gold');
+const backers = items.filter((s) => {
+  const t = (s.tier || 'backer').toLowerCase();
+  return t !== 'platinum' && t !== 'founding' && t !== 'gold';
+});
+---
+
+{enabled && (
+  <section class:list={['k-sponsors', { 'k-sponsors-compact': compact }]} aria-label="Sponsors">
+    <div class="k-sponsors-head">
+      <div>
+        <span class="k-sponsors-eyebrow">Community &amp; Sponsorship</span>
+        <h3>{sponsorsData.title}</h3>
+        <p>{sponsorsData.subtitle}</p>
+      </div>
+      <div class="k-sponsors-actions">
+        <a class="k-sp-btn k-sp-btn-primary" href={sponsorsData.ctaUrl} target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          {sponsorsData.ctaLabel}
+        </a>
+        <a class="k-sp-btn k-sp-btn-outline" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+          {sponsorsData.corporateLabel} &rarr;
+        </a>
+      </div>
+    </div>
+
+    {platinum.length > 0 && (
+      <div class="k-sp-tier">
+        <div class="k-sp-tier-label">Founding &amp; Platinum Sponsors</div>
+        <div class="k-sp-grid k-sp-grid-plat">
+          {platinum.map((sp) => {
+            const logoUrl = resolveLogo(sp.logo);
+            const logoDarkUrl = resolveLogo(sp.logoDark);
+            return (
+              <a class="k-sp-card k-sp-card-plat" href={sp.url} target="_blank" rel="noopener">
+                {logoUrl ? (
+                  <div class="k-sp-logo-wrap">
+                    <img class:list={['k-sp-logo', { 'k-sp-logo-light': !!logoDarkUrl }]} src={logoUrl} alt={sp.name} loading="lazy" />
+                    {logoDarkUrl && <img class="k-sp-logo k-sp-logo-dark" src={logoDarkUrl} alt={sp.name} loading="lazy" />}
+                  </div>
+                ) : (
+                  <div class="k-sp-monogram-row">
+                    <span class="k-sp-monogram">{monogram(sp.name)}</span>
+                    <strong>{sp.name}</strong>
+                  </div>
+                )}
+                {sp.tagline && <span class="k-sp-tagline">{sp.tagline}</span>}
+              </a>
+            );
+          })}
+          <a class="k-sp-card k-sp-card-slot" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+            <strong>Your Logo Here</strong>
+            <span>Showcase your brand across all KiranaLang docs, releases &amp; READMEs &rarr;</span>
+          </a>
+        </div>
+      </div>
+    )}
+
+    {gold.length > 0 && (
+      <div class="k-sp-tier">
+        <div class="k-sp-tier-label">Gold Sponsors</div>
+        <div class="k-sp-grid k-sp-grid-gold">
+          {gold.map((sp) => {
+            const logoUrl = resolveLogo(sp.logo);
+            return (
+              <a class="k-sp-card k-sp-card-gold" href={sp.url} target="_blank" rel="noopener">
+                {logoUrl ? (
+                  <img class="k-sp-logo-sm" src={logoUrl} alt={sp.name} loading="lazy" />
+                ) : (
+                  <span class="k-sp-monogram">{monogram(sp.name)}</span>
+                )}
+                <div>
+                  <strong>{sp.name}</strong>
+                  {sp.tagline && <span class="k-sp-tagline">{sp.tagline}</span>}
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    )}
+
+    {backers.length > 0 && (
+      <div class="k-sp-tier">
+        <div class="k-sp-tier-label">Community Backers</div>
+        <div class="k-sp-pills">
+          {backers.map((sp) => {
+            const logoUrl = resolveLogo(sp.logo);
+            return (
+              <a class="k-sp-backer-pill" href={sp.url} target="_blank" rel="noopener">
+                {logoUrl ? (
+                  <img class="k-sp-avatar" src={logoUrl} alt={sp.name} loading="lazy" />
+                ) : (
+                  <span class="k-sp-avatar-txt">{monogram(sp.name)}</span>
+                )}
+                <span>{sp.name}</span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
+    )}
+  </section>
+)}
+
+<style>
+  .k-sponsors {
+    margin: 2rem 0 1.25rem;
+    padding: 1.5rem 1.65rem;
+    border-radius: 1rem;
+    border: 1px solid var(--sl-color-hairline);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(20, 184, 166, 0.06));
+  }
+  .k-sponsors-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .k-sponsors-eyebrow {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--sl-color-accent-high);
+    margin-bottom: 0.25rem;
+  }
+  .k-sponsors-head h3 {
+    margin: 0 0 0.3rem !important;
+    font-size: 1.25rem;
+  }
+  .k-sponsors-head p {
+    margin: 0 !important;
+    font-size: 0.9rem;
+    color: var(--sl-color-gray-2);
+    max-width: 58ch;
+  }
+  .k-sponsors-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .k-sp-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.52rem 0.95rem;
+    border-radius: 0.6rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none !important;
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+  }
+  .k-sp-btn:hover {
+    transform: translateY(-1px);
+  }
+  .k-sp-btn-primary {
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #0f172a !important;
+    border: 1px solid transparent;
+  }
+  .k-sp-btn-outline {
+    background: var(--sl-color-bg);
+    color: var(--sl-color-text) !important;
+    border: 1px solid var(--sl-color-hairline);
+  }
+  .k-sp-btn-outline:hover {
+    border-color: var(--sl-color-accent);
+  }
+  .k-sp-tier {
+    margin-top: 1rem;
+  }
+  .k-sp-tier-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--sl-color-gray-3);
+    margin-bottom: 0.6rem;
+  }
+  .k-sp-grid {
+    display: grid;
+    gap: 0.85rem;
+  }
+  .k-sp-grid-plat {
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  }
+  .k-sp-grid-gold {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+  .k-sp-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 1rem 1.15rem;
+    border-radius: 0.8rem;
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-bg);
+    text-decoration: none !important;
+    color: var(--sl-color-text) !important;
+    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .k-sp-card:hover {
+    border-color: var(--sl-color-accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
+  }
+  .k-sp-card-slot {
+    border-style: dashed;
+    background: transparent;
+    text-align: left;
+  }
+  .k-sp-card-slot strong {
+    font-size: 0.95rem;
+    color: var(--sl-color-accent-high);
+  }
+  .k-sp-card-slot span {
+    font-size: 0.82rem;
+    color: var(--sl-color-gray-2);
+  }
+  .k-sp-logo-wrap {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .k-sp-logo {
+    max-height: 42px;
+    max-width: 220px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+  }
+  .k-sp-logo-dark { display: none; }
+  :root[data-theme='dark'] .k-sp-logo-light { display: none; }
+  :root[data-theme='dark'] .k-sp-logo-dark { display: block; }
+  .k-sp-logo-sm {
+    max-height: 30px;
+    max-width: 120px;
+    object-fit: contain;
+  }
+  .k-sp-monogram-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+  .k-sp-monogram {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #f59e0b, #14b8a6);
+    color: #0f172a;
+    font-weight: 800;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+  }
+  .k-sp-tagline {
+    font-size: 0.82rem;
+    color: var(--sl-color-gray-2);
+    line-height: 1.45;
+  }
+  .k-sp-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+  .k-sp-backer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.72rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-hairline);
+    background: var(--sl-color-bg);
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--sl-color-text) !important;
+    text-decoration: none !important;
+  }
+  .k-sp-backer-pill:hover {
+    border-color: var(--sl-color-accent);
+  }
+  .k-sp-avatar, .k-sp-avatar-txt {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--sl-color-accent-high);
+  }
+</style>

@@ -100,3 +100,17 @@ Full documentation lives in [`website/src/content/docs/`](website/src/content/do
 - **Author**: Ravikirana Byadarahalli
 - **Sponsored by**: **[RV Anveshana](https://rvanveshana.com)** — [https://rvanveshana.com](https://rvanveshana.com)
 - **License**: MIT-licensed open source. See [LICENSE](LICENSE), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+---
+
+## Sponsors & Support
+
+**KiranaLang** is free, open-source software maintained independently by **Ravikirana Byadarahalli**. Sponsors receive visible logo, name, and link credit across our documentation sites, repository READMEs, and releases.
+
+| Tier | Sponsors | How to Sponsor |
+| :--- | :--- | :--- |
+| **Founding & Platinum** | **[RV Anveshana](https://rvanveshana.com)** — *Open-Source Systems & AI Research* | [Contact RV Anveshana](https://rvanveshana.com) *(corporate sponsorship, invoices & priority support)* |
+| **Gold & Community Backers** | *Your name or company logo here!* | [Support via Razorpay (UPI / Card)](https://razorpay.me/@ravikiranabyadarahalli) |
+
+## Contributing
+
+Contributions of every kind — bug fixes, new features, tests, benchmarks, documentation improvements, and examples — are warmly welcomed! See **[CONTRIBUTING.md](CONTRIBUTING.md)** to get started, or support the project for free by starring the repository and sharing your feedback.

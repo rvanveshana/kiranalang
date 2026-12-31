@@ -186,7 +186,7 @@ export default defineConfig({
             { label: 'kirana.buffers', slug: 'stdlib/buffers' },
             { label: 'kirana.ffi', slug: 'stdlib/ffi' },
             { label: 'kirana.inspect', slug: 'stdlib/inspect' },
-            { label: 'Generated Stdlib API (KDoc)', link: '/kiranalang/api/latest/' },
+            { label: 'Generated Stdlib API (KDoc)', link: 'https://rvanveshana.github.io/kiranalang/api/latest/' },
           ],
         },
         {
@@ -200,6 +200,7 @@ export default defineConfig({
             { label: 'Building Binaries, Shared Libs & FFI', slug: 'tooling/building-and-targets' },
             { label: 'Native AOT & Benchmarks', slug: 'tooling/aot-and-benchmarks' },
             { label: 'WASM Playground', slug: 'tooling/wasm-playground' },
+            { label: 'Sponsors & Contributing', slug: 'tooling/sponsors' },
             { label: 'Changelog', slug: 'changelog' },
           ],
         },

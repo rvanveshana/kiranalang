@@ -19,6 +19,7 @@ hero:
 ---
 
 import { LinkCard, CardGrid, Tabs, TabItem } from '@astrojs/starlight/components';
+import SponsorsShowcase from '../../components/SponsorsShowcase.astro';
 
 <div class="kirana-stats">
   <div class="kirana-stat">
@@ -235,7 +236,7 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
   />
   <LinkCard
     title="Generated Stdlib API (KDoc)"
-    href="/kiranalang/api/latest/"
+    href="https://rvanveshana.github.io/kiranalang/api/latest/"
     description="Auto-generated KEP-002 API reference with every signature, parameter table, return type, and runnable example."
   />
   <LinkCard
@@ -245,6 +246,8 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
   />
 </CardGrid>
 
+<SponsorsShowcase />
+
 <div class="kirana-cta">
   <div>
     <h3>Open Source &amp; Community Welcomed</h3>
@@ -252,6 +255,7 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
   </div>
   <div class="kirana-pills">
     <a class="kirana-pill" href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute on GitHub &rarr;</a>
-    <a class="kirana-pill" href="https://rvanveshana.com" target="_blank" rel="noopener">rvanveshana.com &rarr;</a>
+    <a class="kirana-pill" href="./tooling/sponsors/">Sponsorship Tiers &rarr;</a>
+    <a class="kirana-pill" href="https://razorpay.me/@ravikiranabyadarahalli" target="_blank" rel="noopener">Support via Razorpay &rarr;</a>
   </div>
 </div>

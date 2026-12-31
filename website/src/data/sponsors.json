@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "title": "Sponsors & Supporters",
+  "subtitle": "Independent open-source language, runtime, and ecosystem R&D made possible by our sponsors and community backers.",
+  "ctaLabel": "Support via Razorpay",
+  "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
+  "corporateLabel": "Corporate Sponsor (RV Anveshana)",
+  "corporateUrl": "https://rvanveshana.com",
+  "items": [
+    {
+      "name": "RV Anveshana",
+      "tier": "platinum",
+      "url": "https://rvanveshana.com",
+      "logo": "sponsors/rvanveshana.svg",
+      "logoDark": "",
+      "tagline": "Founding Sponsor — Open-Source Systems, Tooling & AI Research"
+    }
+  ]
+}
