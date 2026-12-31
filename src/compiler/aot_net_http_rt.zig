@@ -92,6 +92,7 @@ pub fn httpSend(session_id_in: anytype, method_in: anytype, url_in: anytype, bod
     defer extra.deinit(a);
     const hv = RtVal.from(headers_v);
     if (hv == .dict_v) {
+        hv.dict_v.ensureDynamic();
         var it = hv.dict_v.map.iterator();
         while (it.next()) |e| {
             extra.append(a, .{ .name = rt.kiranaToStr(e.key_ptr.*), .value = rt.kiranaToStr(e.value_ptr.*) }) catch {};

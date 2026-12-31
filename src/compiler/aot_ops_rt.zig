@@ -283,6 +283,7 @@ pub fn kiranaToStr(v: anytype) []const u8 {
             break :blk owned;
         },
         .dict_v => |d| blk: {
+            d.ensureDynamic();
             var out: std.ArrayListUnmanaged(u8) = .empty;
             out.append(rt.allocator(), '{') catch break :blk "{}";
             var it = d.map.iterator();
@@ -446,6 +447,10 @@ pub fn kiranaDiv(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a), @Typ
     if (ai == std.math.minInt(i64) and bi == -1) return rt.throwBuiltin("OverflowError", "integer overflow");
     return @divTrunc(ai, bi);
 }
+pub inline fn kiranaModPos(a: anytype, comptime b: i64) i64 {
+    const ai: i64 = if (@TypeOf(a) == i64) a else RtVal.from(a).asInt();
+    return if (ai >= 0) @intCast(@as(u64, @intCast(ai)) % @as(u64, @intCast(b))) else @rem(ai, b);
+}
 pub inline fn kiranaMod(a: anytype, b: anytype) KiranaError!RuntimeNum(@TypeOf(a), @TypeOf(b)) {
     const R = RuntimeNum(@TypeOf(a), @TypeOf(b));
     if (R == RtVal) {
@@ -596,6 +601,7 @@ pub fn kiranaWriteVal(v: anytype) void {
                 kiranaWriteStr("]");
             },
             .dict_v => |d| {
+                d.ensureDynamic();
                 kiranaWriteStr("{");
                 var it = d.map.iterator();
                 var first = true;
@@ -653,12 +659,8 @@ pub fn kiranaPrintMany(args: anytype) void {
     }
     kiranaWriteStr("\n");
 }
-pub fn kiranaMonotonicMs() i64 {
-    return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds, std.time.ns_per_ms));
-}
-pub fn kiranaWallMs() i64 {
-    return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.real, rt.kirana_io).nanoseconds, std.time.ns_per_ms));
-}
+pub fn kiranaMonotonicMs() i64 { return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds, std.time.ns_per_ms)); }
+pub fn kiranaWallMs() i64 { return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.real, rt.kirana_io).nanoseconds, std.time.ns_per_ms)); }
 pub fn kiranaSleepMs(ms: i64) i64 {
     if (!is_wasm and ms > 0) rt.kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
     return 0;
@@ -677,7 +679,7 @@ pub inline fn kiranaCallMethod(recv: anytype, comptime name: []const u8, args: [
     const T = @TypeOf(recv);
     if (comptime T == *rt.RtObject) return recv.call(name, args);
     if (comptime T == *RtDict) {
-        if (comptime std.mem.eql(u8, name, "get")) return if (args.len >= 1) (recv.map.get(args[0]) orelse (if (args.len >= 2) args[1] else .none)) else .none;
+        if (comptime std.mem.eql(u8, name, "get")) return if (args.len >= 1) (recv.getOpt(args[0]) orelse (if (args.len >= 2) args[1] else .none)) else .none;
         if (comptime std.mem.eql(u8, name, "update")) { if (args.len >= 2) recv.update(args[0], args[1]); return .none; }
         if (comptime std.mem.eql(u8, name, "contains")) return .{ .bool_v = if (args.len >= 1) recv.contains(args[0]) else false };
     }
@@ -713,7 +715,7 @@ pub inline fn kiranaCallMethod(recv: anytype, comptime name: []const u8, args: [
             return rt.throwBuiltin("AttributeError", name);
         },
         .dict_v => |d| {
-            if (std.mem.eql(u8, name, "get") and args.len >= 1) return d.map.get(args[0]) orelse (if (args.len >= 2) args[1] else .none);
+            if (std.mem.eql(u8, name, "get") and args.len >= 1) return d.getOpt(args[0]) orelse (if (args.len >= 2) args[1] else .none);
             if (std.mem.eql(u8, name, "contains") and args.len >= 1) return .{ .bool_v = d.contains(args[0]) };
             if (std.mem.eql(u8, name, "remove") and args.len >= 1) { d.remove(args[0]); return .none; }
             if (std.mem.eql(u8, name, "clear")) { d.clear(); return .none; }

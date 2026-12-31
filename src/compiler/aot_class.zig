@@ -205,7 +205,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
 
             if (std.mem.eql(u8, mname, "__init__")) {
                 has_init = true;
-                try self.write("    pub fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
+                try self.write("    pub inline fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
                 if (!try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "tanna", true) and !try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "super", false)) {
                     try self.write("        _ = tanna;\n");
                 }
@@ -250,7 +250,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
     }
 
     if (!has_init) {
-        try self.write("    pub fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
+        try self.write("    pub inline fn _init_on(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!void {\n");
         if (c.base) |base| {
             try self.write("        try ");
             try self.writeIdent(base);
@@ -267,6 +267,25 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
     try self.write("\", &_dispatch);\n");
     try self.write("        try _init_on(tanna, _args);\n");
     try self.write("        return tanna;\n");
+    try self.write("    }\n");
+
+    try self.write("    pub inline fn _dispatch_static(tanna: *rt.RtObject, comptime _mname: []const u8, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
+    for (method_names.items) |mn| {
+        try self.write("        if (comptime std.mem.eql(u8, _mname, \"");
+        try self.write(unprefix(mn));
+        try self.write("\")) return ");
+        try self.writeIdent(mn);
+        try self.write("(tanna, _args);\n");
+    }
+    if (c.base) |base| {
+        try self.write("        return ");
+        try self.writeIdent(base);
+        try self.write("._dispatch_static(tanna, _mname, _args);\n");
+    } else {
+        try self.write("        const _fv = tanna.getField(_mname);\n");
+        try self.write("        if (_fv == .closure_v) return _fv.closure_v.invoke(_args);\n");
+        try self.write("        return rt.throwBuiltin(\"AttributeError\", _mname);\n");
+    }
     try self.write("    }\n");
 
     try self.write("    pub fn _dispatch(tanna: *rt.RtObject, _mname: []const u8, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");

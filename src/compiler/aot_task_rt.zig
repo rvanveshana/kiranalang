@@ -37,6 +37,7 @@ fn cloneValDepth(v: RtVal, depth: usize) RtVal {
             break :blk .{ .list_v = copy };
         },
         .dict_v => |d| blk: {
+            d.ensureDynamic();
             const copy = RtDict.create(&.{}, &.{});
             var it = d.map.iterator();
             while (it.next()) |e| copy.update(cloneValDepth(e.key_ptr.*, depth + 1), cloneValDepth(e.value_ptr.*, depth + 1));
@@ -322,6 +323,7 @@ pub const RtSharedDict = struct {
     pub fn del(self: *RtSharedDict, k: []const u8) bool {
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
+        self.dict.ensureDynamic();
         return self.dict.map.remove(RtVal.from(k));
     }
     pub fn len(self: *RtSharedDict) i64 {

@@ -147,6 +147,12 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                 try self.write(", ");
                 try emitExpr(AotError, self, b.right, super_base);
                 try self.write(")");
+            } else if (b.op == .modulo and self.module.expressions.items[b.right].kind == .integer and self.module.expressions.items[b.right].kind.integer > 0) {
+                try self.write("rt.kiranaModPos(");
+                try emitExpr(AotError, self, b.left, super_base);
+                try self.write(", ");
+                try emitExpr(AotError, self, b.right, super_base);
+                try self.write(")");
             } else if (b.op == .divide or b.op == .modulo or b.op == .floor_div) {
                 try self.write(if (b.op == .divide) "(try kiranaDiv(" else if (b.op == .modulo) "(try rt.kiranaMod(" else "(try rt.kiranaFloorDiv(");
                 try emitExpr(AotError, self, b.left, super_base);
@@ -289,7 +295,7 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             } else {
                 try self.write("(try ");
                 try self.writeIdent(super_base.?);
-                try self.write("._dispatch(tanna, \"");
+                try self.write("._dispatch_static(tanna, \"");
                 try self.write(unprefix(m.name));
                 try self.write("\", &.{");
             }
@@ -306,7 +312,7 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             if (self.stack_obj_classes.get(obj.kind.name)) |stk_cn| {
                 try self.write("(try ");
                 try self.writeIdent(stk_cn);
-                try self.write("._dispatch(");
+                try self.write("._dispatch_static(");
                 try emitExpr(AotError, self, m.object, super_base);
                 try self.write(", \"");
                 try self.write(unprefix(m.name));

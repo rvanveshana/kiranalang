@@ -19,11 +19,29 @@ pub fn allocator() std.mem.Allocator {
 pub const CleanupKind = enum { list, dict, buf, cell, closure, object, bytes };
 const TrackedEntry = struct { ptr: usize, len: usize = 0, kind: CleanupKind };
 pub var is_multithreaded: bool = false;
-const ObjectSlab = struct { next: ?*ObjectSlab = null, used: usize = 0, items: [256]RtObject = undefined };
-var obj_slab: ?*ObjectSlab = null;
+fn Slab(comptime T: type) type {
+    return struct { next: ?*@This() = null, used: usize = 0, items: [256]T = undefined };
+}
+var obj_slab: ?*Slab(RtObject) = null;
+var list_slab: ?*Slab(RtList) = null;
+var dict_slab: ?*Slab(RtDict) = null;
 var heap_lock: std.atomic.Value(bool) = .init(false);
 var tracked_entries: std.ArrayListUnmanaged(TrackedEntry) = .empty;
 var live_allocs: std.atomic.Value(usize) = .init(0);
+fn slabAlloc(comptime T: type, head: *?*Slab(T)) *T {
+    if (is_wasm) return allocator().create(T) catch @panic("OOM");
+    lockHeap();
+    defer unlockHeap();
+    const s = if (head.* != null and head.*.?.used < 256) head.*.? else blk: {
+        const ns = std.heap.smp_allocator.create(Slab(T)) catch @panic("OOM");
+        ns.* = .{ .next = head.* };
+        head.* = ns;
+        break :blk ns;
+    };
+    const p = &s.items[s.used];
+    s.used += 1;
+    return p;
+}
 fn lockHeap() void {
     if (!is_wasm and is_multithreaded) while (heap_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
 }
@@ -55,48 +73,26 @@ pub fn deinitRuntime() void {
         i -= 1;
         const entry = items[i];
         switch (entry.kind) {
-            .list => {
-                const l: *RtList = @ptrFromInt(entry.ptr);
-                l.items.deinit(std.heap.smp_allocator);
-                std.heap.smp_allocator.destroy(l);
-            },
-            .dict => {
-                const d: *RtDict = @ptrFromInt(entry.ptr);
-                d.map.deinit(std.heap.smp_allocator);
-                std.heap.smp_allocator.destroy(d);
-            },
+            .list, .dict, .object => {},
             .buf => {
                 const b: *RtBuf = @ptrFromInt(entry.ptr);
                 if (b.data.len > 0) std.heap.smp_allocator.free(b.data);
                 std.heap.smp_allocator.destroy(b);
             },
-            .cell => {
-                const c: *RtCell = @ptrFromInt(entry.ptr);
-                std.heap.smp_allocator.destroy(c);
-            },
+            .cell => std.heap.smp_allocator.destroy(@as(*RtCell, @ptrFromInt(entry.ptr))),
             .closure => {
                 const cl: *RtClosure = @ptrFromInt(entry.ptr);
                 if (cl.env_free) |free_fn| if (cl.env) |env| free_fn(env);
                 std.heap.smp_allocator.destroy(cl);
             },
-            .object => {
-                const obj: *RtObject = @ptrFromInt(entry.ptr);
-                obj.fields.deinit(std.heap.smp_allocator);
-                std.heap.smp_allocator.destroy(obj);
-            },
-            .bytes => {
-                const p: [*]u8 = @ptrFromInt(entry.ptr);
-                std.heap.smp_allocator.free(p[0..entry.len]);
-            },
+            .bytes => std.heap.smp_allocator.free(@as([*]u8, @ptrFromInt(entry.ptr))[0..entry.len]),
         }
     }
     tracked_entries.deinit(std.heap.smp_allocator);
     tracked_entries = .empty;
-    while (obj_slab) |s| {
-        obj_slab = s.next;
-        for (s.items[0..s.used]) |*o| if (o.fields.size > 0) o.fields.deinit(std.heap.smp_allocator);
-        std.heap.smp_allocator.destroy(s);
-    }
+    while (obj_slab) |s| { obj_slab = s.next; for (s.items[0..s.used]) |*o| if (o.fields.size > 0) o.fields.deinit(std.heap.smp_allocator); std.heap.smp_allocator.destroy(s); }
+    while (list_slab) |s| { list_slab = s.next; for (s.items[0..s.used]) |*l| l.items.deinit(std.heap.smp_allocator); std.heap.smp_allocator.destroy(s); }
+    while (dict_slab) |s| { dict_slab = s.next; for (s.items[0..s.used]) |*d| { d.int_map.deinit(std.heap.smp_allocator); d.map.deinit(std.heap.smp_allocator); } std.heap.smp_allocator.destroy(s); }
     live_allocs.store(0, .release);
     unlockHeap();
 }
@@ -244,21 +240,7 @@ pub const RtObject = struct {
     dispatch: MethodDispatchFn,
 
     pub inline fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
-        if (is_wasm) {
-            const obj = allocator().create(RtObject) catch @panic("OOM");
-            obj.* = .{ .class_name = class_name, .dispatch = dispatch };
-            return obj;
-        }
-        lockHeap();
-        defer unlockHeap();
-        const s = if (obj_slab != null and obj_slab.?.used < 256) obj_slab.? else blk: {
-            const ns = std.heap.smp_allocator.create(ObjectSlab) catch @panic("OOM");
-            ns.* = .{ .next = obj_slab };
-            obj_slab = ns;
-            break :blk ns;
-        };
-        const obj = &s.items[s.used];
-        s.used += 1;
+        const obj = slabAlloc(RtObject, &obj_slab);
         obj.* = .{ .class_name = class_name, .dispatch = dispatch };
         return obj;
     }
@@ -427,7 +409,7 @@ pub const RtVal = union(enum) {
             .float_v => |f| f != 0.0,
             .str_v => |s| s.len != 0,
             .list_v => |l| l.items.items.len != 0,
-            .dict_v => |d| d.map.count() != 0,
+            .dict_v => |d| d.length() != 0,
             .ptr_v => |p| p != null,
             else => true,
         };
@@ -457,10 +439,18 @@ pub const RtVal = union(enum) {
             },
             .dict_v => |x| blk: {
                 if (x == b.dict_v) break :blk true;
-                if (x.map.count() != b.dict_v.map.count()) break :blk false;
+                if (x.length() != b.dict_v.length()) break :blk false;
+                if (x.int_only) {
+                    var it = x.int_map.iterator();
+                    while (it.next()) |e| {
+                        const bv = b.dict_v.getOpt(.{ .int_v = e.key_ptr.* }) orelse break :blk false;
+                        if (!eqlDepth(.{ .int_v = e.value_ptr.* }, bv, depth + 1)) break :blk false;
+                    }
+                    break :blk true;
+                }
                 var it = x.map.iterator();
                 while (it.next()) |e| {
-                    const bv = b.dict_v.map.get(e.key_ptr.*) orelse break :blk false;
+                    const bv = b.dict_v.getOpt(e.key_ptr.*) orelse break :blk false;
                     if (!eqlDepth(e.value_ptr.*, bv, depth + 1)) break :blk false;
                 }
                 break :blk true;
@@ -551,12 +541,11 @@ pub const RtValContext = struct {
 pub const RtList = struct {
     items: std.ArrayListUnmanaged(RtVal) = .empty,
 
-    pub fn create(initial: []const RtVal) *RtList {
+    pub inline fn create(initial: []const RtVal) *RtList {
         const a = allocator();
-        const self = a.create(RtList) catch @panic("OOM");
+        const self = slabAlloc(RtList, &list_slab);
         self.* = .{};
         if (initial.len > 0) self.items.appendSlice(a, initial) catch @panic("OOM");
-        trackObject(self, .list);
         return self;
     }
 
@@ -652,52 +641,95 @@ pub const RtList = struct {
     }
 };
 
-pub const RtDict = struct {
-    map: std.HashMapUnmanaged(RtVal, RtVal, RtValContext, 80) = .empty,
+const IntKeyCtx = struct {
+    pub inline fn hash(_: @This(), k: i64) u64 { const x: u64 = @bitCast(k); return (x ^ (x >> 30)) *% 0xbf58476d1ce4e5b9; }
+    pub inline fn eql(_: @This(), a: i64, b: i64) bool { return a == b; }
+};
 
-    pub fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
+pub const RtDict = struct {
+    int_map: std.HashMapUnmanaged(i64, i64, IntKeyCtx, 80) = .empty,
+    map: std.HashMapUnmanaged(RtVal, RtVal, RtValContext, 80) = .empty,
+    int_only: bool = true,
+
+    pub inline fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
         const a = allocator();
-        const self = a.create(RtDict) catch @panic("OOM");
-        self.* = .{};
-        for (ks, vs) |k, v| self.map.put(a, k, v) catch @panic("OOM");
-        trackObject(self, .dict);
+        const self = slabAlloc(RtDict, &dict_slab);
+        var all_int = true;
+        for (ks, vs) |k, v| if (k != .int_v or v != .int_v) { all_int = false; break; };
+        self.* = .{ .int_only = all_int };
+        if (ks.len > 0) {
+            if (all_int) {
+                self.int_map.ensureTotalCapacity(a, @intCast(ks.len)) catch @panic("OOM");
+                for (ks, vs) |k, v| self.int_map.putAssumeCapacity(k.int_v, v.int_v);
+            } else {
+                self.map.ensureTotalCapacity(a, @intCast(ks.len)) catch @panic("OOM");
+                for (ks, vs) |k, v| self.map.putAssumeCapacity(k, v);
+            }
+        }
         return self;
     }
-    pub fn update(self: *RtDict, k: anytype, v: anytype) void {
-        self.map.put(allocator(), RtVal.from(k), RtVal.from(v)) catch @panic("OOM");
+    pub fn ensureDynamic(self: *RtDict) void {
+        if (self.int_only) self.promote();
     }
-    pub fn set(self: *RtDict, k: anytype, v: anytype) KiranaError!void {
-        self.update(k, v);
+    fn promote(self: *RtDict) void {
+        const a = allocator();
+        if (self.int_map.count() > 0) {
+            self.map.ensureTotalCapacity(a, self.int_map.count()) catch @panic("OOM");
+            var it = self.int_map.iterator();
+            while (it.next()) |e| self.map.putAssumeCapacity(.{ .int_v = e.key_ptr.* }, .{ .int_v = e.value_ptr.* });
+            self.int_map.deinit(a);
+            self.int_map = .empty;
+        }
+        self.int_only = false;
     }
-    pub inline fn get(self: *const RtDict, k: anytype) RtVal { return self.map.get(RtVal.from(k)) orelse .none; }
-    pub fn getRequired(self: *const RtDict, k: anytype) KiranaError!RtVal { return self.map.get(RtVal.from(k)) orelse throwBuiltin("KeyError", "key not found"); }
-    pub inline fn contains(self: *const RtDict, k: anytype) bool { return self.map.contains(RtVal.from(k)); }
-    pub fn length(self: *const RtDict) i64 { return @intCast(self.map.count()); }
+    pub inline fn update(self: *RtDict, k: anytype, v: anytype) void {
+        const kv = RtVal.from(k);
+        const vv = RtVal.from(v);
+        if (self.int_only) {
+            if (kv == .int_v and vv == .int_v) { self.int_map.put(allocator(), kv.int_v, vv.int_v) catch @panic("OOM"); return; }
+            self.promote();
+        }
+        self.map.put(allocator(), kv, vv) catch @panic("OOM");
+    }
+    pub fn set(self: *RtDict, k: anytype, v: anytype) KiranaError!void { self.update(k, v); }
+    pub inline fn getOpt(self: *const RtDict, k: RtVal) ?RtVal {
+        if (self.int_only) return if (k == .int_v) (if (self.int_map.get(k.int_v)) |v| .{ .int_v = v } else null) else null;
+        return self.map.get(k);
+    }
+    pub inline fn get(self: *const RtDict, k: anytype) RtVal { return self.getOpt(RtVal.from(k)) orelse .none; }
+    pub fn getRequired(self: *const RtDict, k: anytype) KiranaError!RtVal { return self.getOpt(RtVal.from(k)) orelse throwBuiltin("KeyError", "key not found"); }
+    pub inline fn contains(self: *const RtDict, k: anytype) bool { return self.getOpt(RtVal.from(k)) != null; }
+    pub inline fn length(self: *const RtDict) i64 { return @intCast(if (self.int_only) self.int_map.count() else self.map.count()); }
     pub fn pop(self: *RtDict, k: anytype) KiranaError!RtVal {
-        const kv = self.map.fetchRemove(RtVal.from(k)) orelse return throwBuiltin("KeyError", "key not found");
-        return kv.value;
+        const kv = RtVal.from(k);
+        if (self.int_only) return if (kv == .int_v) (if (self.int_map.fetchRemove(kv.int_v)) |r| .{ .int_v = r.value } else throwBuiltin("KeyError", "key not found")) else throwBuiltin("KeyError", "key not found");
+        const r = self.map.fetchRemove(kv) orelse return throwBuiltin("KeyError", "key not found");
+        return r.value;
     }
-    pub fn remove(self: *RtDict, k: anytype) void { _ = self.map.remove(RtVal.from(k)); }
-    pub fn clear(self: *RtDict) void { self.map.clearRetainingCapacity(); }
+    pub fn remove(self: *RtDict, k: anytype) void {
+        const kv = RtVal.from(k);
+        if (self.int_only) { if (kv == .int_v) _ = self.int_map.remove(kv.int_v); } else _ = self.map.remove(kv);
+    }
+    pub fn clear(self: *RtDict) void { self.int_map.clearRetainingCapacity(); self.map.clearRetainingCapacity(); }
     pub fn keys(self: *const RtDict) *RtList {
         const out = RtList.create(&.{});
+        if (self.int_only) { var it = self.int_map.keyIterator(); while (it.next()) |k| out.append(k.*); return out; }
         var it = self.map.keyIterator();
         while (it.next()) |k| out.append(k.*);
         return out;
     }
     pub fn values(self: *const RtDict) *RtList {
         const out = RtList.create(&.{});
+        if (self.int_only) { var it = self.int_map.valueIterator(); while (it.next()) |v| out.append(v.*); return out; }
         var it = self.map.valueIterator();
         while (it.next()) |v| out.append(v.*);
         return out;
     }
     pub fn items(self: *const RtDict) *RtList {
         const out = RtList.create(&.{});
+        if (self.int_only) { var it = self.int_map.iterator(); while (it.next()) |e| out.append(RtList.create(&.{ .{ .int_v = e.key_ptr.* }, .{ .int_v = e.value_ptr.* } })); return out; }
         var it = self.map.iterator();
-        while (it.next()) |e| {
-            const pair = RtList.create(&.{ e.key_ptr.*, e.value_ptr.* });
-            out.append(pair);
-        }
+        while (it.next()) |e| out.append(RtList.create(&.{ e.key_ptr.*, e.value_ptr.* }));
         return out;
     }
 };
@@ -717,48 +749,8 @@ pub const kiranaGe = ops.kiranaGe;
 pub const kiranaEq = ops.kiranaEq;
 pub const kiranaContains = ops.kiranaContains;
 pub const kiranaSlice = ops.kiranaSlice;
-var stdout_probe_state: u8 = 0; // 0=unchecked, 1=valid, 2=detached_gui
-
-pub fn hasLiveStdout() bool {
-    if (comptime builtin.os.tag != .windows) return true;
-    const win32 = struct {
-        extern "kernel32" fn GetStdHandle(nStdHandle: u32) callconv(.winapi) ?*anyopaque;
-        extern "kernel32" fn GetFileType(hFile: ?*anyopaque) callconv(.winapi) u32;
-    };
-    const st = @atomicLoad(u8, &stdout_probe_state, .acquire);
-    if (st != 0) return st == 1;
-    const h = win32.GetStdHandle(0xFFFFFFF5); // STD_OUTPUT_HANDLE (-11)
-    const invalid: ?*anyopaque = @ptrFromInt(std.math.maxInt(usize));
-    const ok = (h != null and h != invalid and win32.GetFileType(h) != 0);
-    @atomicStore(u8, &stdout_probe_state, if (ok) 1 else 2, .release);
-    return ok;
-}
-
-pub fn writeSafeStdout(s: []const u8) void {
-    if (comptime builtin.os.tag == .freestanding) return;
-    if (s.len == 0) return;
-    if (!hasLiveStdout()) {
-        const net_rt = @import("kirana_aot_net_http_rt.zig");
-        const log_v = net_rt.envGet("KIRANA_LOG_FILE");
-        if (log_v == .str_v and log_v.str_v.len > 0) {
-            const log_p = log_v.str_v;
-            if (std.Io.Dir.cwd().openFile(kirana_io, log_p, .{ .mode = .read_write })) |f| {
-                defer f.close(kirana_io);
-                const end_pos = f.length(kirana_io) catch 0;
-                _ = f.writePositional(kirana_io, &.{s}, end_pos) catch {};
-            } else |_| {
-                std.Io.Dir.cwd().writeFile(kirana_io, .{ .sub_path = log_p, .data = s }) catch {};
-            }
-        }
-        return;
-    }
-    var stdout_file = std.Io.File.stdout();
-    var buf: [512]u8 = undefined;
-    var w = stdout_file.writer(kirana_io, &buf);
-    w.interface.writeAll(s) catch {};
-    w.interface.flush() catch {};
-}
-
+pub const hasLiveStdout = @import("kirana_aot_file_rt.zig").hasLiveStdout;
+pub const writeSafeStdout = @import("kirana_aot_file_rt.zig").writeSafeStdout;
 pub const kiranaIter = ops.kiranaIter;
 pub const kiranaToInt = ops.kiranaToInt;
 pub const kiranaToFloat = ops.kiranaToFloat;
@@ -778,6 +770,7 @@ pub const kiranaFormat = ops.kiranaFormat;
 pub const kiranaLen = ops.kiranaLen;
 pub const kiranaDiv = ops.kiranaDiv;
 pub const kiranaMod = ops.kiranaMod;
+pub const kiranaModPos = ops.kiranaModPos;
 pub const kiranaFloorDiv = ops.kiranaFloorDiv;
 pub const kiranaPow = ops.kiranaPow;
 pub const kiranaShl = ops.kiranaShl;

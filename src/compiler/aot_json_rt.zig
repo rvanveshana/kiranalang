@@ -46,9 +46,13 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
         .none => out.appendSlice(a, "null") catch {},
         .bool_v => |b| out.appendSlice(a, if (b) "true" else "false") catch {},
         .int_v => |n| {
-            var tmp: [32]u8 = undefined;
-            const s = std.fmt.bufPrint(&tmp, "{d}", .{n}) catch "0";
-            out.appendSlice(a, s) catch {};
+            var tmp: [24]u8 = undefined;
+            var neg = false;
+            var u: u64 = if (n < 0) blk: { neg = true; break :blk @as(u64, 0) -% @as(u64, @bitCast(n)); } else @intCast(n);
+            var pos: usize = tmp.len;
+            while (true) { pos -= 1; tmp[pos] = @intCast('0' + (u % 10)); u /= 10; if (u == 0) break; }
+            if (neg) { pos -= 1; tmp[pos] = '-'; }
+            out.appendSlice(a, tmp[pos..]) catch {};
         },
         .float_v => |f| {
             if (!std.math.isFinite(f)) {
@@ -70,14 +74,26 @@ fn appendJsonVal(out: *std.ArrayListUnmanaged(u8), a: std.mem.Allocator, v: RtVa
         },
         .dict_v => |d| {
             out.append(a, '{') catch {};
-            var it = d.map.iterator();
             var first = true;
-            while (it.next()) |entry| {
-                if (!first) out.append(a, ',') catch {};
-                first = false;
-                appendJsonStr(out, a, rt.kiranaToStr(entry.key_ptr.*));
-                out.append(a, ':') catch {};
-                appendJsonVal(out, a, entry.value_ptr.*, depth + 1);
+            if (d.int_only) {
+                var it = d.int_map.iterator();
+                while (it.next()) |entry| {
+                    if (!first) out.append(a, ',') catch {};
+                    first = false;
+                    out.append(a, '"') catch {};
+                    appendJsonVal(out, a, .{ .int_v = entry.key_ptr.* }, depth + 1);
+                    out.appendSlice(a, "\":") catch {};
+                    appendJsonVal(out, a, .{ .int_v = entry.value_ptr.* }, depth + 1);
+                }
+            } else {
+                var it = d.map.iterator();
+                while (it.next()) |entry| {
+                    if (!first) out.append(a, ',') catch {};
+                    first = false;
+                    appendJsonStr(out, a, rt.kiranaToStr(entry.key_ptr.*));
+                    out.append(a, ':') catch {};
+                    appendJsonVal(out, a, entry.value_ptr.*, depth + 1);
+                }
             }
             out.append(a, '}') catch {};
         },
@@ -129,6 +145,8 @@ fn decodeToken(sc: *std.json.Scanner, tok: std.json.Token, depth: usize) rt.Kira
         },
         .object_begin => blk: {
             const dict = RtDict.create(&.{}, &.{});
+            dict.int_only = false;
+            dict.map.ensureTotalCapacity(a, 4) catch {};
             while (true) {
                 const kt = sc.nextAlloc(a, .alloc_if_needed) catch return rt.throwBuiltin("JsonError", "invalid JSON object");
                 if (kt == .object_end) break;
