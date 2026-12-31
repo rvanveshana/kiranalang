@@ -43,10 +43,10 @@ Allocates a zero-initialized contiguous typed buffer of `count` elements.","url"
 <p>ONNX tensors, database wire protocols, and zero-copy C-ABI FFI.</p>
 <p>Allocates a zero-initialized contiguous typed buffer of <code>count</code> elements.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>dtype</code></td><td>Element type string (`&quot;u8&quot;`, `&quot;i32&quot;`, `&quot;i64&quot;`, `&quot;f32&quot;`, or `&quot;f64&quot;`).</td></tr>
+<tr><td><code>dtype</code></td><td>Element type string (<code>&quot;u8&quot;</code>, <code>&quot;i32&quot;</code>, <code>&quot;i64&quot;</code>, <code>&quot;f32&quot;</code>, or <code>&quot;f64&quot;</code>).</td></tr>
 <tr><td><code>count</code></td><td>Number of elements to allocate.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Newly allocated `TypedBuffer`.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Newly allocated <code>TypedBuffer</code>.</span></div>
 <div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.buffers import alloc, fill, sum
 b = alloc(&quot;f64&quot;, 1000)
 fill(b, 2.5)
@@ -62,7 +62,7 @@ print(sum(b))  # 2500.0</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>count</code></td><td>Buffer length in bytes.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Newly allocated `u8` buffer.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Newly allocated <code>u8</code> buffer.</span></div>
 </section>
 <section class="api-card" id="fn-from_string">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>from_string</strong>(<span class="args">text: string</span>)</div>
@@ -70,13 +70,13 @@ print(sum(b))  # 2500.0</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>text</code></td><td>Input string.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>`u8` buffer containing raw UTF-8 bytes.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>u8</code> buffer containing raw UTF-8 bytes.</span></div>
 </section>
 <section class="api-card" id="fn-to_string">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>to_string</strong>(<span class="args">buf</span>)</div>
 <div class="kdoc-summary"><p>Decodes a <code>u8</code> byte buffer back into a KiranaLang <code>str</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>buf</code></td><td>Source `u8` buffer.</td></tr>
+<tr><td><code>buf</code></td><td>Source <code>u8</code> buffer.</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Decoded string.</span></div>
 </section>
@@ -86,7 +86,7 @@ print(sum(b))  # 2500.0</code></pre></div></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>buf</code></td><td>Typed buffer.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Element count as `int`.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Element count as <code>int</code>.</span></div>
 </section>
 <section class="api-card" id="fn-dtype">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>dtype</strong>(<span class="args">buf</span>)</div>
@@ -162,16 +162,16 @@ print(sum(b))  # 2500.0</code></pre></div></div>
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>set_i64_str</strong>(<span class="args">buf, index: int, decimal: string</span>)</div>
 <div class="kdoc-summary"><p>Writes a full-precision 64-bit signed integer parsed from decimal string <code>decimal</code> into an <code>i64</code> buffer.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>buf</code></td><td>Target `i64` buffer.</td></tr>
+<tr><td><code>buf</code></td><td>Target <code>i64</code> buffer.</td></tr>
 <tr><td><code>index</code></td><td>Element index.</td></tr>
-<tr><td><code>decimal</code></td><td>Decimal string (e.g., `&quot;9223372036854775807&quot;`).</td></tr>
+<tr><td><code>decimal</code></td><td>Decimal string (e.g., <code>&quot;9223372036854775807&quot;</code>).</td></tr>
 </tbody></table></div></div>
 </section>
 <section class="api-card" id="fn-get_i64_str">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>get_i64_str</strong>(<span class="args">buf, index: int</span>)</div>
 <div class="kdoc-summary"><p>Reads a full-precision 64-bit signed integer from an <code>i64</code> buffer as a decimal string.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>buf</code></td><td>Source `i64` buffer.</td></tr>
+<tr><td><code>buf</code></td><td>Source <code>i64</code> buffer.</td></tr>
 <tr><td><code>index</code></td><td>Element index.</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Decimal string representation.</span></div>
