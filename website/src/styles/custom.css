@@ -270,14 +270,30 @@ header.header {
   border-color: #ddd6fe;
 }
 
-/* Inline code & code blocks */
+/* Inline code & code blocks (KiranaDoc-matched tinted pills) */
 .sl-markdown-content code:not(pre code) {
   font-size: 0.87em;
-  padding: 0.14rem 0.38rem;
-  border-radius: 0.32rem;
-  border: 1px solid var(--sl-color-hairline-light);
-  background: var(--sl-color-bg-inline-code);
+  font-weight: 500;
+  color: #fde68a;
+  padding: 0.14rem 0.42rem;
+  border-radius: 0.36rem;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.1);
   word-break: break-word;
+}
+
+:root[data-theme='light'] .sl-markdown-content code:not(pre code) {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+/* Crisp active TOC highlight matching KiranaDoc */
+starlight-toc a[aria-current='true'] {
+  color: var(--sl-color-text-accent) !important;
+  font-weight: 600;
+  border-inline-start: 2px solid var(--sl-color-accent);
+  padding-inline-start: 0.55rem;
 }
 
 .expressive-code {
