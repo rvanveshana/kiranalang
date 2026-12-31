@@ -262,18 +262,18 @@ pub const RtObject = struct {
     fields: std.StringHashMapUnmanaged(RtVal) = .empty,
     dispatch: MethodDispatchFn,
 
-    pub inline fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
+    pub fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
         const obj = slabAlloc(RtObject, &obj_slab);
         obj.* = .{ .class_name = class_name, .dispatch = dispatch };
         return obj;
     }
 
-    pub inline fn getField(self: *const RtObject, name: []const u8) RtVal {
+    pub fn getField(self: *const RtObject, name: []const u8) RtVal {
         for (self.inline_keys[0..self.inline_len], 0..) |k, i| if (k.ptr == name.ptr or std.mem.eql(u8, k, name)) return self.inline_vals[i];
         return if (self.fields.size > 0) (self.fields.get(name) orelse .none) else .none;
     }
 
-    pub inline fn setField(self: *RtObject, name: []const u8, val: anytype) void {
+    pub fn setField(self: *RtObject, name: []const u8, val: anytype) void {
         const rv = RtVal.from(val);
         for (self.inline_keys[0..self.inline_len], 0..) |k, i| if (k.ptr == name.ptr or std.mem.eql(u8, k, name)) {
             self.inline_vals[i] = rv;
@@ -288,7 +288,7 @@ pub const RtObject = struct {
         self.fields.put(allocator(), name, rv) catch @panic("OOM");
     }
 
-    pub inline fn call(self: *RtObject, method: []const u8, args: []const RtVal) KiranaError!RtVal {
+    pub fn call(self: *RtObject, method: []const u8, args: []const RtVal) KiranaError!RtVal {
         return self.dispatch(self, method, args);
     }
 };
@@ -336,7 +336,7 @@ pub fn kiranaContextEnter(mgr: anytype) KiranaError!ContextEnterRet(@TypeOf(mgr.
     return mgr.*;
 }
 
-pub inline fn coerce(comptime T: type, v: anytype) T {
+pub fn coerce(comptime T: type, v: anytype) T {
     const V = @TypeOf(v);
     if (V == T) return v;
     if (T == RtVal) return RtVal.from(v);
@@ -386,7 +386,7 @@ pub const RtVal = union(enum) {
     object_v: *RtObject,
     ptr_v: ?*anyopaque,
 
-    pub inline fn from(v: anytype) RtVal {
+    pub fn from(v: anytype) RtVal {
         const T = @TypeOf(v);
         if (T == RtVal) return v;
         if (T == void) return .none;
@@ -409,7 +409,7 @@ pub const RtVal = union(enum) {
         return .none;
     }
 
-    pub inline fn asInt(self: RtVal) i64 {
+    pub fn asInt(self: RtVal) i64 {
         return switch (self) {
             .int_v => |n| n,
             .float_v => |f| if (!std.math.isFinite(f)) 0 else if (f <= -9223372036854775808.0) std.math.minInt(i64) else if (f >= 9223372036854774784.0) std.math.maxInt(i64) else @intFromFloat(f),
@@ -417,14 +417,14 @@ pub const RtVal = union(enum) {
             else => 0,
         };
     }
-    pub inline fn asFloat(self: RtVal) f64 {
+    pub fn asFloat(self: RtVal) f64 {
         return switch (self) {
             .float_v => |f| f,
             .int_v => |n| @floatFromInt(n),
             else => 0.0,
         };
     }
-    pub inline fn asPtr(self: RtVal) ?*anyopaque {
+    pub fn asPtr(self: RtVal) ?*anyopaque {
         return switch (self) {
             .ptr_v => |p| p,
             .int_v => |n| if (n == 0) null else @ptrFromInt(@as(usize, @intCast(n))),
@@ -432,7 +432,7 @@ pub const RtVal = union(enum) {
         };
     }
 
-    pub inline fn truthy(self: RtVal) bool {
+    pub fn truthy(self: RtVal) bool {
         return switch (self) {
             .none => false,
             .bool_v => |b| b,
@@ -572,7 +572,7 @@ pub const RtValContext = struct {
 pub const RtList = struct {
     items: std.ArrayListUnmanaged(RtVal) = .empty,
 
-    pub inline fn create(initial: []const RtVal) *RtList {
+    pub fn create(initial: []const RtVal) *RtList {
         const a = allocator();
         const self = slabAlloc(RtList, &list_slab);
         self.* = .{};
