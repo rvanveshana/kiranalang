@@ -33,6 +33,7 @@ timing, and `TestRunner` aggregation with structured JSON-compatible reports.","
 <a href="../../api/inspect/">inspect</a>
 <a href="../../api/json/">json</a>
 <a href="../../api/path/">path</a>
+<a href="../../api/regex-parse/">regex_parse</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
 <a href="../../api/math/">math</a>
 <a href="../../api/files/">files</a>
@@ -137,11 +138,11 @@ timing, and `TestRunner` aggregation with structured JSON-compatible reports.","
 <div class="method-item" id="TestSuite.report">
 <div class="sig-sm"><span class="kind-pill kind-mth">METHOD</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">report</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">dict</span></div>
 <div class="kdoc-summary"><p>Finalizes <code>after_all</code> teardown and builds a structured summary dictionary for this suite.</p></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Suite report dictionary (<code>name</code>, <code>description</code>, <code>total</code>, <code>passed</code>, <code>failed</code>, <code>errored</code>, <code>skipped</code>, <code>duration_ms</code>, <code>cases</code>).</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Suite report dict (<code>name</code>, <code>total</code>, <code>passed</code>, <code>failed</code>, <code>errored</code>, <code>skipped</code>, <code>duration_ms</code>, <code>cases</code>).</span></div>
 </div>
 <div class="method-item" id="TestSuite.finish">
 <div class="sig-sm"><span class="kind-pill kind-mth">METHOD</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">finish</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">int</span></div>
-<div class="kdoc-summary"><p>Finalizes the suite, prints a summary (unless <code>self.quiet</code>), and raises <code>AssertionError</code> if any test failed or errored.</p></div>
+<div class="kdoc-summary"><p>Finalizes the suite, prints a summary (unless <code>self.quiet</code>), and raises if any test failed.</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Number of passed test cases (<code>int</code>).</span></div>
 </div>
 </div>

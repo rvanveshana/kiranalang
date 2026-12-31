@@ -17,6 +17,7 @@
 <a href="api/inspect/">inspect</a>
 <a href="api/json/">json</a>
 <a href="api/path/">path</a>
+<a href="api/regex-parse/">regex_parse</a>
 <a href="api/regex-nfa/">regex_nfa</a>
 <a href="api/math/">math</a>
 <a href="api/files/">files</a>
@@ -53,65 +54,65 @@
 <tr>
 <td><code>cpu_loop</code> (10M)</td>
 <td><code>29999994</code></td>
-<td>980 ms</td>
-<td><strong>11 ms</strong></td>
-<td>1652 ms</td>
-<td>56 ms</td>
-<td>30 ms</td>
+<td>354 ms</td>
+<td><strong>16 ms</strong></td>
+<td>1710 ms</td>
+<td>35 ms</td>
+<td>15 ms</td>
 </tr>
 <tr>
 <td><code>cpu_fib(32)</code></td>
 <td><code>2178309</code></td>
-<td>939 ms</td>
-<td><strong>7 ms</strong></td>
-<td>431 ms</td>
-<td>62 ms</td>
-<td>18 ms</td>
+<td>416 ms</td>
+<td><strong>9 ms</strong></td>
+<td>455 ms</td>
+<td>44 ms</td>
+<td>33 ms</td>
 </tr>
 <tr>
 <td><code>cpu_float</code> (5M)</td>
 <td><code>11</code></td>
-<td>586 ms</td>
-<td><strong>14 ms</strong></td>
-<td>1449 ms</td>
-<td>17 ms</td>
-<td>13 ms</td>
+<td>222 ms</td>
+<td><strong>13 ms</strong></td>
+<td>848 ms</td>
+<td>16 ms</td>
+<td>14 ms</td>
 </tr>
 <tr>
 <td><code>buffers_dot</code> (2M MACs)</td>
 <td><code>6000000</code></td>
 <td><strong>3 ms</strong></td>
 <td><strong>3 ms</strong></td>
-<td>514 ms</td>
-<td>11 ms</td>
+<td>335 ms</td>
+<td>10 ms</td>
 <td>3 ms</td>
 </tr>
 <tr>
 <td><code>oop_dispatch</code> (100k)</td>
 <td><code>10000000000</code></td>
-<td>109 ms</td>
+<td>89 ms</td>
 <td><strong>&lt; 1 ms</strong></td>
-<td>55 ms</td>
+<td>52 ms</td>
 <td>13 ms</td>
 <td>&lt; 1 ms</td>
 </tr>
 <tr>
 <td><code>dict_churn</code> (50k)</td>
 <td><code>3749925000</code></td>
-<td>25 ms</td>
-<td><strong>6 ms</strong></td>
-<td>22 ms</td>
-<td>11 ms</td>
-<td>3 ms</td>
+<td>16 ms</td>
+<td><strong>2 ms</strong></td>
+<td>26 ms</td>
+<td>10 ms</td>
+<td>4 ms</td>
 </tr>
 <tr>
 <td><code>json_roundtrip</code> (2k)</td>
 <td><code>1999000</code></td>
-<td>20 ms</td>
-<td><strong>2 ms</strong></td>
-<td>12 ms</td>
-<td>2 ms</td>
+<td>11 ms</td>
+<td><strong>4 ms</strong></td>
+<td>18 ms</td>
 <td>4 ms</td>
+<td>14 ms</td>
 </tr>
 </tbody></table></div>
 <h2 id="quick-example">Quick Example</h2>
@@ -195,6 +196,11 @@ zig build wasm
 <td><strong><a href="https://github.com/rvanveshana/kirana-vscode" target="_blank" rel="noopener">Kirana VS Code</a></strong></td>
 <td>Official VS Code extension with LSP, DAP &amp; KiranaLint</td>
 <td><a href="https://rvanveshana.github.io/kiranalang/tooling/vscode-extension/" target="_blank" rel="noopener">Guide</a></td>
+</tr>
+<tr>
+<td><strong><a href="https://github.com/rvanveshana/kproc" target="_blank" rel="noopener">kproc</a></strong></td>
+<td>Zero-dependency interactive OS process &amp; console control for Python</td>
+<td><a href="https://pypi.org/project/kproc/" target="_blank" rel="noopener">PyPI</a></td>
 </tr>
 </tbody></table></div>
 <h2 id="author-sponsor-license">Author, Sponsor &amp; License</h2>

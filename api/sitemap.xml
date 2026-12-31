@@ -15,6 +15,7 @@
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/inspect/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/json/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/path/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/regex-parse/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/regex-nfa/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/math/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranalang/api/latest/api/files/</loc><priority>0.8</priority></url>

@@ -33,6 +33,7 @@ Runs an external command to completion and returns its exit code, stdout, and st
 <a href="../../api/inspect/">inspect</a>
 <a href="../../api/json/">json</a>
 <a href="../../api/path/">path</a>
+<a href="../../api/regex-parse/">regex_parse</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
 <a href="../../api/math/">math</a>
 <a href="../../api/files/">files</a>
@@ -46,7 +47,7 @@ Runs an external command to completion and returns its exit code, stdout, and st
 <tr><td><code>argv</code></td><td>Command and arguments list (e.g., <code>[&quot;git&quot;, &quot;status&quot;]</code>).</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Maximum execution time in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>code</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>exit_code</code>, <code>ok</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
 <div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import run_cmd
 res = run_cmd([&quot;kirana&quot;, &quot;--version&quot;], 3000)
 print(res[&quot;stdout&quot;])</code></pre></div></div>
@@ -63,7 +64,7 @@ print(res[&quot;stdout&quot;])</code></pre></div></div>
 <tr><td><code>stdin_text</code></td><td>Text written to child <code>stdin</code> before closing.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Maximum execution time in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>code</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>exit_code</code>, <code>ok</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
 </section>
 <section class="api-card" id="fn-start">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">start</strong><span class="arg-punct">(</span><span class="arg-name">argv</span><span class="arg-punct">)</span></span></div>

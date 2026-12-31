@@ -33,6 +33,7 @@ Loads a dynamic shared library from `path` (incrementing its refcount if already
 <a href="../../api/inspect/">inspect</a>
 <a href="../../api/json/">json</a>
 <a href="../../api/path/">path</a>
+<a href="../../api/regex-parse/">regex_parse</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
 <a href="../../api/math/">math</a>
 <a href="../../api/files/">files</a>
@@ -135,7 +136,7 @@ Loads a dynamic shared library from `path` (incrementing its refcount if already
 </section>
 <section class="api-card" id="fn-callback_trampoline">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">callback_trampoline</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">int</span></div>
-<div class="kdoc-summary"><p>Returns an opaque pointer handle to the C-ABI callback trampoline <code>void fn(int64_t cb_id, int64_t arg1, int64_t arg2)</code>.</p></div>
+<div class="kdoc-summary"><p>Returns an opaque handle to the callback trampoline <code>void fn(int64_t cb_id, int64_t a, int64_t b)</code>.</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Opaque function pointer handle (<code>int</code>) safe to pass to C libraries via <code>call_ptr_cb()</code>.</span></div>
 </section>
 <section class="api-card" id="fn-poll_event">
@@ -216,12 +217,13 @@ Loads a dynamic shared library from `path` (incrementing its refcount if already
 </section>
 <section class="api-card" id="fn-call_buf2_i64">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">call_buf2_i64</strong><span class="arg-punct">(</span><span class="arg-name">lib</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">symbol</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">a</span><span class="arg-punct">, </span><span class="arg-name">b</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Invokes a C symbol with signature <code>int64_t fn(uint8_t* a_data, size_t a_len, uint8_t a_dtype, uint8_t* b_data, size_t b_len, uint8_t b_dtype)</code>.</p></div>
+<div class="kdoc-summary"><p>Invokes a C symbol <code>int64_t fn(uint8_t* a, size_t a_len, uint8_t* b, size_t b_len, uint8_t dtype)</code>.</p>
+<p>Both buffers must share the same <code>dtype</code> matching <code>KiranaFnBuf2I64</code> in <code>include/kirana_abi.h</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>lib</code></td><td>Library handle from <code>open()</code>.</td></tr>
 <tr><td><code>symbol</code></td><td>Exported C symbol name.</td></tr>
 <tr><td><code>a</code></td><td>First contiguous <code>TypedBuffer</code>.</td></tr>
-<tr><td><code>b</code></td><td>Second contiguous <code>TypedBuffer</code>.</td></tr>
+<tr><td><code>b</code></td><td>Second contiguous <code>TypedBuffer</code> (same dtype as <code>a</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>64-bit integer result (<code>int</code>).</span></div>
 </section>
@@ -393,7 +395,7 @@ Loads a dynamic shared library from `path` (incrementing its refcount if already
 </section>
 <section class="api-card" id="fn-call_ptr_buf2_i64">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">call_ptr_buf2_i64</strong><span class="arg-punct">(</span><span class="arg-name">lib</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">symbol</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">p1</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">in_buf</span><span class="arg-punct">, </span><span class="arg-name">out_buf</span><span class="arg-punct">)</span></span> <span class="arr">-&gt;</span> <span class="ty">int</span></div>
-<div class="kdoc-summary"><p>Invokes a C symbol with signature <code>int64_t fn(void*, uint8_t* in_data, size_t in_bytes, uint8_t* out_data, size_t out_bytes)</code>.</p></div>
+<div class="kdoc-summary"><p>Invokes a C symbol <code>int64_t fn(void*, uint8_t* in_data, size_t in_len, uint8_t* out_data, size_t out_len)</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>lib</code></td><td>Library handle from <code>open()</code>.</td></tr>
 <tr><td><code>symbol</code></td><td>Exported C symbol name.</td></tr>

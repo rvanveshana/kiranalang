@@ -33,6 +33,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <a href="../../api/inspect/">inspect</a>
 <a href="../../api/json/">json</a>
 <a href="../../api/path/">path</a>
+<a href="../../api/regex-parse/">regex_parse</a>
 <a href="../../api/regex-nfa/">regex_nfa</a>
 <a href="../../api/math/">math</a>
 <a href="../../api/files/">files</a>
@@ -244,7 +245,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>method</code></td><td>HTTP verb (e.g., <code>&quot;GET&quot;</code>, <code>&quot;POST&quot;</code>, <code>&quot;PUT&quot;</code>).</td></tr>
 <tr><td><code>url</code></td><td>Target URL.</td></tr>
-<tr><td><code>opts</code></td><td>Optional keyword arguments: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
+<tr><td><code>opts</code></td><td>Optional kwargs: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>HTTP <code>Response</code>.</span></div>
 </section>
@@ -262,7 +263,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <div class="kdoc-summary"><p>Sends an HTTP <code>POST</code> request to <code>url</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>url</code></td><td>Target URL.</td></tr>
-<tr><td><code>opts</code></td><td>Optional keyword arguments: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
+<tr><td><code>opts</code></td><td>Optional kwargs: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>HTTP <code>Response</code>.</span></div>
 </section>
@@ -271,7 +272,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <div class="kdoc-summary"><p>Sends an HTTP <code>PUT</code> request to <code>url</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>url</code></td><td>Target URL.</td></tr>
-<tr><td><code>opts</code></td><td>Optional keyword arguments: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
+<tr><td><code>opts</code></td><td>Optional kwargs: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>HTTP <code>Response</code>.</span></div>
 </section>
@@ -280,7 +281,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <div class="kdoc-summary"><p>Sends an HTTP <code>PATCH</code> request to <code>url</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>url</code></td><td>Target URL.</td></tr>
-<tr><td><code>opts</code></td><td>Optional keyword arguments: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
+<tr><td><code>opts</code></td><td>Optional kwargs: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>HTTP <code>Response</code>.</span></div>
 </section>
@@ -289,7 +290,7 @@ reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and st
 <div class="kdoc-summary"><p>Sends an HTTP <code>DELETE</code> request to <code>url</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>url</code></td><td>Target URL.</td></tr>
-<tr><td><code>opts</code></td><td>Optional keyword arguments: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
+<tr><td><code>opts</code></td><td>Optional kwargs: <code>params</code>, <code>headers</code>, <code>json</code>, <code>body</code>, <code>bearer</code>, <code>timeout</code> (ms, default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>HTTP <code>Response</code>.</span></div>
 </section>
