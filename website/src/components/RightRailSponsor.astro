@@ -11,7 +11,7 @@ interface SponsorItem {
 
 const enabled = sponsorsData.enabled !== false && sponsorsData.showInRightRail !== false;
 const items: SponsorItem[] = Array.isArray(sponsorsData.items) ? sponsorsData.items : [];
-const featured = items.filter((s) => ['platinum', 'founding', 'gold'].includes((s.tier || '').toLowerCase()));
+const featured = items.filter((s) => ['platinum', 'founding', 'gold', 'silver'].includes((s.tier || '').toLowerCase()));
 const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
 
 function resolveLogo(src?: string): string {
@@ -33,6 +33,8 @@ function monogram(name: string): string {
     <div class="ko-rail-lbl">SPONSORED BY</div>
     {featured.map((sp, idx) => {
       const logoUrl = resolveLogo(sp.logoDark || sp.logo);
+      const tierLow = (sp.tier || 'platinum').toLowerCase();
+      const weight = tierLow === 'founding' || tierLow === 'platinum' ? 3 : tierLow === 'gold' ? 2 : 1;
       return (
         <a
           class:list={['ko-rail-tile', { active: idx === 0 }]}
@@ -40,12 +42,13 @@ function monogram(name: string): string {
           target="_blank"
           rel="noopener"
           data-kp-slide={idx}
+          data-kp-weight={weight}
         >
           <div class="ko-rail-orb">
             {logoUrl ? <img class="ko-rail-logo" src={logoUrl} alt={sp.name} loading="lazy" /> : <span class="ko-rail-mono">{monogram(sp.name)}</span>}
           </div>
           <strong>{sp.name}</strong>
-          <span class="ko-rail-tier">{(sp.tier || 'platinum').toUpperCase()}</span>
+          <span class="ko-rail-tier">{tierLow.toUpperCase()}</span>
         </a>
       );
     })}
@@ -74,28 +77,58 @@ function monogram(name: string): string {
     const slides = Array.from(rail.querySelectorAll('.ko-rail-tile'));
     const dots = Array.from(rail.querySelectorAll('.ko-rail-dot'));
     if (slides.length < 2) return;
-    let cur = 0;
+    // Weighted tier schedule (Founding/Platinum=3, Gold=2, Silver=1) shuffled fairly per visit.
+    const order: number[] = [];
+    slides.forEach((s, i) => {
+      const w = Math.max(1, parseInt(s.getAttribute('data-kp-weight') || '1', 10));
+      for (let k = 0; k < w; k++) order.push(i);
+    });
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = order[i];
+      order[i] = order[j];
+      order[j] = tmp;
+    }
+    let pos = 0;
     let paused = false;
-    const show = (n: number) => {
-      cur = (n + slides.length) % slides.length;
-      slides.forEach((s, i) => s.classList.toggle('active', i === cur));
-      dots.forEach((d, i) => d.classList.toggle('active', i === cur));
+    const showIdx = (idx: number) => {
+      slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+      dots.forEach((d, i) => d.classList.toggle('active', i === idx));
     };
-    dots.forEach((d) => d.addEventListener('click', () => show(parseInt(d.getAttribute('data-kp-go') || '0', 10))));
+    showIdx(order[0]);
+    dots.forEach((d) =>
+      d.addEventListener('click', () => {
+        const target = parseInt(d.getAttribute('data-kp-go') || '0', 10);
+        const found = order.indexOf(target);
+        if (found >= 0) pos = found;
+        showIdx(target);
+      })
+    );
     rail.addEventListener('mouseenter', () => { paused = true; });
     rail.addEventListener('mouseleave', () => { paused = false; });
-    setInterval(() => { if (!paused) show(cur + 1); }, parseInt(rail.getAttribute('data-kp-rot') || '6000', 10));
+    setInterval(() => {
+      if (paused) return;
+      const prev = order[pos];
+      let tries = 0;
+      do {
+        pos = (pos + 1) % order.length;
+        tries++;
+      } while (order[pos] === prev && tries < order.length);
+      showIdx(order[pos]);
+    }, parseInt(rail.getAttribute('data-kp-rot') || '6000', 10));
   });
 </script>
 
 <style>
   .ko-rail {
-    margin-top: 1.25rem;
-    padding-top: 1rem;
+    flex-shrink: 0;
+    margin-top: 0.75rem;
+    padding-top: 0.85rem;
     border-top: 1px solid var(--sl-color-hairline);
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
+    background: var(--sl-color-bg);
   }
   .ko-rail-lbl {
     font-size: 0.64rem;

@@ -44,10 +44,12 @@ const backers = items.filter((s) => !['platinum', 'founding', 'gold'].includes((
       </div>
 
       {platinum.length > 0 && (
-        <div class="ko-orbit-row">
+        <div class="ko-orbit-row" data-kp-shuffle="tier">
           {platinum.map((sp) => {
             const logoUrl = resolveLogo(sp.logoDark || sp.logo);
             const showName = sp.showName !== false;
+            const tierLow = (sp.tier || 'platinum').toLowerCase();
+            const tierLabel = tierLow === 'founding' ? 'FOUNDING SPONSOR' : 'PLATINUM SPONSOR';
             return (
               <a class="ko-hero-tile" href={sp.url} target="_blank" rel="noopener">
                 <div class="ko-rings" aria-hidden="true">
@@ -62,12 +64,12 @@ const backers = items.filter((s) => !['platinum', 'founding', 'gold'].includes((
                   )}
                 </div>
                 {showName && <strong class="ko-brand">{sp.name}</strong>}
-                <span class="ko-tier-tag">FOUNDING SPONSOR</span>
+                <span class="ko-tier-tag">{tierLabel}</span>
               </a>
             );
           })}
 
-          <a class="ko-open-tile" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
+          <a class="ko-open-tile" data-kp-pin="end" href={sponsorsData.corporateUrl} target="_blank" rel="noopener">
             <span class="ko-plus" aria-hidden="true">+</span>
             <strong>Your Logo Here</strong>
             <span class="ko-open-sub">Platinum &amp; Gold Slot</span>
@@ -78,7 +80,7 @@ const backers = items.filter((s) => !['platinum', 'founding', 'gold'].includes((
       {gold.length > 0 && (
         <div class="ko-gold-wrap">
           <div class="ko-sub-lbl">GOLD SPONSORS</div>
-          <div class="ko-gold-grid">
+          <div class="ko-gold-grid" data-kp-shuffle="tier">
             {gold.map((sp) => {
               const logoUrl = resolveLogo(sp.logoDark || sp.logo);
               return (
@@ -129,6 +131,21 @@ const backers = items.filter((s) => !['platinum', 'founding', 'gold'].includes((
 )}
 
 <script>
+  // Fair Fisher-Yates randomization within each tier while keeping tier hierarchy and pinned CTA slots intact.
+  document.querySelectorAll('[data-kp-shuffle="tier"]').forEach((group) => {
+    const kids = Array.from(group.children);
+    const fixed = kids.filter((el) => el.getAttribute('data-kp-pin') === 'end');
+    const pool = kids.filter((el) => el.getAttribute('data-kp-pin') !== 'end');
+    if (pool.length < 2) return;
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
+    }
+    pool.concat(fixed).forEach((el) => group.appendChild(el));
+  });
+
   document.querySelectorAll('.ko-hero-tile, .ko-open-tile').forEach((card) => {
     const el = card as HTMLElement;
     el.addEventListener('mousemove', (e) => {
