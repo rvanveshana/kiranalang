@@ -1,30 +1,34 @@
 ---
 title: Classes & Objects
-description: Complete guide to object-oriented programming in KiranaLang — classes, __init__ and __str__ dunder protocols, implicit self, strict underscore privacy, inheritance, super, and polymorphism.
+description: Complete guide to object-oriented programming in KiranaLang — classes, __dunder__ protocols, implicit self, strict underscore privacy, single inheritance, super, polymorphism, and AOT stack-object optimization.
+---
+
+KiranaLang provides single-inheritance classes with implicit `self`, four reserved `__dunder__` protocol hooks, compile-time and runtime `_private` encapsulation, and dynamic polymorphic dispatch — with full parity between the VM (`kirana run`) and Native AOT (`kirana build`).
+
 ---
 
 ## Defining Classes & Creating Instances
 
-Define a class with `class` (`roopa` in `kn`, `ರೂಪ` in `knu`). KiranaLang uses **`__dunder__`** names for built-in class protocol hooks (`__init__`, `__str__`, `__enter__`, `__exit__`) so your own methods like `init()`, `enter()`, or `close()` never collide with language hooks.
-
-Access fields and methods through `self` (`tanna` in `kn`, `ತನ್ನ` in `knu`). **`self` is bound automatically by the runtime and is never written in the parameter list** (writing `def method(self):` is a compile-time error with a clear hint):
+Declare a class with `class` (`roopa` in `kn`, `ರೂಪ` in `knu`). Instantiate it by calling the class name like a function:
 
 ```kirana
 class BankAccount:
-    def __init__(owner: str, balance: int):
+    def __init__(owner: str, balance: int = 0):
         self.owner = owner
         self.balance = balance
 
     def deposit(amount: int) -> int:
         if amount <= 0:
             raise "Deposit amount must be positive"
-        self.balance = self.balance + amount
+        self.balance += amount
         return self.balance
 
     def withdraw(amount: int) -> int:
+        if amount <= 0:
+            raise "Withdrawal amount must be positive"
         if amount > self.balance:
             raise "Insufficient funds"
-        self.balance = self.balance - amount
+        self.balance -= amount
         return self.balance
 
     def __str__() -> str:
@@ -36,116 +40,177 @@ acct.withdraw(200)
 print(acct)   # BankAccount(Asha: 1300)
 ```
 
+### Implicit `self` (`tanna` / `ತನ್ನ`)
+
+Inside every class method, KiranaLang binds `self` automatically to the receiver instance. **Never declare `self` in the parameter list**:
+
+- Correct: `def deposit(amount: int) -> int:`
+- Compile error: `def deposit(self, amount: int) -> int:` (rejected with an actionable hint)
+
+This keeps method signatures identical to call-site argument lists and avoids accidental `self` typos or arity mismatches.
+
 ---
 
-## Built-In Class Protocol Methods (`__dunder__`)
+## Built-In Class Protocol Hooks (`__dunder__`)
 
-| Method | Triggered By | Default Behavior |
+KiranaLang reserves double-underscore (`__name__`) methods for runtime protocols so normal method names like `init()`, `close()`, `enter()`, or `format()` remain completely free for your domain API:
+
+| Hook | Triggered By | Default When Omitted |
 | :--- | :--- | :--- |
-| `def __init__(...):` | Constructing `ClassName(...)` | No-op constructor |
+| `def __init__(...):` | Constructing `ClassName(...)` | No-op zero-argument constructor |
 | `def __str__() -> str:` | `print(obj)`, `str(obj)`, `f"{obj}"` | `"<ClassName instance>"` |
 | `def __enter__():` | Entering `with obj as x:` | Binds `obj` itself to `x` |
-| `def __exit__():` | Leaving `with obj as x:` (normal, `return`, `break`, or exception) | No-op |
+| `def __exit__():` | Exiting `with obj as x:` (normal, `return`, `break`, `continue`, or exception) | No-op |
 
-Double-underscore (`__name__`) methods are reserved for language protocols and are always public.
+Protocol methods (`__init__`, `__str__`, `__enter__`, `__exit__`) are always public so the runtime can invoke them.
 
 ---
 
 ## Strict Underscore Privacy (`_name`)
 
-Instead of verbose visibility keywords, KiranaLang enforces **strict `_` prefix privacy** at compile time, runtime, module import time, and in IDE autocomplete (`kirana-lsp`):
+Rather than adding `public`/`private`/`protected` keywords, KiranaLang enforces **single-leading-underscore (`_`) privacy** across the compiler, runtime, module loader, and `kirana-lsp` autocomplete:
 
-| Naming Pattern | Visibility | Accessible From |
+| Pattern | Visibility | Allowed Access |
 | :--- | :--- | :--- |
-| `deposit`, `balance`, `User` | **Public** | Anywhere (same module, subclasses, importing modules) |
-| `_secret`, `_record_attempt`, `_helper` | **Private** | Only inside the defining class (via `self._...` / `super._...`) or defining module |
-| `__init__`, `__str__`, `__enter__`, `__exit__` | **Protocol (Public)** | Invoked by KiranaLang runtime hooks |
-| `_` (single underscore) | **Discard** | Ignored throwaway variable (not private) |
+| `balance`, `deposit`, `Vault` | **Public** | Anywhere (callers, subclasses, importing modules) |
+| `_secret`, `_record_attempt`, `_parse` | **Private** | Only inside the defining class (via `self._...` or `super._...`) or defining module |
+| `__init__`, `__str__`, `__enter__`, `__exit__` | **Protocol (Public)** | Runtime protocol hooks and `super.__init__(...)` |
+| `_` (single underscore alone) | **Discard** | Ignored throwaway target (not a private identifier) |
 
 ```kirana
-class Vault:
-    def __init__(secret: str):
-        self._secret = secret
-        self._attempts = 0
+class TokenBucket:
+    def __init__(capacity: int):
+        self._capacity = capacity
+        self._tokens = capacity
 
-    def _record_attempt():
-        self._attempts = self._attempts + 1
+    def _refill_one():
+        if self._tokens < self._capacity:
+            self._tokens += 1
 
-    def verify(guess: str) -> bool:
-        self._record_attempt()
-        return guess == self._secret
+    def take() -> bool:
+        if self._tokens <= 0:
+            return false
+        self._tokens -= 1
+        return true
 
-    def attempts() -> int:
-        return self._attempts
+    def available() -> int:
+        return self._tokens
 
-v = Vault("sunbeam")
-print(v.verify("wrong"))     # false
-print(v.verify("sunbeam"))   # true
-print(v.attempts())          # 2
-# v._record_attempt() and v._secret fail at compile time with PrivateAccess!
+bucket = TokenBucket(2)
+print(bucket.take())        # true
+print(bucket.available())   # 1
+# bucket._tokens and bucket._refill_one() fail with a privacy error!
 ```
 
-The same rule applies at module level: top-level functions, classes, and variables starting with `_` (like `def _internal_parse():`) cannot be imported by other modules and are hidden from cross-module autocomplete.
+Private enforcement also protects module boundaries: top-level `class _InternalState:` or `def _helper():` cannot be imported from another file and never appear in cross-module IDE completions.
 
 ---
 
 ## Single Inheritance, Overriding & `super`
 
-Subclass another class with `class Derived(Base):`. Override methods freely and delegate to the parent implementation using `super.method(...)` (`guru` in `kn`):
+Inherit from one base class with `class Derived(Base):`. Delegate to the parent class's constructor or overridden methods using `super.method(...)` (`guru` in `kn`):
 
 ```kirana
-class Shape:
-    def __init__(name: str):
-        self.name = name
+class Notification:
+    def __init__(recipient: str, message: str):
+        self.recipient = recipient
+        self.message = message
 
-    def describe() -> str:
-        return f"Shape({self.name})"
+    def format_payload() -> str:
+        return f"To {self.recipient}: {self.message}"
 
-class Rectangle(Shape):
-    def __init__(width: int, height: int):
-        super.__init__("Rectangle")
-        self.width = width
-        self.height = height
+class UrgentNotification(Notification):
+    def __init__(recipient: str, message: str, ticket_id: int):
+        super.__init__(recipient, message)
+        self.ticket_id = ticket_id
 
-    def area() -> int:
-        return self.width * self.height
+    def format_payload() -> str:
+        base_text = super.format_payload()
+        return f"[URGENT #{self.ticket_id}] {base_text}"
 
-    def describe() -> str:
-        base = super.describe()
-        return f"{base}: {self.width}x{self.height}, area={self.area()}"
+alert = UrgentNotification("oncall@example.com", "Disk > 90%", 402)
+print(alert.format_payload())
+# [URGENT #402] To oncall@example.com: Disk > 90%
+```
 
-rect = Rectangle(10, 4)
-print(rect.describe())   # Shape(Rectangle): 10x4, area=40
+Multi-level inheritance chains (`GrandChild(Child)` where `Child(Base)`) resolve methods dynamically up the hierarchy and support `super` at each level.
+
+---
+
+## Polymorphism & Duck-Typed Interfaces
+
+Method calls dispatch dynamically based on the runtime class of the receiver. Any objects implementing the same method names work interchangeably in collections or helper functions — no boilerplate interface declarations required:
+
+```kirana
+class FlatDiscount:
+    def __init__(amount: int):
+        self.amount = amount
+
+    def apply(total: int) -> int:
+        reduced = total - self.amount
+        return reduced if reduced > 0 else 0
+
+class PercentDiscount:
+    def __init__(pct: int):
+        self.pct = pct
+
+    def apply(total: int) -> int:
+        return total - (total * self.pct) // 100
+
+def apply_discounts(subtotal: int, rules: list) -> int:
+    price = subtotal
+    for rule in rules:
+        price = rule.apply(price)
+    return price
+
+final_price = apply_discounts(2000, [PercentDiscount(10), FlatDiscount(150)])
+print(final_price)   # 1650
 ```
 
 ---
 
-## Polymorphism
+## Closures Capturing `self`
 
-Because method calls dispatch dynamically based on the runtime class of the receiver, lists of mixed objects work cleanly:
+Lambdas and nested functions defined inside a method can capture `self` cleanly — useful for event handlers, UI callbacks, and test hooks:
 
 ```kirana
-class Dog:
-    def __init__(name: str):
-        self.name = name
-    def speak() -> str:
-        return f"{self.name}: Woof!"
+class Counter:
+    def __init__(start: int = 0):
+        self.value = start
 
-class Cat:
-    def __init__(name: str):
-        self.name = name
-    def speak() -> str:
-        return f"{self.name}: Meow!"
+    def make_incrementer(step: int):
+        def bump() -> int:
+            self.value += step
+            return self.value
+        return bump
 
-pets = [Dog("Bruno"), Cat("Milo")]
-for pet in pets:
-    print(pet.speak())
+c = Counter(10)
+inc5 = c.make_incrementer(5)
+print(inc5())   # 15
+print(inc5())   # 20
 ```
 
 ---
 
-## Special Class Patterns
+## Performance Note: AOT Stack-Object Escape Analysis
 
-- **Context Manager Classes**: Implement `def __enter__():` and `def __exit__():` to use your class with `with ... as ...:`. See [Context Managers & File Handling](../context-managers-and-files/).
-- **Custom Exception Classes**: Inherit from `Exception` (`class ValidationError(Exception):`). See [Errors & Exceptions](../errors-and-exceptions/).
-- **Class Decorators**: Annotate classes with `@decorator` to inspect class metadata (`name`, `base`, `methods`). See [Decorators & Reflection](../decorators-and-reflection/).
+When compiling with `kirana build`, the Native AOT backend performs escape analysis on local class instances. If a constructed object never escapes the enclosing function (it is not returned, stored in a global/collection, or captured by an escaping closure), the compiler allocates it directly on the CPU stack with static dispatch instead of hitting the heap (`oop_dispatch` runs 100,000 calls in under `1 ms`).
+
+---
+
+## Common Pitfalls
+
+1. **Declaring `self` in method parameters:** Writing `def area(self):` is a compile-time error. Omit `self` from the parameter list and use `self.field` directly inside the body.
+2. **Accessing `_private` fields from outside the defining class:** Even helper functions in the same module cannot reach into `obj._secret`; expose a public method (such as `obj.available()`) when external callers need read access.
+3. **Forgetting `super.__init__(...)` in a subclass:** Subclass constructors do **not** automatically invoke the parent's `__init__`. Call `super.__init__(...)` explicitly whenever the parent initializes required fields.
+4. **Using classes inside `--embedded` firmware:** Heap objects and classes are rejected in `--embedded` zero-GC mode. Use top-level statically typed functions and `array[T, N]` buffers instead.
+5. **Passing class instances across `async` tasks expecting shared mutation:** Instances transferred to a spawned task are deep-copied into the worker's isolated heap. Changes to `self.field` inside a worker task do not modify the caller's instance.
+
+---
+
+## See Also
+
+- [Context Managers & File Handling](../context-managers-and-files/) — Implementing `__enter__` and `__exit__` for `with`
+- [Errors & Exceptions](../errors-and-exceptions/) — Creating custom `class MyError(Exception):` hierarchies
+- [Decorators & Reflection](../decorators-and-reflection/) — Inspecting class metadata with `@class_decorator`
+- [Memory, Performance & Execution Modes](../memory-and-performance/) — Escape-analyzed stack objects in Native AOT

@@ -1,80 +1,325 @@
 ---
 title: kirana.path
-description: Complete API reference for kirana.path — cross-platform path manipulation, directory traversal, environment variables, and text file I/O with 100% VM and Native AOT parity.
+description: Complete API reference for kirana.path — cross-platform path manipulation (path_join, basename, dirname, extension, stem), directory queries, env_get, and whole-file text I/O.
 ---
 
 ## Overview
 
-`kirana.path` provides clean, cross-platform filesystem inspection, path manipulation, environment variable lookup, and whole-file text I/O. Every function in `kirana.path` works identically in **both `kirana run` (VM) and `kirana build` (Native AOT standalone binaries)** without needing any internal host calls.
+`kirana.path` provides lightweight, cross-platform utilities for path manipulation (`path_join`, `basename`, `dirname`, `extension`, `stem`), filesystem inspection (`exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`), environment variables (`env_get`), and whole-file UTF-8 text I/O (`read_text`, `write_text`).
+
+Use `kirana.path` when you need compact path helpers and one-shot text reads/writes. When you also need streaming file handles (`open` / `File`), binary I/O (`read_bytes` / `write_bytes`), `stat`, `rename`, `remove`, or `cwd`, import from [`kirana.files`](../files/) instead (which exports all of these helpers plus full file management).
 
 ```kirana
-from kirana.path import (
-    exists, is_file, is_dir, mkdir, list_dir,
-    path_join, basename, dirname, extension, stem,
-    env_get, read_text, write_text
-)
+# kirana: language=en
+from kirana.path import path_join, exists, mkdir, write_text, read_text, extension, stem
+
+dir_path = "build_output"
+if not exists(dir_path):
+    mkdir(dir_path)
+
+out_file = path_join(dir_path, "report.txt")
+write_text(out_file, "status=ok\n")
+print(stem(out_file), extension(out_file))  # report .txt
+print(read_text(out_file))                  # status=ok
 ```
 
-> **When to use `kirana.path` vs `kirana.files`**: Use `kirana.path` for CLI tools, build scripts, static analyzers, and Native AOT apps that need fast path handling and `read_text`/`write_text`. Use [`kirana.files`](../files/) when you need streaming line-by-line `open()` / `File` context managers.
+## API Summary
 
-## Function Reference
+| Function | Signature | Returns | Errors | WASM | Summary |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| `exists` | `exists(path: str) -> bool` | `bool` | `TypeError`, `IoError` | No | Checks whether a file or directory exists |
+| `is_file` | `is_file(path: str) -> bool` | `bool` | `TypeError`, `IoError` | No | Checks whether `path` is a regular file |
+| `is_dir` | `is_dir(path: str) -> bool` | `bool` | `TypeError`, `IoError` | No | Checks whether `path` is a directory |
+| `mkdir` | `mkdir(path: str)` | `none` | `TypeError`, `IoError` | No | Creates a single directory at `path` |
+| `list_dir` | `list_dir(path: str) -> list[str]` | `list[str]` | `TypeError`, `IoError` | No | Lists child entry names inside `path` |
+| `path_join` | `path_join(left: str, right: str) -> str` | `str` | `TypeError`, `IoError` | Yes | Joins two path segments with the platform separator |
+| `basename` | `basename(path: str) -> str` | `str` | `TypeError`, `IoError` | Yes | Returns the final filename component |
+| `dirname` | `dirname(path: str) -> str` | `str` | `TypeError`, `IoError` | Yes | Returns the parent directory component |
+| `extension` | `extension(path: str) -> str` | `str` | `TypeError`, `IoError` | Yes | Returns the final dot-prefixed extension, or `""` |
+| `stem` | `stem(path: str) -> str` | `str` | `TypeError`, `IoError` | Yes | Returns the filename without its final extension |
+| `env_get` | `env_get(name: str)` | `str \| none` | `TypeError`, `UnicodeError`, `IoError` | No | Reads an OS environment variable (`none` if unset) |
+| `read_text` | `read_text(path: str) -> str` | `str` | `TypeError`, `IoError`, `UnicodeError` | No | Reads an entire UTF-8 text file (up to 8 MiB) |
+| `write_text` | `write_text(path: str, content: str)` | `none` | `TypeError`, `IoError`, `StringTooLongError`, `UnicodeError` | No | Writes a UTF-8 string to `path` (up to 8 MiB) |
 
-| Function | Signature | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `exists` | `exists(path: str)` | `bool` | Returns `true` if the file or directory exists on disk |
-| `is_file` | `is_file(path: str)` | `bool` | Returns `true` if `path` exists and is a regular file |
-| `is_dir` | `is_dir(path: str)` | `bool` | Returns `true` if `path` exists and is a directory |
-| `mkdir` | `mkdir(path: str)` | `none` | Creates a directory at `path` |
-| `list_dir` | `list_dir(path: str)` | `list[str]` | Lists entry names inside directory `path` |
-| `path_join` | `path_join(left: str, right: str)` | `str` | Joins two path segments using the OS path separator |
-| `basename` | `basename(path: str)` | `str` | Returns the final filename component (e.g., `"app.krn"`) |
-| `dirname` | `dirname(path: str)` | `str` | Returns the parent directory path |
-| `extension` | `extension(path: str)` | `str` | Returns the last dot extension including `.` (e.g., `".krn"`), or `""` |
-| `stem` | `stem(path: str)` | `str` | Returns the filename without its final extension (e.g., `"app"`) |
-| `env_get` | `env_get(name: str)` | `str \| none` | Reads an OS environment variable, or `none` if unset |
-| `read_text` | `read_text(path: str)` | `str` | Reads the entire file contents into a string |
-| `write_text` | `write_text(path: str, content: str)` | `none` | Writes `content` to `path`, creating or overwriting the file |
+---
 
-## Practical Examples
+## Pure Path Helpers (VM, Native AOT & WASM)
 
-### Recursive `.krn` Source File Scanner
+All path string functions reject paths longer than `32,768` bytes or containing embedded NUL (`\0`) bytes with `IoError`.
+
+### `path_join(left: str, right: str) -> str`
+
+Joins two path segments using the host platform separator (`\` on Windows native, `/` on Linux, macOS, and WASM).
+
+- **Parameters**: `left: str`, `right: str`.
+- **Returns**: Joined `str`.
+- **Edge cases**: If `left` is `""`, returns `right`; if `right` is `""`, returns `left`. Avoids duplicate separators when `left` already ends with `/` or `\`.
 
 ```kirana
-from kirana.path import exists, is_dir, list_dir, path_join, extension
+from kirana.path import path_join
 
-def find_kirana_files(root: str, out: list):
-    if not exists(root) or not is_dir(root):
-        return none
+print(path_join("src", "main.krn"))            # src/main.krn (or src\main.krn on Windows)
+print(path_join("assets/img/", "logo.svg"))    # assets/img/logo.svg
+print(path_join("", "config.json"))            # config.json
+```
+
+### `basename(path: str) -> str`
+
+Returns the final path component (filename or leaf directory name).
+
+- **Parameters**: `path: str`.
+- **Returns**: `str`.
+- **Edge cases**: Trailing slashes are stripped before extracting the final component (`basename("a/b/") == "b"`).
+
+```kirana
+from kirana.path import basename
+
+print(basename("src/utils/parser.krn"))  # parser.krn
+print(basename("README.md"))             # README.md
+print(basename("docs/guides/"))          # guides
+```
+
+### `dirname(path: str) -> str`
+
+Returns the parent directory portion of `path`, or `"."` when `path` has no directory separator.
+
+- **Parameters**: `path: str`.
+- **Returns**: `str`.
+- **Edge cases**: `dirname("file.txt")` returns `"."`.
+
+```kirana
+from kirana.path import dirname
+
+print(dirname("src/utils/parser.krn"))  # src/utils
+print(dirname("README.md"))             # .
+```
+
+### `extension(path: str) -> str`
+
+Returns the final dot-prefixed extension of `basename(path)`, or `""` if there is no extension.
+
+- **Parameters**: `path: str`.
+- **Returns**: Extension `str` including the leading `"."` (e.g., `".krn"`), or `""`.
+- **Edge cases**:
+  - Multi-dot names return only the final extension: `extension("backup.tar.gz") == ".gz"`.
+  - Files with a leading dot (dotfiles whose first `.` is at index `0`, such as `".gitignore"` or `".env.local"`) return `""` because `base.find(".") <= 0`.
+
+```kirana
+from kirana.path import extension
+
+print(extension("src/main.krn"))       # .krn
+print(extension("archive.tar.gz"))     # .gz
+print(extension("Makefile"))           # ""
+print(extension(".gitignore"))         # ""
+```
+
+### `stem(path: str) -> str`
+
+Returns `basename(path)` with `extension(path)` stripped.
+
+- **Parameters**: `path: str`.
+- **Returns**: `str`.
+- **Edge cases**: For files without an extension (`"Makefile"`, `".gitignore"`), returns `basename(path)` unchanged. For `"archive.tar.gz"`, returns `"archive.tar"`.
+
+```kirana
+from kirana.path import stem
+
+print(stem("src/main.krn"))       # main
+print(stem("archive.tar.gz"))     # archive.tar
+print(stem("Makefile"))           # Makefile
+print(stem(".gitignore"))         # .gitignore
+```
+
+---
+
+## Filesystem Inspection & Directory Helpers (Native Only)
+
+### `exists(path: str) -> bool`
+
+Returns `true` if a file or directory exists at `path`, `false` otherwise.
+
+- **Errors**: `TypeError` for non-string `path`; `IoError` on invalid paths or WASM.
+
+### `is_file(path: str) -> bool`
+
+Returns `true` if `path` exists and refers to a regular file, `false` for missing paths or directories.
+
+### `is_dir(path: str) -> bool`
+
+Returns `true` if `path` exists and refers to a directory, `false` for missing paths or regular files.
+
+```kirana
+from kirana.path import exists, is_file, is_dir
+
+print(exists("kirana.json"))
+print(is_file("kirana.json"))
+print(is_dir("lib"))
+```
+
+### `mkdir(path: str)`
+
+Creates a single directory at `path`.
+
+- **Parameters**: `path: str`.
+- **Returns**: `none`.
+- **Errors**: `IoError` if `path` already exists, its parent directory does not exist, permissions are insufficient, or when run in WASM.
+- **Edge cases**: `mkdir` does not recursively create missing parent directories; create parents step by step or guard with `if not exists(p): mkdir(p)`.
+
+```kirana
+from kirana.path import exists, mkdir
+
+if not exists("tmp_out"):
+    mkdir("tmp_out")
+```
+
+### `list_dir(path: str) -> list[str]`
+
+Returns a list of immediate child entry names (files and subdirectories, without parent prefixes) inside `path`.
+
+- **Parameters**: `path: str`.
+- **Returns**: `list[str]` (entry order is filesystem-dependent—do not assume alphabetical sorting).
+- **Errors**: `IoError` if `path` does not exist, is not a directory, or is called in WASM.
+
+```kirana
+from kirana.path import list_dir, path_join, is_file
+
+for entry in list_dir("lib/kirana"):
+    full = path_join("lib/kirana", entry)
+    if is_file(full):
+        print("file:", entry)
+```
+
+---
+
+## Environment & Whole-File Text I/O (Native Only)
+
+### `env_get(name: str)`
+
+Looks up an operating system environment variable by `name`.
+
+- **Parameters**: `name: str` — variable name (case-sensitive on Linux/macOS, case-insensitive on Windows).
+- **Returns**: Value as `str`, or `none` if the variable is not set.
+- **Errors**: `TypeError` if `name` is not a `str`; `UnicodeError` if the variable's value is not valid UTF-8; `IoError` on WASM.
+
+```kirana
+from kirana.path import env_get
+
+port_str = env_get("APP_PORT")
+port = int(port_str) if port_str != none else 8080
+print("Listening on port", port)
+```
+
+### `read_text(path: str) -> str`
+
+Reads the entire file at `path` into a UTF-8 `str`.
+
+- **Parameters**: `path: str`.
+- **Returns**: Full file contents as `str`.
+- **Errors**:
+  - `IoError` if `path` does not exist, cannot be opened, exceeds `8 MiB`, or runs on WASM.
+  - `UnicodeError` if the file contains invalid UTF-8 bytes.
+- **Edge cases**: For files larger than `8 MiB` or binary files, use [`kirana.files`](../files/) (`open` with chunked `read_n` or `read_bytes`).
+
+### `write_text(path: str, content: str)`
+
+Creates or overwrites `path` with UTF-8 string `content`.
+
+- **Parameters**: `path: str`, `content: str`.
+- **Returns**: `none`.
+- **Errors**:
+  - `StringTooLongError` if `content` exceeds `8 MiB`.
+  - `UnicodeError` if `content` is not valid UTF-8.
+  - `IoError` if the parent directory does not exist, permissions fail, or running on WASM.
+
+```kirana
+from kirana.path import read_text, write_text
+
+write_text("notes.txt", "line 1\nline 2\n")
+try:
+    print(read_text("notes.txt"))
+except err:
+    print("read failed:", err)
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Recursively Collecting Files by Extension
+
+```kirana
+# kirana: language=en
+from kirana.path import list_dir, path_join, is_dir, is_file, extension
+
+def find_by_ext(root: str, target_ext: str) -> list:
+    found = []
     for name in list_dir(root):
         full = path_join(root, name)
         if is_dir(full):
-            find_kirana_files(full, out)
-        elif extension(name) == ".krn":
-            out.append(full)
+            for child in find_by_ext(full, target_ext):
+                found.append(child)
+        elif is_file(full) and extension(full) == target_ext:
+            found.append(full)
+    return found
 
-files = []
-find_kirana_files("src", files)
-print("Found", files.length(), "Kirana files")
+krn_files = find_by_ext("lib", ".krn")
+print("Found .krn files:", krn_files.length())
 ```
 
-### Reading & Updating a Config File Safely
+### 2. Building an Output Filename from an Input Path
 
 ```kirana
-from kirana.path import exists, mkdir, path_join, read_text, write_text, basename, stem
+# kirana: language=en
+from kirana.path import dirname, stem, path_join
 
-out_dir = "dist"
-if not exists(out_dir):
-    mkdir(out_dir)
+def with_extension(file_path: str, new_ext: str) -> str:
+    parent = dirname(file_path)
+    name = stem(file_path) + new_ext
+    if parent == ".":
+        return name
+    return path_join(parent, name)
 
-cfg_path = path_join(out_dir, "settings.txt")
-write_text(cfg_path, "mode=production\n")
-
-print("File:", basename(cfg_path), "| Stem:", stem(cfg_path))
-print("Content:", read_text(cfg_path).strip())
+print(with_extension("docs/guide.md", ".html"))  # docs/guide.html
+print(with_extension("notes.txt", ".bak"))       # notes.bak
 ```
+
+### 3. Loading Environment Settings with Fallbacks
+
+```kirana
+# kirana: language=en
+from kirana.path import env_get
+
+def env_or(name: str, default_val: str) -> str:
+    val = env_get(name)
+    if val is none or val.length() == 0:
+        return default_val
+    return val
+
+env = env_or("KIRANA_ENV", "development")
+host = env_or("BIND_HOST", "127.0.0.1")
+print(env, host)
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **`mkdir` fails on nested paths**: `mkdir("a/b/c")` raises `IoError` if `"a/b"` does not already exist. Create each directory level in order, checking `exists(...)` first.
+- **Directory order in `list_dir`**: Entry order comes directly from the OS filesystem and varies between Windows, Linux, and macOS. Do not write tests that rely on a specific unsorted order.
+- **Binary files with `read_text`**: `read_text` validates UTF-8 and caps reads at `8 MiB`. For images, archives, or non-UTF-8 data, use `read_bytes` from [`kirana.files`](../files/).
+- **WASM limitations**: Only `path_join`, `basename`, `dirname`, `extension`, and `stem` work in WASM. All filesystem and `env_get` functions raise `IoError`.
 
 ## Platform Support
 
-- **Native VM (`kirana run`)**: Full support on Windows, Linux, and macOS.
-- **Native AOT (`kirana build`)**: Full support with zero runtime dependencies.
-- **WASM Playground**: Unavailable (sandboxed browser environment).
+| Target | Path Helpers (`path_join`, `basename`, `dirname`, `extension`, `stem`) | Filesystem & `env_get` |
+| :--- | :---: | :---: |
+| Kirana VM | Full | Full |
+| Native AOT | Full | Full |
+| WebAssembly | Full | Raises `IoError` |
+
+## Related Modules
+
+- [`kirana.files`](../files/) — Full `File` context manager (`open`), binary I/O, `stat`, `rename`, `remove`, `cwd`, `abs_path`
+- [`kirana.sys`](../sys/) — OS detection (`platform`) and CLI arguments (`argv`)
+- [Context Managers & File Handling](../../language/context-managers-and-files/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

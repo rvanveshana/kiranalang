@@ -1,113 +1,263 @@
 ---
 title: kirana.testing
-description: Complete API reference for kirana.testing — assertion functions and the TestSuite class with before_each and after_each lifecycle hooks.
+description: Complete API reference for kirana.testing — fail(), all 13 assert_* helpers, TestSuite (lifecycle hooks, skip, skip_if, subtest, log, report, finish), and TestRunner with pluggable reporters.
 ---
 
 ## Overview
 
-`kirana.testing` provides first-class Python `unittest`-inspired assertions, `TestSuite` lifecycle hooks (`before_all`, `after_all`, `before_each`, `after_each`, `skip`, `skip_if`, `subtest`, `log`), millisecond timing, and a pluggable `TestRunner` with structured JSON-serializable reports.
+`kirana.testing` is KiranaLang's built-in unit and integration testing library. It provides 14 assertion functions (`fail` and 13 `assert_*` helpers), `TestSuite` (with `before_all`, `after_all`, `before_each`, `after_each` hooks, parameterized `subtest`, conditional `skip_if`, per-case `log`, and millisecond timing), and `TestRunner` for multi-suite aggregation and custom reporters.
 
-Run a single test file or auto-discover all `*_test.krn` / `test_*.krn` suites in `tests/`:
-
-```bash
-kirana test                                        # Auto-discovers tests/*_test.krn & test_*.krn
-kirana test ranking                                # Runs matching test files by substring
-kirana test --json .kirana/artifacts/results.json  # Emits canonical JSON report for KiranaReport
-kirana test tests/test_math.krn                    # Runs a single test file directly
-```
+Test files run standalone via `kirana run test_math.krn` or automatically through the CLI runner `kirana test` (including `kirana test --json`). All features work identically in the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
-from kirana.testing import TestSuite, TestRunner, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
-```
+# kirana: language=en
+from kirana.testing import TestSuite, assert_eq, assert_almost_eq, assert_raises_msg
+from kirana.math import sqrt, clamp
 
-## Assertion Functions
+suite = TestSuite("MathTests", "Core numeric checks")
 
-All assertion functions raise `AssertionError` on failure.
+def test_sqrt():
+    assert_almost_eq(sqrt(2.0), 1.4142, 0.0001)
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `assert_eq(actual, expected)` | `actual: any`, `expected: any` | `none` | `AssertionError` | Fails if `actual != expected` |
-| `assert_ne(actual, unexpected)` | `actual: any`, `unexpected: any` | `bool` (`true`) | `AssertionError` | Fails if `actual == unexpected` |
-| `assert_true(value)` | `value: any` | `bool` (`true`) | `AssertionError` | Fails if `value` is falsy (`false`, `none`, `0`, `0.0`) |
-| `assert_false(value)` | `value: any` | `bool` (`true`) | `AssertionError` | Fails if `value` is truthy |
-| `assert_contains(container, item)` | `container: list \| set \| dict`, `item: any` | `bool` (`true`) | `AssertionError`, `TypeError` | Fails if `not container.contains(item)` |
-| `assert_raises(fn_body)` | `fn_body: function` | `bool` (`true`) | `AssertionError` | Calls zero-argument `fn_body()` and fails if no exception is raised |
-| `assert_raises_msg(fn_body, substr)` | `fn_body: function`, `substr: str` | `bool` (`true`) | `AssertionError` | Verifies an exception is raised whose message contains `substr` |
-| `assert_none(val)` / `assert_not_none(val)` | `val: any` | `bool` (`true`) | `AssertionError` | Verifies value is `none` or non-`none` |
-| `assert_almost_eq(a, b, eps=0.0001)` | `a, b: float`, `eps: float` | `bool` (`true`) | `AssertionError` | Verifies floating-point equality within `eps` |
-| `assert_len(c, n)` / `assert_gt(a, b)` / `assert_lt(a, b)` | containers or numbers | `bool` (`true`) | `AssertionError` | Length and numeric comparison assertions with expected/actual diffs |
-| `fail(msg)` | `msg: str` | never | `AssertionError` | Explicitly fails the active test case |
+def test_clamp_bounds():
+    assert_eq(clamp(50, 0, 100), 50)
+    assert_raises_msg(lambda: clamp(5, 10, 1), "lower bound")
 
----
-
-## `TestRunner` & HTML / JSON / JUnit Reports
-
-Attach multiple suites to `TestRunner(title, description, tested_by)` and plug in reporters from **[KiranaReport](https://github.com/rvanveshana/kiranareport)** (`HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`) to generate interactive offline HTML dashboards, CI JSON, and JUnit XML.
-
----
-
-## `TestSuite` Class
-
-`TestSuite` groups related test cases, runs optional setup/teardown hooks around every test, prints per-case `PASS` / `FAIL` lines, and reports a final summary.
-
-### Constructor & Methods
-
-| Member | Parameters | Returns | Behavior |
-| :--- | :--- | :--- | :--- |
-| `TestSuite(name: string)` | `name: string` | `TestSuite` | Initializes a suite with `passed = 0`, `failed = 0` |
-| `before_each(hook)` | `hook: function` | `none` | Registers a zero-argument setup function run before each `test(...)` |
-| `after_each(hook)` | `hook: function` | `none` | Registers a zero-argument teardown function run in `finally` after each `test(...)` (runs even if the test fails) |
-| `test(label: string, fn_case)` | `label: string`, `fn_case: function` | `none` | Runs `before_each`, executes `fn_case()`, prints `PASS` or `FAIL`, updates counters, and runs `after_each` |
-| `finish()` | none | `int` | Prints `Suite [<name>]: <passed> passed, <failed> failed`; raises `AssertionError` (exiting non-zero) if `failed > 0`, otherwise returns `passed` |
-
----
-
-## Runnable Example
-
-```kirana
-from kirana.testing import TestSuite, assert_eq, assert_ne, assert_true, assert_false, assert_contains, assert_raises
-from kirana.math import gcd, pow_int
-
-suite = TestSuite("MathAndCollections")
-items = []
-
-def setup():
-    items.clear()
-    items.append("kirana")
-
-def teardown():
-    items.clear()
-
-suite.before_each(setup)
-suite.after_each(teardown)
-
-def test_math():
-    assert_eq(gcd(48, 18), 6)
-    assert_ne(gcd(7, 5), 2)
-    assert_true(pow_int(2, 8) == 256)
-    assert_false(pow_int(2, 3) == 9)
-
-def test_setup_state():
-    assert_contains(items, "kirana")
-    assert_eq(items.length(), 1)
-
-def test_negative_power_raises():
-    def bad():
-        pow_int(2, -1)
-    assert_raises(bad)
-
-suite.test("math helpers compute expected values", test_math)
-suite.test("before_each populates shared fixture", test_setup_state)
-suite.test("pow_int rejects negative exponents", test_negative_power_raises)
+suite.test("sqrt(2)", test_sqrt)
+suite.test("clamp bounds", test_clamp_bounds)
 suite.finish()
 ```
 
-Run from the command line:
+## API Summary
 
-```bash
-kirana test tests/test_math.krn
+### Assertion Helpers
+
+| Function | Signature | Raises `AssertionError` When |
+| :--- | :--- | :--- |
+| `fail` | `fail(msg: str = "explicit failure")` | Always |
+| `assert_eq` | `assert_eq(actual, expected, msg: str = "")` | `actual != expected` |
+| `assert_ne` | `assert_ne(actual, unexpected, msg: str = "")` | `actual == unexpected` |
+| `assert_true` | `assert_true(value, msg: str = "")` | `value` is falsy |
+| `assert_false` | `assert_false(value, msg: str = "")` | `value` is truthy |
+| `assert_none` | `assert_none(value, msg: str = "")` | `value != none` |
+| `assert_not_none` | `assert_not_none(value, msg: str = "")` | `value == none` |
+| `assert_almost_eq` | `assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = "")` | `|float(actual) - float(expected)| > eps` |
+| `assert_contains` | `assert_contains(container, item, msg: str = "")` | `item` not in `container` (substring for `str`, `.contains()` otherwise) |
+| `assert_len` | `assert_len(container, expected_len: int, msg: str = "")` | `container.length() != expected_len` |
+| `assert_gt` | `assert_gt(actual, limit, msg: str = "")` | `not (actual > limit)` |
+| `assert_lt` | `assert_lt(actual, limit, msg: str = "")` | `not (actual < limit)` |
+| `assert_raises` | `assert_raises(fn_body, msg: str = "")` | Calling `fn_body()` does not raise any exception |
+| `assert_raises_msg` | `assert_raises_msg(fn_body, expected_substr: str, msg: str = "")` | `fn_body()` does not raise, or `str(e)` lacks `expected_substr` |
+
+### Classes
+
+| Class | Constructor | Methods |
+| :--- | :--- | :--- |
+| `TestSuite` | `TestSuite(name: str, description: str = "")` | `before_all`, `after_all`, `before_each`, `after_each`, `log`, `skip`, `skip_if`, `test`, `subtest`, `report`, `finish` |
+| `TestRunner` | `TestRunner(title="Kirana Test Report", description="", tested_by="KiranaLang")` | `add`, `add_reporter`, `run(raise_on_fail=true)` |
+
+---
+
+## Assertion Reference
+
+Every `assert_*` function returns `true` when it passes and raises `"AssertionError: <detail>"` when it fails. Passing a non-empty `msg` replaces the auto-generated detail text. Inside `TestSuite.test()`, exceptions containing `"AssertionError"` are classified as `"failed"`, whereas unexpected runtime exceptions (such as `ZeroDivisionError` or `IndexError`) are classified as `"error"`.
+
+### `fail(msg: str = "explicit failure")`
+
+Unconditionally raises `"AssertionError: " + msg`. Useful inside branches that should never be reached.
+
+### `assert_eq(actual, expected, msg: str = "")` / `assert_ne(actual, unexpected, msg: str = "")`
+
+Compares `actual` and `expected` using `==` / `!=` (including deep value equality for lists, tuples, sets, and dicts).
+
+### `assert_true(value, msg: str = "")` / `assert_false(value, msg: str = "")`
+
+Tests KiranaLang truthiness (not strict `== true` / `== false`). Use `assert_eq(val, true)` if you need strict boolean equality.
+
+### `assert_none(value, msg: str = "")` / `assert_not_none(value, msg: str = "")`
+
+Verifies whether `value == none` or `value != none`.
+
+### `assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = "")`
+
+Converts both operands via `float(...)` and asserts `|actual - expected| <= eps`.
+
+- **Edge cases**: If `actual` or `expected` is `NaN`, `diff > eps` is `false` in IEEE-754! Check `assert_false(isnan(val))` from [`kirana.math`](../math/) first when testing floating-point edge cases.
+
+### `assert_contains(container, item, msg: str = "")`
+
+Checks membership:
+- When `type(container) == "str"`: checks `container.find(str(item)) >= 0` (substring match).
+- For all other containers (`list`, `tuple`, `set`, `dict`): calls `container.contains(item)` (for `dict`, checks keys).
+
+### `assert_len(container, expected_len: int, msg: str = "")`
+
+Checks `container.length() == expected_len`. Works on `str`, `list`, `tuple`, `set`, `dict`, or any class implementing `.length()`.
+
+### `assert_gt(actual, limit, msg: str = "")` / `assert_lt(actual, limit, msg: str = "")`
+
+Checks strict inequalities `actual > limit` and `actual < limit` (equal values fail!).
+
+### `assert_raises(fn_body, msg: str = "")` / `assert_raises_msg(fn_body, expected_substr: str, msg: str = "")`
+
+Invokes zero-argument callable `fn_body()` inside `try ... except e:`.
+- `assert_raises` passes if **any** exception is raised.
+- `assert_raises_msg` passes only if an exception is raised **and** `str(e)` contains `expected_substr`.
+
+```kirana
+# kirana: language=en
+from kirana.testing import (
+    assert_eq, assert_ne, assert_true, assert_false,
+    assert_none, assert_not_none, assert_almost_eq,
+    assert_contains, assert_len, assert_gt, assert_lt,
+    assert_raises, assert_raises_msg, fail
+)
+
+assert_eq([1, 2], [1, 2])
+assert_ne("a", "b")
+assert_true("non-empty")
+assert_false(0)
+assert_none(none)
+assert_not_none(42)
+assert_almost_eq(0.1 + 0.2, 0.3, 0.000001)
+assert_contains("KiranaLang", "Lang")
+assert_contains({"host": "localhost"}, "host")
+assert_len([10, 20, 30], 3)
+assert_gt(10, 5)
+assert_lt(3, 5)
+assert_raises(lambda: 1 / 0)
+assert_raises_msg(lambda: fail("bad state"), "bad state")
 ```
+
+---
+
+## Class `TestSuite`
+
+Organizes related test cases, manages setup/teardown hooks, tracks per-case duration and diagnostic logs, and produces structured report dictionaries. Every mutating/registration method returns `self` for method chaining.
+
+### Attributes
+- `suite.name` (`str`), `suite.description` (`str`)
+- `suite.passed` (`int`), `suite.failed` (`int`), `suite.errored` (`int`), `suite.skipped` (`int`)
+- `suite.duration_ms` (`int`): cumulative test duration in milliseconds
+- `suite.cases` (`list[dict]`): per-case records with keys `name`, `suite`, `status`, `duration_ms`, `error`, `logs`
+- `suite.quiet` (`bool`, default `false`): set `suite.quiet = true` to suppress console `PASS`/`FAIL`/`SKIP` lines
+
+### Methods
+
+- **`__init__(name: str, description: str = "")`**: Creates an empty suite.
+- **`before_all(hook)`**: Registers a zero-argument setup callable run lazily once right before the first `test()` executes. Returns `self`.
+- **`after_all(hook)`**: Registers a zero-argument teardown callable run once when `report()` or `finish()` is called. Returns `self`.
+- **`before_each(hook)`**: Registers a zero-argument setup callable executed before every `test()`. Returns `self`.
+- **`after_each(hook)`**: Registers a zero-argument teardown callable executed in a `finally` block after every `test()`. Exceptions inside `after_each` are captured into the test case's `logs` list instead of masking the test result. Returns `self`.
+- **`log(msg: str)`**: Appends `str(msg)` to the currently running test case's `logs` list (visible in `report()["cases"]`). Returns `self`.
+- **`test(label: str, fn_case)`**: Runs `before_all` (if first test), `before_each`, `fn_case()`, and `after_each` (in `finally`); records timing and status (`"passed"`, `"failed"`, or `"error"`). Returns `self`.
+- **`skip(label: str, reason: str = "skipped")`**: Records a `"skipped"` case without running hooks or test code. Returns `self`.
+- **`skip_if(cond: bool, label: str, reason: str, fn_case)`**: Calls `skip(label, reason)` when `cond` is `true`, otherwise calls `test(label, fn_case)`. Returns `self`.
+- **`subtest(label: str, params: list, fn_case)`**: Parameterized test helper. For each element `val` at index `i` in `params`, calls `self.test(f"{label}[{i}={val}]", lambda: fn_case(val))`. Returns `self`.
+- **`report() -> dict`**: Runs `after_all` (once) and returns `{"name", "description", "total", "passed", "failed", "errored", "skipped", "duration_ms", "cases"}`.
+- **`finish() -> int`**: Calls `report()`, prints the suite summary (unless `self.quiet`), raises `AssertionError` if `failed > 0 or errored > 0`, and returns `passed`.
+
+---
+
+## Class `TestRunner`
+
+Aggregates multiple `TestSuite` instances into a schema-versioned (`"1.0"`) report dictionary and dispatches it to pluggable reporters.
+
+### Constructor & Methods
+- **`__init__(title: str = "Kirana Test Report", description: str = "", tested_by: str = "KiranaLang")`**
+- **`add(suite)`**: Adds a `TestSuite` instance. Returns `self`.
+- **`add_reporter(reporter)`**: Registers any object implementing `on_run_end(report: dict)`. Returns `self`.
+- **`run(raise_on_fail: bool = true) -> dict`**:
+  - Calls `s.report()` on each added suite and returns a dictionary with the following structure:
+
+```text
+{
+  "schema_version": "1.0",
+  "metadata": { "title", "description", "tested_by", "started_ms", "finished_ms" },
+  "summary": { "total", "passed", "failed", "errored", "skipped", "pass_rate_pct", "duration_ms" },
+  "suites": [ ... ]
+}
+```
+  - Calls `r.on_run_end(report)` for every registered reporter.
+  - Raises `AssertionError` when `raise_on_fail` is `true` and `failed + errored > 0`.
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Lifecycle Hooks, Parameterized Subtests & Platform Skips
+
+```kirana
+# kirana: language=en
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kirana.sys import platform
+
+suite = TestSuite("ParserSuite")
+state = {"setup_runs": 0}
+
+def setup_case():
+    state["setup_runs"] = state["setup_runs"] + 1
+
+suite.before_each(setup_case)
+
+def check_even(n: int):
+    suite.log("checking " + str(n))
+    assert_eq(n % 2, 0)
+
+suite.subtest("even numbers", [2, 4, 6, 8], check_even)
+suite.skip_if(platform() == "wasm", "filesystem check", "requires native OS", lambda: assert_true(true))
+suite.finish()
+```
+
+### 2. Custom JSON File Reporter with `TestRunner`
+
+```kirana
+# kirana: language=en
+from kirana.testing import TestSuite, TestRunner, assert_eq
+from kirana.json import encode
+from kirana.path import write_text
+
+class JsonFileReporter:
+    def __init__(out_path: str):
+        self.out_path = out_path
+
+    def on_run_end(report: dict):
+        write_text(self.out_path, encode(report))
+
+s1 = TestSuite("Arithmetic")
+s1.quiet = true
+s1.test("addition", lambda: assert_eq(2 + 2, 4))
+
+s2 = TestSuite("Strings")
+s2.quiet = true
+s2.test("length", lambda: assert_eq("kirana".length(), 6))
+
+runner = TestRunner("CI Smoke Run", "Core sanity checks", "CI")
+runner.add(s1).add(s2).add_reporter(JsonFileReporter("test-report.json"))
+report = runner.run()
+print("Pass rate:", report["summary"]["pass_rate_pct"])
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Passing a direct call instead of a callable to `assert_raises`**: Writing `assert_raises(clamp(5, 10, 1))` evaluates `clamp(...)` *before* `assert_raises` runs, so the exception escapes uncaught. Wrap it in a zero-argument lambda: `assert_raises(lambda: clamp(5, 10, 1))`.
+- **Forgetting `suite.finish()` or `runner.run()`**: Without calling `finish()` or `runner.run()`, `after_all` will not run and failures will not exit the test script with a non-zero status.
+- **`failed` vs. `errored` counts**: A failed `assert_*` increments `suite.failed`; an uncaught runtime exception (like `KeyError` or `TypeError` in your test code) increments `suite.errored`. Both fail `finish()` and `runner.run()`.
+- **`assert_almost_eq` with `NaN`**: IEEE-754 comparisons with `NaN` return `false`. Check `isnan(x)` explicitly if `NaN` is possible.
 
 ## Platform Support
 
-Supported on all native platforms (`kirana test`, `kirana run`) and the browser WASM playground.
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [Modules, Projects & Testing](../../language/modules-and-projects/) — Using `kirana test` and `kirana test --json`
+- [`kirana.json`](../json/) — Serializing `TestRunner` reports
+- [`kirana.time`](../time/) — Timing and duration formatting
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

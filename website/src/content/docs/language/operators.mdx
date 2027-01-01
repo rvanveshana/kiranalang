@@ -1,100 +1,256 @@
 ---
 title: Operators & Precedence
-description: Complete operator precedence table, associativity, arithmetic, comparisons, chained comparisons, logical short-circuiting, membership, and identity operators in KiranaLang.
+description: Complete operator precedence table, arithmetic, floor division, exponentiation, bitwise operators, chained comparisons, null coalescing (??), ternary expressions, augmented assignment, and short-circuit logic in KiranaLang.
+---
+
+KiranaLang's expression grammar combines Python-style readability with explicit safety rules: 48-bit checked integer arithmetic, value-preserving short-circuit logic, null coalescing (`??`), chained comparisons that evaluate middle operands once, and a full set of compound assignment operators.
+
 ---
 
 ## Operator Precedence Table
 
-Operators are listed from **highest precedence** (evaluated first) to **lowest precedence** (evaluated last):
+Operators are listed from **highest precedence** (binds tightest, evaluated first) to **lowest precedence** (evaluated last). Within the same precedence level, operators group according to their associativity.
 
 | Precedence | Operators | Description | Associativity |
 | :---: | :--- | :--- | :---: |
-| 1 *(highest)* | `(expr)`, `[...]`, `{...}`, `f"..."` | Grouping, collection & string literals | — |
-| 2 | `obj.attr`, `fn(args)`, `seq[i]`, `seq[a:b]` | Attribute access, function/method call, indexing, slicing | Left-to-right |
-| 3 | `-x` | Unary arithmetic negation | Right-to-left |
-| 4 | `*`, `/`, `%` | Multiplication, division, modulo | Left-to-right |
-| 5 | `+`, `-` | Addition (and string concatenation), subtraction | Left-to-right |
-| 6 | `<`, `<=`, `>`, `>=`, `==`, `!=`, `in`, `is` | Comparisons, membership, identity (chainable) | Left-to-right |
-| 7 | `not` (`alla` / `ಅಲ್ಲ`) | Logical negation | Right-to-left |
-| 8 | `and` (`mattu` / `ಮತ್ತು`) | Short-circuit logical AND | Left-to-right |
-| 9 | `or` (`athva` / `ಅಥವಾ`) | Short-circuit logical OR | Left-to-right |
-| 10 | `lambda params: expr` | Anonymous single-expression function | Right-to-left |
-| 11 *(lowest)* | `=` | Assignment (variable, `obj.field = v`, `seq[i] = v`) | Right-to-left |
+| 1 *(highest)* | `(expr)`, `[...]`, `{...}`, `(...)`, `f"..."` | Grouping, collection & formatted string literals | — |
+| 2 | `obj.attr`, `fn(args)`, `seq[i]`, `seq[a:b]` | Attribute access, call, indexing, slicing | Left-to-right |
+| 3 | `-x`, `+x`, `~x`, `async expr`, `await expr` | Unary negation, unary plus, bitwise NOT, task spawn/await | Right-to-left |
+| 4 | `**` | Exponentiation | **Right-to-left** |
+| 5 | `*`, `/`, `//`, `%` | Multiplication, division, floor division, modulo | Left-to-right |
+| 6 | `+`, `-` | Addition (and string concatenation), subtraction | Left-to-right |
+| 7 | `<<`, `>>` | Bitwise left shift, bitwise right shift | Left-to-right |
+| 8 | `&` | Bitwise AND | Left-to-right |
+| 9 | `^` | Bitwise XOR | Left-to-right |
+| 10 | `\|` | Bitwise OR | Left-to-right |
+| 11 | `<`, `<=`, `>`, `>=`, `==`, `!=`, `in`, `not in`, `is`, `is not` | Comparisons (chainable), membership, identity | Left-to-right |
+| 12 | `not` (`alla` / `ಅಲ್ಲ`) | Logical negation | Right-to-left |
+| 13 | `and` (`mattu` / `ಮತ್ತು`) | Short-circuit logical AND | Left-to-right |
+| 14 | `??` | Null-coalescing fallback (when left is `none`) | Left-to-right |
+| 15 | `or` (`athva` / `ಅಥವಾ`) | Short-circuit logical OR | Left-to-right |
+| 16 | `a if cond else b` | Conditional (ternary) expression | Right-to-left |
+| 17 | `lambda params: expr` | Anonymous single-expression function | Right-to-left |
+| 18 *(lowest)* | `=`, `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`, `\|=`, `&=`, `^=`, `<<=`, `>>=` | Simple and augmented assignment | Right-to-left |
+
+> **Precedence note on `??`:** Notice that `??` binds **tighter than `or`** (level 14 vs 15), and **looser than `and`** (level 13). When combining `??` with `and`, `or`, or arithmetic, use parentheses so the intended grouping is obvious to readers.
 
 ---
 
 ## Arithmetic Operators
+
+KiranaLang distinguishes between truncating integer division (`/`), floor division (`//`), and floating-point division (`/` when either operand is `float`):
 
 ```kirana
 print(10 + 5)      # 15
 print(10 - 5)      # 5
 print(10 * 5)      # 50
 print(10 / 4)      # 2     (int / int truncates toward zero)
+print(-7 / 2)      # -3    (truncates toward zero)
+print(-7 // 2)     # -4    (floor division rounds toward -infinity)
 print(10.0 / 4)    # 2.5   (float division when either operand is float)
 print(10 % 4)      # 2
-print(-7)          # -7
+print(2 ** 10)     # 1024
+print(2 ** 3 ** 2) # 512   (right-associative: 2 ** (3 ** 2))
 
 # String concatenation with +
 print("Kirana" + "Lang")   # KiranaLang
 ```
 
-- Integer overflow raises `OverflowError` instead of wrapping silently.
-- Division or modulo by `0` or `0.0` raises `ZeroDivisionError`.
+### Checked Overflow & Division Rules
+
+- **48-bit checked integers:** `int` values span `-140,737,488,355,328` (`-2^47`) to `140,737,488,355,327` (`2^47 - 1`). Overflow on `+`, `-`, `*`, or `**` raises `OverflowError` instead of wrapping silently.
+- **Zero division:** Dividing (`/` or `//`) or taking modulo (`%`) by `0` or `0.0` raises `ZeroDivisionError`.
+- **Constant folding:** Compile-time integer and float literal expressions (such as `60 * 60 * 24`) are folded during compilation when they stay within 48-bit bounds and do not divide by zero.
+
+---
+
+## Bitwise Operators
+
+Bitwise operators work on integers and are useful for permission masks, protocol headers, color packing, and `--embedded` register manipulation:
+
+```kirana
+# Permission bitmask scenario
+READ  = 1 << 0   # 1 (0b001)
+WRITE = 1 << 1   # 2 (0b010)
+EXEC  = 1 << 2   # 4 (0b100)
+
+perms = READ | WRITE
+print((perms & WRITE) != 0)   # true
+print((perms & EXEC) != 0)    # false
+
+# Toggle a flag with XOR and clear with AND + bitwise NOT
+perms = perms ^ EXEC          # enable EXEC -> 7
+perms = perms & (~WRITE)      # clear WRITE -> 5
+print(perms)                  # 5
+
+# Pack and unpack RGB bytes into a single integer
+r = 0x1A
+g = 0x7F
+b = 0xC4
+rgb = (r << 16) | (g << 8) | b
+decoded_g = (rgb >> 8) & 0xFF
+print(decoded_g == 0x7F)      # true
+```
 
 ---
 
 ## Comparison & Chained Comparison Operators
 
-All comparison operators return a `bool` (`true` or `false`):
+All comparison operators return a `bool` (`true` or `false`). Comparisons can be chained naturally:
 
 ```kirana
 score = 84
 
-# Standard comparisons
-print(score == 84)          # true
-print(score != 100)         # true
-print(score >= 75)          # true
-
-# Chained comparisons work naturally like Python
 if 75 <= score < 90:
-    print("Grade B")        # Grade B
+    print("Grade B")          # Grade B
 
-print(1 < 2 < 3 < 4)        # true
-print(1 < 5 < 3)            # false
+print(1 < 2 < 3 < 4)          # true
+print(1 < 5 < 3)              # false
 ```
+
+### How Chained Comparisons Evaluate
+
+In `a < f() < c`, KiranaLang evaluates `f()` **only once**, stores its value in a temporary slot, and **short-circuits** immediately if `a < tmp` is `false` (skipping evaluation of `c`):
+
+```kirana
+calls = 0
+
+def measure() -> int:
+    calls += 1
+    return 50
+
+in_range = 0 <= measure() <= 100
+print(in_range)   # true
+print(calls)      # 1 (measure() ran once, not twice)
+```
+
+Parenthesizing a sub-comparison disables chaining: `(1 < 2) < 3` compares the boolean result of `1 < 2` rather than chaining `1 < 2 and 2 < 3`.
 
 ---
 
-## Membership (`in`) & Identity (`is`)
+## Membership (`in`, `not in`) & Identity (`is`, `is not`)
 
 ```kirana
-# Membership (`in` / `alli` / `ಅಲ್ಲಿ`)
-colors = ["red", "green", "blue"]
-print("green" in colors)        # true
-print("yellow" in colors)       # false
+# Membership checks lists, tuples, sets, strings (substring), and dict keys
+roles = ["viewer", "editor", "admin"]
+print("editor" in roles)          # true
+print("owner" not in roles)       # true
 
 user = {"name": "Asha", "role": "dev"}
-print("role" in user)           # true (checks dictionary keys)
+print("role" in user)             # true (checks dictionary keys, not values)
+print("dev" in user)              # false
 
-# Identity (`is` / `ide` / `ಇದೆ`)
-val = none
-print(val is none)              # true
+# Identity checks — idiomatic for none checks
+token = none
+print(token is none)              # true
+print(token is not none)          # false
 ```
 
 ---
 
 ## Logical Operators (`and`, `or`, `not`)
 
-Both `and` and `or` use **short-circuit evaluation**:
+Both `and` and `or` short-circuit and **preserve the deciding operand's value** rather than coercing it to `bool`:
+
+- `a and b`: evaluates `a`; if falsy, returns `a` without evaluating `b`. Otherwise evaluates and returns `b`.
+- `a or b`: evaluates `a`; if truthy, returns `a` without evaluating `b`. Otherwise evaluates and returns `b`.
+- `not x`: always returns a `bool` (`true` or `false`).
 
 ```kirana
 items = []
 
-# Safe: items[0] is never evaluated because items.length() > 0 is false
+# Safe guard: items[0] is never evaluated when items is empty
 if items.length() > 0 and items[0] == "first":
     print("Matched")
 
-# Combine with parentheses for readability
-is_valid = (items.length() == 0) or (not false)
-print(is_valid)   # true
+# Value-preserving fallback for empty strings
+display_name = "" or "Anonymous"
+print(display_name)   # Anonymous
 ```
+
+---
+
+## Null-Coalescing (`??`) vs `or`
+
+`a ?? b` evaluates `a` and returns `b` **only when `a` is `none`**. Unlike `or`, valid falsy values such as `0`, `0.0`, `false`, `""`, and `[]` are preserved:
+
+```kirana
+# Real-world config scenario: 0 retries and false flags are valid settings!
+def resolve_config(cfg: dict) -> dict:
+    retries = cfg.get("retries", none) ?? 3
+    debug = cfg.get("debug", none) ?? true
+    prefix = cfg.get("prefix", none) ?? "app"
+    return {"retries": retries, "debug": debug, "prefix": prefix}
+
+# Using `??` preserves 0, false, and "" — whereas `or` would overwrite them!
+resolved = resolve_config({"retries": 0, "debug": false, "prefix": ""})
+print(resolved["retries"])   # 0
+print(resolved["debug"])     # false
+print(resolved["prefix"])    # ""
+
+defaults = resolve_config({})
+print(defaults["retries"])   # 3
+print(defaults["debug"])     # true
+print(defaults["prefix"])    # app
+```
+
+`??` also short-circuits: if the left operand is not `none`, the right operand is never evaluated.
+
+---
+
+## Conditional (Ternary) Expression (`a if cond else b`)
+
+Choose between two expressions inline without writing a multi-line `if`/`else` block:
+
+```kirana
+def format_delta(ms: int) -> str:
+    label = "fast" if ms < 50 else ("ok" if ms < 250 else "slow")
+    return f"{ms} ms ({label})"
+
+print(format_delta(18))    # 18 ms (fast)
+print(format_delta(120))   # 120 ms (ok)
+print(format_delta(400))   # 400 ms (slow)
+```
+
+Only the selected branch is evaluated.
+
+---
+
+## Augmented Assignment Operators
+
+Every binary arithmetic and bitwise operator has a matching compound assignment form (`+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`, `|=`, `&=`, `^=`, `<<=`, `>>=`), usable on variables, object fields, and indexed collection slots:
+
+```kirana
+total = 10
+total += 5          # 15
+total *= 2          # 30
+total //= 4         # 7
+
+counts = [1, 2, 3]
+counts[1] += 10
+print(counts)       # [1, 12, 3]
+
+flags = 1
+flags <<= 3         # 8
+flags |= 2          # 10
+print(flags)        # 10
+```
+
+---
+
+## Common Pitfalls
+
+1. **Using `or` instead of `??` for numeric or boolean defaults:** `port = cfg.get("port") or 8080` replaces `0` with `8080`, and `enabled = flag or true` replaces `false` with `true`. Use `??` whenever `0`, `false`, or `""` is a legitimate value.
+2. **Expecting `/` on two `int` values to return `float`:** In KiranaLang, `5 / 2` evaluates to `2` (integer division truncating toward zero). Write `5.0 / 2` or `float(a) / b` when you want floating-point division.
+3. **Confusing `/` and `//` on negative integers:** `-7 / 2` truncates toward zero (`-3`), whereas `-7 // 2` floors toward negative infinity (`-4`).
+4. **Assuming `-2 ** 2` equals `-4` like Python:** Unary `-` has higher precedence (level 3) than `**` (level 4) in KiranaLang, so `-2 ** 2` parses as `(-2) ** 2` (`4`). Always write `-(2 ** 2)` when you want to negate the result of exponentiation.
+5. **Forgetting parentheses around bitwise expressions in comparisons:** Bitwise `&`, `^`, `|` bind tighter than `==`/`!=`, so `flags & MASK != 0` works, but parenthesizing `(flags & MASK) != 0` prevents bugs when moving code between C-family and Python-family languages.
+
+---
+
+## See Also
+
+- [Numbers (`int`, `float` & `range`)](../../types/numbers/) — 48-bit integer bounds, float precision, and numeric conversions
+- [Booleans & None](../../types/booleans-and-none/) — Full truthiness table across every KiranaLang type
+- [Control Flow](../control-flow/) — `if`/`elif`/`else`, `match`/`case`, loops, and `assert`
+- [Errors & Exceptions](../errors-and-exceptions/) — Handling `ZeroDivisionError`, `OverflowError`, and `TypeError`

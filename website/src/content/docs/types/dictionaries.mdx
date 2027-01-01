@@ -1,15 +1,14 @@
 ---
 title: Dictionaries (dict)
-description: Complete guide to KiranaLang dictionaries — creating key-value hash maps, safe lookup vs bracket access, updating, deleting, iterating keys/values/items, and every built-in dict method.
+description: Complete guide to KiranaLang dictionaries — open-addressing hash-table internals, key rules and numeric equivalence, safe .get() vs bracket access, iteration, merging, JSON mapping, concurrency, and every built-in dict method.
 ---
 
-## Overview
+A `dict` is a **mutable hash-table mapping** from keys to values. Internally, KiranaLang implements `dict` as an **open-addressing, linear-probing hash table** with power-of-2 capacity starting at `8`, resizing automatically at 70% load factor, and using backward-shift deletion (no tombstones). That delivers **`O(1)` average-time** lookup, insertion, update, and deletion with no fixed size cap.
 
-A `dict` is a **mutable hash-table mapping** from keys to values with $O(1)$ average-time lookup, insertion, and deletion. Dictionaries grow dynamically with no fixed size cap and map directly to JSON objects via [`kirana.json`](../../stdlib/json/).
-
-- **Type name**: `dict` / `dict[K, V]`
+- **Type names**: `dict` / `dict[K, V]` (`en`), `dict` (`kn` and `knu`)
 - **Runtime type**: `type({"a": 1})` returns `"dict"`
-- **Mutability**: Mutable (reference type)
+- **Mutability**: Mutable reference type
+- **Iteration order**: Hash-bucket order (NOT guaranteed insertion order). Sort `.keys()` when deterministic display order matters.
 
 ---
 
@@ -19,48 +18,75 @@ A `dict` is a **mutable hash-table mapping** from keys to values with $O(1)$ ave
 # Empty dictionary
 empty = {}
 
-# String-keyed dictionary (most common)
+# String-keyed dictionary (most common; maps 1:1 to JSON objects)
 user: dict[str, str] = {
     "name": "Asha",
     "city": "Bengaluru",
-    "role": "developer"
+    "role": "developer",
 }
 
-# Integer or mixed keys and nested values
+# Integer keys
 http_status = {
     200: "OK",
     404: "Not Found",
-    500: "Internal Server Error"
+    500: "Internal Server Error",
 }
 
-nested = {
+# Nested structures
+config = {
     "server": {"host": "127.0.0.1", "port": 8080},
-    "tags": ["api", "v1"]
+    "tags": ["api", "v1"],
+    "debug": false,
 }
 ```
 
 ---
 
-## Reading Values: `d[key]` vs `d.get(key)`
+## Key Rules & Numeric Equivalence
 
-KiranaLang gives you two ways to read from a dictionary—choose the one that fits your case:
+Understanding how keys are hashed and matched avoids subtle bugs:
 
-1. **Bracket lookup `d[key]`**: Use when the key **must** exist. Raises an error if the key is missing.
-2. **Safe lookup `d.get(key)`**: Returns the associated value if present, or **`none`** if the key does not exist—never throws on missing keys!
+1. **Use immutable scalar or string keys** (`str`, `int`, `float`, `bool`). String keys are interned and compared by UTF-8 content.
+2. **Numeric equivalence (`1` and `1.0`, `0` and `-0.0`)**: Whole-number floats within the 48-bit integer range hash identically to their `int` value, and `1 == 1.0` is `true`. Assigning `d[1.0] = "float"` overwrites `d[1]`:
+   ```kirana
+   d = {1: "int"}
+   d[1.0] = "float"
+   print(d.length())   # 1
+   print(d[1])         # float
+   ```
+3. **Avoid mutable containers (`list`, `dict`, `set`) or `tuple` literals as keys**: Container handles hash by object slot identity, not deep content—so `d[[1, 2]] = "x"` will **not** be found by `d.get([1, 2])` because the second `[1, 2]` allocates a different handle! For composite keys, format a string key such as `f"{x},{y}"`.
+4. **JSON requires `str` keys**: [`kirana.json.encode()`](../../stdlib/json/) raises `JsonError` if a dictionary contains integer or boolean keys.
+
+---
+
+## Reading Values: `d[key]` vs `d.get(key)` vs `??`
+
+Choose between strict lookup and safe fallback lookup based on whether a missing key is a bug or an expected condition:
+
+1. **Bracket access `d[key]`**: Use when the key **must** exist. Raises `KeyError` if absent.
+2. **Safe lookup `d.get(key)`**: Returns the stored value, or **`none`** if absent—never raises `KeyError`.
+3. **Safe lookup with fallback `d.get(key) ?? default`**: Uses KiranaLang's null-coalescing operator so legitimate `0`, `false`, or `""` values are preserved!
 
 ```kirana
-cfg = {"host": "localhost", "port": 8080}
+cfg = {"host": "localhost", "port": 8080, "retries": 0}
 
-# Direct bracket access (key exists)
-print(cfg["host"])           # localhost
-print(cfg["port"])           # 8080
+# Direct bracket access (known keys)
+print(cfg["host"])                   # localhost
+print(cfg["port"])                   # 8080
 
-# Safe access with default fallback
-timeout = cfg.get("timeout")
-if timeout is none:
-    timeout = 30
-print(f"Timeout: {timeout}s")   # Timeout: 30s
+# Safe lookup with ?? fallback
+timeout = cfg.get("timeout") ?? 30
+retries = cfg.get("retries") ?? 3    # stays 0 (not overwritten!)
+print(f"timeout={timeout}, retries={retries}")
+
+# Handling KeyError explicitly
+try:
+    secret = cfg["api_key"]
+except KeyError as err:
+    print("Missing required config key:", err)
 ```
+
+> **When a key legitimately stores `none`**: `d.get(k)` returns `none` both when `k` is missing and when `d[k] == none`. Use `d.contains(k)` (or `k in d`) to distinguish the two cases.
 
 ---
 
@@ -69,38 +95,47 @@ print(f"Timeout: {timeout}s")   # Timeout: 30s
 ```kirana
 scores = {"alice": 90, "bob": 85}
 
-# Insert new key or overwrite existing key
+# Insert a new key or overwrite an existing key
 scores["charlie"] = 95
 scores["bob"] = 88
 
-# Equivalent method form: .update(key, value)
+# Method equivalent: .update(key, value)
 scores.update("diana", 92)
 
-# Remove and return the value for a key
+# Remove and return the value (raises KeyError if absent)
 removed = scores.pop("alice")
-print(f"Removed alice's score: {removed}")   # 90
+print(f"Removed alice: {removed}")   # 90
 
-# Remove a key without needing its value
-scores.remove("bob")
+# Remove without needing the value (raises KeyError if absent)
+if scores.contains("bob"):
+    scores.remove("bob")
 
-print(scores.length())                       # 2
+print(scores.length())               # 2
+
+# Error case: popping a missing key
+try:
+    _ = scores.pop("ghost")
+except KeyError as err:
+    print("Cannot pop missing key:", err)
 ```
+
+To clear a dictionary, rebind it to a fresh `{}` (`scores = {}`), or remove keys via a snapshot list (`for k in scores.keys(): scores.remove(k)`) when other references hold the same dict.
 
 ---
 
 ## Complete Built-In Dictionary Methods Reference
 
-| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
-| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
-| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of key-value pairs in the dictionary |
-| `.get(key)` | `.tago(key)` | `.ತಗೋ(key)` | `key` | value \| `none` | No | Returns the value for `key`, or `none` if `key` is absent |
-| `.update(key, value)` | `.badala(key, value)` | `.ನವೀಕರಿಸು(key, value)` | `key`, `value` | `none` | **Yes** | Inserts or overwrites `key` with `value` |
-| `.contains(key)` | `.olagide(key)` | `.ಒಳಗಿದೆ(key)` | `key` | `bool` | No | Returns `true` if `key` exists in the dictionary |
-| `.remove(key)` | `.tegi(key)` | `.ತೆಗೆ(key)` | `key` | `none` | **Yes** | Deletes `key` (raises `KeyError` if absent) |
-| `.pop(key)` | `.kithu(key)` | `.ಕಿತ್ತು(key)` | `key` | value | **Yes** | Deletes `key` and returns its previous value (raises `KeyError` if absent) |
-| `.keys()` | `.kili()` | `.ಕೀಲಿ()` | none | `list` | No | Returns a `list` of all keys in the dictionary |
-| `.values()` | `.bele()` | `.ಬೆಲೆ()` | none | `list` | No | Returns a `list` of all values in the dictionary |
-| `.items()` | `.jodi()` | `.ಜೋಡಿ()` | none | `list` | No | Returns a `list` of `[key, value]` 2-element lists |
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Args | Returns | Mutates? | Complexity | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | `O(1)` | Number of key-value pairs |
+| `.get(key)` | `.tago(key)` | `.ತಗೋ(key)` | `key` | value \| `none` | No | Avg `O(1)` | Returns value for `key`, or `none` if absent |
+| `.update(key, value)` | `.badala(key, value)` | `.ನವೀಕರಿಸು(key, value)` | `key`, `value` | `none` | **Yes** | Avg `O(1)` | Inserts or overwrites a single `key` with `value` |
+| `.contains(key)` | `.olagide(key)` | `.ಒಳಗಿದೆ(key)` | `key` | `bool` | No | Avg `O(1)` | Returns `true` if `key` is present (also `key in d` / `key not in d`) |
+| `.remove(key)` | `.tegi(key)` | `.ತೆಗೆ(key)` | `key` | `none` | **Yes** | Avg `O(1)` | Deletes `key` (raises `KeyError` if absent) |
+| `.pop(key)` | `.kithu(key)` | `.ಕಿತ್ತು(key)` | `key` | value | **Yes** | Avg `O(1)` | Deletes `key` and returns its value (raises `KeyError` if absent) |
+| `.keys()` | `.kili()` | `.ಕೀಲಿ()` | none | `list` | No | `O(n)` | Returns a new `list` snapshot of all keys |
+| `.values()` | `.bele()` | `.ಬೆಲೆ()` | none | `list` | No | `O(n)` | Returns a new `list` snapshot of all values |
+| `.items()` | `.jodi()` | `.ಜೋಡಿ()` | none | `list` | No | `O(n)` | Returns a new `list` of `[key, value]` 2-element lists |
 
 ---
 
@@ -109,46 +144,121 @@ print(scores.length())                       # 2
 ```kirana
 inventory = {"apples": 12, "bananas": 6, "mangoes": 9}
 
-# 1. Iterate over keys directly (or via .keys())
-for key in inventory.keys():
-    print(f"Key: {key}")
+# 1. Direct iteration yields keys without allocating an intermediate list
+for key in inventory:
+    print(f"{key}: {inventory[key]}")
 
-# 2. Iterate over values
+# 2. Deterministic sorted-key display
+sorted_keys = inventory.keys()
+sorted_keys.sort()
+for key in sorted_keys:
+    print(f"Sorted -> {key}: {inventory[key]}")
+
+# 3. Iterate over values
 total = 0
 for qty in inventory.values():
-    total = total + qty
+    total += qty
 print(f"Total fruit count: {total}")   # 27
 
-# 3. Iterate over [key, value] pairs via .items()
+# 4. Iterate over [key, value] pairs with unpacking
 for pair in inventory.items():
-    item_name = pair[0]
-    item_qty = pair[1]
-    print(f"  {item_name}: {item_qty}")
+    name, qty = pair
+    print(f"  {name}: {qty}")
 ```
 
 ---
 
-## Practical Example: Word Frequency Counter
+## Practical Scenarios
+
+### 1. Word Frequency Counter
 
 ```kirana
 text = "kirana is fast and kirana is clean and fast"
 words = text.split(" ")
 
-counts = {}
+counts: dict[str, int] = {}
 for word in words:
-    current = counts.get(word)
-    if current is none:
-        counts[word] = 1
-    else:
-        counts[word] = current + 1
+    counts[word] = (counts.get(word) ?? 0) + 1
 
-for pair in counts.items():
-    print(f"{pair[0]} -> {pair[1]}")
+keys = counts.keys()
+keys.sort()
+for k in keys:
+    print(f"{k} -> {counts[k]}")
+```
+
+### 2. Grouping Records into a Dict of Lists
+
+```kirana
+employees = [
+    {"name": "Asha", "team": "core"},
+    {"name": "Ravi", "team": "web"},
+    {"name": "Meera", "team": "core"},
+    {"name": "Kiran", "team": "web"},
+]
+
+by_team = {}
+for emp in employees:
+    team = emp["team"]
+    bucket = by_team.get(team)
+    if bucket is none:
+        bucket = []
+        by_team[team] = bucket
+    bucket.append(emp["name"])
+
+print("core:", by_team["core"])   # [Asha, Meera]
+print("web:", by_team["web"])     # [Ravi, Kiran]
+```
+
+### 3. Shallow Copy and Non-Mutating Merge
+
+```kirana
+def merge_dicts(base: dict, overrides: dict) -> dict:
+    merged = {}
+    for pair in base.items():
+        merged[pair[0]] = pair[1]
+    for pair in overrides.items():
+        merged[pair[0]] = pair[1]
+    return merged
+
+defaults = {"host": "127.0.0.1", "port": 8080, "debug": false}
+prod = merge_dicts(defaults, {"host": "0.0.0.0", "port": 443})
+print(defaults["port"])   # 8080 (untouched)
+print(prod["port"])       # 443
+```
+
+### 4. Structural Equality (`==`)
+
+Two dictionaries are equal when they have the exact same keys and equal values for every key, regardless of insertion or bucket order:
+
+```kirana
+print({"a": 1, "b": [2, 3]} == {"b": [2, 3], "a": 1})   # true
+print({"a": 1} == {"a": 1.0})                          # true
 ```
 
 ---
 
-## Thread-Safe Dictionaries & JSON
+## JSON Serialization & Concurrent Shared Dictionaries
 
-- **JSON serialization**: Convert dicts to/from JSON strings with [`kirana.json`](../../stdlib/json/) (`encode(d)` and `decode(text)`).
-- **Multi-threaded access**: Standard `dict` instances live inside a single task's isolated heap. To share key-value state across concurrent `async` threads, use [`kirana.tasks.shared_dict()`](../../stdlib/tasks/).
+- **JSON (`kirana.json`)**: `encode(d)` converts string-keyed dicts into compact RFC 8259 JSON, and `decode(text)` parses JSON objects back into `dict` (rejecting duplicate keys and payloads over 8 MiB).
+- **Multi-task concurrency (`kirana.tasks`)**: Standard `dict` objects belong to a single task's isolated heap. To share key-value state safely across concurrent `async` tasks, use [`kirana.tasks.shared_dict()`](../../stdlib/tasks/).
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Assuming `.update()` takes another dictionary**: Unlike Python's `d.update(other_dict)`, KiranaLang's `.update(key, value)` takes **two arguments** (a single key and value). To merge another dict, loop over `other.items()` as shown in `merge_dicts` above.
+- **Calling `d.clear()` on a dictionary**: `.clear()` is supported on `list` and `set`, not `dict`. Reassign `d = {}`, or loop over `d.keys()` and call `d.remove(k)` to empty a shared reference in place.
+- **Assuming dictionary iteration preserves insertion order**: Dictionaries iterate in hash-bucket order, which changes when keys rehash. Sort `d.keys()` whenever output order matters (for example in logs or tests).
+- **Using `[x, y]` or `(x, y)` as dictionary keys**: Mutable/container keys hash by handle identity, so a fresh literal will not match the stored key. Format a string key like `f"{x}:{y}"` instead.
+- **Using `d.get(k) or fallback` when `0` or `false` is valid**: `or` treats `0`, `false`, and `""` as falsy and triggers the fallback. Use `d.get(k) ?? fallback`.
+- **Removing keys while iterating directly with `for k in d:`**: Modifying the table during direct iteration shifts buckets. Iterate over a snapshot list `for k in d.keys():` instead.
+
+---
+
+## See Also
+
+- [Types, Variables & Conversions](../overview/) — Reference semantics and `dict[K, V]` annotations.
+- [Booleans & None](../booleans-and-none/) — Pairing `.get(key)` with `??` and `is none`.
+- [Sets (set)](../sets/) — Unique collections and when to switch to a `dict` for `O(1)` lookup.
+- [`kirana.json`](../../stdlib/json/) — Encoding and decoding dictionaries as strict RFC 8259 JSON.
+- [`kirana.tasks`](../../stdlib/tasks/) — Thread-safe `shared_dict()` across concurrent tasks.

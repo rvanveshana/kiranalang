@@ -1,88 +1,118 @@
 ---
 title: Booleans & None
-description: Complete guide to bool (true/false), none, truthiness rules for every data type, short-circuit logic, identity checks, and optional types in KiranaLang.
+description: Complete guide to bool (true/false), none, exact truthiness rules for every type, value-preserving short-circuit logic, null-coalescing (??), ternary expressions, identity checks, and optional types in KiranaLang.
+---
+
+Booleans (`bool`) drive branching and loops, while `none` explicitly represents the absence of a value. Both are stored inline inside KiranaLang's 64-bit NaN-boxed `Value` word with zero heap allocation.
+
 ---
 
 ## Booleans (`bool`)
 
-Booleans represent logical truth values and take one of two literals:
+Booleans take exactly two literal values, always written in **lowercase** in English (and strictly in the active profile's spelling in `kn` and `knu` files):
 
 | Value | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
-| True | `true` | `houdu` *(or `true`)* | `ಸರಿ` |
-| False | `false` | `sullu` *(or `false`)* | `ಸುಳ್ಳು` |
+| True | `true` | `houdu` | `ಸರಿ` |
+| False | `false` | `sullu` | `ಸುಳ್ಳು` |
 
 - **Type names**: `bool` / `boolean` (`en`), `tarka` (`kn`), `ತರ್ಕ` (`knu`)
-- **Runtime type**: `type(true)` returns `"bool"`.
+- **Runtime type**: `type(true)` returns `"bool"`
 
 ```kirana
 is_ready: bool = true
 has_error: bool = false
 print(type(is_ready))   # bool
+print(int(is_ready))    # 1
+print(int(has_error))   # 0
 ```
+
+> **Profile strictness**: Do not write `true` or `false` inside a `# kirana: language=kn` or `knu` file—the lexer rejects keywords belonging to another profile with `SyntaxError`. Use `houdu`/`sullu` in `kn` and `ಸರಿ`/`ಸುಳ್ಳು` in `knu`.
 
 ---
 
 ## Logical Operators (`and`, `or`, `not`)
 
-| Operator | English | Kanglish (`kn`) | Kannada (`knu`) | Behavior |
+| Operator | `en` | `kn` | `knu` | Return Value & Evaluation |
 | :--- | :--- | :--- | :--- | :--- |
-| Logical NOT | `not x` | `alla x` | `ಅಲ್ಲ x` | Returns `true` if `x` is falsy, `false` if `x` is truthy |
-| Logical AND | `a and b` | `a mattu b` | `a ಮತ್ತು b` | Short-circuits: evaluates `b` only if `a` is truthy |
-| Logical OR | `a or b` | `a athva b` | `a ಅಥವಾ b` | Short-circuits: evaluates `b` only if `a` is falsy |
+| Logical NOT | `not x` | `alla x` | `ಅಲ್ಲ x` | Always returns `bool`: `true` if `x` is falsy, `false` if truthy |
+| Logical AND | `a and b` | `a mattu b` | `a ಮತ್ತು b` | Short-circuits: if `a` is falsy, returns `a` without evaluating `b`; otherwise evaluates and returns `b` |
+| Logical OR | `a or b` | `a athva b` | `a ಅಥವಾ b` | Short-circuits: if `a` is truthy, returns `a` without evaluating `b`; otherwise evaluates and returns `b` |
 
-### Short-Circuit Evaluation
+### Value-Preserving Short-Circuiting
 
-Because `and` and `or` short-circuit, the right-hand expression is never evaluated when the left-hand side already determines the outcome. This makes guard expressions completely safe:
+Just like Python and JavaScript, `and` and `or` return the **deciding operand itself** rather than coercing it to `true` or `false`:
+
+```kirana
+print("" or "guest")       # guest
+print("asha" or "guest")   # asha
+print(0 and 99)            # 0
+print(1 and 99)            # 99
+print(not "hello")         # false (not always returns bool)
+```
+
+Because the right-hand side is skipped whenever the left-hand side already decides the result, guard expressions prevent runtime errors safely:
 
 ```kirana
 def is_safe_ratio(numerator: int, denominator: int) -> bool:
-    # Division is skipped completely when denominator == 0
+    # Division never runs when denominator == 0
     return denominator != 0 and (numerator / denominator) > 2
 
-print(is_safe_ratio(10, 0))   # false (no ZeroDivisionError!)
+print(is_safe_ratio(10, 0))   # false (no ZeroDivisionError)
 print(is_safe_ratio(10, 2))   # true
+```
+
+Guard patterns also protect dictionary lookups and list bounds:
+
+```kirana
+items = []
+if items.length() > 0 and items[0] == "urgent":
+    print("Urgent item first")
 ```
 
 ---
 
 ## Truthiness Rules (Every Type)
 
-Whenever a value appears in an `if`, `elif`, `while`, `not`, `and`, `or`, or `bool(x)` expression, KiranaLang evaluates its truthiness using these exact rules:
+Whenever any value appears in `if`, `elif`, `while`, `not`, `and`, `or`, ternary `a if cond else b`, or `bool(x)`, KiranaLang evaluates its truthiness according to this exact table:
 
 | Type | Falsy Values (`bool(x) == false`) | Truthy Values (`bool(x) == true`) |
 | :--- | :--- | :--- |
 | `bool` | `false` | `true` |
 | `none` | `none` | *(never truthy)* |
 | `int` | `0` | Any non-zero integer (`1`, `-1`, `42`) |
-| `float` | `0.0`, `-0.0` | Any non-zero float (`0.1`, `-3.5`) |
+| `float` | `0.0`, `-0.0` | Any non-zero float (`0.1`, `-3.5`, `float("inf")`, `float("nan")`) |
 | `str` | `""` (empty string) | Any non-empty string (`"a"`, `" "`, `"0"`, `"false"`) |
-| `list` | `[]` (empty list) | Any list with 1 or more elements |
-| `tuple` | `()` (empty tuple) | Any tuple with 1 or more elements |
-| `set` | `set()` (empty set) | Any set with 1 or more elements |
-| `dict` | `{}` (empty dict) | Any dict with 1 or more entries |
-| Objects & functions | *(never falsy)* | All class instances and functions |
+| `list` | `[]` (empty list) | Any list with `length() >= 1` (including `[0]` and `[false]`) |
+| `tuple` | `()` (empty tuple) | Any tuple with `length() >= 1` |
+| `set` | `set()` (empty set) | Any set with `length() >= 1` |
+| `dict` | `{}` (empty dict) | Any dict with `length() >= 1` |
+| Functions, classes, instances, buffers | *(never falsy)* | Always truthy |
+
+### Edge-Case Examples
 
 ```kirana
-print(bool(0))           # false
-print(bool(1))           # true
-print(bool(""))          # false
-print(bool("hello"))     # true
-print(bool([]))          # false
-print(bool([0]))         # true (list has 1 element!)
-print(bool({}))          # false
-print(bool({"a": 1}))    # true
-print(bool(none))        # false
+print(bool(0))             # false
+print(bool(-0.0))          # false
+print(bool(float("nan")))  # true  (NaN != 0.0)
+print(bool(float("inf")))  # true
+print(bool(""))            # false
+print(bool(" "))           # true  (whitespace is non-empty)
+print(bool("false"))       # true  (non-empty string!)
+print(bool([]))            # false
+print(bool([0]))           # true  (1 element inside)
+print(bool({}))            # false
+print(bool(none))          # false
 ```
 
 ---
 
 ## None (`none`)
 
-`none` (`shunya` in `kn`, `ಶೂನ್ಯ` in `knu`) is the single value representing the intentional absence of a value:
+`none` (`shunya` in `kn`, `ಶೂನ್ಯ` in `knu`) is the unique sentinel value representing the intentional absence of data:
 
-- Functions without an explicit `return` statement return `none`.
-- `dict.get(key)` returns `none` when `key` is not present.
+- Any function that reaches the end of its body without `return`, or executes bare `return`, returns `none`.
+- `dict.get(key)` returns `none` when `key` is absent.
 - `kirana.files.env_get(name)` returns `none` when an environment variable is unset.
 - `type(none)` returns `"none"`.
 
@@ -91,16 +121,58 @@ def log_message(msg: str):
     print(msg)
 
 result = log_message("Starting up")
-print(result == none)   # true
-print(result is none)   # true
-print(type(result))     # none
+print(result is none)       # true
+print(result is not none)   # false
+print(type(result))         # none
+```
+
+---
+
+## Null-Coalescing Operator (`??`)
+
+When providing default values, `or` has a classic trap: it treats `0`, `""`, `false`, and `[]` as missing. KiranaLang provides the **null-coalescing operator `??`** specifically for `none` fallbacks:
+
+- `a ?? b` evaluates `a`.
+- If `a` is `none`, it evaluates and returns `b`.
+- Otherwise, it returns `a` **even if `a` is `0`, `""`, `false`, or `[]`**.
+
+```kirana
+cfg = {"retries": 0, "prefix": "", "debug": false}
+
+# WRONG with `or`: overwrites legitimate 0, "", and false!
+print(cfg.get("retries") or 3)      # 3  (bug: lost the configured 0!)
+print(cfg.get("prefix") or "app_")  # app_ (bug: lost empty string!)
+
+# RIGHT with `??`: only triggers when the key is missing (none)
+print(cfg.get("retries") ?? 3)      # 0
+print(cfg.get("prefix") ?? "app_")  # ""
+print(cfg.get("debug") ?? true)     # false
+print(cfg.get("timeout") ?? 30)     # 30 (key was absent -> none)
+```
+
+Notice the precedence of `??`: it sits between `or` and `and` (`or` `<` `??` `<` `and` `<` comparisons). When combining `??` with arithmetic or comparisons, add parentheses for clarity: `(cfg.get("port") ?? 8080) + 1`.
+
+---
+
+## Inline Conditional (Ternary) Expressions
+
+For simple two-way value selection, use `then_expr if condition else else_expr`:
+
+```kirana
+status_code = 200
+label = "OK" if status_code < 400 else "ERROR"
+print(label)   # OK
+
+count = 1
+suffix = "" if count == 1 else "s"
+print(f"{count} item{suffix}")   # 1 item
 ```
 
 ---
 
 ## Optional Types (`T?` and `T | none`)
 
-Use `T?` (shorthand for `T | none`) to indicate that a variable or function return value may legitimately be `none`:
+Annotate nullable variables, parameters, and return values with `T?` (shorthand for `T | none`) so readers and `kirana check` know `none` is an expected case:
 
 ```kirana
 def find_user(users: dict[str, str], user_id: str) -> str?:
@@ -113,23 +185,48 @@ if found is none:
     print("User not found")
 else:
     print(f"Found: {found}")
+
+# Or provide a fallback directly with ??
+display = find_user(directory, "u3") ?? "Unknown user"
+print(display)   # Unknown user
 ```
 
 ---
 
-## Identity (`is`) vs Equality (`==`)
+## `is` / `is not` vs `==` / `!=`
 
-- `==` and `!=` check value equality (`5 == 5.0` is `true`, `"hi" == "hi"` is `true`).
-- `is` checks whether two expressions refer to the exact same value/object (idiomatic for `x is none`):
+In KiranaLang, `is` and `is not` are idiomatic readability spellings for `none` checks (`x is none`, `x is not none`). At the bytecode level, `is` lowers to the same structural equality check as `==` (and `is not` negates it):
 
 ```kirana
 x = none
 print(x is none)        # true
+print(x is not none)    # false
 print(x == none)        # true
 
+# Structural equality applies to both == and is on containers
 a = [1, 2]
 b = [1, 2]
-c = a
-print(a is c)           # true (same list instance)
-print(a is b)           # false (two separate list instances)
+print(a == b)           # true
+print(a is b)           # true
 ```
+
+Use `is none` / `is not none` for `none` checks and `==` / `!=` for comparing numbers, strings, booleans, and collections.
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Using `or` instead of `??` for numeric/boolean defaults**: `timeout = cfg.get("timeout") or 30` silently replaces an explicit `0` with `30`. Use `cfg.get("timeout") ?? 30`.
+- **Confusing `none` with empty collections or `0`**: `none == false`, `none == 0`, and `none == ""` are all **`false`**, even though all of them are falsy in an `if` condition. Always check `if val is none:` when distinguishing "absent" from "empty" or "zero".
+- **Assuming `a is b` tests memory identity on lists**: Unlike Python's `is` (which checks pointer address), KiranaLang's `is` uses value equality. Do not rely on `a is b` to test whether two lists are aliases of the same object.
+- **Writing `True`, `False`, `None`, or `null`**: None of these are keywords in KiranaLang. Always write lowercase `true`, `false`, and `none`.
+- **Assuming `bool("false")` parses a boolean string**: `"false"` is a 5-character non-empty string, so `bool("false")` is `true`.
+
+---
+
+## See Also
+
+- [Types, Variables & Conversions](../overview/) — `bool()`, optional annotations, and structural equality.
+- [Operators & Precedence](../../language/operators/) — Exact precedence of `or`, `??`, `and`, `not`, `is`, and ternary `if/else`.
+- [Control Flow](../../language/control-flow/) — `if`/`elif`/`else`, `match`/`case`, and loop conditions.
+- [Dictionaries (dict)](../dictionaries/) — Safe `.get(key)` returning `none` paired with `??`.

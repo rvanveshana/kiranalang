@@ -1,26 +1,27 @@
 ---
 title: Context Managers & File Handling
-description: Pythonic file handling with open() and with statements, automatic guaranteed cleanup on normal exit, return, break, and exceptions, plus building custom context manager classes.
+description: Complete guide to deterministic resource management with the with statement, __enter__/__exit__ lifecycle, exception propagation, and Pythonic text and binary file I/O via kirana.files.
+---
+
+Garbage collection handles ordinary heap memory well, but OS resources — open file descriptors, sockets, SQLite WAL connections, GPU windows, and ONNX sessions — must be released **the moment you finish using them**. KiranaLang solves this deterministically with the `with` statement (`jote ... aagi` in `kn`, `ಜೊತೆ ... ಆಗಿ` in `knu`) and the `__enter__()` / `__exit__()` class protocol.
+
 ---
 
 ## Pythonic File Handling with `with open(...)`
 
-KiranaLang provides clean, Python-style file handling through `kirana.files.open` and the `with` statement (`jote ... aagi` in `kn`, `ಜೊತೆ ... ಆಗಿ` in `knu`).
-
-When you open a file inside a `with` block, KiranaLang **guarantees** that the file handle is closed automatically when the block finishes—whether it completes normally, exits early via `return`, `break`, or `continue`, or raises an exception:
+Import `open` from [`kirana.files`](../../stdlib/files/). When a file is opened inside `with`, its `File.__exit__()` method calls `close()` automatically when execution leaves the block — whether normally, via `return`/`break`/`continue`, or due to an exception:
 
 ```kirana
 from kirana.files import open
 
-# Write text to a file (automatically closed when leaving `with`)
+# Write text (automatically closed on block exit)
 with open("journal.txt", "w") as f:
     f.writeline("Day 1: Started learning KiranaLang")
-    f.writeline("Day 2: Built a fast CLI tool")
+    f.writeline("Day 2: Built a native CLI tool")
 
 # Read it back (mode defaults to "r" when omitted)
 with open("journal.txt") as f:
-    content = f.read()
-    print(content)
+    print(f.read())
 ```
 
 ---
@@ -29,112 +30,161 @@ with open("journal.txt") as f:
 
 | Mode | Meaning | Creates if Missing? | Truncates Existing? | Fails if Exists? |
 | :---: | :--- | :---: | :---: | :---: |
-| `"r"` *(default)* | Read UTF-8 text from start | No (`IoError`) | No | No |
-| `"w"` | Write UTF-8 text from start | Yes | **Yes** | No |
+| `"r"` *(default)* | Read UTF-8 text from byte 0 | No (`IoError`) | No | No |
+| `"w"` | Write UTF-8 text from byte 0 | Yes | **Yes** | No |
 | `"a"` | Append UTF-8 text to end of file | Yes | No | No |
 | `"x"` | Exclusive create for writing | Yes | No | **Yes (`IoError`)** |
 | `"r+"` | Read and write existing file | No (`IoError`) | No | No |
-| `"w+"` | Read and write (truncate/create) | Yes | **Yes** | No |
+| `"w+"` | Read and write (create or truncate) | Yes | **Yes** | No |
 | `"a+"` | Read and append | Yes | No | No |
 | `"x+"` | Exclusive create for read and write | Yes | No | **Yes (`IoError`)** |
 
 ---
 
-## Reading, Writing & Seeking Examples
+## Real-World File Scenarios
 
-### Reading Line by Line (Memory-Friendly Streaming)
+### 1. Streaming Large Logs Line by Line
+
+Reading line by line with `readline()` keeps peak memory low instead of loading the entire file into RAM:
 
 ```kirana
 from kirana.files import open
 
-with open("server.log", "r") as f:
-    line_num = 1
-    while true:
-        line = f.readline()
-        if line.length() == 0:
-            break
-        print(f"{line_num}: {line.strip()}")
-        line_num = line_num + 1
+def count_errors(log_path: str) -> int:
+    errors = 0
+    with open(log_path, "r") as f:
+        while true:
+            line = f.readline()
+            if line.length() == 0:
+                break
+            if line.find("ERROR") >= 0:
+                errors += 1
+    return errors
 ```
 
-### Reading All Lines, Partial Chunks & Seeking
+### 2. Chunked Reads, Cursor Inspection & Seeking
 
 ```kirana
 from kirana.files import open
 
 with open("journal.txt", "r") as f:
-    # Read only the first 5 bytes
-    prefix = f.read_n(5)
-    print(f"Prefix: {prefix}, cursor={f.tell()}")
+    header = f.read_n(5)
+    pos = f.tell()
+    print(f"Header={header}, cursor={pos}")
 
-    # Jump back to byte offset 0 and read all lines
+    # Rewind to byte 0 and read all lines
     f.seek(0)
     lines = f.readlines()
     print(f"Total lines: {lines.length()}")
 ```
 
-### Appending & Exclusive Creation
+### 3. Lockfiles (`"x"`) and Atomic Append Logging (`"a"`)
 
 ```kirana
 from kirana.files import open
 
-# Append to an existing log without erasing previous entries
+# Safe append with explicit flush
 with open("audit.log", "a") as f:
-    f.writeline("2026-12-28 user logged in")
+    f.writeline("job_started status=ok")
     f.flush()
 
-# Create a lockfile safely (raises IoError if it already exists)
+# Exclusive lockfile creation fails with IoError if already held
 try:
-    with open("job.lock", "x") as lock:
-        lock.write("running")
+    with open("sync.lock", "x") as lock:
+        lock.write("locked")
 except IoError:
-    print("Another job is already holding job.lock!")
+    print("Another process already holds sync.lock")
 ```
 
-### Early `return` and Exceptions Still Close Files
+### 4. Binary File I/O with Typed Buffers
+
+For binary formats (images, headers, checksums, model weights), use `read_bytes` and `write_bytes` from `kirana.files` alongside `kirana.buffers`:
+
+```kirana
+from kirana.files import read_bytes, write_bytes, stat
+from kirana.buffers import alloc, set, get
+
+buf = alloc("u8", 4)
+set(buf, 0, 0x4B)   # 'K'
+set(buf, 1, 0x52)   # 'R'
+set(buf, 2, 0x4E)   # 'N'
+set(buf, 3, 0x01)   # version 1
+
+write_bytes("header.bin", buf)
+info = stat("header.bin")
+loaded = read_bytes("header.bin")
+print(f"Size={info['size']}, magic0={get(loaded, 0)}")
+```
+
+### 5. Early `return`, `break`, and Exceptions Still Clean Up
 
 ```kirana
 from kirana.files import open
 
-def read_first_line(path: str) -> str:
+def read_first_nonempty(path: str) -> str:
     with open(path, "r") as f:
-        # Even though we return directly inside `with`,
-        # f.__exit__() -> f.close() runs automatically before returning!
-        return f.readline().strip()
-
-try:
-    with open("temp.txt", "w") as f:
-        f.writeline("partial data")
-        raise "Something went wrong mid-write"
-except:
-    print("Error handled — temp.txt was closed safely before unwinding")
+        while true:
+            line = f.readline()
+            if line.length() == 0:
+                return ""   # f.__exit__() runs before returning!
+            trimmed = line.strip()
+            if trimmed.length() > 0:
+                return trimmed   # f.__exit__() runs before returning!
 ```
-
-For the full list of `File` methods, convenience helpers (`read_text`, `write_text`, `append_text`, `read_lines`, `write_lines`, `copy_file`), and filesystem operations (`exists`, `is_file`, `is_dir`, `file_size`, `mkdir`, `list_dir`, `rename`, `remove`, `cwd`, `abs_path`), see [`kirana.files`](../../stdlib/files/).
 
 ---
 
-## How the `with` Context Manager Protocol Works
+## Exact `with` Execution & Exception Lifecycle
 
-When KiranaLang executes:
+When KiranaLang compiles:
 
 ```text
 with expr as target:
     body
 ```
 
-It follows a clean, deterministic lifecycle:
+(The `as target` clause is optional — `with Timer("step"):` is valid when you do not need the bound value.)
 
-1. Evaluates `expr` once to obtain the context manager object `mgr`.
-2. **Enter**: If `mgr` defines a zero-argument `__enter__()` method, KiranaLang calls it and binds the returned value to `target`. Otherwise, `mgr` itself is bound directly to `target`.
-3. **Body**: Executes `body` inside an automatic cleanup guard.
-4. **Exit (Guaranteed)**: Whether `body` finishes normally, exits via `return`/`break`/`continue`, or raises an exception, KiranaLang calls `mgr.__exit__()` if defined. If an exception occurred, it is re-raised after cleanup finishes.
+The runtime executes these four steps deterministically:
+
+1. **Evaluate manager:** Evaluates `expr` once and saves the resulting object `mgr` in a hidden local slot.
+2. **Enter:** Checks whether `mgr` defines a zero-argument `__enter__()` method. If so, calls `mgr.__enter__()` and binds the return value to `target`. Otherwise, binds `mgr` itself to `target`.
+3. **Protected body:** Executes `body` inside an automatic cleanup frame registered for both exceptions and early jumps (`return`, `break`, `continue`).
+4. **Guaranteed exit & propagation:** On **every** exit path, calls `mgr.__exit__()` if defined (as a zero-argument method).
+   - **Important difference from Python:** `__exit__()` takes **no arguments** and **never suppresses exceptions**. If `body` raised an exception, `__exit__()` runs for cleanup and then the original exception is **always re-raised**. To handle or suppress the exception, wrap the `with` block (or the throwing lines inside it) in `try`/`except`.
+
+```kirana
+class TraceGuard:
+    def __init__(label: str):
+        self.label = label
+
+    def __enter__():
+        print(f"enter {self.label}")
+        return self
+
+    def __exit__():
+        print(f"exit  {self.label}")
+
+try:
+    with TraceGuard("outer"):
+        with TraceGuard("inner"):
+            raise "boom"
+except as err:
+    print(f"caught: {err}")
+
+# Output (exact LIFO unwind order):
+# enter outer
+# enter inner
+# exit  inner
+# exit  outer
+# caught: boom
+```
 
 ---
 
-## Writing Your Own Custom Context Manager
+## Writing Custom Context Managers
 
-Any class with `def __enter__():` and `def __exit__():` works automatically with `with`:
+### Scoped Performance Timer
 
 ```kirana
 from kirana.time import monotonic_ms, elapsed_ms
@@ -142,29 +192,81 @@ from kirana.time import monotonic_ms, elapsed_ms
 class Timer:
     def __init__(label: str):
         self.label = label
-        self.start = 0
+        self.start_ms = 0
 
     def __enter__():
-        self.start = monotonic_ms()
-        print(f"[start] {self.label}")
+        self.start_ms = monotonic_ms()
         return self
 
     def __exit__():
-        dt = elapsed_ms(self.start)
-        print(f"[done]  {self.label} ({dt} ms)")
+        dt = elapsed_ms(self.start_ms)
+        print(f"[timer] {self.label}: {dt} ms")
 
-with Timer("Heavy calculation") as t:
+with Timer("Sum 100k"):
     total = 0
     for i in range(100000):
-        total = total + i
-    print(f"Result: {total}")
+        total += i
+```
+
+### Transactional State Rollback Guard
+
+```kirana
+class StateSnapshot:
+    def __init__(state: dict):
+        self._state = state
+        self._backup = {}
+        self._committed = false
+
+    def __enter__():
+        for k, v in self._state.items():
+            self._backup[k] = v
+        return self
+
+    def commit():
+        self._committed = true
+
+    def __exit__():
+        if not self._committed:
+            # Restore original values if commit() was never reached
+            for k, v in self._backup.items():
+                self._state[k] = v
+
+cfg = {"retries": 3, "timeout": 500}
+try:
+    with StateSnapshot(cfg) as tx:
+        cfg["retries"] = 99
+        raise "validation failed"
+        tx.commit()
+except as err:
+    print(f"Rolled back after error: {err}")
+
+print(cfg["retries"])   # 3 (restored cleanly)
 ```
 
 ### Scoped Plain Values
 
-Because `__enter__()` and `__exit__()` are optional, `with` also works with plain values like dictionaries for clean local scoping:
+Because `__enter__()` and `__exit__()` are optional, `with` also works with plain values such as dictionaries for local configuration scoping:
 
 ```kirana
-with {"host": "127.0.0.1", "port": 8080} as cfg:
-    print(f"Serving on {cfg['host']}:{cfg['port']}")
+with {"host": "127.0.0.1", "port": 8080} as server_cfg:
+    print(f"Listening on {server_cfg['host']}:{server_cfg['port']}")
 ```
+
+---
+
+## Common Pitfalls
+
+1. **Expecting `__exit__()` to suppress exceptions like Python:** KiranaLang's `__exit__()` takes zero arguments and its return value is ignored; exceptions always propagate after cleanup runs. Wrap the `with` block in `try`/`except` when you want to recover.
+2. **Defining `__enter__(self)` or `__exit__(self, exc_type, exc, tb)`:** Both hooks take **zero** parameters in KiranaLang (implicit `self`, no exception tuple). Giving them parameters prevents the runtime from matching the zero-arity protocol hook.
+3. **Opening files without `with` in loops:** Leaving `f = open(...)` unclosed in a tight loop can exhaust OS file descriptors before GC runs. Always use `with open(...) as f:` or the convenience helpers (`read_text`, `write_text`, `append_text`, `read_lines`, `write_lines`).
+4. **Ignoring `UnicodeError` on binary files:** Opening an image or executable with text `read()` raises `UnicodeError` if the bytes are not valid UTF-8. Use `read_bytes()` / `write_bytes()` for binary files.
+5. **Assuming `with` works in `--embedded` mode:** Dynamic context managers are forbidden in `--embedded` zero-GC builds.
+
+---
+
+## See Also
+
+- [`kirana.files`](../../stdlib/files/) — Full reference for `File`, `read_text`, `write_bytes`, `stat`, `list_dir`, and filesystem helpers
+- [`kirana.path`](../../stdlib/path/) — Cross-platform path joining, normalization, and extension utilities
+- [Errors & Exceptions](../errors-and-exceptions/) — Combining `try`/`except`/`finally` with `with`
+- [Classes & Objects](../classes-and-objects/) — Implicit `self` and `__dunder__` methods

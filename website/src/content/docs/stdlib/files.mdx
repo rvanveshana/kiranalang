@@ -1,168 +1,318 @@
 ---
 title: kirana.files
-description: Complete API reference for kirana.files — Pythonic open() and File context manager, convenience text/line helpers, filesystem inspection and manipulation, path utilities, and environment variables.
+description: Complete API reference for kirana.files — open() and File context manager, streaming text/line I/O, binary read_bytes/write_bytes, stat, copy_file, rename, remove, cwd, abs_path, path helpers, and env_get.
 ---
 
 ## Overview
 
-`kirana.files` provides Python-style file handling (`with open(path, mode) as f:`), convenience one-liners, filesystem operations (`exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`, `rename`, `remove`, `copy_file`, `file_size`, `cwd`, `abs_path`), cross-platform path helpers, and environment variable access.
+`kirana.files` is KiranaLang's full filesystem module. It provides Python-style streaming file handles (`open()` returning a `File` context manager for `with` blocks), convenience text and binary one-liners (`read_text`, `write_text`, `read_bytes`, `write_bytes`, `append_text`, `read_lines`, `write_lines`, `copy_file`), filesystem inspection and manipulation (`stat`, `file_size`, `exists`, `is_file`, `is_dir`, `remove`, `rename`, `mkdir`, `rmdir`, `list_dir`, `cwd`, `abs_path`), plus path parsing (`path_join`, `basename`, `dirname`, `extension`, `stem`) and `env_get`.
 
 ```kirana
-from kirana.files import open, exists, mkdir, list_dir, remove, path_join
+# kirana: language=en
+from kirana.files import open, read_text, write_text, stat, remove
+
+with open("notes.txt", "w") as f:
+    f.writeline("first line")
+    f.writeline("second line")
+
+info = stat("notes.txt")
+print("size:", info["size"], "is_file:", info["is_file"])
+print(read_text("notes.txt"))
+remove("notes.txt")
 ```
 
-For conceptual patterns and custom context managers, see [Context Managers & File Handling](../../language/context-managers-and-files/).
+## API Summary
+
+### Class
+
+| Class | Constructor | Context Manager | Summary |
+| :--- | :--- | :---: | :--- |
+| `File` | `File(path: str, mode: str)` | Yes (`with`) | Streaming file handle with `read`, `read_n`, `readline`, `readlines`, `write`, `writeline`, `writelines`, `flush`, `seek`, `tell`, `close` |
+
+### Top-Level Functions
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `open` | `open(path: str, *opts)` | `File` | `TypeError`, `IoError` | Opens `path` (default mode `"r"`) and returns a `File` |
+| `read_text` | `read_text(path: str) -> str` | `str` | `IoError`, `UnicodeError` | Reads entire UTF-8 file (up to 8 MiB) |
+| `write_text` | `write_text(path: str, content: str)` | `none` | `IoError`, `StringTooLongError`, `UnicodeError` | Overwrites/creates `path` with UTF-8 string (up to 8 MiB) |
+| `read_bytes` | `read_bytes(path: str)` | `TypedBuffer` (`u8`) | `IoError`, `OutOfMemoryError` | Reads entire file as raw `u8` buffer |
+| `write_bytes` | `write_bytes(path: str, buf) -> int` | `int` | `TypeError`, `IoError` | Writes raw bytes of `TypedBuffer` to `path`; returns bytes written |
+| `append_text` | `append_text(path: str, content: str) -> int` | `int` | `IoError`, `StringTooLongError` | Appends UTF-8 text to `path`; returns bytes written |
+| `read_lines` | `read_lines(path: str) -> list[str]` | `list[str]` | `IoError`, `UnicodeError` | Reads all lines of `path` into a list |
+| `write_lines` | `write_lines(path: str, lines) -> int` | `int` | `IoError`, `TypeError` | Writes each item of `lines` to `path`; returns total bytes written |
+| `copy_file` | `copy_file(src: str, dst: str) -> int` | `int` | `IoError`, `OutOfMemoryError` | Copies raw bytes from `src` to `dst`; returns bytes copied |
+| `stat` | `stat(path: str) -> dict` | `dict` | `IoError` | Returns `{"size": int, "is_file": bool, "is_dir": bool}` |
+| `file_size` | `file_size(path: str) -> int` | `int` | `IoError` | Returns file size in bytes |
+| `exists` | `exists(path: str) -> bool` | `bool` | `IoError` | `true` if `path` exists |
+| `is_file` | `is_file(path: str) -> bool` | `bool` | `IoError` | `true` if `path` is a regular file |
+| `is_dir` | `is_dir(path: str) -> bool` | `bool` | `IoError` | `true` if `path` is a directory |
+| `remove` | `remove(path: str)` | `none` | `IoError` | Deletes a file at `path` |
+| `rename` | `rename(src: str, dst: str)` | `none` | `IoError` | Renames or moves a file or directory |
+| `mkdir` | `mkdir(path: str)` | `none` | `IoError` | Creates a directory at `path` |
+| `rmdir` | `rmdir(path: str)` | `none` | `IoError` | Removes an **empty** directory at `path` |
+| `list_dir` | `list_dir(path: str) -> list[str]` | `list[str]` | `IoError` | Lists child entry names inside `path` |
+| `cwd` | `cwd() -> str` | `str` | `IoError` | Returns current working directory path |
+| `abs_path` | `abs_path(path: str) -> str` | `str` | `IoError` | Resolves `path` to an absolute filesystem path |
+| `path_join` | `path_join(left: str, right: str) -> str` | `str` | `IoError` | Joins two path segments with platform separator |
+| `basename` | `basename(path: str) -> str` | `str` | `IoError` | Final filename component of `path` |
+| `dirname` | `dirname(path: str) -> str` | `str` | `IoError` | Parent directory portion of `path` (or `"."`) |
+| `extension` | `extension(path: str) -> str` | `str` | `IoError` | Final dot-prefixed extension, or `""` |
+| `stem` | `stem(path: str) -> str` | `str` | `IoError` | Basename without its final extension |
+| `env_get` | `env_get(name: str)` | `str \| none` | `UnicodeError`, `IoError` | Reads OS environment variable (`none` if unset) |
 
 ---
 
-## Opening Files: `open(path, *opts)` & `File` Class
+## `open()` and `class File`
 
-### `open(path: str, mode: str = "r") -> File`
+### `open(path: str, *opts)`
 
-Opens a UTF-8 file and returns a `File` context manager object. If `mode` is omitted, it defaults to `"r"`.
+Opens `path` and returns a `File` context manager. Defaults to mode `"r"` when no mode argument is supplied.
 
-| Mode | Meaning | Creates if Missing? | Truncates? | Fails if Exists? |
-| :---: | :--- | :---: | :---: | :---: |
-| `"r"` *(default)* | Read from beginning | No (`IoError`) | No | No |
-| `"w"` | Write from beginning | Yes | **Yes** | No |
-| `"a"` | Append to end of file | Yes | No | No |
-| `"x"` | Exclusive create for writing | Yes | No | **Yes (`IoError`)** |
-| `"r+"` | Read and write existing file | No (`IoError`) | No | No |
-| `"w+"` | Read and write (truncate/create) | Yes | **Yes** | No |
-| `"a+"` | Read and append | Yes | No | No |
-| `"x+"` | Exclusive create for read and write | Yes | No | **Yes (`IoError`)** |
+- **Supported modes**:
 
-### `File` Properties & Methods
+| Mode | Read | Write | Creates if Missing | Truncates Existing | Fails if Exists | Initial Cursor |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| `"r"` / `"rt"` | Yes | No | No | No | No | Byte `0` |
+| `"r+"` / `"rt+"` | Yes | Yes | No | No | No | Byte `0` |
+| `"w"` / `"wt"` | No | Yes | Yes | Yes | No | Byte `0` |
+| `"w+"` / `"wt+"` | Yes | Yes | Yes | Yes | No | Byte `0` |
+| `"a"` / `"at"` | No | Yes | Yes | No | No | End of file |
+| `"a+"` / `"at+"` | Yes | Yes | Yes | No | No | End of file |
+| `"x"` / `"xt"` | No | Yes | Yes | No | Yes (`IoError`) | Byte `0` |
+| `"x+"` | Yes | Yes | Yes | No | Yes (`IoError`) | Byte `0` |
 
-| Member | Parameters | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `f.path` | *(property)* | `str` | Path passed to `open(...)` |
-| `f.mode` | *(property)* | `str` | Open mode (`"r"`, `"w"`, `"a"`, `"x"`, `"r+"`, etc.) |
-| `f.closed` | *(property)* | `bool` | `false` while open; `true` once closed |
-| `f.read()` | none | `str` | Reads from the current cursor to end of file (max 16 MiB) |
-| `f.read_n(max_bytes: int)` | `max_bytes: int` | `str` | Reads up to `max_bytes` bytes from the current cursor |
-| `f.readline()` | none | `str` | Reads the next line including trailing `\n` (returns `""` at EOF) |
-| `f.readlines()` | none | `list[str]` | Reads all remaining lines into a list |
-| `f.write(text: str)` | `text: str` | `int` | Writes `text` and returns the number of UTF-8 bytes written |
-| `f.writeline(text: str)` | `text: str` | `int` | Writes `text + "\n"` and returns bytes written |
-| `f.writelines(lines)` | `lines: list` | `int` | Writes each item (`str(line)`) sequentially and returns total bytes written |
-| `f.flush()` | none | `none` | Flushes buffered writes to the operating system |
-| `f.seek(offset: int)` | `offset: int` | `int` | Moves the file cursor to byte `offset` (`>= 0`) and returns the new offset |
-| `f.tell()` | none | `int` | Returns the current byte offset of the file cursor |
-| `f.close()` | none | `none` | Closes the OS file handle (idempotent; safe to call multiple times) |
-| `f.enter()` / `f.exit()` | none | `File` / `none` | Context manager hooks invoked automatically by `with open(...) as f:` |
+- **Errors**: `TypeError` for an unsupported mode string; `IoError` if the file cannot be opened, already exists under `"x"`/`"x+"`, path is empty/too long (`> 32,768` bytes)/contains NUL, or more than `256` file handles are open simultaneously.
+
+### `class File`
+
+#### Instance Attributes
+- `f.path` (`str`): path passed to `File` / `open`.
+- `f.mode` (`str`): mode string.
+- `f.handle` (`int`): underlying native slot handle (`1..256`).
+- `f.closed` (`bool`): `false` while open, `true` after `close()` or `with`-block exit.
+
+#### Methods
+
+- **`__init__(path: str, mode: str)`**: Opens the native file handle and sets `self.closed = false`.
+- **`__enter__()` / `__exit__()`**: Context manager protocol. Exiting a `with` block always calls `self.close()`, even if an exception is raised inside the block.
+- **`read() -> str`**: Reads all remaining UTF-8 text from the current cursor to EOF (capped at `16 MiB` per call). Raises `IoError` if closed or opened write-only; raises `UnicodeError` on invalid UTF-8.
+- **`read_n(max_bytes: int) -> str`**: Reads up to `max_bytes` bytes from the current cursor as UTF-8 text (`0` reads to EOF). Useful for streaming large files in fixed chunks.
+- **`readline() -> str`**: Reads up to and including the next `"\n"` byte, returning `""` at EOF.
+- **`readlines() -> list[str]`**: Calls `readline()` in a loop until EOF and returns all remaining lines (retaining their trailing `"\n"`).
+- **`write(text: str) -> int`**: Writes UTF-8 `text` at the current cursor (or EOF in append modes) and returns bytes written. Capped at `16 MiB` per call (`StringTooLongError` above limit).
+- **`writeline(text: str) -> int`**: Writes `text + "\n"` and returns total bytes written.
+- **`writelines(lines) -> int`**: Converts each element via `str(line)` and writes it **without** adding extra newlines; returns total bytes written.
+- **`flush()`**: Syncs buffered writes to the operating system.
+- **`seek(offset: int) -> int`**: Moves the cursor to non-negative byte offset `offset` from the start of the file and returns the new offset. Raises `TypeError` if `offset < 0` or not an `int`.
+- **`tell() -> int`**: Returns the current byte offset of the cursor.
+- **`close()`**: Closes the handle and marks `self.closed = true`. Idempotent—calling `close()` multiple times is safe.
+
+```kirana
+# kirana: language=en
+from kirana.files import open, remove
+
+with open("demo.log", "w+") as f:
+    f.writeline("alpha")
+    f.writeline("beta")
+    f.flush()
+    print("after write, pos =", f.tell())
+
+    f.seek(0)
+    print("line 1:", f.readline().strip())  # alpha
+    print("rest:", f.read().strip())        # beta
+
+print("closed:", f.closed)  # true
+remove("demo.log")
+```
 
 ---
 
-## Convenience One-Liners
+## Convenience Text & Binary One-Liners
 
-| Function | Parameters | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `read_text(path: str)` | `path: str` | `str` | Reads an entire UTF-8 file into a string (offloaded to worker thread inside `async` tasks) |
-| `write_text(path: str, content: str)` | `path: str`, `content: str` | `none` | Writes `content` to `path`, creating or truncating the file |
-| `append_text(path: str, content: str)` | `path: str`, `content: str` | `int` | Appends `content` to the end of `path` and returns bytes written |
-| `read_lines(path: str)` | `path: str` | `list[str]` | Opens `path`, reads every line into a `list[str]`, and closes it |
-| `write_lines(path: str, lines)` | `path: str`, `lines` | `int` | Opens `path` for writing, writes all items in `lines`, closes it, and returns bytes written |
-| `copy_file(src: str, dst: str)` | `src: str`, `dst: str` | `none` | Copies UTF-8 text content from `src` to `dst` |
+### `read_text(path: str) -> str` / `write_text(path: str, content: str)`
+
+Reads or overwrites an entire UTF-8 text file in one call (maximum `8 MiB` per call). Raises `IoError`, `UnicodeError`, or `StringTooLongError`.
+
+### `read_bytes(path: str)` / `write_bytes(path: str, buf) -> int`
+
+Reads raw binary file contents into a contiguous `u8` `TypedBuffer`, or writes any `TypedBuffer` (including `u8`, `i32`, `f64`, etc.) directly to disk as raw bytes without UTF-8 validation.
+
+- **Returns**: `read_bytes` returns a `u8` `TypedBuffer`; `write_bytes` returns the integer byte count written.
+- **Errors**: `TypeError` if `buf` is not a `TypedBuffer`; `IoError` on filesystem errors.
+
+```kirana
+# kirana: language=en
+from kirana.files import read_bytes, write_bytes, remove
+from kirana.buffers import bytes_alloc, set, get, length
+
+buf = bytes_alloc(4)
+set(buf, 0, 0)
+set(buf, 1, 255)
+set(buf, 2, 128)
+set(buf, 3, 64)
+
+n = write_bytes("raw.bin", buf)
+loaded = read_bytes("raw.bin")
+print(n, length(loaded), get(loaded, 1))  # 4 4 255
+remove("raw.bin")
+```
+
+### `append_text(path: str, content: str) -> int`
+
+Opens `path` in `"a"` mode, appends `content`, closes the file, and returns bytes written.
+
+### `read_lines(path: str) -> list[str]` / `write_lines(path: str, lines) -> int`
+
+Opens `path`, reads all lines via `readlines()` or writes an iterable via `writelines()`, and closes the handle. Note that `write_lines` does **not** automatically insert `"\n"`—include line endings in each element.
+
+### `copy_file(src: str, dst: str) -> int`
+
+Reads all raw bytes from `src` and writes them to `dst` (binary-safe, no UTF-8 decoding). Returns the number of bytes copied.
 
 ---
 
 ## Filesystem Inspection & Manipulation
 
-| Function | Parameters | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `exists(path: str)` | `path: str` | `bool` | Returns `true` if `path` exists as a file or directory |
-| `is_file(path: str)` | `path: str` | `bool` | Returns `true` if `path` exists and is a regular file |
-| `is_dir(path: str)` | `path: str` | `bool` | Returns `true` if `path` exists and is a directory |
-| `file_size(path: str)` | `path: str` | `int` | Returns the file size in bytes (raises `IoError` if missing) |
-| `mkdir(path: str)` | `path: str` | `none` | Creates `path` and any missing parent directories (idempotent if it already exists) |
-| `list_dir(path: str)` | `path: str` | `list[str]` | Returns the entry names inside directory `path` |
-| `rename(src: str, dst: str)` | `src: str`, `dst: str` | `none` | Renames or moves a file or directory from `src` to `dst` |
-| `remove(path: str)` | `path: str` | `none` | Deletes a file (or empty directory) at `path` |
-| `cwd()` | none | `str` | Returns the current working directory path |
-| `abs_path(path: str)` | `path: str` | `str` | Resolves `path` to an absolute filesystem path |
+### `stat(path: str) -> dict`
+
+Returns a metadata dictionary with three keys:
+- `"size"` (`int`): size in bytes.
+- `"is_file"` (`bool`): `true` for regular files.
+- `"is_dir"` (`bool`): `true` for directories.
+
+Raises `IoError` if `path` does not exist.
+
+### `file_size(path: str) -> int`
+
+Returns the size of the file at `path` in bytes. Raises `IoError` if `path` does not exist or cannot be stat'd.
+
+### `exists(path: str) -> bool`, `is_file(path: str) -> bool`, `is_dir(path: str) -> bool`
+
+Query whether `path` exists, is a regular file, or is a directory.
+
+### `remove(path: str)`
+
+Deletes the file at `path`. Raises `IoError` if `path` does not exist, is a directory, or is locked/unwritable.
+
+### `rename(src: str, dst: str)`
+
+Renames or moves a file or directory from `src` to `dst`. Raises `IoError` on missing source, cross-device move failure, or permissions error.
+
+### `mkdir(path: str)` / `rmdir(path: str)`
+
+Creates a single directory (`mkdir`) or deletes an **empty** directory (`rmdir`). Both raise `IoError` if preconditions fail (e.g., `rmdir` on a non-empty directory).
+
+### `list_dir(path: str) -> list[str]`
+
+Lists child entry names directly inside `path` (unsorted, names only without parent prefix).
+
+### `cwd() -> str` / `abs_path(path: str) -> str`
+
+- `cwd()` returns the process's current working directory.
+- `abs_path(path)` resolves a relative or existing path to its absolute filesystem path. Raises `IoError` if resolution fails.
+
+```kirana
+# kirana: language=en
+from kirana.files import cwd, abs_path, mkdir, rmdir, exists
+
+print("CWD:", cwd())
+mkdir("scratch_dir")
+print("ABS:", abs_path("scratch_dir"))
+rmdir("scratch_dir")
+print("still exists:", exists("scratch_dir"))  # false
+```
 
 ---
 
 ## Path & Environment Helpers
 
-| Function | Parameters | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `path_join(left: str, right: str)` | `left: str`, `right: str` | `str` | Joins two path segments using the host OS separator |
-| `basename(path: str)` | `path: str` | `str` | Returns the final file or directory name component |
-| `dirname(path: str)` | `path: str` | `str` | Returns the parent directory path (or `"."` if none) |
-| `extension(path: str)` | `path: str` | `str` | Returns the final file extension including `.` (e.g. `".gz"`), or `""` if none |
-| `stem(path: str)` | `path: str` | `str` | Returns the filename without its final extension (e.g. `"report.tar"` for `"report.tar.gz"`) |
-| `env_get(name: str)` | `name: str` | `str \| none` | Reads an environment variable, or returns `none` if unset |
+`kirana.files` also exports the same path and environment helpers found in [`kirana.path`](../path/):
+
+- `path_join(left: str, right: str) -> str`
+- `basename(path: str) -> str`
+- `dirname(path: str) -> str`
+- `extension(path: str) -> str`
+- `stem(path: str) -> str`
+- `env_get(name: str)` (returns `str` or `none`)
+
+See [`kirana.path`](../path/) for edge-case details on dotfiles and separators.
 
 ---
 
-## Runnable Examples
+## Common Recipes & Real-World Scenarios
 
-### 1. Pythonic Read, Write, Append & Seek
+### 1. Atomic Config Update via Temp File + `rename`
 
 ```kirana
-from kirana.files import open, remove
+# kirana: language=en
+from kirana.files import write_text, rename
+from kirana.json import encode
 
-with open("demo.txt", "w") as f:
-    f.writeline("alpha")
-    f.writeline("beta")
-    f.writelines(["gamma\n", "delta\n"])
-    f.flush()
+def save_json_atomic(target: str, data: dict):
+    tmp = target + ".tmp"
+    write_text(tmp, encode(data))
+    rename(tmp, target)
 
-with open("demo.txt", "a") as f:
-    f.writeline("epsilon")
-
-with open("demo.txt") as f:
-    print(f.readline().strip())     # alpha
-    print(f.read_n(4))              # beta
-    f.seek(0)
-    print(f.readlines().length())   # 5
-
-remove("demo.txt")
+save_json_atomic("state.json", {"version": 2, "ready": true})
 ```
 
-### 2. Directory & Filesystem Management
+### 2. Streaming a Log File Line by Line to Filter Errors
 
 ```kirana
-from kirana.files import mkdir, write_text, exists, is_file, file_size, list_dir, rename, remove, path_join
+# kirana: language=en
+from kirana.files import open
 
-mkdir("reports/2026")
-p = path_join("reports/2026", "summary.txt")
-write_text(p, "All checks passed.\n")
-
-if exists(p) and is_file(p):
-    print(f"Size: {file_size(p)} bytes")
-
-print(list_dir("reports/2026"))
-
-dst = path_join("reports/2026", "final.txt")
-rename(p, dst)
-remove(dst)
+def count_errors(log_path: str) -> int:
+    errors = 0
+    with open(log_path, "r") as f:
+        while true:
+            line = f.readline()
+            if line.length() == 0:
+                break
+            if line.find("ERROR") >= 0:
+                errors = errors + 1
+    return errors
 ```
 
-### 3. Path Parsing & Environment Variables
+### 3. Recursive Directory Cleanup Helper
 
 ```kirana
-from kirana.files import path_join, basename, dirname, extension, stem, env_get
+# kirana: language=en
+from kirana.files import list_dir, path_join, is_dir, remove, rmdir
 
-archive = path_join("builds", "kirana-v0.5.0.tar.gz")
-print(basename(archive))    # kirana-v0.5.0.tar.gz
-print(dirname(archive))     # builds
-print(extension(archive))   # .gz
-print(stem(archive))        # kirana-v0.5.0.tar
-
-env = env_get("KIRANA_ENV")
-if env is none:
-    env = "development"
-print(f"Environment: {env}")
+def remove_tree(root: str):
+    for name in list_dir(root):
+        full = path_join(root, name)
+        if is_dir(full):
+            remove_tree(full)
+        else:
+            remove(full)
+    rmdir(root)
 ```
 
 ---
 
-## Limits & Platform Support
+## Common Pitfalls & Troubleshooting
 
-- Maximum path length is 32,768 bytes with no embedded NUL (`\0`) bytes (`IoError`).
-- Maximum open simultaneous `File` handles per process: 256. Always use `with open(...) as f:` so handles are returned immediately when done.
-- Single `read` / `write` calls support up to 16 MiB of valid UTF-8 text; for binary files or larger buffers, pair with [`kirana.buffers`](../buffers/) and [`kirana.ffi`](../ffi/).
-- Filesystem operations are unavailable in the browser WASM playground (raise `IoError`).
+- **Forgetting to close file handles**: The runtime maintains a fixed table of `256` open `File` handles. Always use `with open(path, mode) as f:` so handles are released deterministically even when exceptions occur.
+- **`write_lines` / `writelines` do not add `"\n"`**: Passing `["a", "b"]` writes `"ab"`. Either append `"\n"` to each item or loop with `f.writeline(item)`.
+- **Exclusive create (`"x"`) raises `IoError` if the file already exists**: Use `"x"` for lockfiles or unique output files and catch `IoError` to detect collisions.
+- **Reading binary files with `open()` / `read()`**: `File.read()` and `read_text()` validate UTF-8 and raise `UnicodeError` on non-UTF-8 bytes. Use `read_bytes()` and `write_bytes()` for binary formats.
+- **Calling `rmdir` on a non-empty directory**: `rmdir` only removes empty directories—delete child files and subdirectories first.
+
+## Platform Support
+
+| Target | Status | Notes |
+| :--- | :---: | :--- |
+| Kirana VM | Full | Up to 256 concurrent open `File` handles; 16 MiB per `File.read`/`write` |
+| Native AOT | Full | Full parity with VM |
+| WebAssembly | Unsupported | Raises `IoError` (no host filesystem in browser sandbox) |
+
+## Related Modules
+
+- [`kirana.path`](../path/) — Lightweight path manipulation (pure path helpers also work in WASM)
+- [`kirana.buffers`](../buffers/) — `TypedBuffer` used by `read_bytes` and `write_bytes`
+- [`kirana.json`](../json/) — Serializing and parsing JSON config/data files
+- [Context Managers & File Handling](../../language/context-managers-and-files/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

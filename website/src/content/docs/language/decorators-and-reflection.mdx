@@ -1,18 +1,22 @@
 ---
 title: Decorators & Reflection
-description: Complete guide to function decorators, parameterized decorator factories, stacking decorators, class decorators, and runtime function reflection with kirana.inspect.
+description: Complete guide to function decorators, parameterized decorator factories, stacking order, class decorators, and runtime function signature reflection with kirana.inspect.fn_meta in KiranaLang.
+---
+
+Decorators let you wrap functions or register classes declaratively at definition time, while `kirana.inspect.fn_meta` exposes a function's parameter names, types, arity, and variadic flags at runtime. Together they power route registration, caching, access checks, logging, and schema validation in both `kirana run` (VM) and `kirana build` (Native AOT).
+
 ---
 
 ## Function Decorators (`@decorator`)
 
-A decorator wraps a function at definition time to add cross-cutting behavior—such as logging, caching, timing, or validation—without duplicating code inside the function itself:
+Placing `@decorator` directly above a `def` statement applies the decorator callable to the newly created function and binds the result back to the function's name:
 
 ```kirana
 def log_calls(func):
     def wrapped(x):
-        print(f"Calling with argument: {x}")
+        print(f"-> calling with {x}")
         result = func(x)
-        print(f"Returned: {result}")
+        print(f"<- returned {result}")
         return result
     return wrapped
 
@@ -21,39 +25,106 @@ def double(n: int) -> int:
     return n * 2
 
 print(double(21))
-# Calling with argument: 21
-# Returned: 42
+# -> calling with 21
+# <- returned 42
 # 42
 ```
 
-`@log_calls` above `def double` is equivalent to `double = log_calls(double)`.
+`@log_calls` above `def double` desugars directly to `double = log_calls(double)`.
 
 ---
 
-## Parameterized Decorator Factories
+## Real-World Decorator Scenarios
 
-A decorator factory is a function that takes configuration arguments and returns a decorator:
+### 1. Memoization Cache Decorator
+
+Because nested closures capture mutable dictionaries from the decorator's scope, you can build an in-memory cache in a few lines:
 
 ```kirana
-def multiply_result(factor: int):
+def memoize(func):
+    cache = {}
+
+    def wrapped(arg):
+        cached = cache.get(arg, none)
+        if cached is not none:
+            return cached
+        value = func(arg)
+        cache[arg] = value
+        return value
+
+    return wrapped
+
+calls = 0
+
+@memoize
+def compute_tax(amount: int) -> int:
+    calls += 1
+    return (amount * 18) // 100
+
+print(compute_tax(1000))   # 180
+print(compute_tax(1000))   # 180 (served from cache)
+print(calls)               # 1
+```
+
+### 2. Parameterized Decorator Factories (Retry & Timing)
+
+A decorator factory accepts configuration arguments and returns the actual decorator function:
+
+```kirana
+def retry(max_attempts: int):
     def decorator(func):
-        def wrapped(x):
-            return func(x) * factor
+        def wrapped(arg):
+            attempt = 0
+            while true:
+                attempt += 1
+                try:
+                    return func(arg)
+                except as err:
+                    if attempt >= max_attempts:
+                        raise err
         return wrapped
     return decorator
 
-@multiply_result(10)
-def add_one(n: int) -> int:
-    return n + 1
+failures_left = 2
 
-print(add_one(4))   # (4 + 1) * 10 = 50
+@retry(3)
+def fetch_record(record_id: int) -> str:
+    if failures_left > 0:
+        failures_left -= 1
+        raise "temporary network error"
+    return f"record-{record_id}"
+
+print(fetch_record(42))   # record-42
+```
+
+### 3. Variadic Wrapper (`*args`, `**kwargs`)
+
+Use `*args` when a decorator needs to wrap functions of arbitrary arity:
+
+```kirana
+from kirana.time import monotonic_ms, elapsed_ms
+
+def timed(label: str):
+    def decorator(func):
+        def wrapped(*args):
+            start = monotonic_ms()
+            if args.length() == 0:
+                res = func()
+            elif args.length() == 1:
+                res = func(args[0])
+            else:
+                res = func(args[0], args[1])
+            print(f"[{label}] {elapsed_ms(start)} ms")
+            return res
+        return wrapped
+    return decorator
 ```
 
 ---
 
 ## Stacking Multiple Decorators
 
-Decorators apply **bottom-up** (the closest decorator to `def` wraps the function first, and outer decorators wrap the result):
+Stacked decorators execute **bottom-up** at definition time (the decorator closest to `def` wraps the original function first, and each outer decorator wraps the previous wrapper). At call time, execution therefore enters **top-down** (outermost wrapper runs first):
 
 ```kirana
 def add_prefix(func):
@@ -71,6 +142,7 @@ def shout(func):
 def greet(name: str) -> str:
     return f"hello, {name}"
 
+# Equivalent to: greet = add_prefix(shout(greet))
 print(greet("kirana"))   # [INFO] HELLO, KIRANA
 ```
 
@@ -78,20 +150,28 @@ print(greet("kirana"))   # [INFO] HELLO, KIRANA
 
 ## Class Decorators
 
-Applying `@decorator` to a `class` invokes the decorator with a metadata dictionary describing the class:
+Applying `@decorator` to a `class` passes a metadata dictionary describing the declared class (rather than replacing the class constructor):
 
-- `"name"`: class name (`str`)
-- `"base"`: base class name (`str`) or `none`
-- `"methods"`: `list[str]` of all declared method names
+| Key | Type | Meaning |
+| :--- | :--- | :--- |
+| `"name"` | `str` | Declared class name |
+| `"base"` | `str` or `none` | Base class name if inheriting, else `none` |
+| `"methods"` | `list[str]` | List of all declared method names in the class body |
+
+This makes class decorators well suited for ORM model registries, serialization tables, and plugin discovery:
 
 ```kirana
-registry = []
+registered_models = {}
 
-def register_model(meta):
-    registry.append(meta["name"])
-    print(f"Registered class {meta['name']} with methods {meta['methods']}")
+def model(table_name: str):
+    def register(meta):
+        registered_models[meta["name"]] = {
+            "table": table_name,
+            "methods": meta["methods"],
+        }
+    return register
 
-@register_model
+@model("users")
 class User:
     def __init__(name: str):
         self.name = name
@@ -99,24 +179,71 @@ class User:
     def display() -> str:
         return self.name
 
-print(registry)   # [User]
+print(registered_models["User"]["table"])     # users
+print(registered_models["User"]["methods"])   # [__init__, display]
 ```
 
 ---
 
-## Runtime Function Reflection (`kirana.inspect`)
+## Runtime Function Reflection (`kirana.inspect.fn_meta`)
 
-Use [`kirana.inspect.fn_meta(func)`](../../stdlib/inspect/) to inspect any function's parameter names, types, default values, variadic flags, and return type at runtime:
+[`kirana.inspect.fn_meta(func)`](../../stdlib/inspect/) inspects any KiranaLang function or closure at runtime and returns a dictionary with its full signature metadata:
+
+| Key | Type | Description |
+| :--- | :--- | :--- |
+| `"name"` | `str` | Function name |
+| `"arity"` | `int` | Total number of declared parameters |
+| `"fixed_count"` | `int` | Number of fixed positional parameters (excluding `*args`/`**kwargs`) |
+| `"params"` | `list[str]` | Ordered list of parameter names |
+| `"param_types"` | `dict[str, str]` | Mapping from parameter name to type annotation string (or `"dynamic"`) |
+| `"return_type"` | `str` | Return type annotation string (or `"dynamic"`) |
+| `"has_varargs"` | `bool` | `true` if `*args` is declared |
+| `"has_kwargs"` | `bool` | `true` if `**kwargs` is declared |
+
+### Scenario: Automatic Argument Validation & Route Registration
 
 ```kirana
 from kirana.inspect import fn_meta
 
+routes = {}
+
+def route(path: str):
+    def register(handler):
+        meta = fn_meta(handler)
+        routes[path] = {
+            "handler": handler,
+            "params": meta["params"],
+            "param_types": meta["param_types"],
+            "return_type": meta["return_type"],
+        }
+        return handler
+    return register
+
+@route("/users/create")
 def create_user(name: str, age: int = 18, *roles) -> dict:
     return {"name": name, "age": age, "roles": roles}
 
-meta = fn_meta(create_user)
-print(meta["name"])          # create_user
-print(meta["return_type"])   # dict
-print(meta["has_varargs"])   # true
-print(meta["params"])
+info = routes["/users/create"]
+print(info["params"])        # [name, age, roles]
+print(info["param_types"])   # {name: str, age: int, roles: dynamic}
+print(info["return_type"])   # dict
 ```
+
+---
+
+## Common Pitfalls
+
+1. **Forgetting to return the wrapped function in a function decorator:** If your decorator omits `return wrapped`, the decorated symbol becomes `none`, causing `InvalidFunctionError` or `TypeError` when called.
+2. **Expecting `fn_meta(decorated_fn)` to show the original function's signature:** Once a decorator replaces `func` with `def wrapped(...):`, calling `fn_meta(func)` inspects `wrapped`. If you need the original signature (as in the `@route` example above), call `fn_meta(handler)` **inside** the decorator before wrapping, or return `handler` unchanged after registering it.
+3. **Mixing up decorator stacking order:** The bottom decorator runs first at definition time; the top decorator runs first at call time. If `@auth` should block unauthorized calls before `@rate_limit` counts them, put `@auth` on top.
+4. **Assuming class decorators replace the class:** Class decorators receive the class metadata dictionary for inspection/registration; they do not substitute a different constructor for the class name.
+5. **Using decorators in `--embedded` builds:** Decorators allocate closures/metadata dicts at startup and are rejected in `--embedded` zero-GC mode.
+
+---
+
+## See Also
+
+- [`kirana.inspect`](../../stdlib/inspect/) — Standard library reference for `fn_meta`
+- [Functions & Closures](../functions-and-closures/) — Lexical capture cells and nested closure factories
+- [Classes & Objects](../classes-and-objects/) — Class declarations and `__dunder__` methods
+- [Native AOT & Benchmarks](../../tooling/aot-and-benchmarks/) — Module initialization and decorator parity in `kirana build`

@@ -1,16 +1,88 @@
 # kirana: language=en
-## kirana.time — Monotonic & Wall-Clock Timestamps, Sleeping, Deadlines, UTC Calendar & ISO-8601.
+## kirana.time — Monotonic & Wall-Clock Timestamps, Sleeping, Deadlines, UTC & ISO-8601.
 ##
-## Provides millisecond/second clocks, delay helpers, deadline arithmetic, proleptic Gregorian UTC
-## decomposition, ISO-8601 formatting/parsing, and human-readable duration formatting.
+## Provides:
+## - Duration constants (`MS_PER_SECOND`, `MS_PER_MINUTE`, `MS_PER_HOUR`, `MS_PER_DAY`).
+## - Monotonic clocks for measuring intervals and deadlines (`monotonic_ms`,
+##   `monotonic_s`, `elapsed_ms`, `elapsed_s`, `deadline_ms`, `is_expired`,
+##   `remaining_ms`, `diff_ms`).
+## - UTC wall clocks (`wall_ms`, `now_ms`, `now`, `unix`).
+## - Cooperative/OS sleeping (`sleep_ms`, `sleep_s`).
+## - Timestamp arithmetic (`add_seconds`, `add_minutes`, `add_hours`, `add_days`).
+## - Exact proleptic Gregorian UTC calendar conversion (`is_leap_year`,
+##   `days_in_month`, `utc_from_ms`, `utc_now`, `date_to_ms`, `datetime_to_ms`),
+##   ISO-8601 formatting/parsing (`format_date`, `format_time`, `format_iso`,
+##   `iso_now`, `parse_iso`), and duration formatting (`format_duration`).
+##
+## @note Always use `monotonic_ms()` / `deadline_ms()` (not `wall_ms()`) for timeouts
+## and elapsed timing so NTP or OS clock jumps cannot break measurements.
+## @see kirana.tasks
 
 ## Number of milliseconds in one second (`1000`).
+##
+## Useful for converting second counts into millisecond timeouts or timestamp deltas.
+##
+## @example Converting seconds to milliseconds
+## ```kirana
+## from kirana.time import MS_PER_SECOND
+##
+## timeout = 5 * MS_PER_SECOND  # 5000
+## ```
+## @example Checking second-aligned intervals
+## ```kirana
+## from kirana.time import MS_PER_SECOND, format_duration
+##
+## print(format_duration(3 * MS_PER_SECOND))  # "3s"
+## ```
 MS_PER_SECOND = 1000
+
 ## Number of milliseconds in one minute (`60000`).
+##
+## @example Computing a 5-minute TTL in milliseconds
+## ```kirana
+## from kirana.time import MS_PER_MINUTE, now_ms
+##
+## expires_at = now_ms() + 5 * MS_PER_MINUTE
+## ```
+## @example Formatting a minute constant
+## ```kirana
+## from kirana.time import MS_PER_MINUTE, format_duration
+##
+## print(format_duration(MS_PER_MINUTE))  # "1m"
+## ```
 MS_PER_MINUTE = 60000
+
 ## Number of milliseconds in one hour (`3600000`).
+##
+## @example Computing a 2-hour cache expiration
+## ```kirana
+## from kirana.time import MS_PER_HOUR, now_ms
+##
+## ttl_ms = 2 * MS_PER_HOUR
+## deadline = now_ms() + ttl_ms
+## ```
+## @example Formatting an hour constant
+## ```kirana
+## from kirana.time import MS_PER_HOUR, format_duration
+##
+## print(format_duration(MS_PER_HOUR))  # "1h"
+## ```
 MS_PER_HOUR = 3600000
-## Number of milliseconds in one day (`86400000`).
+
+## Number of milliseconds in one 24-hour UTC day (`86400000`).
+##
+## @example Computing a 7-day retention window
+## ```kirana
+## from kirana.time import MS_PER_DAY, now_ms
+##
+## cutoff_ms = now_ms() - 7 * MS_PER_DAY
+## ```
+## @example Formatting a day constant
+## ```kirana
+## from kirana.time import MS_PER_DAY, format_duration
+##
+## print(format_duration(MS_PER_DAY))  # "1d"
+## ```
 MS_PER_DAY = 86400000
 
 def _floor_div(a: int, b: int) -> int:
@@ -52,45 +124,207 @@ def _weekday_name(wd: int) -> str:
 
 # --- Core Clocks & Timestamps ---
 
-## Returns the current monotonic clock reading in milliseconds (immune to wall-clock adjustments).
+## Returns the current monotonic clock reading in milliseconds.
+##
+## Never steps backward due to NTP synchronization or OS wall-clock adjustments.
+## The absolute origin is arbitrary; use only for differences (`elapsed_ms`,
+## `deadline_ms`, `diff_ms`), never as a calendar timestamp.
+##
 ## @returns Monotonic timestamp in milliseconds (`int`).
+## @see monotonic_s, elapsed_ms, deadline_ms, wall_ms
+## @example Measuring execution time of a block
+## ```kirana
+## from kirana.time import monotonic_ms, elapsed_ms, sleep_ms
+##
+## t0 = monotonic_ms()
+## sleep_ms(15)
+## print("Elapsed ms:", elapsed_ms(t0))
+## ```
+## @example Verifying monotonic non-decreasing readings
+## ```kirana
+## from kirana.time import monotonic_ms
+##
+## a = monotonic_ms()
+## b = monotonic_ms()
+## print(b >= a)  # true
+## ```
 def monotonic_ms() -> int:
     return __kirana_monotonic()
 
-## Returns the current monotonic clock reading in fractional seconds.
+## Returns the current monotonic clock reading in fractional seconds (`float`).
+##
+## Derived from `monotonic_ms() / 1000.0` (millisecond resolution). Safe from
+## wall-clock jumps.
+##
 ## @returns Monotonic timestamp in seconds (`float`).
+## @see monotonic_ms, elapsed_s
+## @example Measuring elapsed fractional seconds directly
+## ```kirana
+## from kirana.time import monotonic_s, sleep_ms
+##
+## start = monotonic_s()
+## sleep_ms(20)
+## dt = monotonic_s() - start
+## print("Seconds:", dt)
+## ```
+## @example Computing a throughput rate in items per second
+## ```kirana
+## from kirana.time import monotonic_s
+##
+## t0 = monotonic_s()
+## count = 1000
+## dt = monotonic_s() - t0
+## rate = float(count) / (dt if dt > 0.0 else 0.001)
+## print("Rate:", rate)
+## ```
 def monotonic_s() -> float:
     return __kirana_monotonic() / 1000.0
 
 ## Returns the current UTC wall-clock Unix epoch timestamp in milliseconds.
-## @returns Milliseconds since `1970-01-01T00:00:00Z` (`int`).
+##
+## Counts milliseconds since `1970-01-01T00:00:00.000Z`. May jump forward or backward
+## if the OS clock is adjusted; prefer `monotonic_ms()` for interval timing.
+##
+## @returns UTC Unix epoch timestamp in milliseconds (`int`).
+## @see now_ms, now, unix, format_iso
+## @example Recording an event timestamp and formatting it as ISO-8601
+## ```kirana
+## from kirana.time import wall_ms, format_iso
+##
+## ts = wall_ms()
+## print(ts, format_iso(ts))
+## ```
+## @example Computing an expiration timestamp 10 minutes from now
+## ```kirana
+## from kirana.time import wall_ms, add_minutes
+##
+## expires = add_minutes(wall_ms(), 10)
+## print("Expires at:", expires)
+## ```
 def wall_ms() -> int:
     return __kirana_wall_time()
 
-## Returns the current UTC wall-clock Unix epoch timestamp in milliseconds (alias of `wall_ms()`).
-## @returns Milliseconds since `1970-01-01T00:00:00Z` (`int`).
+## Returns the current UTC wall-clock Unix epoch timestamp in milliseconds.
+##
+## Exact alias of `wall_ms()`.
+##
+## @returns UTC Unix epoch timestamp in milliseconds (`int`).
+## @see wall_ms, now, unix
+## @example Capturing the current timestamp in milliseconds
+## ```kirana
+## from kirana.time import now_ms, utc_from_ms
+##
+## parts = utc_from_ms(now_ms())
+## print(parts["year"], parts["month"], parts["day"])
+## ```
+## @example Adding a 24-hour window to `now_ms()`
+## ```kirana
+## from kirana.time import now_ms, MS_PER_DAY
+##
+## tomorrow_ms = now_ms() + MS_PER_DAY
+## print(tomorrow_ms > now_ms())  # true
+## ```
 def now_ms() -> int:
     return __kirana_wall_time()
 
 ## Returns the current UTC wall-clock Unix epoch timestamp in fractional seconds.
-## @returns Seconds since `1970-01-01T00:00:00Z` (`float`).
+##
+## Computed as `wall_ms() / 1000.0` (millisecond resolution).
+##
+## @returns Fractional seconds since `1970-01-01T00:00:00Z` (`float`).
+## @see wall_ms, now_ms, unix
+## @example Reading a floating-point Unix timestamp
+## ```kirana
+## from kirana.time import now
+##
+## ts = now()
+## print("Epoch seconds:", ts)
+## ```
+## @example Comparing `now()` with integer `unix()`
+## ```kirana
+## from kirana.time import now, unix
+##
+## print(now() >= float(unix()))  # true
+## ```
 def now() -> float:
     return __kirana_wall_time() / 1000.0
 
 ## Returns the current UTC Unix epoch timestamp in whole seconds (floored).
+##
+## Uses floor division on `wall_ms()` by `1000`, suitable for JWT `iat`/`exp` claims
+## and Unix-second APIs.
+##
 ## @returns Whole seconds since `1970-01-01T00:00:00Z` (`int`).
+## @see now, wall_ms
+## @example Building a token expiry timestamp 1 hour ahead in Unix seconds
+## ```kirana
+## from kirana.time import unix
+##
+## iat = unix()
+## exp = iat + 3600
+## print("iat:", iat, "exp:", exp)
+## ```
+## @example Formatting a whole-second Unix timestamp via `format_iso`
+## ```kirana
+## from kirana.time import unix, format_iso
+##
+## print(format_iso(unix() * 1000))
+## ```
 def unix() -> int:
     return _floor_div(__kirana_wall_time(), 1000)
 
 # --- Sleeping & Delays ---
 
-## Suspends execution of the current task/thread for `ms` milliseconds.
-## @param ms: Duration to sleep in milliseconds.
+## Suspends execution of the current task or thread for `ms` milliseconds.
+##
+## Inside a cooperative VM async task, yields to the scheduler while waiting instead
+## of blocking the OS worker thread. `ms == 0` returns immediately.
+##
+## @param ms: Non-negative sleep duration in milliseconds (`int`).
+## @returns `none`.
+## @raises TypeError: If `ms` is negative or not an integer.
+## @see sleep_s, deadline_ms
+## @example Pausing briefly between polling attempts
+## ```kirana
+## from kirana.time import sleep_ms, monotonic_ms, elapsed_ms
+##
+## t0 = monotonic_ms()
+## sleep_ms(10)
+## print("Slept at least 10ms:", elapsed_ms(t0) >= 8)
+## ```
+## @example Passing `0` milliseconds yields without error
+## ```kirana
+## from kirana.time import sleep_ms
+##
+## sleep_ms(0)
+## ```
 def sleep_ms(ms: int):
     return sleep(ms)
 
-## Suspends execution of the current task/thread for `seconds` seconds (raises if negative).
-## @param seconds: Non-negative duration to sleep in seconds (`int` or `float`).
+## Suspends execution of the current task or thread for `seconds` seconds.
+##
+## Converts `seconds` to milliseconds via `int(seconds * 1000.0)` (truncating
+## sub-millisecond fractions) and delegates to `sleep(ms)`.
+##
+## @param seconds: Non-negative duration in seconds (`int` or `float`).
+## @returns `none`.
+## @raises Exception: Raises `"sleep duration must be non-negative"` if `seconds < 0`.
+## @see sleep_ms
+## @example Sleeping for a fractional second
+## ```kirana
+## from kirana.time import sleep_s
+##
+## sleep_s(0.02)
+## ```
+## @example Catching a negative sleep duration error
+## ```kirana
+## from kirana.time import sleep_s
+##
+## try:
+##     sleep_s(-0.5)
+## except err:
+##     print("Rejected negative sleep:", err)
+## ```
 def sleep_s(seconds):
     ms = int(seconds * 1000.0)
     if ms < 0:
@@ -100,32 +334,136 @@ def sleep_s(seconds):
 # --- Elapsed Measurement & Deadlines ---
 
 ## Computes elapsed monotonic time in milliseconds since `start_ms`.
-## @param start_ms: Monotonic timestamp previously obtained from `monotonic_ms()`.
+##
+## Computes `monotonic_ms() - start_ms`. Pass a reading obtained from `monotonic_ms()`.
+##
+## @param start_ms: Monotonic timestamp previously returned by `monotonic_ms()`.
 ## @returns Elapsed duration in milliseconds (`int`).
+## @see monotonic_ms, elapsed_s, format_duration
+## @example Timing a loop and formatting the duration
+## ```kirana
+## from kirana.time import monotonic_ms, elapsed_ms, format_duration
+##
+## t0 = monotonic_ms()
+## total = 0
+## for i in range(1000):
+##     total = total + i
+## print("Done in", format_duration(elapsed_ms(t0)))
+## ```
+## @example Checking elapsed time after a short sleep
+## ```kirana
+## from kirana.time import monotonic_ms, elapsed_ms, sleep_ms
+##
+## t0 = monotonic_ms()
+## sleep_ms(15)
+## print(elapsed_ms(t0) >= 10)  # true
+## ```
 def elapsed_ms(start_ms: int) -> int:
     return __kirana_monotonic() - start_ms
 
 ## Computes elapsed monotonic time in fractional seconds since `start_ms`.
-## @param start_ms: Monotonic timestamp previously obtained from `monotonic_ms()`.
+##
+## Computed as `(monotonic_ms() - start_ms) / 1000.0`.
+##
+## @param start_ms: Monotonic timestamp previously returned by `monotonic_ms()`.
 ## @returns Elapsed duration in seconds (`float`).
+## @see elapsed_ms, monotonic_ms
+## @example Measuring elapsed seconds from a `monotonic_ms()` baseline
+## ```kirana
+## from kirana.time import monotonic_ms, elapsed_s, sleep_ms
+##
+## t0 = monotonic_ms()
+## sleep_ms(20)
+## print("Elapsed s:", elapsed_s(t0))
+## ```
+## @example Immediate elapsed reading is non-negative
+## ```kirana
+## from kirana.time import monotonic_ms, elapsed_s
+##
+## t0 = monotonic_ms()
+## print(elapsed_s(t0) >= 0.0)  # true
+## ```
 def elapsed_s(start_ms: int) -> float:
     return (__kirana_monotonic() - start_ms) / 1000.0
 
-## Computes a monotonic deadline `timeout_ms` milliseconds in the future.
-## @param timeout_ms: Relative timeout duration in milliseconds.
+## Computes a monotonic deadline `timeout_ms` milliseconds from now.
+##
+## Pair with `is_expired(deadline)` and `remaining_ms(deadline)` to enforce a
+## single shared timeout budget across retries or multi-step I/O loops.
+##
+## @param timeout_ms: Relative timeout duration in milliseconds (may be `0` or negative).
 ## @returns Absolute monotonic deadline in milliseconds (`int`).
+## @see is_expired, remaining_ms, monotonic_ms
+## @example Bounding a retry loop with a shared deadline
+## ```kirana
+## from kirana.time import deadline_ms, is_expired, sleep_ms
+##
+## dl = deadline_ms(50)
+## tries = 0
+## while not is_expired(dl):
+##     tries = tries + 1
+##     sleep_ms(10)
+## print("Completed", tries, "attempts before deadline")
+## ```
+## @example Zero timeout produces an already-expired deadline
+## ```kirana
+## from kirana.time import deadline_ms, is_expired
+##
+## dl = deadline_ms(0)
+## print(is_expired(dl))  # true
+## ```
 def deadline_ms(timeout_ms: int) -> int:
     return __kirana_monotonic() + timeout_ms
 
-## Reports whether the current monotonic clock has reached or passed `deadline`.
-## @param deadline: Monotonic deadline timestamp from `deadline_ms()`.
-## @returns `true` if expired, otherwise `false`.
+## Reports whether the monotonic clock has reached or passed `deadline`.
+##
+## Evaluates `monotonic_ms() >= deadline`.
+##
+## @param deadline: Monotonic deadline timestamp returned by `deadline_ms()`.
+## @returns `true` if the deadline has expired, otherwise `false`.
+## @see deadline_ms, remaining_ms
+## @example Checking an active future deadline
+## ```kirana
+## from kirana.time import deadline_ms, is_expired
+##
+## dl = deadline_ms(500)
+## print(is_expired(dl))  # false
+## ```
+## @example Waiting until a short deadline expires
+## ```kirana
+## from kirana.time import deadline_ms, is_expired, sleep_ms
+##
+## dl = deadline_ms(15)
+## sleep_ms(25)
+## print(is_expired(dl))  # true
+## ```
 def is_expired(deadline: int) -> bool:
     return __kirana_monotonic() >= deadline
 
 ## Returns the remaining milliseconds until `deadline`, clamped to `0` once expired.
-## @param deadline: Monotonic deadline timestamp from `deadline_ms()`.
+##
+## Safe to pass directly as a `timeout_ms` argument to `kirana.tasks.receive_for`
+## or `kirana.process.read_line` because it never returns a negative integer.
+##
+## @param deadline: Monotonic deadline timestamp returned by `deadline_ms()`.
 ## @returns Remaining milliseconds (`int`, `>= 0`).
+## @see deadline_ms, is_expired
+## @example Forwarding a shrinking budget to an operation
+## ```kirana
+## from kirana.time import deadline_ms, remaining_ms, sleep_ms
+##
+## dl = deadline_ms(100)
+## sleep_ms(20)
+## budget = remaining_ms(dl)
+## print("Remaining ms:", budget)
+## ```
+## @example Expired deadlines clamp cleanly to `0`
+## ```kirana
+## from kirana.time import deadline_ms, remaining_ms
+##
+## past = deadline_ms(-50)
+## print(remaining_ms(past))  # 0
+## ```
 def remaining_ms(deadline: int) -> int:
     rem = deadline - __kirana_monotonic()
     if rem < 0:
@@ -133,47 +471,161 @@ def remaining_ms(deadline: int) -> int:
     return rem
 
 ## Computes the signed difference `end_ms - start_ms` between two millisecond timestamps.
+##
+## Returns a positive value when `end_ms > start_ms`, `0` when equal, and a negative
+## value when `end_ms < start_ms`.
+##
 ## @param end_ms: Ending timestamp in milliseconds.
 ## @param start_ms: Starting timestamp in milliseconds.
-## @returns Signed difference in milliseconds (`int`).
+## @returns Signed difference `end_ms - start_ms` (`int`).
+## @see elapsed_ms, format_duration
+## @example Measuring the span between two parsed ISO-8601 timestamps
+## ```kirana
+## from kirana.time import parse_iso, diff_ms, format_duration
+##
+## a = parse_iso("2026-01-01T10:00:00Z")
+## b = parse_iso("2026-01-01T11:30:00Z")
+## print(format_duration(diff_ms(b, a)))  # "1h 30m"
+## ```
+## @example Negative difference when `end_ms` precedes `start_ms`
+## ```kirana
+## from kirana.time import diff_ms
+##
+## print(diff_ms(1000, 1500))  # -500
+## ```
 def diff_ms(end_ms: int, start_ms: int) -> int:
     return end_ms - start_ms
 
 # --- Timestamp Arithmetic ---
 
-## Adds `seconds` seconds to an epoch millisecond timestamp.
+## Adds `seconds` seconds (`seconds * 1000` ms) to `epoch_ms`.
+##
+## Accepts negative values to subtract seconds.
+##
 ## @param epoch_ms: Base timestamp in milliseconds.
-## @param seconds: Signed number of seconds to add.
+## @param seconds: Signed integer number of seconds to add.
 ## @returns Adjusted timestamp in milliseconds (`int`).
+## @see add_minutes, add_hours, add_days
+## @example Advancing and rewinding a timestamp by seconds
+## ```kirana
+## from kirana.time import add_seconds, format_iso
+##
+## print(format_iso(add_seconds(0, 45)))    # "1970-01-01T00:00:45.000Z"
+## print(format_iso(add_seconds(5000, -5))) # "1970-01-01T00:00:00.000Z"
+## ```
+## @example Computing a 30-second cache deadline
+## ```kirana
+## from kirana.time import now_ms, add_seconds
+##
+## exp = add_seconds(now_ms(), 30)
+## ```
 def add_seconds(epoch_ms: int, seconds: int) -> int:
     return epoch_ms + seconds * 1000
 
-## Adds `minutes` minutes to an epoch millisecond timestamp.
+## Adds `minutes` minutes (`minutes * 60000` ms) to `epoch_ms`.
+##
+## Accepts negative values to subtract minutes.
+##
 ## @param epoch_ms: Base timestamp in milliseconds.
-## @param minutes: Signed number of minutes to add.
+## @param minutes: Signed integer number of minutes to add.
 ## @returns Adjusted timestamp in milliseconds (`int`).
+## @see add_seconds, add_hours, add_days
+## @example Adding 15 minutes to a UTC timestamp
+## ```kirana
+## from kirana.time import parse_iso, add_minutes, format_iso
+##
+## t = parse_iso("2026-05-01T08:45:00Z")
+## print(format_iso(add_minutes(t, 15)))  # "2026-05-01T09:00:00.000Z"
+## ```
+## @example Subtracting 30 minutes across a date boundary
+## ```kirana
+## from kirana.time import parse_iso, add_minutes, format_iso
+##
+## t = parse_iso("2026-05-01T00:10:00Z")
+## print(format_iso(add_minutes(t, -30)))  # "2026-04-30T23:40:00.000Z"
+## ```
 def add_minutes(epoch_ms: int, minutes: int) -> int:
     return epoch_ms + minutes * 60000
 
-## Adds `hours` hours to an epoch millisecond timestamp.
+## Adds `hours` hours (`hours * 3600000` ms) to `epoch_ms`.
+##
+## Accepts negative values to subtract hours.
+##
 ## @param epoch_ms: Base timestamp in milliseconds.
-## @param hours: Signed number of hours to add.
+## @param hours: Signed integer number of hours to add.
 ## @returns Adjusted timestamp in milliseconds (`int`).
+## @see add_minutes, add_days
+## @example Shifting a UTC timestamp forward by 6 hours
+## ```kirana
+## from kirana.time import parse_iso, add_hours, format_iso
+##
+## t = parse_iso("2026-03-10T20:00:00Z")
+## print(format_iso(add_hours(t, 6)))  # "2026-03-11T02:00:00.000Z"
+## ```
+## @example Looking back 24 hours from `now_ms()`
+## ```kirana
+## from kirana.time import now_ms, add_hours
+##
+## since = add_hours(now_ms(), -24)
+## ```
 def add_hours(epoch_ms: int, hours: int) -> int:
     return epoch_ms + hours * 3600000
 
-## Adds `days` 24-hour days to an epoch millisecond timestamp.
+## Adds `days` 24-hour UTC days (`days * 86400000` ms) to `epoch_ms`.
+##
+## Accepts negative values to subtract days. Operates in pure UTC (no DST shifts).
+##
 ## @param epoch_ms: Base timestamp in milliseconds.
-## @param days: Signed number of days to add.
+## @param days: Signed integer number of 24-hour days to add.
 ## @returns Adjusted timestamp in milliseconds (`int`).
+## @see add_hours, date_to_ms
+## @example Crossing a leap day cleanly
+## ```kirana
+## from kirana.time import date_to_ms, add_days, format_date
+##
+## feb28 = date_to_ms(2024, 2, 28)
+## print(format_date(add_days(feb28, 1)))  # "2024-02-29"
+## print(format_date(add_days(feb28, 2)))  # "2024-03-01"
+## ```
+## @example Computing a date 7 days in the past
+## ```kirana
+## from kirana.time import date_to_ms, add_days, format_date
+##
+## d = date_to_ms(2026, 1, 3)
+## print(format_date(add_days(d, -7)))  # "2025-12-27"
+## ```
 def add_days(epoch_ms: int, days: int) -> int:
     return epoch_ms + days * 86400000
 
 # --- Calendar Utilities (Proleptic Gregorian UTC) ---
 
 ## Reports whether `year` is a leap year in the proleptic Gregorian calendar.
-## @param year: Calendar year.
+##
+## Follows the standard 4/100/400 rule: divisible by `400`, or divisible by `4` and
+## not divisible by `100`.
+##
+## @param year: Calendar year (`int`).
 ## @returns `true` if `year` is a leap year, otherwise `false`.
+## @see days_in_month
+## @example Checking century and non-century years
+## ```kirana
+## from kirana.time import is_leap_year
+##
+## print(is_leap_year(2000))  # true
+## print(is_leap_year(1900))  # false
+## print(is_leap_year(2024))  # true
+## print(is_leap_year(2025))  # false
+## ```
+## @example Filtering leap years in a range
+## ```kirana
+## from kirana.time import is_leap_year
+##
+## leaps = []
+## for y in range(2020, 2030):
+##     if is_leap_year(y):
+##         leaps.append(y)
+## print(leaps)  # [2020, 2024, 2028]
+## ```
 def is_leap_year(year: int) -> bool:
     if year % 400 == 0:
         return true
@@ -181,10 +633,32 @@ def is_leap_year(year: int) -> bool:
         return false
     return year % 4 == 0
 
-## Returns the number of days in `month` (`1..12`) of `year` (raises if `month` is out of range).
-## @param year: Calendar year.
-## @param month: Month number (`1` = January .. `12` = December).
+## Returns the number of calendar days in `month` (`1..12`) of `year`.
+##
+## Accounts for leap years in February (`29` vs. `28`).
+##
+## @param year: Calendar year (`int`).
+## @param month: Month number (`1` = January through `12` = December).
 ## @returns Day count (`28`, `29`, `30`, or `31`).
+## @raises Exception: Raises `"month must be between 1 and 12"` if `month < 1` or `month > 12`.
+## @see is_leap_year, date_to_ms
+## @example Checking February in leap and common years
+## ```kirana
+## from kirana.time import days_in_month
+##
+## print(days_in_month(2024, 2))  # 29
+## print(days_in_month(2025, 2))  # 28
+## print(days_in_month(2025, 4))  # 30
+## ```
+## @example Handling an out-of-range month error
+## ```kirana
+## from kirana.time import days_in_month
+##
+## try:
+##     _ = days_in_month(2026, 13)
+## except err:
+##     print("Invalid month:", err)
+## ```
 def days_in_month(year: int, month: int) -> int:
     if month < 1 or month > 12:
         raise "month must be between 1 and 12"
@@ -216,9 +690,36 @@ def _yearday(year: int, month: int, day: int) -> int:
         yd = yd + 1
     return yd
 
-## Decomposes a Unix epoch millisecond timestamp `epoch_ms` into proleptic Gregorian UTC components.
-## @param epoch_ms: Signed milliseconds relative to `1970-01-01T00:00:00Z`.
-## @returns Dict with `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`, `weekday`, `weekday_name`, `yearday`.
+## Decomposes a signed Unix epoch millisecond timestamp into proleptic Gregorian UTC parts.
+##
+## Uses Howard Hinnant's exact `civil_from_days` algorithm with Euclidean floor
+## division/modulo, so negative (pre-1970) timestamps decompose accurately as well.
+##
+## Returned dictionary keys:
+## - `"year"`, `"month"` (`1..12`), `"day"` (`1..31`)
+## - `"hour"` (`0..23`), `"minute"` (`0..59`), `"second"` (`0..59`), `"ms"` (`0..999`)
+## - `"weekday"` (`0` = Monday .. `6` = Sunday), `"weekday_name"` (`"Monday"` .. `"Sunday"`)
+## - `"yearday"` (`1..366`)
+##
+## @param epoch_ms: Signed milliseconds relative to `1970-01-01T00:00:00.000Z`.
+## @returns UTC calendar component dictionary (`dict`).
+## @see utc_now, date_to_ms, datetime_to_ms
+## @example Decomposing the Unix epoch (`0`)
+## ```kirana
+## from kirana.time import utc_from_ms
+##
+## ep = utc_from_ms(0)
+## print(ep["year"], ep["month"], ep["day"], ep["weekday_name"])
+## # 1970 1 1 Thursday
+## ```
+## @example Decomposing a negative pre-1970 timestamp
+## ```kirana
+## from kirana.time import utc_from_ms
+##
+## prev = utc_from_ms(-1)
+## print(prev["year"], prev["month"], prev["day"], prev["hour"], prev["ms"])
+## # 1969 12 31 23 999
+## ```
 def utc_from_ms(epoch_ms: int) -> dict:
     total_sec = _floor_div(epoch_ms, 1000)
     ms = _floor_mod(epoch_ms, 1000)
@@ -260,16 +761,56 @@ def utc_from_ms(epoch_ms: int) -> dict:
         "yearday": _yearday(y, month, day)
     }
 
-## Returns the current UTC wall-clock time decomposed into calendar components via `utc_from_ms()`.
-## @returns UTC date/time component dictionary.
+## Returns the current UTC wall-clock time decomposed via `utc_from_ms()`.
+##
+## @returns Dictionary with `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`,
+## `weekday`, `weekday_name`, and `yearday`.
+## @see utc_from_ms, iso_now, wall_ms
+## @example Printing the current UTC date and weekday
+## ```kirana
+## from kirana.time import utc_now
+##
+## dt = utc_now()
+## print(f"{dt['year']}-{dt['month']}-{dt['day']} ({dt['weekday_name']})")
+## ```
+## @example Checking whether today is a weekend in UTC
+## ```kirana
+## from kirana.time import utc_now
+##
+## wd = utc_now()["weekday"]
+## is_weekend = wd == 5 or wd == 6
+## print("Weekend:", is_weekend)
+## ```
 def utc_now() -> dict:
     return utc_from_ms(__kirana_wall_time())
 
-## Converts a UTC calendar date (`year`, `month`, `day`) at `00:00:00.000Z` to epoch milliseconds.
-## @param year: Calendar year.
+## Converts a UTC calendar date (`year`, `month`, `day`) at `00:00:00.000Z` to epoch ms.
+##
+## Validates `month` (`1..12`) and `day` (`1..days_in_month(year, month)`). Supports
+## dates before `1970-01-01` (returning negative milliseconds).
+##
+## @param year: Calendar year (`int`).
 ## @param month: Month (`1..12`).
 ## @param day: Day of month (`1..days_in_month(year, month)`).
-## @returns Unix epoch timestamp in milliseconds (`int`).
+## @returns Signed Unix epoch timestamp in milliseconds (`int`).
+## @raises Exception: If `month` is outside `1..12` or `day` is invalid for that month.
+## @see datetime_to_ms, utc_from_ms, format_date
+## @example Converting epoch and post-epoch dates to milliseconds
+## ```kirana
+## from kirana.time import date_to_ms, format_iso
+##
+## print(date_to_ms(1970, 1, 1))              # 0
+## print(format_iso(date_to_ms(2026, 7, 4)))  # "2026-07-04T00:00:00.000Z"
+## ```
+## @example Rejecting an invalid non-leap February 29 date
+## ```kirana
+## from kirana.time import date_to_ms
+##
+## try:
+##     _ = date_to_ms(2025, 2, 29)
+## except err:
+##     print("Invalid date:", err)
+## ```
 def date_to_ms(year: int, month: int, day: int) -> int:
     if month < 1 or month > 12:
         raise "month must be between 1 and 12"
@@ -277,14 +818,37 @@ def date_to_ms(year: int, month: int, day: int) -> int:
         raise "day out of range for month"
     return _days_from_civil(year, month, day) * 86400000
 
-## Converts a UTC date and time (`year`, `month`, `day`, `hour`, `minute`, `second`) to epoch milliseconds.
-## @param year: Calendar year.
+## Converts a UTC date and time (`year`..`second`) to Unix epoch milliseconds.
+##
+## Validates date components via `date_to_ms` and requires `0 <= hour <= 23`,
+## `0 <= minute <= 59`, and `0 <= second <= 59`. Milliseconds are `0`; add a
+## millisecond offset (`0..999`) directly if sub-second precision is needed.
+##
+## @param year: Calendar year (`int`).
 ## @param month: Month (`1..12`).
-## @param day: Day of month.
-## @param hour: Hour (`0..23`).
+## @param day: Day of month (`1..days_in_month(year, month)`).
+## @param hour: Hour of day (`0..23`).
 ## @param minute: Minute (`0..59`).
 ## @param second: Second (`0..59`).
-## @returns Unix epoch timestamp in milliseconds (`int`).
+## @returns Signed Unix epoch timestamp in milliseconds (`int`).
+## @raises Exception: If any date or time component is out of range.
+## @see date_to_ms, utc_from_ms, parse_iso
+## @example Constructing a UTC timestamp and round-tripping to ISO-8601
+## ```kirana
+## from kirana.time import datetime_to_ms, format_iso
+##
+## ts = datetime_to_ms(2026, 12, 31, 23, 59, 59)
+## print(format_iso(ts))  # "2026-12-31T23:59:59.000Z"
+## ```
+## @example Catching an out-of-range hour value
+## ```kirana
+## from kirana.time import datetime_to_ms
+##
+## try:
+##     _ = datetime_to_ms(2026, 1, 1, 24, 0, 0)
+## except err:
+##     print("Invalid time:", err)
+## ```
 def datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, second: int) -> int:
     if hour < 0 or hour > 23 or minute < 0 or minute > 59 or second < 0 or second > 59:
         raise "time component out of range"
@@ -293,37 +857,138 @@ def datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, seco
 
 # --- ISO-8601 Formatting & Parsing ---
 
-## Formats `epoch_ms` as a UTC ISO-8601 date string (`YYYY-MM-DD`).
-## @param epoch_ms: Unix epoch timestamp in milliseconds.
-## @returns Formatted UTC date string (`str`).
+## Formats `epoch_ms` as a UTC ISO-8601 calendar date string (`YYYY-MM-DD`).
+##
+## Zero-pads the year to at least 4 digits (preserving a leading `"-"` for negative
+## years) and month/day to 2 digits.
+##
+## @param epoch_ms: Signed Unix epoch timestamp in milliseconds.
+## @returns Formatted UTC date string (`"YYYY-MM-DD"`).
+## @see format_time, format_iso, parse_iso
+## @example Formatting a date from epoch milliseconds
+## ```kirana
+## from kirana.time import date_to_ms, format_date
+##
+## print(format_date(date_to_ms(2026, 3, 5)))  # "2026-03-05"
+## ```
+## @example Formatting today's UTC date for log filenames
+## ```kirana
+## from kirana.time import now_ms, format_date
+##
+## log_file = "app-" + format_date(now_ms()) + ".log"
+## print(log_file)
+## ```
 def format_date(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     return f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}"
 
 ## Formats `epoch_ms` as a UTC ISO-8601 time-of-day string (`HH:MM:SS`).
-## @param epoch_ms: Unix epoch timestamp in milliseconds.
-## @returns Formatted UTC time string (`str`).
+##
+## Drops sub-second milliseconds; use `format_iso` when millisecond precision is
+## required.
+##
+## @param epoch_ms: Signed Unix epoch timestamp in milliseconds.
+## @returns Formatted UTC time string (`"HH:MM:SS"`).
+## @see format_date, format_iso
+## @example Extracting the UTC clock time from a timestamp
+## ```kirana
+## from kirana.time import datetime_to_ms, format_time
+##
+## ts = datetime_to_ms(2026, 6, 1, 9, 5, 3)
+## print(format_time(ts))  # "09:05:03"
+## ```
+## @example Formatting the current UTC time of day
+## ```kirana
+## from kirana.time import now_ms, format_time
+##
+## print("UTC time:", format_time(now_ms()))
+## ```
 def format_time(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     return f"{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}"
 
 ## Formats `epoch_ms` as a full UTC ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
-## @param epoch_ms: Unix epoch timestamp in milliseconds.
+##
+## Always includes 3-digit millisecond precision and a trailing `"Z"` UTC designator.
+##
+## @param epoch_ms: Signed Unix epoch timestamp in milliseconds.
 ## @returns Formatted UTC ISO-8601 timestamp string (`str`).
+## @see iso_now, parse_iso, format_date, format_time
+## @example Formatting epoch zero and sub-second timestamps
+## ```kirana
+## from kirana.time import format_iso
+##
+## print(format_iso(0))    # "1970-01-01T00:00:00.000Z"
+## print(format_iso(42))   # "1970-01-01T00:00:00.042Z"
+## ```
+## @example Round-tripping through `parse_iso` and `format_iso`
+## ```kirana
+## from kirana.time import parse_iso, format_iso
+##
+## ms = parse_iso("2026-08-15T14:30:05.7Z")
+## print(format_iso(ms))  # "2026-08-15T14:30:05.700Z"
+## ```
 def format_iso(epoch_ms: int) -> str:
     dt = utc_from_ms(epoch_ms)
     d_part = f"{_pad4(dt['year'])}-{_pad2(dt['month'])}-{_pad2(dt['day'])}"
     t_part = f"{_pad2(dt['hour'])}:{_pad2(dt['minute'])}:{_pad2(dt['second'])}.{_pad3(dt['ms'])}Z"
     return f"{d_part}T{t_part}"
 
-## Returns the current UTC wall-clock time formatted as an ISO-8601 timestamp (`YYYY-MM-DDTHH:MM:SS.mmmZ`).
+## Returns the current UTC wall-clock time formatted as `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+##
+## Shorthand for `format_iso(wall_ms())`.
+##
 ## @returns Current UTC ISO-8601 timestamp string (`str`).
+## @see format_iso, utc_now, wall_ms
+## @example Stamping a structured log entry
+## ```kirana
+## from kirana.time import iso_now
+##
+## print("[" + iso_now() + "] server started")
+## ```
+## @example Recording a JSON payload timestamp
+## ```kirana
+## from kirana.time import iso_now
+## from kirana.json import encode
+##
+## print(encode({"event": "deploy", "at": iso_now()}))
+## ```
 def iso_now() -> str:
     return format_iso(__kirana_wall_time())
 
-## Parses a UTC ISO-8601 date (`YYYY-MM-DD`) or datetime (`YYYY-MM-DDTHH:MM:SS[.fff]Z`) string into epoch milliseconds.
-## @param text: ISO-8601 date or timestamp string.
-## @returns Unix epoch timestamp in milliseconds (`int`).
+## Parses a UTC ISO-8601 date or datetime string into Unix epoch milliseconds.
+##
+## Trims leading and trailing whitespace before parsing. Accepted formats:
+## - Date only (`10` chars): `"YYYY-MM-DD"` (interpreted as `00:00:00.000Z`).
+## - Datetime (`>= 19` chars): `"YYYY-MM-DDTHH:MM:SS"`, optionally followed by
+##   fractional seconds (`".f"`, `".ff"`, `".fff"`, or longer truncated to 3 digits)
+##   and an optional trailing `"Z"`.
+##
+## @param text: UTC ISO-8601 date or timestamp string.
+## @returns Signed Unix epoch timestamp in milliseconds (`int`).
+## @raises Exception: If `text` is too short, contains non-numeric fields, or specifies
+## an out-of-range date or time component.
+## @note Numeric timezone offsets such as `"+05:30"` are not parsed; inputs are
+## interpreted in UTC.
+## @see format_iso, date_to_ms, datetime_to_ms
+## @example Parsing date-only and fractional-second UTC timestamps
+## ```kirana
+## from kirana.time import parse_iso, format_iso
+##
+## d = parse_iso("2026-01-15")
+## dt = parse_iso("2026-01-15T06:30:00.25Z")
+## print(format_iso(d))   # "2026-01-15T00:00:00.000Z"
+## print(format_iso(dt))  # "2026-01-15T06:30:00.250Z"
+## ```
+## @example Handling malformed ISO-8601 input
+## ```kirana
+## from kirana.time import parse_iso
+##
+## try:
+##     _ = parse_iso("2026-99")
+## except err:
+##     print("Parse error:", err)
+## ```
 def parse_iso(text: str) -> int:
     s = text.strip()
     n = s.length()
@@ -354,9 +1019,34 @@ def parse_iso(text: str) -> int:
 
 # --- Human-Readable Duration Formatting ---
 
-## Formats a signed duration `ms` in milliseconds as a concise string (e.g., `"250ms"`, `"1.50s"`, `"1h 2m 3s"`).
-## @param ms: Duration in milliseconds (negative values are prefixed with `"-"`).
-## @returns Human-readable duration string (`str`).
+## Formats a signed duration in milliseconds into a concise human-readable string.
+##
+## Formatting rules:
+## - Negative values are prefixed with `"-"` and formatted by magnitude.
+## - `< 1000` ms: `"{ms}ms"` (e.g., `"0ms"`, `"250ms"`).
+## - `1000` ms .. `59999` ms: whole seconds `"{s}s"` when `ms % 1000 == 0`, otherwise
+##   two-decimal centiseconds `"{s}.{cc}s"` (e.g., `"1.50s"`, `"2.05s"`).
+## - `>= 60000` ms: space-separated `d`, `h`, `m`, `s` components, omitting zero units
+##   (e.g., `"1h 2m 3s"`, `"2d 4h"`).
+##
+## @param ms: Signed duration in milliseconds (`int`).
+## @returns Concise human-readable duration string (`str`).
+## @see elapsed_ms, diff_ms
+## @example Formatting durations across milliseconds, seconds, and multi-unit spans
+## ```kirana
+## from kirana.time import format_duration
+##
+## print(format_duration(250))      # "250ms"
+## print(format_duration(1500))     # "1.50s"
+## print(format_duration(3723000))  # "1h 2m 3s"
+## ```
+## @example Formatting zero and negative durations
+## ```kirana
+## from kirana.time import format_duration
+##
+## print(format_duration(0))        # "0ms"
+## print(format_duration(-1250))    # "-1.25s"
+## ```
 def format_duration(ms: int) -> str:
     if ms < 0:
         return "-" + format_duration(0 - ms)

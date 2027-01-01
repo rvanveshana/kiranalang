@@ -1,115 +1,150 @@
 ---
 title: Sets (set)
-description: Complete guide to KiranaLang sets — unique element collections, deduplication, mutation methods, and set algebra (union, intersection, difference) with examples.
+description: Complete guide to KiranaLang sets — deduplication, set algebra (union, intersection, difference), array-backed complexity characteristics, guarded insertion, JSON conversion, and every built-in set method.
 ---
 
-## Overview
-
-A `set` is a **mutable collection of unique elements**—duplicate values are automatically discarded. Sets are ideal for deduplicating lists, testing membership, and performing mathematical set operations (union, intersection, difference).
+A `set` is a **mutable collection of unique elements** designed for deduplication, tag/permission comparisons, and mathematical set algebra (`union`, `intersection`, `difference`).
 
 - **Type names**: `set` / `set[T]` (`en`), `gumpu` (`kn`), `ಗುಂಪು` (`knu`)
 - **Runtime type**: `type({1, 2})` returns `"set"`
-- **Mutability**: Mutable (reference type)
+- **Mutability**: Mutable reference type
+- **Storage & complexity**: Internally backed by a dynamic array of NaN-boxed `Value` slots. That keeps sets compact and preserves construction order, with `O(n)` membership checks and `O(n * m)` set algebra. For very large membership tables (thousands of string or integer keys), use a `dict` (`seen[key] = true`) for `O(1)` average lookup.
 
 ---
 
 ## Creating Sets
 
 ```kirana
-# Set literal with values (duplicates are automatically ignored)
+# Set literal — duplicates are automatically removed on construction
 tags = {"fast", "safe", "fast", "clean"}
-print(tags.length())       # 3
+print(tags)               # {fast, safe, clean}
+print(tags.length())      # 3
 
-# Empty set — MUST use set() because {} creates an empty dictionary!
+# Empty set — MUST use set(), because {} creates an empty dict!
 empty_set = set()
 empty_dict = {}
-print(type(empty_set))     # set
-print(type(empty_dict))    # dict
+print(type(empty_set))    # set
+print(type(empty_dict))   # dict
 
-# Deduplicating a list, tuple, or string with set()
+# Deduplicating other iterables with set()
 nums = [1, 2, 2, 3, 4, 3, 1]
 unique_nums = set(nums)
-print(unique_nums)         # {1, 2, 3, 4}
+print(unique_nums)        # {1, 2, 3, 4}
 
 letters = set("banana")
-print(letters.length())    # 3 (b, a, n)
+print(letters)            # {b, a, n}
+print(letters.length())   # 3
+
+from_dict = set({"a": 1, "b": 2})  # set of keys
 ```
 
 ---
 
 ## Complete Built-In Set Methods Reference
 
-| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
-| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
-| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of unique elements in the set |
-| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | Alias for `.length()` |
-| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | Returns `true` if `value` is in the set |
-| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Adds `value` to the set |
-| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | Removes `value` from the set (raises error if missing) |
-| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | Removes all elements from the set |
-| `.union(other)` | `.koodu(other)` | `.ಕೂಡು(other)` | `other: set` | `set` | No | Returns a new set containing all elements from either set ($A \cup B$) |
-| `.intersection(other)` | `.ondu(other)` | `.ಒಂದು(other)` | `other: set` | `set` | No | Returns a new set containing elements present in both sets ($A \cap B$) |
-| `.difference(other)` | `.bere(other)` | `.ಬೇರೆ(other)` | `other: set` | `set` | No | Returns a new set containing elements in this set but not in `other` ($A \setminus B$) |
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Args | Returns | Mutates? | Complexity | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | `O(1)` | Number of elements in the set |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | `O(1)` | Alias for `.length()` |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | `O(n)` | Returns `true` if `value` is in the set |
+| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Amortized `O(1)` | Appends `value` to the set (guard with `if not s.contains(value):` to preserve uniqueness—see note below) |
+| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | `O(n)` | Removes `value` from the set (fails if absent—check `.contains(value)` first) |
+| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | `O(1)` | Removes all elements (`length()` becomes `0`) |
+| `.union(other)` | `.koodu(other)` | `.ಕೂಡು(other)` | `other: set` | `set` | No | `O(n * m)` | Returns a new deduplicated set containing elements from either set (`A ∪ B`) |
+| `.intersection(other)` | `.ondu(other)` | `.ಒಂದು(other)` | `other: set` | `set` | No | `O(n * m)` | Returns a new deduplicated set containing elements in both sets (`A ∩ B`) |
+| `.difference(other)` | `.bere(other)` | `.ಬೇರೆ(other)` | `other: set` | `set` | No | `O(n * m)` | Returns a new deduplicated set containing elements in this set but not in `other` (`A \ B`) |
+
+> **Important note on `.append(value)`**: Set literals (`{1, 1, 2}`), `set(iterable)`, `.union()`, `.intersection()`, and `.difference()` all deduplicate automatically. However, `.append(value)` shares the fast array-append opcode and does **not** scan for duplicates first. Always write `if not s.contains(v): s.append(v)` when inserting into an existing set, or wrap in a helper function.
 
 ---
 
-## Detailed Method Examples
+## Scenario-Rich Method Examples
 
-### Membership Testing & Mutation
+### 1. Safe Insertion, Membership & Removal
 
 ```kirana
+def add_unique(target: set, item):
+    if not target.contains(item):
+        target.append(item)
+
 permissions = {"read", "write"}
 
-print(permissions.contains("read"))     # true
-print("admin" in permissions)           # false
+print(permissions.contains("read"))    # true
+print("admin" in permissions)          # false
+print("admin" not in permissions)      # true
 
-# Add and remove elements safely
-if not permissions.contains("execute"):
-    permissions.append("execute")
+# Guarded add prevents duplicates
+add_unique(permissions, "write")       # already present -> ignored
+add_unique(permissions, "execute")     # added
+print(permissions.length())            # 3
 
-permissions.remove("write")
-print(permissions.length())             # 2
+# Guarded remove prevents missing-element errors
+if permissions.contains("write"):
+    permissions.remove("write")
+print(permissions)                     # {read, execute}
 
-# Iterate over every element in the set
 for perm in permissions:
-    print(perm)
+    print("-", perm)
 
 permissions.clear()
-print(permissions.length())             # 0
+print(permissions.length())            # 0
 ```
 
-### Set Algebra (`.union()`, `.intersection()`, `.difference()`)
+### 2. Set Algebra: `.union()`, `.intersection()`, `.difference()`
 
-All three set algebra methods return a **brand-new set** and leave both input sets unchanged:
+All three algebra methods leave both input sets unmodified and return a brand-new deduplicated `set`:
 
 ```kirana
 backend = {"kirana", "sql", "http", "linux"}
 frontend = {"html", "css", "http", "wasm"}
 
-# Union: all skills across both teams
+# Union (A ∪ B): all skills across both teams
 all_skills = backend.union(frontend)
 print(all_skills)
 # {kirana, sql, http, linux, html, css, wasm}
 
-# Intersection: shared skills
+# Intersection (A ∩ B): skills shared by both teams
 shared = backend.intersection(frontend)
 print(shared)
 # {http}
 
-# Difference: skills unique to backend
+# Difference (A \ B): skills unique to backend
 backend_only = backend.difference(frontend)
 print(backend_only)
 # {kirana, sql, linux}
 
-# Difference: skills unique to frontend
+# Difference (B \ A): skills unique to frontend (not symmetric!)
 frontend_only = frontend.difference(backend)
 print(frontend_only)
 # {html, css, wasm}
+
+# Symmetric difference (elements in exactly one set): (A \ B) ∪ (B \ A)
+exclusive = backend.difference(frontend).union(frontend.difference(backend))
+print(exclusive)
+# {kirana, sql, linux, html, css, wasm}
 ```
 
-### Deduplicating and Sorting a List
+### 3. Empty-Set & Subset Edge Cases
 
-Combine `set()` with `list()` and `.sort()` to get a clean sorted list of unique values:
+```kirana
+empty = set()
+a = {1, 2, 3}
+b = {1, 2, 3, 4, 5}
+
+print(a.union(empty) == a)             # true
+print(a.intersection(empty).length())  # 0
+print(a.difference(a).length())        # 0
+
+# Subset check: A ⊆ B iff (A \ B) is empty
+is_subset = a.difference(b).length() == 0
+print("a is subset of b:", is_subset)  # true
+
+# Disjoint check: A ∩ B is empty
+is_disjoint = {1, 2}.intersection({3, 4}).length() == 0
+print("disjoint:", is_disjoint)        # true
+```
+
+### 4. Practical Pattern: Deduplicating and Sorting IDs
 
 ```kirana
 raw_ids = [40, 10, 20, 10, 30, 20, 40]
@@ -117,3 +152,46 @@ unique_sorted = list(set(raw_ids))
 unique_sorted.sort()
 print(unique_sorted)    # [10, 20, 30, 40]
 ```
+
+### 5. Practical Pattern: Diffing Before/After Tags
+
+```kirana
+old_tags = {"v1", "beta", "linux"}
+new_tags = {"v2", "linux", "wasm"}
+
+added = new_tags.difference(old_tags)
+removed = old_tags.difference(new_tags)
+kept = old_tags.intersection(new_tags)
+
+print("Added:", added)       # {v2, wasm}
+print("Removed:", removed)   # {v1, beta}
+print("Kept:", kept)         # {linux}
+```
+
+---
+
+## Structural Equality & Copying
+
+- **Unordered equality (`==`)**: Two sets are equal if they contain the same elements regardless of order: `{1, 2, 3} == {3, 1, 2}` is `true`.
+- **Aliasing vs copying**: Like lists, sets are reference types. `b = a` aliases the same set; use `b = set(a)` to make an independent shallow copy.
+- **JSON encoding**: [`kirana.json.encode()`](../../stdlib/json/) rejects `set` values with `JsonError` because JSON has no set type. Convert to a list first: `encode(list(my_set))`.
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Writing `{}` for an empty set**: `{}` always creates an empty **`dict`**, not a `set`. Always write `set()` for an empty set.
+- **Calling `s.append(v)` without checking `.contains(v)`**: Unlike set literals and `set()`, `.append()` does not check for duplicates first. Always guard with `if not s.contains(v): s.append(v)`.
+- **Calling `s.remove(v)` on a missing item**: Fails if `v` is not present. Check `if s.contains(v): s.remove(v)` first.
+- **Assuming `.difference()` is symmetric**: `a.difference(b)` and `b.difference(a)` give different results. For symmetric difference, compute `a.difference(b).union(b.difference(a))`.
+- **Using `set` for huge 100,000-element lookup tables**: Because sets scan linearly (`O(n)`), use a `dict` (`seen[k] = true`) when you need `O(1)` membership testing at large scale.
+- **Passing a `set` directly to `kirana.json.encode()`**: Raises `JsonError`. Convert with `list(s)` first.
+
+---
+
+## See Also
+
+- [Types, Variables & Conversions](../overview/) — `set()` constructor and reference semantics.
+- [Lists (list)](../lists/) — Converting `list(s)` for sorting or JSON serialization.
+- [Dictionaries (dict)](../dictionaries/) — `O(1)` hash-table membership for large key sets.
+- [`kirana.json`](../../stdlib/json/) — Serializing collections with `encode(list(s))`.

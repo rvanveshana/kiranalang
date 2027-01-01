@@ -1,172 +1,294 @@
 ---
 title: Lists (list)
-description: Complete guide to KiranaLang lists — creation, indexing, slicing, mutation, copying, iteration, and every built-in list method with detailed examples.
+description: Complete guide to KiranaLang lists — dynamic array memory model, creation, indexing, slicing, mutation, sorting, structural equality, aliasing vs copying, error cases, and every built-in list method.
 ---
 
-## Overview
-
-A `list` is an **ordered, dynamically resizable, mutable** sequence that can hold values of any type (or a uniform element type annotated with `list[T]`).
+A `list` is an **ordered, dynamically resizable, mutable** sequence. Internally, a list stores a contiguous heap buffer of 64-bit NaN-boxed `Value` slots that doubles in capacity as it grows (`8 -> 16 -> 32 -> ...`), with no fixed upper element limit. That gives `O(1)` random-access reads, amortized `O(1)` `.append()` and `.pop()`, and cache-friendly iteration.
 
 - **Type names**: `list` / `list[T]` (`en`), `patti` (`kn`), `ಪಟ್ಟಿ` (`knu`)
 - **Runtime type**: `type([1, 2])` returns `"list"`
-- **Mutability**: Mutable (reference type; grows dynamically with zero fixed capacity ceiling)
+- **Mutability**: Mutable reference type
 
 ---
 
 ## Creating Lists
 
 ```kirana
-# Literal syntax
+# Literal syntax (trailing commas allowed across multiple lines)
 empty = []
 numbers: list[int] = [10, 20, 30, 40]
 mixed = [1, "two", true, none]
-nested = [[1, 2], [3, 4]]
+matrix = [
+    [1, 2, 3],
+    [4, 5, 6],
+]
 
-# Using list() constructor / conversions
+# Using the list() constructor to convert or copy
 from_empty = list()                # []
 from_range = list(range(5))        # [0, 1, 2, 3, 4]
 from_tuple = list((10, 20, 30))    # [10, 20, 30]
 from_set = list({3, 1, 2})         # elements as a list
-from_string = list("hello")        # [h, e, l, l, o]
+from_string = list("ಕಿರಣ")         # [ಕ, ಿ, ರ, ಣ] (Unicode codepoint strings)
 from_dict = list({"a": 1, "b": 2}) # dictionary keys as a list
 ```
 
 ---
 
-## Indexing, Index Assignment & Slicing
+## Indexing, Updating & Slicing
 
-Lists are **0-indexed**:
+Lists use **0-based indexing**:
 
 ```kirana
 fruits = ["apple", "banana", "cherry", "date"]
 
-# Read by index
+# Read with positive or negative indices
 print(fruits[0])          # apple
 print(fruits[2])          # cherry
+print(fruits[-1])         # date  (last element)
+print(fruits[-2])         # cherry
 
-# Update element in place
+# Update in place (requires 0 <= index < length)
 fruits[1] = "blueberry"
-print(fruits[1])          # blueberry
-
-# Slice (creates a new list; start inclusive, end exclusive)
-middle = fruits[1:3]
-print(middle)             # [blueberry, cherry]
-
-head = fruits[:2]         # [apple, blueberry]
-tail = fruits[2:]         # [cherry, date]
-copy_all = fruits[:]      # shallow copy of the entire list
+print(fruits)             # [apple, blueberry, cherry, date]
 ```
 
-> **Out-of-bounds access**: Indexing past `list.length() - 1` or with a negative index raises `IndexError` (or runtime error). Always check `.length()` when an index comes from user input.
+### Slicing (`xs[start:end]`)
+
+Slicing always creates a **new shallow list** containing elements from `start` (inclusive) to `end` (exclusive):
+
+- Supports negative indices (`xs[-2:]` gets the last 2 elements; `xs[:-1]` drops the last element).
+- Clamps out-of-range bounds silently (`xs[0:999]` returns a copy of the whole list without raising `IndexError`).
+- Returns `[]` whenever `start >= end` (`xs[3:1]` -> `[]`).
+
+```kirana
+nums = [10, 20, 30, 40, 50]
+print(nums[1:4])      # [20, 30, 40]
+print(nums[:2])       # [10, 20]
+print(nums[3:])       # [40, 50]
+print(nums[-2:])      # [40, 50]
+print(nums[:-1])      # [10, 20, 30, 40]
+print(nums[:])        # [10, 20, 30, 40, 50] (shallow copy)
+print(nums[0:99])     # [10, 20, 30, 40, 50] (clamped)
+print(nums[4:2])      # []
+```
+
+### Out-of-Bounds & Assignment Errors
+
+```kirana
+xs = [10, 20, 30]
+
+# Reading past bounds raises IndexError
+try:
+    print(xs[5])
+except IndexError as err:
+    print("Read out of bounds:", err)
+
+# Negative index assignment is NOT supported (raises IndexError)
+try:
+    xs[-1] = 99
+except IndexError as err:
+    print("Use xs[xs.length() - 1] to assign the last element:", err)
+```
 
 ---
 
-## Iterating Over a List
+## Iteration & Membership
 
 ```kirana
 prices = [120, 250, 90]
+
+# Direct element loop
 total = 0
-
 for price in prices:
-    total = total + price
-
+    total += price
 print(f"Total: {total}")   # Total: 460
 
-# Indexed iteration with range()
+# Zero-allocation indexed loop with range()
 for i in range(prices.length()):
     print(f"Item {i}: {prices[i]}")
+
+# Membership operators (O(n) linear scan)
+print(250 in prices)          # true
+print(999 not in prices)      # true
+print(prices.contains(90))    # true
 ```
 
 ---
 
 ## Complete Built-In List Methods Reference
 
-| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Mutates? | Description |
-| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
-| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | Number of elements in the list |
-| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | Alias for `.length()` (number of elements) |
-| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Adds `value` to the end of the list |
-| `.insert(index, value)` | `.haku(index, value)` | `.ಹಾಕು(index, value)` | `index: int`, `value` | `none` | **Yes** | Inserts `value` at `index` (`0 <= index <= length`), shifting later items right |
-| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | Removes the first occurrence equal to `value` (raises an error if not found) |
-| `.pop()` | `.kithu()` | `.ಕಿತ್ತು()` | none | element | **Yes** | Removes and returns the last element (raises `IndexError` if list is empty) |
-| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | Returns `true` if `value` is in the list, otherwise `false` |
-| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | Removes all elements, setting length to `0` |
-| `.reverse()` | `.ultha()` | `.ಉಲ್ಟಾ()` | none | `none` | **Yes** | Reverses the elements of the list in place |
-| `.sort()` | `.jodisu()` | `.ಜೋಡಿಸು()` | none | `none` | **Yes** | Sorts a list of integers ascending, or a list of strings lexicographically, in place |
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Args | Returns | Mutates? | Complexity | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | No | `O(1)` | Number of elements in the list |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | No | `O(1)` | Alias for `.length()` |
+| `.append(value)` | `.serisu(value)` | `.ಸೇರಿಸು(value)` | `value` | `none` | **Yes** | Amortized `O(1)` | Appends `value` to the end |
+| `.insert(index, value)` | `.haku(index, value)` | `.ಹಾಕು(index, value)` | `index: int`, `value` | `none` | **Yes** | `O(n)` | Inserts `value` at `index` (`0 <= index <= length`), shifting later elements right |
+| `.remove(value)` | `.tegi(value)` | `.ತೆಗೆ(value)` | `value` | `none` | **Yes** | `O(n)` | Removes the first occurrence equal to `value` (fails if absent—check `.contains(value)` first) |
+| `.pop()` | `.kithu()` | `.ಕಿತ್ತು()` | none | element | **Yes** | `O(1)` | Removes and returns the **last** element (0 args only; raises `IndexError` if empty) |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | No | `O(n)` | Returns `true` if any element equals `value` |
+| `.clear()` | `.khaali()` | `.ಖಾಲಿ()` | none | `none` | **Yes** | `O(1)` | Removes all elements (`length()` becomes `0`) |
+| `.reverse()` | `.ultha()` | `.ಉಲ್ಟಾ()` | none | `none` | **Yes** | `O(n)` | Reverses the elements in place |
+| `.sort()` | `.jodisu()` | `.ಜೋಡಿಸು()` | none | `none` | **Yes** | `O(n log n)` / `O(n^2)` | Sorts numbers (`int`/`float`) ascending, or `str` elements lexicographically by UTF-8 bytes, in place |
 
 ---
 
-## Detailed Method Examples
+## Scenario-Rich Method Examples
 
-### `.append(value)` and `.insert(index, value)`
+### 1. Building & Reordering Work Queues (`.append()`, `.insert()`)
 
 ```kirana
 tasks = ["plan", "build"]
 tasks.append("test")           # [plan, build, test]
 tasks.insert(0, "research")    # [research, plan, build, test]
 tasks.insert(2, "design")      # [research, plan, design, build, test]
+tasks.insert(tasks.length(), "deploy")   # insert at length() == append
 print(tasks)
 ```
 
-### `.pop()`, `.remove(value)`, and `.clear()`
+### 2. Stack Operations & Safe Removal (`.pop()`, `.remove()`, `.clear()`)
 
 ```kirana
 stack = [10, 20, 30, 40]
 top = stack.pop()              # 40; stack is now [10, 20, 30]
-print(top)
+print("Popped:", top)
 
-stack.remove(20)               # removes first 20; stack is now [10, 30]
-print(stack)
+# Always guard .remove() when the element might not be present
+target = 20
+if stack.contains(target):
+    stack.remove(target)       # [10, 30]
 
-stack.clear()                  # stack is now []
-print(stack.length())          # 0
+# Handle popping from an empty stack safely
+empty: list[int] = []
+try:
+    _ = empty.pop()
+except IndexError as err:
+    print("Empty stack:", err)
+
+stack.clear()
+print("After clear:", stack.length())   # 0
 ```
 
-### `.contains(value)` and `in`
+### 3. Sorting Numbers, Floats, and Strings (`.sort()`, `.reverse()`)
 
-Both `.contains(value)` and the `in` operator check membership:
-
-```kirana
-roles = ["admin", "editor", "viewer"]
-print(roles.contains("editor"))   # true
-print("guest" in roles)           # false
-```
-
-### `.sort()` and `.reverse()`
-
-`.sort()` and `.reverse()` mutate the list **in place** and return `none`:
+Both `.sort()` and `.reverse()` mutate the list **in place** and return `none`:
 
 ```kirana
+# Integers
 nums = [42, 7, 19, 3, 25]
 nums.sort()
 print(nums)                    # [3, 7, 19, 25, 42]
 
+# Descending order: sort then reverse
 nums.reverse()
 print(nums)                    # [42, 25, 19, 7, 3]
 
+# Floats (and mixed int/float lists)
+temps = [36.8, 35.2, 37.5, 36.1]
+temps.sort()
+print(temps)                   # [35.2, 36.1, 36.8, 37.5]
+
+# Strings (UTF-8 lexicographic order)
 names = ["Zoya", "Asha", "Meera", "Kiran"]
 names.sort()
 print(names)                   # [Asha, Kiran, Meera, Zoya]
 ```
 
+To sort without modifying the original list, copy first:
+
+```kirana
+original = [30, 10, 20]
+sorted_copy = list(original)
+sorted_copy.sort()
+print(original)       # [30, 10, 20]
+print(sorted_copy)    # [10, 20, 30]
+```
+
+### 4. Filtering & Transforming Lists (Practical Pattern)
+
+Instead of removing items while iterating over a list (which shifts indices and skips elements), build a new result list:
+
+```kirana
+scores = [45, 82, 91, 38, 76, 64]
+passing = []
+for s in scores:
+    if s >= 60:
+        passing.append(s)
+print(passing)   # [82, 91, 76, 64]
+```
+
 ---
 
-## Copying & Reference Pitfalls
+## Aliasing, Copying & Structural Equality
 
-Assigning a list creates a second reference to the **same** list. Use `list(xs)` or `xs[:]` to create an independent copy:
+### Reference Aliasing vs Shallow Copy
+
+Assigning a list creates a second reference to the **same** list:
 
 ```kirana
 original = [1, 2, 3]
 alias = original
-cloned = list(original)
+cloned = list(original)   # or original[:]
 
 alias.append(4)
-print(original)    # [1, 2, 3, 4] (changed through alias!)
-print(cloned)      # [1, 2, 3]    (unaffected)
+print(original)           # [1, 2, 3, 4] (modified through alias!)
+print(cloned)             # [1, 2, 3]    (independent copy)
 ```
 
-> **Comparing lists**: `a == b` compares list references (identity). To compare list contents element by element, compare lengths and elements in a loop or compare `str(a) == str(b)` for display values.
+For nested lists (a list of lists), `list(grid)` copies only the outer list—copy each inner row explicitly when mutating nested elements:
 
-## Collection Functional Helpers
+```kirana
+grid = [[1, 2], [3, 4]]
+deep_copy = []
+for row in grid:
+    deep_copy.append(list(row))
+deep_copy[0][0] = 99
+print(grid[0][0])         # 1  (original untouched)
+print(deep_copy[0][0])    # 99
+```
 
-For `sum`, `sum_from`, `all`, and `any` on lists, see [`kirana.collections`](../../stdlib/collections/).
+### Structural Equality (`==`)
+
+`==` and `!=` compare lists **element by element** (recursively up to 16 levels deep):
+
+```kirana
+print([1, 2, 3] == [1, 2, 3])         # true
+print([1, [2, 3]] == [1, [2, 3]])     # true
+print([1, 2] == [2, 1])               # false (order matters)
+print([1, 2] == (1, 2))               # false (list != tuple)
+```
+
+---
+
+## Collection Helpers in `kirana.collections`
+
+For `sum`, `sum_from`, `all`, and `any` on lists, import from [`kirana.collections`](../../stdlib/collections/):
+
+```kirana
+from kirana.collections import sum, all, any
+
+nums = [10, 20, 30]
+print(sum(nums))                       # 60
+print(all([true, 1, "ok"]))            # true
+print(any([false, 0, "", "found"]))    # true
+```
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Assigning the result of `.sort()` or `.reverse()`**: `sorted_nums = nums.sort()` sets `sorted_nums` to `none` because `.sort()` mutates in place. Call `nums.sort()` as its own statement, or copy first with `sorted_nums = list(nums); sorted_nums.sort()`.
+- **Calling `xs.pop(0)` with an index**: On lists, `.pop()` takes **zero arguments** and pops from the end. (1-argument `.pop(key)` is for dictionaries only.) To drop the first item, slice `xs = xs[1:]`.
+- **Calling `xs.remove(val)` without checking membership**: Removing a value not in the list raises an error. Guard with `if xs.contains(val): xs.remove(val)`.
+- **Using negative indices on the left side of `=`**: `xs[-1]` works for reading, but `xs[-1] = 5` raises `IndexError`. Use `xs[xs.length() - 1] = 5`.
+- **Mutating a list while looping over it with `for item in xs:`**: Inserting or removing items shifts subsequent elements and causes skipped items. Collect kept items into a new list instead.
+- **Calling `xs.count(value)` expecting frequency count**: In KiranaLang, `.count()` takes **0 arguments** and is an alias for `.length()`. To count occurrences of a value, tally them in a loop.
+
+---
+
+## See Also
+
+- [Types, Variables & Conversions](../overview/) — `list()`, shallow copying, and gradual typing (`list[T]`).
+- [Tuples (tuple)](../tuples/) — Fixed-size records and unpacking.
+- [Sets (set)](../sets/) — Deduplicating lists and set algebra.
+- [`kirana.collections`](../../stdlib/collections/) — `sum`, `sum_from`, `all`, and `any`.
+- [`kirana.buffers`](../../stdlib/buffers/) — High-speed dense numeric arrays (`u8`, `i32`, `i64`, `f32`, `f64`).

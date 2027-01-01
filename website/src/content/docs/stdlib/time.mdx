@@ -1,108 +1,405 @@
 ---
 title: kirana.time
-description: Complete API reference for kirana.time — clocks, sleeping, deadlines, UTC calendar dates, ISO-8601 formatting/parsing, and human duration formatting.
+description: Complete API reference for kirana.time — duration constants, monotonic and wall clocks, sleeping, deadlines, UTC calendar math, ISO-8601 formatting/parsing, and format_duration.
 ---
 
 ## Overview
 
-`kirana.time` provides monotonic and wall-clock timestamps, cooperative sleeping, deadline helpers, UTC calendar date/time decomposition, ISO-8601 formatting and parsing, and human-readable duration formatting.
+`kirana.time` provides monotonic and UTC wall clocks, millisecond/second delays, deadline helpers, signed timestamp arithmetic, proleptic Gregorian UTC calendar conversion (using Howard Hinnant's civil-date algorithm), ISO-8601 formatting and parsing, and human-readable duration formatting.
+
+Use **monotonic clocks** (`monotonic_ms`, `monotonic_s`, `elapsed_ms`, `deadline_ms`) to measure durations and enforce timeouts—they never jump backward if the OS adjusts wall time. Use **wall clocks** (`wall_ms`, `now_ms`, `now`, `unix`, `utc_now`, `iso_now`) for calendar dates, logs, and timestamps shared across systems.
 
 ```kirana
-from kirana.time import monotonic_ms, wall_ms, sleep_ms, sleep_s, iso_now, format_duration
+# kirana: language=en
+from kirana.time import monotonic_ms, elapsed_ms, sleep_ms, iso_now, format_duration
+
+t0 = monotonic_ms()
+sleep_ms(25)
+dt = elapsed_ms(t0)
+
+print("UTC now:", iso_now())
+print("Elapsed:", format_duration(dt))
 ```
 
-## Constants
+## API Summary
 
-| Constant | Value | Meaning |
-| :--- | :---: | :--- |
-| `MS_PER_SECOND` | `1000` | Milliseconds in one second |
-| `MS_PER_MINUTE` | `60000` | Milliseconds in one minute |
-| `MS_PER_HOUR` | `3600000` | Milliseconds in one hour |
-| `MS_PER_DAY` | `86400000` | Milliseconds in one day |
+### Constants
+
+| Constant | Type | Value | Meaning |
+| :--- | :--- | :--- | :--- |
+| `MS_PER_SECOND` | `int` | `1000` | Milliseconds in one second |
+| `MS_PER_MINUTE` | `int` | `60000` | Milliseconds in one minute |
+| `MS_PER_HOUR` | `int` | `3600000` | Milliseconds in one hour |
+| `MS_PER_DAY` | `int` | `86400000` | Milliseconds in one 24-hour day |
+
+### Functions
+
+| Group | Function | Signature | Returns | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| Clocks | `monotonic_ms` | `monotonic_ms() -> int` | `int` | Monotonic timestamp in milliseconds |
+| Clocks | `monotonic_s` | `monotonic_s() -> float` | `float` | Monotonic timestamp in fractional seconds |
+| Clocks | `wall_ms` | `wall_ms() -> int` | `int` | UTC Unix epoch timestamp in milliseconds |
+| Clocks | `now_ms` | `now_ms() -> int` | `int` | Alias of `wall_ms()` |
+| Clocks | `now` | `now() -> float` | `float` | UTC Unix epoch timestamp in fractional seconds |
+| Clocks | `unix` | `unix() -> int` | `int` | Whole UTC Unix epoch seconds (floored) |
+| Delays | `sleep_ms` | `sleep_ms(ms: int)` | `none` | Sleeps `ms` milliseconds (`>= 0`) |
+| Delays | `sleep_s` | `sleep_s(seconds)` | `none` | Sleeps `seconds` (`int` or `float`, `>= 0`) |
+| Deadlines | `elapsed_ms` | `elapsed_ms(start_ms: int) -> int` | `int` | Milliseconds elapsed since `start_ms` |
+| Deadlines | `elapsed_s` | `elapsed_s(start_ms: int) -> float` | `float` | Fractional seconds elapsed since `start_ms` |
+| Deadlines | `deadline_ms` | `deadline_ms(timeout_ms: int) -> int` | `int` | Monotonic deadline `timeout_ms` from now |
+| Deadlines | `is_expired` | `is_expired(deadline: int) -> bool` | `bool` | `true` if `monotonic_ms() >= deadline` |
+| Deadlines | `remaining_ms` | `remaining_ms(deadline: int) -> int` | `int` | Remaining ms until `deadline`, clamped to `>= 0` |
+| Deadlines | `diff_ms` | `diff_ms(end_ms: int, start_ms: int) -> int` | `int` | Signed difference `end_ms - start_ms` |
+| Arithmetic | `add_seconds` | `add_seconds(epoch_ms: int, seconds: int) -> int` | `int` | Adds `seconds * 1000` to `epoch_ms` |
+| Arithmetic | `add_minutes` | `add_minutes(epoch_ms: int, minutes: int) -> int` | `int` | Adds `minutes * 60000` to `epoch_ms` |
+| Arithmetic | `add_hours` | `add_hours(epoch_ms: int, hours: int) -> int` | `int` | Adds `hours * 3600000` to `epoch_ms` |
+| Arithmetic | `add_days` | `add_days(epoch_ms: int, days: int) -> int` | `int` | Adds `days * 86400000` to `epoch_ms` |
+| Calendar | `is_leap_year` | `is_leap_year(year: int) -> bool` | `bool` | Proleptic Gregorian leap-year check |
+| Calendar | `days_in_month` | `days_in_month(year: int, month: int) -> int` | `int` | Number of days (`28..31`) in `month` of `year` |
+| Calendar | `utc_from_ms` | `utc_from_ms(epoch_ms: int) -> dict` | `dict` | Decomposes `epoch_ms` into 10 UTC calendar fields |
+| Calendar | `utc_now` | `utc_now() -> dict` | `dict` | Current UTC time decomposed via `utc_from_ms()` |
+| Calendar | `date_to_ms` | `date_to_ms(year: int, month: int, day: int) -> int` | `int` | UTC midnight `00:00:00.000Z` as epoch ms |
+| Calendar | `datetime_to_ms` | `datetime_to_ms(year, month, day, hour, minute, second) -> int` | `int` | UTC date + time as epoch ms |
+| ISO-8601 | `format_date` | `format_date(epoch_ms: int) -> str` | `str` | Formats as `YYYY-MM-DD` |
+| ISO-8601 | `format_time` | `format_time(epoch_ms: int) -> str` | `str` | Formats as `HH:MM:SS` |
+| ISO-8601 | `format_iso` | `format_iso(epoch_ms: int) -> str` | `str` | Formats as `YYYY-MM-DDTHH:MM:SS.mmmZ` |
+| ISO-8601 | `iso_now` | `iso_now() -> str` | `str` | Current UTC time as `YYYY-MM-DDTHH:MM:SS.mmmZ` |
+| ISO-8601 | `parse_iso` | `parse_iso(text: str) -> int` | `int` | Parses ISO-8601 UTC date or timestamp into epoch ms |
+| Formatting | `format_duration` | `format_duration(ms: int) -> str` | `str` | Concise duration string (`"250ms"`, `"1.50s"`, `"1h 2m 3s"`) |
 
 ---
 
-## Clocks & Timestamps
+## Constants
 
-| Function | Returns | Description |
-| :--- | :--- | :--- |
-| `monotonic_ms()` | `int` | Monotonic clock in milliseconds (never moves backward; ideal for elapsed timing) |
-| `monotonic_s()` | `float` | Monotonic clock in seconds |
-| `wall_ms()` / `now_ms()` | `int` | Current UTC Unix epoch timestamp in milliseconds |
-| `now()` | `float` | Current UTC Unix epoch timestamp in seconds |
-| `unix()` | `int` | Current UTC Unix epoch timestamp in whole seconds |
+- `MS_PER_SECOND = 1000`
+- `MS_PER_MINUTE = 60000`
+- `MS_PER_HOUR = 3600000`
+- `MS_PER_DAY = 86400000`
+
+```kirana
+from kirana.time import MS_PER_HOUR, MS_PER_DAY, format_duration
+
+print(format_duration(2 * MS_PER_HOUR))  # 2h
+print(MS_PER_DAY / MS_PER_HOUR)          # 24
+```
+
+---
+
+## Core Clocks & Timestamps
+
+### `monotonic_ms() -> int` / `monotonic_s() -> float`
+
+Reads the host monotonic clock in milliseconds (`int`) or fractional seconds (`float`). The epoch of the monotonic clock is arbitrary (typically boot or process start); only **differences** between two monotonic readings are meaningful.
+
+- **Platform / WASM**: Uses `std.Io.Clock.awake` natively and the host's monotonic hook (e.g., `performance.now()`) in WASM.
+
+### `wall_ms() -> int` / `now_ms() -> int` / `now() -> float` / `unix() -> int`
+
+Reads the current UTC Unix epoch time since `1970-01-01T00:00:00Z`:
+- `wall_ms()` and `now_ms()` are aliases returning whole milliseconds (`int`).
+- `now()` returns fractional seconds (`float`, equal to `wall_ms() / 1000.0`).
+- `unix()` returns floored whole seconds (`int`).
+
+```kirana
+from kirana.time import wall_ms, now_ms, now, unix
+
+print(wall_ms(), now_ms())  # e.g. 1767281929123
+print(now())                # e.g. 1767281929.123
+print(unix())               # e.g. 1767281929
+```
 
 ---
 
 ## Sleeping & Delays
 
-| Function | Parameters | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `sleep_ms(ms: int)` | `ms: int` | `none` | Suspends execution for `ms` milliseconds (`TypeError` if negative or non-int) |
-| `sleep_s(seconds)` | `int` or `float` | `none` | Suspends execution for `seconds` seconds (e.g. `sleep_s(0.5)` or `sleep_s(2)`) |
+### `sleep_ms(ms: int)`
+
+Suspends the current thread or cooperative `async` task for `ms` milliseconds. Inside a cooperative `async` task, `sleep_ms` yields to the scheduler rather than blocking an OS worker thread.
+
+- **Errors**: `TypeError` if `ms < 0` or not an `int`.
+
+### `sleep_s(seconds)`
+
+Converts `seconds` (`int` or `float`) to `int(seconds * 1000.0)` and sleeps that many milliseconds.
+
+- **Errors**: Raises `"sleep duration must be non-negative"` if `seconds < 0`.
+- **Edge cases**: Sub-millisecond values like `0.0004` truncate to `0` ms.
+
+```kirana
+from kirana.time import sleep_ms, sleep_s
+
+sleep_ms(10)
+sleep_s(0.05)
+
+try:
+    sleep_s(-1.0)
+except err:
+    print("caught:", err)
+```
 
 ---
 
 ## Elapsed Measurement & Deadlines
 
-| Function | Returns | Description |
-| :--- | :--- | :--- |
-| `elapsed_ms(start_ms: int)` | `int` | Milliseconds elapsed since `start_ms` (`monotonic_ms() - start_ms`) |
-| `elapsed_s(start_ms: int)` | `float` | Seconds elapsed since `start_ms` |
-| `deadline_ms(timeout_ms: int)` | `int` | Monotonic deadline `timeout_ms` in the future |
-| `is_expired(deadline: int)` | `bool` | Returns `true` when `monotonic_ms() >= deadline` |
-| `remaining_ms(deadline: int)` | `int` | Milliseconds remaining until `deadline` (clamped at `0`) |
-| `diff_ms(end_ms: int, start_ms: int)` | `int` | Difference `end_ms - start_ms` in milliseconds |
+### `elapsed_ms(start_ms: int) -> int` / `elapsed_s(start_ms: int) -> float`
 
----
+Returns `monotonic_ms() - start_ms` in milliseconds (`int`) or fractional seconds (`float`). Always pass a timestamp obtained from `monotonic_ms()`, never `wall_ms()`.
 
-## UTC Calendar, ISO-8601 & Arithmetic
+### `deadline_ms(timeout_ms: int) -> int`
 
-| Function | Returns | Description |
-| :--- | :--- | :--- |
-| `is_leap_year(year: int)` | `bool` | Returns `true` if `year` is a Gregorian leap year |
-| `days_in_month(year: int, month: int)` | `int` | Number of days in `month` (`1..12`) for `year` |
-| `utc_from_ms(epoch_ms: int)` | `dict` | Decomposes UTC epoch ms into `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`, `weekday` (`0`=Mon..`6`=Sun), `weekday_name`, `yearday` |
-| `utc_now()` | `dict` | Current UTC date/time dictionary (`utc_from_ms(wall_ms())`) |
-| `date_to_ms(year, month, day)` | `int` | UTC epoch milliseconds at `00:00:00.000Z` for the given date |
-| `datetime_to_ms(y, mo, d, h, mi, s)` | `int` | UTC epoch milliseconds for the given date and time |
-| `format_date(epoch_ms: int)` | `str` | Formats UTC date as `"YYYY-MM-DD"` |
-| `format_time(epoch_ms: int)` | `str` | Formats UTC time as `"HH:MM:SS"` |
-| `format_iso(epoch_ms: int)` | `str` | Formats UTC timestamp as `"YYYY-MM-DDTHH:MM:SS.sssZ"` |
-| `iso_now()` | `str` | Current UTC timestamp in ISO-8601 format |
-| `parse_iso(text: str)` | `int` | Parses `"YYYY-MM-DD"`, `"YYYY-MM-DDTHH:MM:SSZ"`, or `"YYYY-MM-DDTHH:MM:SS.sssZ"` to UTC epoch ms |
-| `format_duration(ms: int)` | `str` | Human-readable duration (e.g. `"450ms"`, `"1.25s"`, `"2m 15s"`, `"1h 5m 30s"`) |
-| `add_seconds(ms, s)` / `add_minutes(ms, m)` / `add_hours(ms, h)` / `add_days(ms, d)` | `int` | Adds seconds, minutes, hours, or days to an epoch millisecond timestamp |
+Computes `monotonic_ms() + timeout_ms` for use with `is_expired` and `remaining_ms`.
 
----
+### `is_expired(deadline: int) -> bool`
 
-## Runnable Examples
+Returns `true` once `monotonic_ms() >= deadline`.
 
-### Measuring Elapsed Time & Deadlines
+### `remaining_ms(deadline: int) -> int`
+
+Returns `deadline - monotonic_ms()`, clamped to `0` once expired.
+
+### `diff_ms(end_ms: int, start_ms: int) -> int`
+
+Computes the signed difference `end_ms - start_ms`. Negative when `end_ms < start_ms`.
 
 ```kirana
-from kirana.time import monotonic_ms, elapsed_ms, deadline_ms, is_expired, sleep_s, format_duration
+from kirana.time import deadline_ms, is_expired, remaining_ms, sleep_ms, diff_ms
 
-start = monotonic_ms()
-dl = deadline_ms(250)
-sleep_s(0.1)
-print(f"expired={is_expired(dl)}, elapsed={format_duration(elapsed_ms(start))}")
+dl = deadline_ms(50)
+while not is_expired(dl):
+    rem = remaining_ms(dl)
+    sleep_ms(10 if rem > 10 else rem)
+
+print("expired:", is_expired(dl), "remaining:", remaining_ms(dl))  # true 0
+print("signed diff:", diff_ms(1000, 1500))                         # -500
 ```
 
-### UTC Dates, ISO-8601 & Arithmetic
+---
+
+## Timestamp Arithmetic
+
+### `add_seconds(epoch_ms: int, seconds: int) -> int`
+### `add_minutes(epoch_ms: int, minutes: int) -> int`
+### `add_hours(epoch_ms: int, hours: int) -> int`
+### `add_days(epoch_ms: int, days: int) -> int`
+
+Add (or subtract, with negative offsets) fixed-length UTC durations to any millisecond timestamp.
+
+- **Edge cases**: `add_days` always adds exact 24-hour intervals (`86,400,000` ms) in UTC without daylight-saving shifts.
 
 ```kirana
-from kirana.time import iso_now, utc_now, parse_iso, add_days, format_iso
+from kirana.time import date_to_ms, add_days, add_hours, add_minutes, add_seconds, format_iso
 
-print(f"UTC now: {iso_now()}")
+t = date_to_ms(2026, 1, 1)
+t = add_days(t, 10)
+t = add_hours(t, -2)
+t = add_minutes(t, 30)
+t = add_seconds(t, 15)
+print(format_iso(t))  # 2026-01-10T22:30:15.000Z
+```
+
+---
+
+## Calendar Utilities (Proleptic Gregorian UTC)
+
+### `is_leap_year(year: int) -> bool`
+
+Returns `true` if `year` is divisible by 400, or divisible by 4 and not by 100.
+
+```kirana
+from kirana.time import is_leap_year
+
+print(is_leap_year(2000))  # true
+print(is_leap_year(1900))  # false
+print(is_leap_year(2024))  # true
+print(is_leap_year(2025))  # false
+```
+
+### `days_in_month(year: int, month: int) -> int`
+
+Returns `28`, `29`, `30`, or `31` for `month` in `1..12`.
+
+- **Errors**: Raises `"month must be between 1 and 12"` if `month < 1` or `month > 12`.
+
+### `utc_from_ms(epoch_ms: int) -> dict` / `utc_now() -> dict`
+
+Decomposes a signed Unix epoch millisecond timestamp (supporting negative timestamps before `1970-01-01`) into a dictionary with 10 keys:
+
+| Key | Type | Range / Values |
+| :--- | :--- | :--- |
+| `"year"` | `int` | Proleptic Gregorian year (e.g., `2026`, `1969`) |
+| `"month"` | `int` | `1..12` |
+| `"day"` | `int` | `1..31` |
+| `"hour"` | `int` | `0..23` |
+| `"minute"` | `int` | `0..59` |
+| `"second"` | `int` | `0..59` |
+| `"ms"` | `int` | `0..999` |
+| `"weekday"` | `int` | `0` = Monday .. `6` = Sunday |
+| `"weekday_name"` | `str` | `"Monday"` .. `"Sunday"` |
+| `"yearday"` | `int` | Day of year (`1..366`) |
+
+```kirana
+from kirana.time import utc_from_ms, utc_now
+
+epoch = utc_from_ms(0)
+print(epoch["year"], epoch["weekday_name"], epoch["yearday"])  # 1970 Thursday 1
+
+pre = utc_from_ms(-86400000)
+print(pre["year"], pre["month"], pre["day"])  # 1969 12 31
+
 today = utc_now()
-print(f"Year: {today['year']}, Weekday: {today['weekday_name']}")
-
-leap = parse_iso("2024-02-29T12:00:00.000Z")
-next_day = add_days(leap, 1)
-print(format_iso(next_day))  # 2024-03-01T12:00:00.000Z
+print(today["year"], today["month"], today["day"])
 ```
+
+### `date_to_ms(year: int, month: int, day: int) -> int`
+
+Returns the UTC epoch millisecond timestamp for `year-month-day 00:00:00.000Z`.
+
+- **Errors**: Raises `"month must be between 1 and 12"` or `"day out of range for month"` (validates leap years, so `date_to_ms(2025, 2, 29)` raises).
+
+### `datetime_to_ms(year: int, month: int, day: int, hour: int, minute: int, second: int) -> int`
+
+Returns the UTC epoch millisecond timestamp for the specified date and time (`00..23`, `00..59`, `00..59`).
+
+- **Errors**: Raises `"time component out of range"` if `hour`, `minute`, or `second` is out of bounds, plus `date_to_ms` validations.
+
+---
+
+## ISO-8601 Formatting & Parsing
+
+### `format_date(epoch_ms: int) -> str`
+
+Formats `epoch_ms` as UTC `YYYY-MM-DD`.
+
+### `format_time(epoch_ms: int) -> str`
+
+Formats `epoch_ms` as UTC `HH:MM:SS`.
+
+### `format_iso(epoch_ms: int) -> str` / `iso_now() -> str`
+
+Formats `epoch_ms` (or current wall time for `iso_now()`) as UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+
+### `parse_iso(text: str) -> int`
+
+Parses a UTC ISO-8601 date (`YYYY-MM-DD`) or timestamp (`YYYY-MM-DDTHH:MM:SS`, `YYYY-MM-DDTHH:MM:SSZ`, `YYYY-MM-DDTHH:MM:SS.fZ` / `.ffZ` / `.fffZ` / `.ffffffZ`) into epoch milliseconds. Leading/trailing whitespace is trimmed.
+
+- **Errors**:
+  - Raises `"invalid ISO-8601 date string"` if trimmed length is less than `10`.
+  - Raises `"invalid ISO-8601 datetime string"` if trimmed length is between `11` and `18`.
+  - Raises calendar validation errors from `date_to_ms` / `datetime_to_ms` or `TypeError` on non-digit fields.
+- **Edge cases**:
+  - Fractional seconds of 1 digit (`.5` = `500` ms), 2 digits (`.25` = `250` ms), and 3+ digits (first 3 digits truncated to milliseconds) are supported.
+  - Non-UTC numeric timezone offsets (such as `+05:30`) are not converted—`parse_iso` treats inputs as UTC.
+
+```kirana
+from kirana.time import parse_iso, format_iso, format_date, format_time
+
+ms = parse_iso("2026-07-04T14:30:05.25Z")
+print(format_date(ms))  # 2026-07-04
+print(format_time(ms))  # 14:30:05
+print(format_iso(ms))   # 2026-07-04T14:30:05.250Z
+
+date_only = parse_iso("2026-07-04")
+print(format_iso(date_only))  # 2026-07-04T00:00:00.000Z
+```
+
+---
+
+## Human-Readable Duration Formatting
+
+### `format_duration(ms: int) -> str`
+
+Formats a signed millisecond duration concisely:
+- Negative values are prefixed with `"-"`.
+- Under 1 second (`< 1000`): `"{ms}ms"` (e.g., `"250ms"`, `"0ms"`).
+- Under 60 seconds: `"{s}s"` when exact, or `"{s}.{cc}s"` with two decimal places (centiseconds, e.g., `"1.05s"`, `"12.50s"`).
+- 60 seconds and above: space-separated non-zero `d`, `h`, `m`, `s` parts (e.g., `"1m"`, `"1h 2m 3s"`, `"2d 4h"`).
+
+```kirana
+from kirana.time import format_duration, MS_PER_HOUR, MS_PER_MINUTE
+
+print(format_duration(0))                                    # 0ms
+print(format_duration(450))                                  # 450ms
+print(format_duration(1500))                                 # 1.50s
+print(format_duration(1050))                                 # 1.05s
+print(format_duration(MS_PER_HOUR + 2 * MS_PER_MINUTE + 3000)) # 1h 2m 3s
+print(format_duration(-750))                                 # -750ms
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Polling Loop with Total Timeout Budget
+
+```kirana
+# kirana: language=en
+from kirana.time import deadline_ms, is_expired, remaining_ms, sleep_ms
+
+def wait_until(predicate, timeout_ms: int, interval_ms: int = 25) -> bool:
+    dl = deadline_ms(timeout_ms)
+    while true:
+        if predicate():
+            return true
+        if is_expired(dl):
+            return false
+        rem = remaining_ms(dl)
+        sleep_ms(interval_ms if rem > interval_ms else rem)
+```
+
+### 2. Computing Subscription Expiration in UTC
+
+```kirana
+# kirana: language=en
+from kirana.time import wall_ms, add_days, format_iso, parse_iso
+
+def grant_trial(days: int) -> dict:
+    start = wall_ms()
+    expires = add_days(start, days)
+    return {
+        "started_at": format_iso(start),
+        "expires_at": format_iso(expires)
+    }
+
+def is_trial_active(expires_iso: str) -> bool:
+    return wall_ms() < parse_iso(expires_iso)
+
+trial = grant_trial(14)
+print(trial)
+print("active:", is_trial_active(trial["expires_at"]))
+```
+
+### 3. Simple Benchmark Timer
+
+```kirana
+# kirana: language=en
+from kirana.time import monotonic_ms, elapsed_ms, format_duration
+
+def benchmark(label: str, fn):
+    t0 = monotonic_ms()
+    res = fn()
+    print(label + " took " + format_duration(elapsed_ms(t0)))
+    return res
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Mixing `wall_ms()` with `elapsed_ms()`**: `elapsed_ms(start_ms)` subtracts from `monotonic_ms()`, not `wall_ms()`. Passing a `wall_ms()` value produces nonsensical negative numbers.
+- **Timezone offsets in `parse_iso`**: `parse_iso` expects UTC inputs (`Z` or bare UTC). If an upstream API sends `2026-07-04T18:00:00+05:30`, parse and apply the offset before comparing against `wall_ms()`.
+- **48-bit integer range for distant dates**: KiranaLang `int` holds signed milliseconds up to `+/- 140,737,488,355,327` ms (roughly `+/- 4,462` years around 1970, covering years `-2490` to `+6430`), which covers all practical calendar dates without overflow.
 
 ## Platform Support
 
-- Full `kirana.time` support works identically on native CLI (`kirana run`, `kirana test`, `kirana serve`) and the browser WASM playground (including real `sleep` / `sleep_ms` / `sleep_s`, `monotonic_ms`, and `wall_ms`).
+| Target | Status | Notes |
+| :--- | :---: | :--- |
+| Kirana VM | Full | Native monotonic & real-time clocks; cooperative `sleep` inside `async` tasks |
+| Native AOT | Full | Full parity with VM |
+| WebAssembly | Full | Clocks read host JS hooks; calendar, ISO-8601, and duration helpers are pure Kirana |
+
+## Related Modules
+
+- [`kirana.tasks`](../tasks/) — Task and channel timeouts (`wait_for`, `send_for`, `receive_for`)
+- [`kirana.testing`](../testing/) — Automatic millisecond timing per test case
+- [`kirana.process`](../process/) — Millisecond timeouts on subprocess I/O
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

@@ -1,111 +1,526 @@
 # kirana: language=en
-## kirana.buffers — Contiguous Unboxed Raw Bytes & Typed Numeric Buffers (`u8`, `i32`, `i64`, `f32`, `f64`).
+## kirana.buffers — Contiguous Unboxed Raw Bytes & Typed Numeric Buffers.
 ##
-## Zero-boxing memory primitives powering high-throughput SIMD dot products, image RGBA frames,
-## ONNX tensors, database wire protocols, and zero-copy C-ABI FFI.
+## Provides GC-managed, contiguous little-endian buffers for five element types:
+## - `"u8"` (alias `"bytes"`): 1-byte unsigned integer (`0..255`)
+## - `"i32"`: 4-byte signed integer (`-2147483648..2147483647`)
+## - `"i64"`: 8-byte signed integer (full 64-bit storage; use `get_i64_str`/`set_i64_str` beyond 48-bit inline ints)
+## - `"f32"`: 4-byte IEEE-754 single-precision float
+## - `"f64"`: 8-byte IEEE-754 double-precision float
+##
+## Buffers store raw unboxed bytes directly in memory, making them suitable for numeric dot
+## products, binary file I/O (`kirana.files.read_bytes`/`write_bytes`), image frames, wire
+## protocols, and zero-copy C-ABI FFI (`kirana.ffi`).
 
 ## Allocates a zero-initialized contiguous typed buffer of `count` elements.
-## @param dtype: Element type string (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
-## @param count: Number of elements to allocate.
-## @returns Newly allocated `TypedBuffer`.
-## @example
+##
+## Accepts `"u8"` (or alias `"bytes"`), `"i32"`, `"i64"`, `"f32"`, and `"f64"`. Every byte in
+## the backing allocation is initialized to zero. Passing `count == 0` allocates a valid empty
+## buffer with no backing heap bytes.
+##
+## @param dtype: Element type string (`"u8"`, `"bytes"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
+## @param count: Non-negative number of elements to allocate.
+## @returns Newly allocated zero-initialized `TypedBuffer`.
+## @raises TypeError: If `dtype` is not a recognized element type string.
+## @raises IndexError: If `count` is negative.
+## @raises OutOfMemoryError: If the requested allocation cannot be satisfied.
+## @see buffers.bytes_alloc, buffers.dtype, buffers.length
+## @example Allocating and summing a double-precision float buffer
 ## ```kirana
 ## from kirana.buffers import alloc, fill, sum
+##
 ## b = alloc("f64", 1000)
 ## fill(b, 2.5)
 ## print(sum(b))  # 2500.0
+## ```
+## @example Boundary cases with zero-length buffers and `"bytes"` alias
+## ```kirana
+## from kirana.buffers import alloc, dtype, length
+##
+## empty = alloc("i32", 0)
+## raw = alloc("bytes", 4)
+## print(length(empty))  # 0
+## print(dtype(raw))     # u8
+## ```
+## @example Handling invalid dtype or negative element counts
+## ```kirana
+## from kirana.buffers import alloc
+##
+## try:
+##     alloc("f16", 8)
+## except err:
+##     print("Allocation failed: " + str(err))
 ## ```
 def alloc(dtype: string, count: int):
     return __kirana_buf_alloc(dtype, count)
 
 ## Allocates a zero-initialized `u8` byte buffer of `count` bytes.
-## @param count: Buffer length in bytes.
-## @returns Newly allocated `u8` buffer.
+##
+## Equivalent to `alloc("u8", count)`. Useful for staging binary I/O payloads, network packets,
+## and FFI output buffers where each element is an unsigned byte in `0..255`.
+##
+## @param count: Non-negative buffer length in bytes.
+## @returns Newly allocated `u8` `TypedBuffer` initialized to all `0` bytes.
+## @raises IndexError: If `count` is negative.
+## @raises OutOfMemoryError: If memory allocation fails.
+## @see buffers.alloc, buffers.from_string, buffers.to_string
+## @example Building a 4-byte binary header
+## ```kirana
+## from kirana.buffers import bytes_alloc, get, set
+##
+## hdr = bytes_alloc(4)
+## set(hdr, 0, 0x4B)
+## set(hdr, 1, 0x52)
+## print(get(hdr, 0))  # 75
+## ```
+## @example Allocating an empty byte buffer as an accumulator seed
+## ```kirana
+## from kirana.buffers import bytes_alloc, concat, from_string, to_string
+##
+## acc = bytes_alloc(0)
+## acc = concat(acc, from_string("ok"))
+## print(to_string(acc))  # ok
+## ```
 def bytes_alloc(count: int):
     return __kirana_buf_alloc("u8", count)
 
-## Encodes a UTF-8 string into a contiguous `u8` byte buffer.
-## @param text: Input string.
-## @returns `u8` buffer containing raw UTF-8 bytes.
+## Encodes a UTF-8 string into a newly allocated contiguous `u8` byte buffer.
+##
+## Copies the raw UTF-8 bytes of `text` into a fresh `u8` buffer. Modifying the returned
+## buffer never mutates the original string. For multi-byte UTF-8 text, `length(buf)` returns
+## the byte count rather than the Unicode code point count.
+##
+## @param text: Input UTF-8 string to copy into bytes.
+## @returns Contiguous `u8` `TypedBuffer` containing the UTF-8 bytes of `text`.
+## @raises TypeError: If `text` is not a string.
+## @see buffers.to_string, buffers.bytes_alloc
+## @example Converting an ASCII string into raw bytes
+## ```kirana
+## from kirana.buffers import from_string, get, length
+##
+## buf = from_string("ABC")
+## print(length(buf))  # 3
+## print(get(buf, 0))  # 65
+## ```
+## @example Encoding an empty string and multi-byte UTF-8 text
+## ```kirana
+## from kirana.buffers import from_string, length, to_string
+##
+## empty = from_string("")
+## kn = from_string("ಕನ್ನಡ")
+## print(length(empty))  # 0
+## print(length(kn) > 5) # true (UTF-8 byte length)
+## print(to_string(kn))
+## ```
 def from_string(text: string):
     return __kirana_buf_from_str(text)
 
-## Decodes a `u8` byte buffer back into a KiranaLang `str`.
-## @param buf: Source `u8` buffer.
-## @returns Decoded string.
+## Decodes a `u8` byte buffer into a KiranaLang `str` after strict UTF-8 validation.
+##
+## Copies and interns the buffer's bytes as a string. The buffer must have dtype `"u8"` and
+## contain valid UTF-8 byte sequences; arbitrary binary bytes or non-`u8` numeric buffers are
+## rejected.
+##
+## @param buf: Source `u8` `TypedBuffer`.
+## @returns Decoded UTF-8 string (`str`).
+## @raises TypeError: If `buf` is not a `TypedBuffer` or its dtype is not `"u8"`.
+## @raises UnicodeError: If the bytes in `buf` are not valid UTF-8.
+## @see buffers.from_string, buffers.slice
+## @example Decoding a modified byte buffer back to text
+## ```kirana
+## from kirana.buffers import from_string, set, to_string
+##
+## buf = from_string("hello")
+## set(buf, 0, 72)
+## print(to_string(buf))  # Hello
+## ```
+## @example Handling invalid UTF-8 byte sequences safely
+## ```kirana
+## from kirana.buffers import bytes_alloc, set, to_string
+##
+## bad = bytes_alloc(2)
+## set(bad, 0, 255)
+## set(bad, 1, 254)
+## try:
+##     to_string(bad)
+## except err:
+##     print("Invalid UTF-8: " + str(err))
+## ```
 def to_string(buf):
     return __kirana_buf_to_str(buf)
 
-## Returns the number of elements in `buf`.
-## @param buf: Typed buffer.
-## @returns Element count as `int`.
+## Returns the number of elements stored in `buf`.
+##
+## Always returns the element count, not the raw byte size. For example, `alloc("f64", 10)`
+## has `length(buf) == 10` even though it occupies 80 bytes in memory.
+##
+## @param buf: Target `TypedBuffer`.
+## @returns Element count as a non-negative `int`.
+## @raises TypeError: If `buf` is not a `TypedBuffer`.
+## @see buffers.dtype, buffers.alloc
+## @example Querying element counts across different dtypes
+## ```kirana
+## from kirana.buffers import alloc, length
+##
+## b_u8 = alloc("u8", 16)
+## b_f64 = alloc("f64", 16)
+## print(length(b_u8))   # 16
+## print(length(b_f64))  # 16
+## ```
+## @example Iterating over buffer indices using `length`
+## ```kirana
+## from kirana.buffers import alloc, length, set
+##
+## b = alloc("i32", 4)
+## i = 0
+## while i < length(b):
+##     set(b, i, i * 10)
+##     i = i + 1
+## ```
 def length(buf):
     return __kirana_buf_len(buf)
 
-## Returns the element type name of `buf` (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
-## @param buf: Typed buffer.
-## @returns Dtype identifier string.
+## Returns the canonical element type identifier of `buf`.
+##
+## Always returns one of `"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`. Buffers created with
+## the `"bytes"` alias report `"u8"`.
+##
+## @param buf: Target `TypedBuffer`.
+## @returns Canonical dtype string (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
+## @raises TypeError: If `buf` is not a `TypedBuffer`.
+## @see buffers.alloc, buffers.length
+## @example Checking buffer element types at runtime
+## ```kirana
+## from kirana.buffers import alloc, bytes_alloc, dtype
+##
+## print(dtype(bytes_alloc(8)))     # u8
+## print(dtype(alloc("f32", 4)))    # f32
+## print(dtype(alloc("bytes", 4)))  # u8
+## ```
+## @example Guarding a numeric helper by dtype before calling `dot`
+## ```kirana
+## from kirana.buffers import alloc, dot, dtype
+##
+## a = alloc("f64", 3)
+## b = alloc("f64", 3)
+## if dtype(a) == dtype(b):
+##     print(dot(a, b))  # 0.0
+## ```
 def dtype(buf):
     return __kirana_buf_dtype(buf)
 
-## Reads the element at zero-based `index`.
-## @param buf: Typed buffer.
-## @param index: Element index.
-## @returns Element value.
+## Reads the element at zero-based `index` from `buf`.
+##
+## Decodes little-endian element bytes according to the buffer's dtype:
+## - `"u8"`, `"i32"`, `"i64"` -> `int`
+## - `"f32"`, `"f64"` -> `float` (`f32` values are widened to IEEE-754 `f64`)
+##
+## Negative indices do not wrap around; valid indices satisfy `0 <= index < length(buf)`.
+##
+## @param buf: Source `TypedBuffer`.
+## @param index: Zero-based element index in `[0, length(buf))`.
+## @returns Element value as `int` (integer dtypes) or `float` (floating-point dtypes).
+## @raises TypeError: If `buf` is not a `TypedBuffer` or `index` is not an `int`.
+## @raises IndexError: If `index < 0` or `index >= length(buf)`.
+## @raises OverflowError: If an `i64` element lies outside KiranaLang's 48-bit inline integer range.
+## @note For full 64-bit signed values in an `i64` buffer, read them losslessly with `get_i64_str()`.
+## @see buffers.set, buffers.get_i64_str
+## @example Reading typed values from a float buffer
+## ```kirana
+## from kirana.buffers import alloc, get, set
+##
+## vec = alloc("f32", 2)
+## set(vec, 0, 1.5)
+## set(vec, 1, -2.0)
+## print(get(vec, 0))  # 1.5
+## print(get(vec, 1))  # -2.0
+## ```
+## @example Handling out-of-bounds index access
+## ```kirana
+## from kirana.buffers import alloc, get
+##
+## b = alloc("i32", 3)
+## try:
+##     get(b, 3)
+## except err:
+##     print("Index error: " + str(err))
+## ```
 def get(buf, index: int):
     return __kirana_buf_get(buf, index)
 
-## Writes `value` into `buf` at zero-based `index`.
-## @param buf: Typed buffer.
-## @param index: Element index.
-## @param value: Numeric value to store.
+## Writes `value` into `buf` at zero-based `index` in little-endian byte order.
+##
+## Enforces dtype-specific type and range checks:
+## - `"u8"`: requires `int` in `[0, 255]`
+## - `"i32"`: requires `int` in `[-2147483648, 2147483647]`
+## - `"i64"`: requires `int` (for values outside 48-bit inline int range, use `set_i64_str()`)
+## - `"f32"`, `"f64"`: accepts `float` or `int` (`f32` narrows to 32-bit IEEE-754 precision)
+##
+## @param buf: Target `TypedBuffer`.
+## @param index: Zero-based element index in `[0, length(buf))`.
+## @param value: Numeric value compatible with `buf`'s dtype.
+## @raises TypeError: If `buf` is not a `TypedBuffer`, `index` is not `int`, or `value` has an incompatible type.
+## @raises IndexError: If `index < 0` or `index >= length(buf)`.
+## @raises OverflowError: If an integer `value` is outside the target dtype's numeric range.
+## @see buffers.get, buffers.fill, buffers.set_i64_str
+## @example Writing values into an `i32` buffer
+## ```kirana
+## from kirana.buffers import alloc, get, set
+##
+## nums = alloc("i32", 3)
+## set(nums, 0, -42)
+## set(nums, 1, 0)
+## set(nums, 2, 1024)
+## print(get(nums, 0))  # -42
+## ```
+## @example Writing integers into an `f64` buffer and catching `u8` overflow
+## ```kirana
+## from kirana.buffers import alloc, bytes_alloc, get, set
+##
+## f = alloc("f64", 1)
+## set(f, 0, 7)
+## print(get(f, 0))  # 7.0
+##
+## b = bytes_alloc(1)
+## try:
+##     set(b, 0, 256)
+## except err:
+##     print("Byte out of range: " + str(err))
+## ```
 def set(buf, index: int, value):
     return __kirana_buf_set(buf, index, value)
 
 ## Fills every element in `buf` with scalar `value`.
-## @param buf: Target typed buffer.
-## @param value: Fill scalar value.
+##
+## Applies the same dtype conversion and range checks as `set()` to every element in
+## `[0, length(buf))`. Calling `fill()` on a zero-length buffer succeeds as a no-op.
+##
+## @param buf: Target `TypedBuffer` mutated in place.
+## @param value: Scalar numeric fill value matching `buf`'s dtype.
+## @raises TypeError: If `buf` is not a `TypedBuffer` or `value` has an incompatible type.
+## @raises OverflowError: If `value` is outside the numeric range of `"u8"` or `"i32"`.
+## @see buffers.set, buffers.alloc
+## @example Initializing weights in an `f32` tensor buffer
+## ```kirana
+## from kirana.buffers import alloc, fill, get, sum
+##
+## w = alloc("f32", 4)
+## fill(w, 0.25)
+## print(get(w, 3))  # 0.25
+## print(sum(w))     # 1.0
+## ```
+## @example Filling a byte buffer with ASCII spaces and an empty buffer no-op
+## ```kirana
+## from kirana.buffers import bytes_alloc, fill, to_string
+##
+## pad = bytes_alloc(3)
+## fill(pad, 32)
+## print(to_string(pad).length())  # 3
+## fill(bytes_alloc(0), 255)
+## ```
 def fill(buf, value):
     return __kirana_buf_fill(buf, value)
 
-## Returns a new buffer copying elements in the half-open slice `[start, end)`.
-## @param buf: Source buffer.
-## @param start: Inclusive start index.
-## @param end: Exclusive end index.
-## @returns Sliced buffer copy.
+## Returns a new buffer containing a copy of the half-open element range `[start, end)`.
+##
+## Unlike `get()`, bounds are clamped rather than raising `IndexError`: `start` is clamped to
+## `[0, length(buf)]` and `end` is clamped to `[start, length(buf)]`. Negative values clamp to
+## `0` (no reverse wraparound). When `start >= end`, returns an empty buffer of the same dtype.
+## The returned buffer owns an independent copy of the sliced bytes.
+##
+## @param buf: Source `TypedBuffer`.
+## @param start: Inclusive start element index (clamped to `[0, length(buf)]`).
+## @param end: Exclusive end element index (clamped to `[start, length(buf)]`).
+## @returns Newly allocated `TypedBuffer` of the same dtype containing the copied slice.
+## @raises TypeError: If `buf` is not a `TypedBuffer`, or `start`/`end` is not an `int`.
+## @see buffers.concat, buffers.length
+## @example Extracting a sub-range from a byte buffer
+## ```kirana
+## from kirana.buffers import from_string, slice, to_string
+##
+## msg = from_string("HTTP/1.1 200 OK")
+## code = slice(msg, 9, 12)
+## print(to_string(code))  # 200
+## ```
+## @example Clamped boundary indices and independent copy semantics
+## ```kirana
+## from kirana.buffers import alloc, fill, get, length, set, slice
+##
+## src = alloc("i32", 4)
+## fill(src, 5)
+## sub = slice(src, -10, 99)
+## set(sub, 0, 99)
+## print(get(src, 0))          # 5 (source unchanged)
+## print(length(slice(src, 3, 1)))  # 0 (empty when start >= end)
+## ```
 def slice(buf, start: int, end: int):
     return __kirana_buf_slice(buf, start, end)
 
 ## Concatenates two same-dtype buffers into a new contiguous buffer.
-## @param left: First buffer.
-## @param right: Second buffer.
-## @returns Combined buffer.
+##
+## Allocates a fresh buffer of length `length(left) + length(right)` and copies the raw bytes
+## of `left` followed by `right`. Neither input buffer is modified.
+##
+## @param left: Leading `TypedBuffer`.
+## @param right: Trailing `TypedBuffer` with the same dtype as `left`.
+## @returns Newly allocated combined `TypedBuffer`.
+## @raises TypeError: If either argument is not a `TypedBuffer` or their dtypes differ.
+## @raises OutOfMemoryError: If the combined length overflows or cannot be allocated.
+## @see buffers.slice, buffers.dtype
+## @example Joining a binary prefix and payload
+## ```kirana
+## from kirana.buffers import concat, from_string, to_string
+##
+## full = concat(from_string("kirana:"), from_string("v1"))
+## print(to_string(full))  # kirana:v1
+## ```
+## @example Catching mismatched dtype concatenation
+## ```kirana
+## from kirana.buffers import alloc, concat
+##
+## try:
+##     concat(alloc("i32", 2), alloc("f32", 2))
+## except err:
+##     print("DType mismatch: " + str(err))
+## ```
 def concat(left, right):
     return __kirana_buf_concat(left, right)
 
 ## Computes the fast native sum of all elements in `buf`.
-## @param buf: Numeric typed buffer.
-## @returns Numeric sum.
+##
+## Uses an unboxed native loop over the backing byte array:
+## - `"f32"` and `"f64"`: accumulates in IEEE-754 `f64` and returns `float` (`0.0` if empty).
+## - `"u8"`, `"i32"`, `"i64"`: accumulates in checked signed 64-bit integer arithmetic and
+##   returns `int` (`0` if empty).
+##
+## @param buf: Numeric `TypedBuffer` of any supported dtype.
+## @returns Sum as `float` for `"f32"`/`"f64"` buffers, or `int` for integer buffers.
+## @raises TypeError: If `buf` is not a `TypedBuffer`.
+## @raises OverflowError: If an integer sum overflows 64-bit arithmetic or KiranaLang's inline integer range.
+## @see buffers.dot, collections.sum
+## @example Summing integer and floating-point buffers
+## ```kirana
+## from kirana.buffers import alloc, fill, sum
+##
+## ints = alloc("i32", 5)
+## fill(ints, 10)
+## floats = alloc("f64", 4)
+## fill(floats, 1.25)
+## print(sum(ints))    # 50
+## print(sum(floats))  # 5.0
+## ```
+## @example Empty buffer neutral elements by dtype
+## ```kirana
+## from kirana.buffers import alloc, sum
+##
+## print(sum(alloc("u8", 0)))   # 0
+## print(sum(alloc("f64", 0)))  # 0.0
+## ```
 def sum(buf):
     return __kirana_buf_sum(buf)
 
-## Computes the native SIMD dot product `sum(a[i] * b[i])` of two equal-length buffers.
-## @param a: First numeric buffer.
-## @param b: Second numeric buffer.
-## @returns Scalar dot product.
+## Computes the native dot product `sum(a[i] * b[i])` of two matching buffers.
+##
+## Requires `a` and `b` to have both the exact same `dtype` and equal `length`. Regardless of
+## input dtype (`u8`, `i32`, `i64`, `f32`, or `f64`), products are accumulated in IEEE-754
+## `f64` precision and returned as `float`. Returns `0.0` when both buffers are empty.
+##
+## @param a: First numeric `TypedBuffer`.
+## @param b: Second numeric `TypedBuffer` matching `a`'s dtype and element length.
+## @returns Scalar dot product as `float`.
+## @raises TypeError: If either argument is not a `TypedBuffer`, or if their dtypes or lengths differ.
+## @see buffers.sum, buffers.dtype, buffers.length
+## @example Computing the dot product of two `f64` vectors
+## ```kirana
+## from kirana.buffers import alloc, dot, set
+##
+## a = alloc("f64", 3)
+## b = alloc("f64", 3)
+## set(a, 0, 1.0)
+## set(a, 1, 2.0)
+## set(a, 2, 3.0)
+## set(b, 0, 4.0)
+## set(b, 1, 5.0)
+## set(b, 2, 6.0)
+## print(dot(a, b))  # 32.0
+## ```
+## @example Handling mismatched vector lengths or dtypes
+## ```kirana
+## from kirana.buffers import alloc, dot
+##
+## try:
+##     dot(alloc("f32", 3), alloc("f32", 4))
+## except err:
+##     print("Dot product rejected: " + str(err))
+## ```
 def dot(a, b):
     return __kirana_buf_dot(a, b)
 
-## Writes a full-precision 64-bit signed integer parsed from decimal string `decimal` into an `i64` buffer.
-## @param buf: Target `i64` buffer.
-## @param index: Element index.
-## @param decimal: Decimal string (e.g., `"9223372036854775807"`).
+## Writes a full-precision signed 64-bit integer parsed from base-10 string `decimal` into an `i64` buffer.
+##
+## Enables lossless storage of full `[-9223372036854775808, 9223372036854775807]` signed
+## 64-bit integers (such as Snowflake IDs, database keys, or nanosecond timestamps) that
+## exceed KiranaLang's 48-bit inline NaN-boxed integer range.
+##
+## @param buf: Target `i64` `TypedBuffer`.
+## @param index: Zero-based element index in `[0, length(buf))`.
+## @param decimal: Signed base-10 integer string with no leading/trailing whitespace.
+## @raises TypeError: If `buf` is not an `i64` buffer, `index` is not `int`, or `decimal` is not `str`.
+## @raises IndexError: If `index < 0` or `index >= length(buf)`.
+## @raises OverflowError: If `decimal` is not a valid base-10 integer or overflows signed 64-bit range.
+## @see buffers.get_i64_str, buffers.set
+## @example Storing maximum and minimum signed 64-bit integers losslessly
+## ```kirana
+## from kirana.buffers import alloc, get_i64_str, set_i64_str
+##
+## ids = alloc("i64", 2)
+## set_i64_str(ids, 0, "9223372036854775807")
+## set_i64_str(ids, 1, "-9223372036854775808")
+## print(get_i64_str(ids, 0))  # 9223372036854775807
+## print(get_i64_str(ids, 1))  # -9223372036854775808
+## ```
+## @example Catching an out-of-range 64-bit decimal string
+## ```kirana
+## from kirana.buffers import alloc, set_i64_str
+##
+## ids = alloc("i64", 1)
+## try:
+##     set_i64_str(ids, 0, "9223372036854775808")
+## except err:
+##     print("64-bit overflow: " + str(err))
+## ```
 def set_i64_str(buf, index: int, decimal: string):
     return __kirana_buf_set_i64_str(buf, index, decimal)
 
-## Reads a full-precision 64-bit signed integer from an `i64` buffer as a decimal string.
-## @param buf: Source `i64` buffer.
-## @param index: Element index.
-## @returns Decimal string representation.
+## Reads a full-precision signed 64-bit integer from an `i64` buffer as a base-10 decimal string.
+##
+## Unlike `get()`, this function never raises `OverflowError` on 64-bit values outside
+## KiranaLang's 48-bit inline integer range, making it safe for reading arbitrary 64-bit IDs
+## and timestamps written by native FFI extensions or `set_i64_str()`.
+##
+## @param buf: Source `i64` `TypedBuffer`.
+## @param index: Zero-based element index in `[0, length(buf))`.
+## @returns Base-10 decimal string representation of the signed 64-bit element.
+## @raises TypeError: If `buf` is not an `i64` buffer or `index` is not `int`.
+## @raises IndexError: If `index < 0` or `index >= length(buf)`.
+## @see buffers.set_i64_str, buffers.get
+## @example Reading a 64-bit timestamp stored in an `i64` buffer
+## ```kirana
+## from kirana.buffers import alloc, get_i64_str, set_i64_str
+##
+## ts = alloc("i64", 1)
+## set_i64_str(ts, 0, "1735689600123456789")
+## print(get_i64_str(ts, 0))  # 1735689600123456789
+## ```
+## @example Reading a zero-initialized `i64` slot and guarding wrong dtypes
+## ```kirana
+## from kirana.buffers import alloc, get_i64_str
+##
+## print(get_i64_str(alloc("i64", 1), 0))  # 0
+## try:
+##     get_i64_str(alloc("i32", 1), 0)
+## except err:
+##     print("Expected i64 buffer: " + str(err))
+## ```
 def get_i64_str(buf, index: int):
     return __kirana_buf_get_i64_str(buf, index)

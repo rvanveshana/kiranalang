@@ -1,136 +1,311 @@
 ---
 title: kirana.ffi
-description: Complete API reference for kirana.ffi — load dynamic C-ABI shared libraries (.so, .dylib, .dll), manage lossless 64-bit native pointers, pass zero-copy buffers, and receive C-to-Kirana callbacks in both VM and AOT modes.
+description: Complete API reference for kirana.ffi — dynamic shared library loader (open, close, has_symbol), lossless 64-bit opaque pointers (ptr_null, ptr_is_null, ptr_release, buf_ptr), all 28 C-ABI call_* bridges, and thread-safe C callbacks (callback_trampoline, poll_event, CallbackRegistry).
 ---
 
 ## Overview
 
-`kirana.ffi` loads dynamic shared libraries at runtime and invokes exported C-ABI symbols in **both** `kirana run` (VM) and `kirana build` (Native AOT). It provides lossless 64-bit opaque pointer handles, zero-copy `kirana.buffers` marshalling, and a thread-safe C-to-Kirana callback bridge powering native ecosystems such as **KiranaUI**.
+`kirana.ffi` is KiranaLang's dynamic C-ABI foreign function interface. It loads native shared libraries (`.dll` on Windows, `.so` on Linux, `.dylib` on macOS) at runtime without recompiling KiranaLang, exposes zero-copy [`TypedBuffer`](../buffers/) pointers to C/Zig/Rust libraries, tracks 64-bit native pointers through a lossless opaque handle table (bypassing 48-bit inline integer truncation), and bridges C callbacks back to Kirana via a lock-protected event ring buffer.
+
+For writing native C extensions, see `include/kirana_abi.h` in the KiranaLang repository.
 
 ```kirana
-from kirana.ffi import (
-    open, close, has_symbol,
-    ptr_null, ptr_is_null, ptr_release, buf_ptr,
-    callback_trampoline, poll_event, CallbackRegistry,
-    call_i64_1, call_i64_2, call_f64_2, call_cstr_0, call_cstr_i64,
-    call_buf_i64, call_buf_f64, call_buf2_i64,
-    call_ptr_0, call_ptr_1, call_void_ptr, call_ptr_i64,
-    call_ptr_i64_i64, call_ptr_i64_i64_i64, call_ptr_cstr_i64,
-    call_ptr_cstr_ptr, call_ptr_cstr_i64_i64, call_ptr_ptr_i64,
-    call_ptr_cstr_cstr_i64, call_ptr_i64_cstr_i64, call_ptr_i64_cstr_ret,
-    call_ptr_buf_i64, call_ptr_cb,
-)
-```
+# kirana: language=en
+from kirana.ffi import open, close, has_symbol, call_i64_2, call_buf_f64
+from kirana.buffers import alloc, fill
 
-## Core Library & Pointer API
-
-| Function | Returns | Description |
-| :--- | :--- | :--- |
-| `open(path: string)` | `int` | Loads `.so`, `.dylib`, or `.dll` and returns a refcounted, deduplicated library handle (up to 256 concurrent libraries) |
-| `close(lib: int)` | `none` | Decrements the library refcount and unloads when it reaches zero |
-| `has_symbol(lib: int, symbol: string)` | `bool` | Returns `true` if `symbol` is exported by `lib` |
-| `ptr_null()` | `int` | Returns the opaque null pointer handle (`0`) |
-| `ptr_is_null(ptr: int)` | `bool` | Returns `true` if `ptr` represents `NULL` |
-| `ptr_release(ptr: int)` | `none` | Releases the opaque 64-bit pointer handle slot (does not free native memory) |
-| `buf_ptr(buf)` | `int` | Exposes a zero-copy opaque pointer handle to a `kirana.buffers` backing array |
-| `callback_trampoline()` | `int` | Returns a C-ABI function pointer `void (*)(int64_t cb_id, int64_t a, int64_t b)` |
-| `poll_event()` | `list \| none` | Pops the next `[cb_id, a, b]` event pushed by C callbacks, or `none` if empty |
-| `CallbackRegistry` | class | Manages `register(handler) -> int`, `set_error_handler(fn)`, and error-isolated `dispatch_all() -> int` over `poll_event()` |
-
-## C-ABI Call Signatures
-
-| Function | C Signature |
-| :--- | :--- |
-| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t)` |
-| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t, int64_t)` |
-| `call_f64_2(lib, sym, a, b)` | `double fn(double, double)` |
-| `call_cstr_0(lib, sym)` | `const char *fn(void)` |
-| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char *)` |
-| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t *data, size_t len, uint8_t dtype)` |
-| `call_buf_f64(lib, sym, buf)` | `double fn(uint8_t *data, size_t len, uint8_t dtype)` |
-| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t *a, size_t a_len, uint8_t *b, size_t b_len, uint8_t dtype)` |
-| `call_ptr_0(lib, sym)` | `void *fn(void)` |
-| `call_ptr_1(lib, sym, p1)` | `void *fn(void *)` |
-| `call_void_ptr(lib, sym, p1)` | `void fn(void *)` |
-| `call_ptr_i64(lib, sym, p1)` | `int64_t fn(void *)` |
-| `call_ptr_i64_i64(lib, sym, p1, a, b)` | `int64_t fn(void *, int64_t, int64_t)` |
-| `call_ptr_i64_i64_i64(lib, sym, p1, a, b, c)` | `int64_t fn(void *, int64_t, int64_t, int64_t)` |
-| `call_ptr_cstr_i64(lib, sym, p1, text)` | `int64_t fn(void *, const char *)` |
-| `call_ptr_cstr_ptr(lib, sym, p1, text)` | `void *fn(void *, const char *)` |
-| `call_ptr_cstr_i64_i64(lib, sym, text, a, b)` | `void *fn(const char *, int64_t, int64_t)` |
-| `call_ptr_ptr_i64(lib, sym, p1, p2)` | `int64_t fn(void *, void *)` |
-| `call_ptr_cstr_cstr_i64(lib, sym, p1, s1, s2)` | `int64_t fn(void *, const char *, const char *)` |
-| `call_ptr_i64_cstr_i64(lib, sym, p1, a, text)` | `int64_t fn(void *, int64_t, const char *)` |
-| `call_ptr_i64_cstr_ret(lib, sym, p1, a)` | `const char *fn(void *, int64_t)` |
-| `call_ptr_buf_i64(lib, sym, p1, buf)` | `int64_t fn(void *, uint8_t *data, size_t byte_len)` |
-| `call_ptr_cb(lib, sym, p1, cb_ptr, user_id)` | `int64_t fn(void *, const void *cb_fn, int64_t user_id)` |
-
-## Automatic Shared-Library Discovery
-
-You do not need to hardcode `.dll`, `.so`, or `.dylib` extensions or absolute paths. Passing a bare library name such as `open("kiranaui")` resolves the platform naming convention automatically (`kiranaui.dll` on Windows, `libkiranaui.so` on Linux, `libkiranaui.dylib` on macOS) and searches in order:
-
-1. Direct path (when a path separator or explicit extension is provided)
-2. Executable directory (`<exe_dir>/`, `<exe_dir>/lib/`)
-3. Current project working directory (`./`, `./lib/`, `./zig-out/bin/`, `./zig-out/lib/`)
-4. Any directories listed in `KIRANA_LIB_DIRS` (`;` separated on Windows, `:` on Unix)
-5. KEP-003 sibling package layouts (`../<name>/zig-out/bin/`, `../<name>/zig-out/lib/`)
-
-Symbol lookups are cached per library handle, and `open`/`close` use atomic refcounting with in-flight call tracking so concurrent worker threads cannot unload a library while another call is executing.
-
-## Native Linking in `kirana build`
-
-When building standalone AOT executables that link native C libraries:
-
-```bash
-kirana build app.krn -L ./lib --link kiranaui -o app_native
-```
-
-## End-to-End Walkthrough: Calling Your Own C Function
-
-**1. Write a tiny C library (`math_ext.c`):**
-
-```c
-#include <stdint.h>
-#ifdef _WIN32
-#define EXPORT __declspec(dllexport)
-#else
-#define EXPORT
-#endif
-
-EXPORT int64_t fast_hypot_sq(int64_t a, int64_t b) {
-    return a * a + b * b;
-}
-```
-
-Compile it to a shared library (no CMake needed — Zig includes a C compiler):
-
-```bash
-# Windows -> math_ext.dll | Linux -> libmath_ext.so | macOS -> libmath_ext.dylib
-zig cc -shared -O2 math_ext.c -o math_ext.dll
-```
-
-**2. Call it from KiranaLang (`app.krn`) — works identically in `kirana run` and `kirana build`:**
-
-```kirana
-from kirana.ffi import open, close, has_symbol, call_i64_2
-
-lib = open("math_ext")
+lib = open("my_native_ext")
 try:
-    if has_symbol(lib, "fast_hypot_sq"):
-        print("3^2 + 4^2 =", call_i64_2(lib, "fast_hypot_sq", 3, 4))  # 25
+    if has_symbol(lib, "add_i64"):
+        print(call_i64_2(lib, "add_i64", 20, 22))  # 42
+    vec = alloc("f64", 4)
+    fill(vec, 3.0)
+    if has_symbol(lib, "sum_buf"):
+        print(call_buf_f64(lib, "sum_buf", vec))
 finally:
     close(lib)
 ```
 
-## Common FFI Pitfalls & Fixes
+## API Summary
 
-- **`IoError: failed to open shared library`**: Verify the library architecture matches (`x86_64` vs `aarch64`), place it next to your `.krn` file or in `./lib/`, or add its folder to `KIRANA_LIB_DIRS`.
-- **Memory leaks with opaque pointers**: Always pair `ptr_release(handle)` with the C library's free function inside `try / finally` or a `with` class (`__exit__`).
-- **Passing binary arrays without copying**: Allocate with `kirana.buffers.alloc("u8", n)` (or `"f32"`) and pass directly to `call_buf_i64` / `call_ptr_buf_i64` — zero memory copy.
+### Library, Pointer & Callback Primitives
+
+| Symbol | Signature | Returns | Summary |
+| :--- | :--- | :--- | :--- |
+| `open` | `open(path: string)` | `int` (lib handle) | Opens/refcounts a dynamic library with automatic discovery |
+| `close` | `close(lib: int)` | `none` | Decrements refcount and unloads library at zero |
+| `has_symbol` | `has_symbol(lib: int, symbol: string)` | `bool` | Checks whether `lib` exports `symbol` |
+| `ptr_null` | `ptr_null() -> int` | `int` (`0`) | Canonical null opaque pointer handle |
+| `ptr_is_null` | `ptr_is_null(ptr: int) -> bool` | `bool` | `true` if `ptr` is `0` or `none` |
+| `ptr_release` | `ptr_release(ptr: int)` | `none` | Frees an opaque pointer table slot (does **not** call C `free()`) |
+| `buf_ptr` | `buf_ptr(buf) -> int` | `int` | Registers `buf`'s raw data pointer in the pointer table (`0` if empty) |
+| `callback_trampoline` | `callback_trampoline() -> int` | `int` | Opaque pointer to C trampoline `void fn(int64_t cb_id, int64_t a, int64_t b)` |
+| `poll_event` | `poll_event() -> dynamic` | `list \| none` | Pops `[cb_id, arg1, arg2]` from the callback event ring buffer, or `none` |
+| `CallbackRegistry` | `CallbackRegistry()` | instance | Maps callback IDs to Kirana handlers with `register`, `unregister`, `set_error_handler`, `dispatch_all` |
+
+### Scalar, C-String & TypedBuffer C-ABI Calls
+
+| Function | Exact C Signature | Kirana Return |
+| :--- | :--- | :--- |
+| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t a)` | `int` |
+| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t a, int64_t b)` | `int` |
+| `call_f64_2(lib, sym, a, b)` | `double fn(double a, double b)` | `float` |
+| `call_cstr_0(lib, sym)` | `const char* fn(void)` | `str` (`""` on `NULL`) |
+| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char* text)` | `int` |
+| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t* data, size_t len, uint8_t dtype)` | `int` |
+| `call_buf_f64(lib, sym, buf)` | `double fn(uint8_t* data, size_t len, uint8_t dtype)` | `float` |
+| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t* a, size_t a_len, uint8_t* b, size_t b_len, uint8_t dtype)` | `int` |
+
+### Opaque Pointer C-ABI Calls (v2)
+
+| Function | Exact C Signature | Kirana Return |
+| :--- | :--- | :--- |
+| `call_ptr_0(lib, sym)` | `void* fn(void)` | `int` (ptr handle, `0` on `NULL`) |
+| `call_ptr_1(lib, sym, p1)` | `void* fn(void* p1)` | `int` (ptr handle, `0` on `NULL`) |
+| `call_void_ptr(lib, sym, p1)` | `void fn(void* p1)` | `none` |
+| `call_ptr_i64(lib, sym, p1)` | `int64_t fn(void* p1)` | `int` |
+| `call_ptr_i64_i64(lib, sym, p1, a, b)` | `int64_t fn(void* p1, int64_t a, int64_t b)` | `int` |
+| `call_ptr_i64_i64_i64(lib, sym, p1, a, b, c)` | `int64_t fn(void* p1, int64_t a, int64_t b, int64_t c)` | `int` |
+| `call_ptr_cstr_i64(lib, sym, p1, text)` | `int64_t fn(void* p1, const char* text)` | `int` |
+| `call_ptr_cstr_ptr(lib, sym, p1, text)` | `void* fn(void* p1, const char* text)` | `int` (ptr handle, `0` on `NULL`) |
+| `call_ptr_cstr_i64_i64(lib, sym, text, a, b)` | `void* fn(const char* text, int64_t a, int64_t b)` | `int` (ptr handle, `0` on `NULL`) |
+| `call_ptr_ptr_i64(lib, sym, p1, p2)` | `int64_t fn(void* p1, void* p2)` | `int` |
+| `call_ptr_cstr_cstr_i64(lib, sym, p1, s1, s2)` | `int64_t fn(void* p1, const char* s1, const char* s2)` | `int` |
+| `call_ptr_i64_cstr_i64(lib, sym, p1, a, text)` | `int64_t fn(void* p1, int64_t a, const char* text)` | `int` |
+| `call_ptr_i64_cstr_ret(lib, sym, p1, a)` | `const char* fn(void* p1, int64_t a)` | `str` (`""` on `NULL`) |
+| `call_ptr_buf_i64(lib, sym, p1, buf)` | `int64_t fn(void* p1, uint8_t* data, size_t byte_len)` | `int` |
+| `call_ptr_cb(lib, sym, p1, cb_ptr, user_id)` | `int64_t fn(void* p1, const void* cb_ptr, int64_t user_id)` | `int` |
+| `call_ptr_buf2_i64(lib, sym, p1, in_buf, out_buf)` | `int64_t fn(void* p1, uint8_t* in_d, size_t in_b, uint8_t* out_d, size_t out_b)` | `int` |
+| `call_ptr_i64_buf_i64(lib, sym, p1, a, buf)` | `int64_t fn(void* p1, int64_t a, uint8_t* data, size_t byte_len)` | `int` |
+| `call_ptr_i64_f64_i64(lib, sym, p1, a, val)` | `int64_t fn(void* p1, int64_t a, double val)` | `int` |
+| `call_ptr_i64_f64_ret(lib, sym, p1, a)` | `double fn(void* p1, int64_t a)` | `float` |
+| `call_ptr_cstr_buf_i64(lib, sym, p1, text, buf)` | `int64_t fn(void* p1, const char* text, uint8_t* data, size_t byte_len)` | `int` |
+| `call_ptr_cstr_ret(lib, sym, p1)` | `const char* fn(void* p1)` | `str` (`""` on `NULL`) |
+
+---
+
+## Library Loading & Symbol Lookup
+
+### `open(path: string)`
+
+Loads a dynamic shared library and returns an integer library handle (`0..255`). Opening the same `path` again within the same VM increments its reference count and returns the existing handle.
+
+- **Automatic library discovery order**:
+  1. Direct path (`path` as given), plus platform-named variants (`<name>.dll` on Windows; `lib<name>.so` / `<name>.so` on Linux; `lib<name>.dylib` / `<name>.dylib` on macOS) when `path` has no extension or directory separators.
+  2. Executable directory (`<exe>`, `<exe>/lib`, `<exe>/../lib`).
+  3. Directories listed in the `KIRANA_LIB_DIRS` environment variable (`;` separated on Windows, `:` on POSIX), plus sibling `dist/lib`, `zig-out/bin`, `zig-out/lib`.
+  4. Current working directory (`.`, `lib`, `dist/lib`, `zig-out/bin`, `zig-out/lib`) and sibling KEP-003 package directories (`../<stem>/dist/lib`, `../<stem>/zig-out/bin`, `../<stem>/zig-out/lib`).
+- **Errors**: `IoError` if `path` is empty, exceeds `4096` bytes, contains NUL, cannot be found/loaded, exceeds `256` loaded libraries, or runs in WASM.
+
+### `close(lib: int)`
+
+Decrements the reference count on `lib` and unloads the OS shared library once its reference count reaches `0` (and no calls are in flight).
+
+### `has_symbol(lib: int, symbol: string)`
+
+Returns `true` if `symbol` (1..255 non-NUL bytes) is exported by `lib`, `false` otherwise. Caches up to `16` recent symbol lookups per library slot.
+
+---
+
+## Lossless 64-Bit Opaque Pointers
+
+KiranaLang inline integers are 48-bit signed, whereas native 64-bit pointers (`void*`) require all 64 bits. `kirana.ffi` stores native pointers in a 4096-slot handle table and hands Kirana small 1-based integer handles (`1..4096`), reserving `0` for `NULL`.
+
+### `ptr_null() -> int`
+
+Returns `0` (the canonical `NULL` pointer handle).
+
+### `ptr_is_null(ptr: int) -> bool`
+
+Returns `true` if `ptr == 0` or `ptr is none`, `false` otherwise. Raises `TypeError` for non-integer/non-`none` values.
+
+### `ptr_release(ptr: int)`
+
+Releases slot `ptr` in the FFI pointer handle table so it can be reused.
+- **Important**: `ptr_release` only frees the Kirana handle table slot—it does **not** call C `free()` or your library's destructor! Always call the native destroy function (e.g., `call_void_ptr(lib, "ctx_destroy", p)`) *before* `ptr_release(p)`.
+- Releasing `0` or the callback trampoline slot is a safe no-op.
+
+### `buf_ptr(buf) -> int`
+
+Registers the underlying raw byte pointer of a [`TypedBuffer`](../buffers/) in the pointer table and returns its handle (`0` if `buf` is empty). Keep `buf` alive (referenced in a variable) for as long as native code uses the pointer, and call `ptr_release(ptr)` when done.
+
+```kirana
+# kirana: language=en
+from kirana.ffi import ptr_null, ptr_is_null, buf_ptr, ptr_release
+from kirana.buffers import bytes_alloc, set
+
+print(ptr_is_null(ptr_null()))  # true
+
+raw = bytes_alloc(16)
+set(raw, 0, 65)
+p = buf_ptr(raw)
+print("non-null:", not ptr_is_null(p))  # true
+ptr_release(p)
+```
+
+---
+
+## C-ABI Call Bridges
+
+All `call_*` functions:
+- Reject invalid library handles or missing symbols with `IoError`.
+- Marshal Kirana `str` arguments as NUL-terminated UTF-8 C strings (rejecting strings containing embedded NUL bytes with `IoError`).
+- Copy returned `const char*` values into Kirana strings (returning `""` when C returns `NULL`; native memory is **not** freed by Kirana).
+- Raise `OverflowError` if an `int64_t` return value exceeds KiranaLang's 48-bit signed integer range.
+
+### Buffer Marshaling Differences (`call_buf_*` vs. `call_ptr_*_buf_*`)
+
+Pay close attention to the length argument passed to C:
+- **`call_buf_i64`**, **`call_buf_f64`**, **`call_buf2_i64`** pass `(uint8_t* data, size_t elem_len, uint8_t dtype)` where `elem_len` is the **element count** and `dtype` matches `KiranaDType` in `include/kirana_abi.h` (`0=u8`, `1=i32`, `2=i64`, `3=f32`, `4=f64`). For `call_buf2_i64`, both buffers must share the same `dtype`.
+- **`call_ptr_buf_i64`**, **`call_ptr_buf2_i64`**, **`call_ptr_i64_buf_i64`**, **`call_ptr_cstr_buf_i64`** pass `(..., uint8_t* data, size_t byte_len)` where `byte_len` is the **raw byte length** (`elem_len * sizeof(elem)`).
+
+---
+
+## Thread-Safe C-to-Kirana Callbacks
+
+Native C libraries (GUI event loops, audio callbacks, async C drivers) cannot invoke Kirana bytecode directly from arbitrary C threads. Instead, `kirana.ffi` provides a fixed C trampoline function that enqueues events into a thread-safe 4096-entry ring buffer, which Kirana drains safely on its own thread.
+
+### `callback_trampoline() -> int`
+
+Returns the singleton opaque pointer handle for the C function:
+
+```c
+void kirana_trampoline(int64_t cb_id, int64_t arg1, int64_t arg2);
+```
+
+Pass this handle as `cb_ptr` to `call_ptr_cb(lib, sym, obj_ptr, cb_ptr, user_id)`.
+
+### `poll_event() -> dynamic`
+
+Pops the oldest queued callback invocation from the event ring buffer and returns `[cb_id, arg1, arg2]` (`list[int]`), or `none` if the queue is empty.
+
+### Class `CallbackRegistry`
+
+High-level dispatcher that pairs callback IDs with Kirana handler functions.
+
+#### Attributes
+- `reg.handlers` (`dict`): maps integer callback IDs to callables.
+- `reg.next_id` (`int`): next ID to allocate (starts at `1`).
+- `reg.error_handler`: optional callable `(err_msg: str)` invoked if a callback raises.
+
+#### Methods
+- **`__init__()`**: Initializes an empty registry.
+- **`register(handler) -> int`**: Registers `handler(arg1: int, arg2: int)` and returns its unique `cid` to pass as `user_id` to `call_ptr_cb()`.
+- **`unregister(cid: int)`**: Removes `cid` from `self.handlers` if present.
+- **`set_error_handler(handler)`**: Sets (or clears with `none`) an error callback receiving `str(err)` whenever a dispatched handler raises an exception.
+- **`dispatch_all() -> int`**: Loops on `poll_event()` until the queue is empty, invokes matching registered handlers inside `try ... except`, and returns the number of matched events dispatched.
+
+```kirana
+# kirana: language=en
+from kirana.ffi import callback_trampoline, CallbackRegistry, poll_event, ptr_is_null
+
+reg = CallbackRegistry()
+reg.set_error_handler(lambda msg: print("Callback error:", msg))
+
+def on_click(x: int, y: int):
+    print("Click at", x, y)
+
+cid = reg.register(on_click)
+tramp = callback_trampoline()
+print("Ready: cid =", cid, "tramp valid =", not ptr_is_null(tramp))
+
+# In your app loop after calling C via call_ptr_cb(lib, "set_cb", widget, tramp, cid):
+dispatched = reg.dispatch_all()
+print("Dispatched:", dispatched)
+reg.unregister(cid)
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Wrapping an Opaque C Handle in a Context-Managed Kirana Class
+
+```kirana
+# kirana: language=en
+from kirana.ffi import (
+    open, close, call_ptr_cstr_i64_i64, call_ptr_cstr_i64,
+    call_void_ptr, ptr_is_null, ptr_release
+)
+
+class NativeDb:
+    def __init__(lib_name: str, db_path: str):
+        self.lib = open(lib_name)
+        self.handle = call_ptr_cstr_i64_i64(self.lib, "db_open", db_path, 0, 0)
+        if ptr_is_null(self.handle):
+            close(self.lib)
+            raise "failed to open database: " + db_path
+
+    def __enter__():
+        return self
+
+    def __exit__():
+        self.close()
+
+    def exec_sql(sql: str) -> int:
+        return call_ptr_cstr_i64(self.lib, "db_exec", self.handle, sql)
+
+    def close():
+        if not ptr_is_null(self.handle):
+            call_void_ptr(self.lib, "db_close", self.handle)
+            ptr_release(self.handle)
+            self.handle = 0
+            close(self.lib)
+```
+
+### 2. Zero-Copy Buffer Transform in C (`kirana_abi.h`)
+
+C side:
+```c
+#include "kirana_abi.h"
+
+int64_t scale_f64_inplace(uint8_t *data, size_t len, uint8_t dtype) {
+    if (dtype != KIRANA_DTYPE_F64) return -1;
+    double *vals = (double *)data;
+    for (size_t i = 0; i < len; i++) {
+        vals[i] *= 2.0;
+    }
+    return (int64_t)len;
+}
+```
+
+Kirana side:
+```kirana
+# kirana: language=en
+from kirana.ffi import open, close, call_buf_i64
+from kirana.buffers import alloc, fill, get
+
+lib = open("vec_ops")
+try:
+    buf = alloc("f64", 4)
+    fill(buf, 3.5)
+    n = call_buf_i64(lib, "scale_f64_inplace", buf)
+    print(n, get(buf, 0))  # 4 7.0
+finally:
+    close(lib)
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **ABI signature mismatches crash the process**: C shared libraries do not carry runtime type metadata. Calling `call_i64_2` on a C function expecting `(double, double)` or `(void*)` causes undefined behavior / segmentation faults. Always verify symbol signatures against `include/kirana_abi.h`.
+- **Pointer table exhaustion (`4096` slots)**: Every `call_ptr_*` returning a non-`NULL` pointer and every `buf_ptr(buf)` allocates a slot in the 4096-entry pointer table. Always call `ptr_release(p)` once the native object is destroyed or the buffer call finishes.
+- **Forgetting to destroy native memory before `ptr_release`**: `ptr_release(p)` only frees the table slot—call the C library's free/close function first, then `ptr_release(p)`.
+- **Callback ring buffer overflow**: The trampoline ring buffer holds `4096` queued events; if C fires events faster than Kirana calls `dispatch_all()`, new events are dropped when full. Call `dispatch_all()` regularly inside your main loop.
+- **Library not found on another OS**: Pass the bare library stem (e.g., `open("sqlite3")`) rather than hardcoding `.dll` or `.so`, or set `KIRANA_LIB_DIRS` to the directory holding your compiled binaries.
 
 ## Platform Support
 
-- Full parity across `kirana run` (VM) and `kirana build` (Native AOT) on Windows, Linux (`glibc` builds with `dlopen`), and macOS.
-- Opaque 64-bit pointers are stored in a lossless native handle table so 64-bit addresses never suffer 48-bit integer truncation in the VM.
-- Strings passed across FFI reject embedded NUL bytes (`\0`) rather than silently truncating C strings.
-- Unavailable in the browser WASM playground (`open` raises `IoError`).
+| Target | Status | Notes |
+| :--- | :---: | :--- |
+| Kirana VM | Full | Windows `.dll`, Linux `.so`, macOS `.dylib`; 256 libs, 4096 pointer slots, 4096 callback events |
+| Native AOT | Full | Full parity with VM |
+| WebAssembly | Unsupported | Raises `IoError` (no dynamic native library loading in WASM) |
+
+## Related Modules
+
+- [`kirana.buffers`](../buffers/) — Contiguous `TypedBuffer` arrays marshaled zero-copy through `kirana.ffi`
+- [`kirana.sys`](../sys/) — Detecting `platform()` and `arch()` for target-specific native binaries
+- [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

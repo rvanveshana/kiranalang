@@ -1,60 +1,337 @@
 # kirana: language=en
-## kirana.net — High-Performance TCP and UDP Sockets with `with` Context Manager Support.
+## kirana.net — Native TCP and UDP Sockets with `with` Context Manager Support.
 ##
-## Provides connected `TcpSocket` streams, listening `TcpListener` servers, datagram `UdpSocket`
-## endpoints, and top-level constructors (`tcp_connect`, `tcp_listen`, `udp_bind`).
+## Provides connected `TcpSocket` streams, listening `TcpListener` servers, connectionless
+## `UdpSocket` datagram endpoints, and convenience constructors (`tcp_connect`, `tcp_listen`,
+## `udp_bind`). All socket classes implement `__enter__`/`__exit__` for deterministic cleanup
+## and are also closed automatically when the owning VM exits.
+##
+## Runtime slot capacities per process: up to 128 open `TcpSocket` handles, 32 `TcpListener`
+## handles, and 64 `UdpSocket` handles. Text I/O methods validate UTF-8 strictly.
 
-## Connected TCP stream socket supporting line/chunk I/O and `with` resource management.
+## Connected TCP stream socket supporting chunked/line UTF-8 I/O and `with` cleanup.
+##
+## Returned by `tcp_connect()` and `TcpListener.accept()`. Maintains an internal 4 KiB read
+## buffer so `read()` and `read_line()` can be interleaved without losing buffered bytes.
+## Tracks open state via `self.closed` so `close()` is safe to call more than once.
+##
+## @see net.tcp_connect, net.TcpListener
+## @example Exchanging newline-delimited messages with a TCP server
+## ```kirana
+## from kirana.net import tcp_connect
+##
+## with tcp_connect("127.0.0.1", 9000) as sock:
+##     sock.write_line("PING")
+##     reply = sock.read_line()
+##     print(reply.strip())
+## ```
+## @example Reading an entire response until EOF in fixed chunks
+## ```kirana
+## from kirana.net import tcp_connect
+##
+## with tcp_connect("127.0.0.1", 9000) as sock:
+##     sock.write("GET / HTTP/1.0\r\n\r\n")
+##     parts = []
+##     while true:
+##         chunk = sock.read(1024)
+##         if chunk.length() == 0:
+##             break
+##         parts.append(chunk)
+## ```
 class TcpSocket:
-    ## Wraps a native TCP socket handle.
-    ## @param handle: Native TCP socket handle (`int`).
+    ## Wraps an already-opened native TCP socket handle.
+    ##
+    ## Normally called internally by `tcp_connect()` and `TcpListener.accept()` rather than
+    ## directly by user code. Initializes `self.handle` and sets `self.closed = false`.
+    ##
+    ## @param handle: Positive integer handle assigned by the native TCP socket runtime.
+    ## @see net.tcp_connect, net.TcpListener.accept
+    ## @example Using `tcp_connect` to obtain a `TcpSocket` instance
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## sock = tcp_connect("127.0.0.1", 8080)
+    ## print(sock.closed)  # false
+    ## sock.close()
+    ## print(sock.closed)  # true
+    ## ```
+    ## @example Inspecting handle state on an accepted server-side `TcpSocket`
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## with tcp_listen("127.0.0.1", 0) as srv:
+    ##     with srv.accept() as peer:
+    ##         print(peer.handle > 0)  # true
+    ## ```
     def __init__(handle: int):
         self.handle = handle
         self.closed = false
 
     ## Enters a `with` context block and returns this `TcpSocket`.
-    ## @returns This `TcpSocket` instance.
+    ##
+    ## Guarantees that `__exit__()` will close the socket when leaving the block, even if an
+    ## exception is raised while reading or writing.
+    ##
+    ## @returns This connected `TcpSocket` instance.
+    ## @see net.TcpSocket.__exit__, net.TcpSocket.close
+    ## @example Automatic socket cleanup using `with`
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 8080) as conn:
+    ##     conn.write_line("hello")
+    ## ```
+    ## @example Ensuring socket closure even if a protocol error is raised
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## try:
+    ##     with tcp_connect("127.0.0.1", 8080) as conn:
+    ##         raise "abort"
+    ## except err:
+    ##     print("Cleaned up: " + str(err))
+    ## ```
     def __enter__():
         return self
 
-    ## Exits a `with` context block, automatically closing the socket.
+    ## Exits a `with` context block and closes the TCP socket.
+    ##
+    ## Delegates to `self.close()`, which is idempotent if the socket was already closed
+    ## manually inside the block.
+    ##
+    ## @see net.TcpSocket.__enter__, net.TcpSocket.close
+    ## @example Closing early inside a `with` block without double-close errors
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 8080) as conn:
+    ##     conn.write_line("bye")
+    ##     conn.close()
+    ## ```
+    ## @example Checking `closed` flips to `true` upon exiting `with`
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## sock = tcp_connect("127.0.0.1", 8080)
+    ## with sock as conn:
+    ##     conn.write_line("ping")
+    ## print(sock.closed)  # true
+    ## ```
     def __exit__():
         self.close()
 
-    ## Reads up to `max_bytes` bytes from the TCP stream.
-    ## @param max_bytes: Maximum bytes to read (default `4096`).
-    ## @returns Received payload as `str` (`""` on EOF).
+    ## Reads up to `max_bytes` UTF-8 bytes from the TCP stream.
+    ##
+    ## Serves any leftover bytes buffered by a prior `read()` or `read_line()` call first,
+    ## then reads from the underlying OS stream. `max_bytes` is clamped internally to 4 MiB
+    ## (4,194,304 bytes). Returns `""` when the remote peer has closed its write half (EOF).
+    ##
+    ## @param max_bytes: Positive maximum byte count to return (default `4096`, capped at 4 MiB).
+    ## @returns Received UTF-8 chunk as `str`, or `""` on EOF.
+    ## @raises TypeError: If `max_bytes` is not an `int` or is `<= 0`.
+    ## @raises IoError: If the socket is closed or the underlying read fails.
+    ## @raises UnicodeError: If the received bytes are not valid UTF-8.
+    ## @note A single call may return fewer than `max_bytes` bytes; loop until `""` to read all data.
+    ## @see net.TcpSocket.read_line, net.TcpSocket.write
+    ## @example Reading a chunk with the default 4096-byte buffer
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     data = sock.read()
+    ##     print(data)
+    ## ```
+    ## @example Reading small fixed-size chunks until EOF
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     while true:
+    ##         part = sock.read(256)
+    ##         if part.length() == 0:
+    ##             break
+    ##         print(part)
+    ## ```
     def read(max_bytes: int = 4096) -> str:
         return __kirana_net_tcp_read(self.handle, max_bytes)
 
-    ## Reads a single newline-delimited line from the TCP stream.
-    ## @returns Received line as `str` (`""` on EOF).
+    ## Reads a single newline-delimited UTF-8 line from the TCP stream.
+    ##
+    ## Accumulates bytes up to and including the first `"\n"` (up to 4 MiB), or until EOF if
+    ## the peer closes the stream without a trailing newline. Any bytes received past `"\n"`
+    ## are retained in the socket's internal buffer for the next `read()` or `read_line()`.
+    ##
+    ## @returns Received line including trailing `"\n"` when present, or `""` at EOF.
+    ## @raises IoError: If the socket is closed or an I/O error occurs.
+    ## @raises UnicodeError: If the line bytes are not valid UTF-8.
+    ## @see net.TcpSocket.read, net.TcpSocket.write_line
+    ## @example Reading a protocol line and stripping `\r\n`
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     sock.write_line("STATUS")
+    ##     line = sock.read_line().strip()
+    ##     print(line)
+    ## ```
+    ## @example Looping over lines until peer disconnect
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     while true:
+    ##         line = sock.read_line()
+    ##         if line.length() == 0:
+    ##             break
+    ##         print(line.strip())
+    ## ```
     def read_line() -> str:
         return __kirana_net_tcp_readline(self.handle)
 
-    ## Writes `data` to the TCP stream.
-    ## @param data: Payload string to transmit.
+    ## Writes all bytes of `data` to the TCP stream and flushes immediately.
+    ##
+    ## Blocks until all bytes in `data` have been written to the OS socket buffer.
+    ##
+    ## @param data: UTF-8 payload string to transmit.
     ## @returns Number of bytes written (`int`).
+    ## @raises TypeError: If `data` is not a `str`.
+    ## @raises IoError: If the socket is closed or the peer reset the connection.
+    ## @see net.TcpSocket.write_line, net.TcpSocket.read
+    ## @example Sending a raw HTTP/1.0 request over TCP
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 8080) as sock:
+    ##     sent = sock.write("GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n")
+    ##     print(sent)
+    ## ```
+    ## @example Handling write errors when a peer disconnects
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 8080) as sock:
+    ##     try:
+    ##         sock.write("payload")
+    ##     except err:
+    ##         print("Write failed: " + str(err))
+    ## ```
     def write(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data)
 
-    ## Writes `data` followed by a newline (`"\n"`) to the TCP stream.
-    ## @param data: Line text to transmit.
-    ## @returns Number of bytes written (`int`).
+    ## Writes `data` followed by a line feed (`"\n"`) to the TCP stream and flushes.
+    ##
+    ## Equivalent to `self.write(data + "\n")`. Returns the total byte count transmitted,
+    ## including the appended newline byte.
+    ##
+    ## @param data: Line text to transmit without a trailing newline.
+    ## @returns Number of bytes written including `"\n"` (`int`).
+    ## @raises TypeError: If `data` is not a `str`.
+    ## @raises IoError: If the socket is closed or the write fails.
+    ## @see net.TcpSocket.write, net.TcpSocket.read_line
+    ## @example Sending newline-delimited commands to a line protocol server
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     n = sock.write_line("HELLO")
+    ##     print(n)  # 6
+    ## ```
+    ## @example Sending an empty line separator
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## with tcp_connect("127.0.0.1", 9000) as sock:
+    ##     sock.write_line("Header: value")
+    ##     sock.write_line("")
+    ## ```
     def write_line(data: str) -> int:
         return __kirana_net_tcp_write(self.handle, data + "\n")
 
-    ## Closes the TCP socket if still open (safe to call multiple times).
+    ## Closes the TCP socket and releases its native handle slot.
+    ##
+    ## Safe to call multiple times: after the first call sets `self.closed = true`, subsequent
+    ## calls return immediately without error.
+    ##
+    ## @see net.TcpSocket.__exit__
+    ## @example Explicit close with idempotent repeat call
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## sock = tcp_connect("127.0.0.1", 9000)
+    ## sock.close()
+    ## sock.close()
+    ## print(sock.closed)  # true
+    ## ```
+    ## @example Writing to a closed `TcpSocket` raises `IoError`
+    ## ```kirana
+    ## from kirana.net import tcp_connect
+    ##
+    ## sock = tcp_connect("127.0.0.1", 9000)
+    ## sock.close()
+    ## try:
+    ##     sock.write("data")
+    ## except err:
+    ##     print("Socket closed: " + str(err))
+    ## ```
     def close():
         if not self.closed:
             __kirana_net_tcp_close(self.handle)
             self.closed = true
 
-## Listening TCP server socket that binds to an address and accepts incoming `TcpSocket` connections.
+## Listening TCP server socket that binds to a local address and accepts client connections.
+##
+## Binds with `SO_REUSEADDR` enabled. Passing `port == 0` lets the OS pick an available
+## ephemeral port, which is immediately exposed on `self.port`. Supports `with` context
+## management for deterministic cleanup.
+##
+## @see net.tcp_listen, net.TcpSocket
+## @example Running a single-shot echo server on an OS-assigned port
+## ```kirana
+## from kirana.net import tcp_listen
+##
+## with tcp_listen("127.0.0.1", 0) as server:
+##     print("Listening on port " + str(server.port))
+##     with server.accept() as client:
+##         msg = client.read_line()
+##         client.write(msg)
+## ```
+## @example Binding explicitly to all IPv4 interfaces on port 8080
+## ```kirana
+## from kirana.net import TcpListener
+##
+## with TcpListener("0.0.0.0", 8080) as srv:
+##     print(srv.host + ":" + str(srv.port))
+## ```
 class TcpListener:
-    ## Binds and starts listening on `host:port` (pass `0` for an OS-assigned ephemeral port).
-    ## @param host: Local bind address (e.g., `"127.0.0.1"`, `"0.0.0.0"`).
-    ## @param port: Local TCP port (`0` selects an ephemeral port exposed via `self.port`).
+    ## Binds a TCP listening socket on `host:port`.
+    ##
+    ## Accepts `"localhost"` (resolved to `127.0.0.1`) or an IPv4/IPv6 address literal. Sets
+    ## `self.host`, `self.handle`, `self.port` (the actual bound port when `port == 0`), and
+    ## `self.closed = false`.
+    ##
+    ## @param host: Local interface address (`"127.0.0.1"`, `"localhost"`, `"0.0.0.0"`, or IPv6 literal).
+    ## @param port: Local TCP port in `0..65535` (`0` requests an OS-assigned ephemeral port).
+    ## @raises TypeError: If `host` is not `str` or `port` is outside `0..65535`.
+    ## @raises IoError: If `host` is invalid, the port is already in use, permission is denied,
+    ##   or all 32 listener slots are occupied.
+    ## @see net.tcp_listen, net.TcpListener.accept
+    ## @example Binding to an ephemeral loopback port
+    ## ```kirana
+    ## from kirana.net import TcpListener
+    ##
+    ## srv = TcpListener("127.0.0.1", 0)
+    ## print(srv.port > 0)  # true
+    ## srv.close()
+    ## ```
+    ## @example Catching bind failures such as an invalid address or busy port
+    ## ```kirana
+    ## from kirana.net import TcpListener
+    ##
+    ## try:
+    ##     TcpListener("not-an-ip", 9000)
+    ## except err:
+    ##     print("Bind failed: " + str(err))
+    ## ```
     def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_tcp_listen(host, port)
@@ -62,30 +339,159 @@ class TcpListener:
         self.closed = false
 
     ## Enters a `with` context block and returns this `TcpListener`.
-    ## @returns This `TcpListener` instance.
+    ##
+    ## @returns This bound `TcpListener` instance.
+    ## @see net.TcpListener.__exit__, net.TcpListener.close
+    ## @example Managing listener lifetime with `with`
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## with tcp_listen("127.0.0.1", 0) as listener:
+    ##     print(listener.port)
+    ## ```
+    ## @example Nesting listener and accepted client `with` blocks
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## with tcp_listen("127.0.0.1", 0) as srv:
+    ##     with srv.accept() as conn:
+    ##         conn.write_line("OK")
+    ## ```
     def __enter__():
         return self
 
-    ## Exits a `with` context block, automatically closing the listener.
+    ## Exits a `with` context block and closes the listening socket.
+    ##
+    ## @see net.TcpListener.__enter__, net.TcpListener.close
+    ## @example Listener automatically closes after leaving `with`
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## listener = tcp_listen("127.0.0.1", 0)
+    ## with listener as srv:
+    ##     print(srv.closed)  # false
+    ## print(listener.closed)  # true
+    ## ```
+    ## @example Closing the listener early inside `with` safely
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## with tcp_listen("127.0.0.1", 0) as srv:
+    ##     srv.close()
+    ## ```
     def __exit__():
         self.close()
 
-    ## Blocks until an incoming client connects and returns its `TcpSocket`.
+    ## Blocks until an incoming TCP client connects and returns its `TcpSocket`.
+    ##
+    ## Each accepted connection allocates a `TcpSocket` handle that should be closed (or used
+    ## in a `with` block) when finished.
+    ##
     ## @returns Connected client `TcpSocket`.
+    ## @raises IoError: If the listener is closed, `accept` fails, or the 128-socket table is full.
+    ## @see net.TcpSocket, net.TcpListener.close
+    ## @example Accepting and answering a client request
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## with tcp_listen("127.0.0.1", 9001) as srv:
+    ##     with srv.accept() as conn:
+    ##         line = conn.read_line()
+    ##         conn.write_line("ECHO: " + line.strip())
+    ## ```
+    ## @example Handling `accept()` on a closed listener
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## srv = tcp_listen("127.0.0.1", 0)
+    ## srv.close()
+    ## try:
+    ##     srv.accept()
+    ## except err:
+    ##     print("Accept failed: " + str(err))
+    ## ```
     def accept() -> TcpSocket:
         return TcpSocket(__kirana_net_tcp_accept(self.handle))
 
-    ## Closes the listening socket if still open (safe to call multiple times).
+    ## Closes the listening socket and releases its native listener slot.
+    ##
+    ## Idempotent: calling `close()` after the listener is already closed is a safe no-op.
+    ##
+    ## @see net.TcpListener.__exit__
+    ## @example Closing a listener explicitly
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## srv = tcp_listen("127.0.0.1", 0)
+    ## srv.close()
+    ## print(srv.closed)  # true
+    ## ```
+    ## @example Calling `close()` twice on a listener is a safe no-op
+    ## ```kirana
+    ## from kirana.net import tcp_listen
+    ##
+    ## srv = tcp_listen("127.0.0.1", 0)
+    ## srv.close()
+    ## srv.close()
+    ## ```
     def close():
         if not self.closed:
             __kirana_net_listener_close(self.handle)
             self.closed = true
 
 ## Bound UDP datagram socket supporting connectionless `send_to` / `recv_from` and `with` cleanup.
+##
+## Exposes the actual bound local port via `self.port` (useful when binding with `port == 0`).
+## Each `send_to` transmits a single datagram and each `recv_from` receives one datagram along
+## with the sender's IP address and port.
+##
+## @see net.udp_bind
+## @example Sending and receiving a loopback UDP datagram
+## ```kirana
+## from kirana.net import udp_bind
+##
+## with udp_bind("127.0.0.1", 0) as recv_sock:
+##     with udp_bind("127.0.0.1", 0) as send_sock:
+##         send_sock.send_to("127.0.0.1", recv_sock.port, "ping")
+##         pkt = recv_sock.recv_from()
+##         print(pkt["data"])  # ping
+##         print(pkt["host"])  # 127.0.0.1
+## ```
+## @example Inspecting an ephemeral UDP port assigned by the OS
+## ```kirana
+## from kirana.net import UdpSocket
+##
+## with UdpSocket("127.0.0.1", 0) as sock:
+##     print(sock.port > 0)  # true
+## ```
 class UdpSocket:
-    ## Binds a UDP socket to `host:port` (pass `0` for an OS-assigned ephemeral port).
-    ## @param host: Local bind address (e.g., `"127.0.0.1"`, `"0.0.0.0"`).
-    ## @param port: Local UDP port (`0` selects an ephemeral port exposed via `self.port`).
+    ## Binds a UDP socket to local address `host:port`.
+    ##
+    ## Accepts `"localhost"` (resolved to `127.0.0.1`) or an IPv4/IPv6 literal. Passing
+    ## `port == 0` assigns an available ephemeral port exposed on `self.port`.
+    ##
+    ## @param host: Local interface IP literal or `"localhost"`.
+    ## @param port: Local UDP port in `0..65535` (`0` selects an ephemeral port).
+    ## @raises TypeError: If `host` is not `str` or `port` is outside `0..65535`.
+    ## @raises IoError: If binding fails or all 64 UDP socket slots are in use.
+    ## @see net.udp_bind, net.UdpSocket.send_to, net.UdpSocket.recv_from
+    ## @example Binding a UDP endpoint to loopback
+    ## ```kirana
+    ## from kirana.net import UdpSocket
+    ##
+    ## sock = UdpSocket("127.0.0.1", 0)
+    ## print(sock.port)
+    ## sock.close()
+    ## ```
+    ## @example Rejecting an out-of-range port number
+    ## ```kirana
+    ## from kirana.net import UdpSocket
+    ##
+    ## try:
+    ##     UdpSocket("127.0.0.1", 70000)
+    ## except err:
+    ##     print("Invalid port: " + str(err))
+    ## ```
     def __init__(host: str, port: int):
         self.host = host
         self.handle = __kirana_net_udp_bind(host, port)
@@ -93,51 +499,234 @@ class UdpSocket:
         self.closed = false
 
     ## Enters a `with` context block and returns this `UdpSocket`.
-    ## @returns This `UdpSocket` instance.
+    ##
+    ## @returns This bound `UdpSocket` instance.
+    ## @see net.UdpSocket.__exit__, net.UdpSocket.close
+    ## @example Using `UdpSocket` with a `with` statement
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as sock:
+    ##     print(sock.closed)  # false
+    ## ```
+    ## @example Pairing two UDP sockets in nested `with` blocks
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as a:
+    ##     with udp_bind("127.0.0.1", 0) as b:
+    ##         b.send_to("127.0.0.1", a.port, "hi")
+    ##         print(a.recv_from()["data"])
+    ## ```
     def __enter__():
         return self
 
-    ## Exits a `with` context block, automatically closing the UDP socket.
+    ## Exits a `with` context block and closes the UDP socket.
+    ##
+    ## @see net.UdpSocket.__enter__, net.UdpSocket.close
+    ## @example Automatic cleanup on context exit
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## sock = udp_bind("127.0.0.1", 0)
+    ## with sock as u:
+    ##     print(u.port)
+    ## print(sock.closed)  # true
+    ## ```
+    ## @example Closing early inside `with` without raising
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as u:
+    ##     u.close()
+    ## ```
     def __exit__():
         self.close()
 
     ## Sends a UDP datagram containing `data` to `host:port`.
-    ## @param host: Destination IP address or hostname.
-    ## @param port: Destination UDP port.
-    ## @param data: Datagram payload string.
+    ##
+    ## Resolves `"localhost"` to `127.0.0.1` or parses an IPv4/IPv6 literal address. Unlike
+    ## `tcp_connect()`, arbitrary DNS hostnames are not resolved by `send_to()`.
+    ##
+    ## @param host: Destination IPv4/IPv6 address literal or `"localhost"`.
+    ## @param port: Destination UDP port in `1..65535`.
+    ## @param data: UTF-8 datagram payload string.
     ## @returns Number of bytes sent (`int`).
+    ## @raises TypeError: If `host` or `data` is not `str`, or `port` is outside `1..65535`.
+    ## @raises IoError: If the socket is closed, `host` cannot be parsed as an IP, or send fails.
+    ## @see net.UdpSocket.recv_from
+    ## @example Sending a datagram to a local receiver
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as rx:
+    ##     with udp_bind("127.0.0.1", 0) as tx:
+    ##         n = tx.send_to("127.0.0.1", rx.port, "hello")
+    ##         print(n)  # 5
+    ## ```
+    ## @example Sending an empty zero-byte datagram
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as rx:
+    ##     with udp_bind("127.0.0.1", 0) as tx:
+    ##         print(tx.send_to("localhost", rx.port, ""))  # 0
+    ## ```
     def send_to(host: str, port: int, data: str) -> int:
         return __kirana_net_udp_send_to(self.handle, host, port, data)
 
-    ## Receives the next UDP datagram up to `max_bytes` bytes.
-    ## @param max_bytes: Maximum datagram buffer size in bytes (default `4096`).
-    ## @returns Dictionary with keys `data` (`str`), `host` (`str`), and `port` (`int`).
+    ## Blocks until the next UDP datagram arrives and returns its payload and sender metadata.
+    ##
+    ## Allocates a temporary receive buffer of `min(max_bytes, 65536)` bytes. Validates that
+    ## the received payload is valid UTF-8 and returns a dictionary with three keys:
+    ## - `"data"` (`str`): Decoded datagram text.
+    ## - `"host"` (`str`): Formatted sender IPv4 or IPv6 address.
+    ## - `"port"` (`int`): Sender UDP port number.
+    ##
+    ## @param max_bytes: Positive receive buffer size in bytes (default `4096`, capped at `65536`).
+    ## @returns Dictionary containing `"data"`, `"host"`, and `"port"`.
+    ## @raises TypeError: If `max_bytes` is not `int` or is `<= 0`.
+    ## @raises IoError: If the socket is closed or the OS receive call fails.
+    ## @raises UnicodeError: If the received datagram bytes are not valid UTF-8.
+    ## @see net.UdpSocket.send_to
+    ## @example Receiving a datagram and replying to the sender
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as server:
+    ##     with udp_bind("127.0.0.1", 0) as client:
+    ##         client.send_to("127.0.0.1", server.port, "ping")
+    ##         pkt = server.recv_from(1024)
+    ##         server.send_to(pkt["host"], pkt["port"], "pong")
+    ##         reply = client.recv_from(1024)
+    ##         print(reply["data"])  # pong
+    ## ```
+    ## @example Rejecting a non-positive buffer size
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## with udp_bind("127.0.0.1", 0) as sock:
+    ##     try:
+    ##         sock.recv_from(0)
+    ##     except err:
+    ##         print("Invalid max_bytes: " + str(err))
+    ## ```
     def recv_from(max_bytes: int = 4096) -> dict:
         return __kirana_net_udp_recv_from(self.handle, max_bytes)
 
-    ## Closes the UDP socket if still open (safe to call multiple times).
+    ## Closes the UDP socket and frees its native socket slot.
+    ##
+    ## Safe to call multiple times; subsequent calls after closing are no-ops.
+    ##
+    ## @see net.UdpSocket.__exit__
+    ## @example Closing a UDP socket explicitly
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## sock = udp_bind("127.0.0.1", 0)
+    ## sock.close()
+    ## print(sock.closed)  # true
+    ## ```
+    ## @example Sending after `close()` raises `IoError`
+    ## ```kirana
+    ## from kirana.net import udp_bind
+    ##
+    ## sock = udp_bind("127.0.0.1", 0)
+    ## sock.close()
+    ## try:
+    ##     sock.send_to("127.0.0.1", 9999, "late")
+    ## except err:
+    ##     print("UDP socket closed: " + str(err))
+    ## ```
     def close():
         if not self.closed:
             __kirana_net_udp_close(self.handle)
             self.closed = true
 
-## Opens a client TCP connection to `host:port`.
-## @param host: Remote hostname or IP address.
-## @param port: Remote TCP port number.
-## @returns Connected `TcpSocket`.
+## Opens an outbound client TCP connection to `host:port`.
+##
+## Connects directly when `host` is `"localhost"` or an IPv4/IPv6 literal, and falls back to
+## DNS hostname resolution otherwise. Returns a `TcpSocket` ready for `with` management.
+##
+## @param host: Remote hostname, `"localhost"`, or IPv4/IPv6 address literal.
+## @param port: Remote TCP port number in `1..65535`.
+## @returns Connected `TcpSocket` instance.
+## @raises TypeError: If `host` is not `str` or `port` is outside `1..65535`.
+## @raises IoError: If DNS resolution fails, the connection is refused, or the 128-socket table is full.
+## @see net.TcpSocket, net.tcp_listen
+## @example Connecting to a local TCP service inside a `with` block
+## ```kirana
+## from kirana.net import tcp_connect
+##
+## with tcp_connect("127.0.0.1", 8080) as sock:
+##     sock.write_line("PING")
+##     print(sock.read_line())
+## ```
+## @example Handling connection refused errors gracefully
+## ```kirana
+## from kirana.net import tcp_connect
+##
+## try:
+##     with tcp_connect("127.0.0.1", 1) as sock:
+##         sock.read()
+## except err:
+##     print("Connect failed: " + str(err))
+## ```
 def tcp_connect(host: str, port: int) -> TcpSocket:
     return TcpSocket(__kirana_net_tcp_connect(host, port))
 
 ## Creates a `TcpListener` bound to `host:port`.
-## @param host: Local interface IP address to bind.
-## @param port: Local TCP port (default `0` for an ephemeral port).
-## @returns Bound `TcpListener`.
+##
+## Convenience wrapper around `TcpListener(host, port)`. Defaults to `port = 0` so tests and
+## local services can let the OS select a free ephemeral port exposed via `listener.port`.
+##
+## @param host: Local interface IP literal (`"127.0.0.1"`, `"0.0.0.0"`) or `"localhost"`.
+## @param port: Local TCP port in `0..65535` (default `0` for an ephemeral port).
+## @returns Bound `TcpListener` instance.
+## @raises TypeError: If `host` is not `str` or `port` is outside `0..65535`.
+## @raises IoError: If binding fails or all 32 listener slots are occupied.
+## @see net.TcpListener, net.tcp_connect
+## @example Binding an ephemeral TCP listener with default `port = 0`
+## ```kirana
+## from kirana.net import tcp_listen
+##
+## with tcp_listen("127.0.0.1") as srv:
+##     print("Bound ephemeral port: " + str(srv.port))
+## ```
+## @example Binding to a specific port
+## ```kirana
+## from kirana.net import tcp_listen
+##
+## with tcp_listen("127.0.0.1", 9090) as srv:
+##     print(srv.port)  # 9090
+## ```
 def tcp_listen(host: str, port: int = 0) -> TcpListener:
     return TcpListener(host, port)
 
 ## Creates a `UdpSocket` bound to `host:port`.
-## @param host: Local interface IP address to bind.
-## @param port: Local UDP port (default `0` for an ephemeral port).
-## @returns Bound `UdpSocket`.
+##
+## Convenience wrapper around `UdpSocket(host, port)`. Defaults to `port = 0` for an
+## OS-assigned ephemeral port exposed via `sock.port`.
+##
+## @param host: Local interface IP literal (`"127.0.0.1"`, `"0.0.0.0"`) or `"localhost"`.
+## @param port: Local UDP port in `0..65535` (default `0` for an ephemeral port).
+## @returns Bound `UdpSocket` instance.
+## @raises TypeError: If `host` is not `str` or `port` is outside `0..65535`.
+## @raises IoError: If binding fails or all 64 UDP socket slots are occupied.
+## @see net.UdpSocket
+## @example Binding an ephemeral UDP socket with default `port = 0`
+## ```kirana
+## from kirana.net import udp_bind
+##
+## with udp_bind("127.0.0.1") as sock:
+##     print("Bound UDP port: " + str(sock.port))
+## ```
+## @example Binding to an explicit local UDP port
+## ```kirana
+## from kirana.net import udp_bind
+##
+## with udp_bind("127.0.0.1", 5354) as sock:
+##     print(sock.port)  # 5354
+## ```
 def udp_bind(host: str, port: int = 0) -> UdpSocket:
     return UdpSocket(host, port)

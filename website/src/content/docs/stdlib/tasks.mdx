@@ -1,161 +1,319 @@
 ---
 title: kirana.tasks
-description: Complete API reference for kirana.tasks — multi-core task control, cancellation, bounded channels, and thread-safe shared_int and shared_dict primitives.
+description: Complete API reference for kirana.tasks — multi-core scheduler info (cpu_count), cooperative cancellation (cancel, is_cancelled, done, wait_for, release), bounded FIFO channels, atomic shared_int, and thread-safe shared_dict.
 ---
 
 ## Overview
 
-`kirana.tasks` provides the complete concurrency and multi-threading standard library for KiranaLang:
+`kirana.tasks` coordinates KiranaLang's isolated-heap multi-core concurrency model (`async` / `await`). Because each `async` task runs in its own isolated heap without a global interpreter lock, tasks communicate safely via two mechanisms:
 
-1. **System & Task Lifecycle**: `cpu_count`, `is_cancelled`, `cancel`, `done`, `wait_for`, `release`
-2. **Bounded Channels**: `channel`, `send`, `receive`, `send_for`, `receive_for`, `close`
-3. **Atomic Shared Integer**: `shared_int`, `shared_get`, `shared_set`, `shared_add`, `shared_cas`
-4. **Concurrent Shared Dictionary**: `shared_dict`, `shared_put`, `shared_get_key`, `shared_has`, `shared_del`, `shared_len`
-
-For architectural patterns (fan-out/fan-in worker pools, request/reply, graceful thread shutdown), see [Concurrency & Shared Memory](../../language/concurrency/).
+1. **Bounded FIFO Channels** (`channel`, `send`, `receive`, `close`, `send_for`, `receive_for`, `try_receive`): copy-packet message queues that transfer values cleanly across tasks.
+2. **Shared Memory Primitives** (`shared_int` + atomic `shared_get`/`set`/`add`/`cas`, and `shared_dict` + `shared_put`/`get_key`/`has`/`del`/`len`): lock-free or lock-guarded reference-counted handles that can be passed directly into `async` tasks and channels.
 
 ```kirana
+# kirana: language=en
 from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, shared_add, shared_get
-```
 
----
+def worker(ch, counter):
+    while true:
+        try:
+            item = receive(ch)
+            shared_add(counter, item)
+        except err:
+            break
 
-## 1. System & Task Lifecycle API
+ch = channel(8)
+total = shared_int(0)
+t = async worker(ch, total)
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `cpu_count()` | none | `int` | — | Number of logical CPU cores available (`1` in WASM) |
-| `is_cancelled()` | none | `bool` | — | Returns `true` if the current task has been cancelled via `cancel(task)` |
-| `cancel(task)` | `task: future` | `none` | `TypeError` | Marks `task` as cancelled and wakes it if suspended |
-| `done(task)` | `task: future` | `bool` | `TypeError` | Non-blocking check returning `true` if `task` has finished |
-| `wait_for(task, timeout_ms: int)` | `task: future`, `timeout_ms: int` | `any` | `TypeError`, `TimeoutError`, `CancelledError` | Awaits `task` up to `timeout_ms` milliseconds and returns its result |
-| `release(task)` | `task: future` | `none` | `TypeError` | Explicitly releases a task handle when its result is no longer needed |
-
-### Example: Cooperative Cancellation & Timeouts
-
-```kirana
-from kirana.tasks import cpu_count, cancel, is_cancelled, wait_for, done
-
-print(f"CPU cores: {cpu_count()}")
-
-def background_job():
-    ticks = 0
-    while not is_cancelled():
-        ticks = ticks + 1
-        sleep(5)
-    return ticks
-
-t = async background_job()
-print(done(t))  # false (still running)
-sleep(15)
-cancel(t)
-
-try:
-    wait_for(t, 500)
-except err:
-    print("task cancelled cleanly")
-```
-
----
-
-## 2. Bounded Channels API
-
-Channels provide FIFO message passing between tasks with backpressure when full. Values sent over a channel are deep-copied to preserve task heap isolation (`shared_int` and `shared_dict` handles are passed by shared reference).
-
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `channel(capacity: int)` | `capacity: int` | `channel` | `TypeError` | Creates a bounded FIFO channel (`capacity > 0` required) |
-| `send(ch, value)` | `ch: channel`, `value: any` | `none` | `TypeError`, `ChannelClosedError`, `ResourceLimitError` | Sends `value` into `ch`; suspends if the channel is full |
-| `receive(ch)` | `ch: channel` | `any` | `TypeError`, `ChannelClosedError` | Receives the next value from `ch`; suspends if empty |
-| `send_for(ch, value, timeout_ms: int)` | `ch: channel`, `value: any`, `timeout_ms: int` | `none` | `TypeError`, `TimeoutError`, `ChannelClosedError`, `ResourceLimitError` | Sends `value` with a millisecond deadline |
-| `receive_for(ch, timeout_ms: int)` | `ch: channel`, `timeout_ms: int` | `any` | `TypeError`, `TimeoutError`, `ChannelClosedError` | Receives the next value with a millisecond deadline |
-| `close(ch)` | `ch: channel` | `none` | `TypeError` | Closes `ch` and wakes all blocked senders and receivers |
-
-### Example: Producer / Consumer with Timeout
-
-```kirana
-from kirana.tasks import channel, send, receive, receive_for, close
-
-def producer(ch):
-    for i in range(1, 4):
-        send(ch, i * 10)
-    close(ch)
-    return 3
-
-ch = channel(4)
-t = async producer(ch)
-
-total = 0
-for _ in range(3):
-    total = total + receive_for(ch, 2000)
+send(ch, 10)
+send(ch, 20)
+send(ch, 30)
+close(ch)
 
 await t
-print(total)  # 60
+print("Cores:", cpu_count(), "Total:", shared_get(total))  # Total: 60
+```
+
+## API Summary
+
+### Task & Scheduler Controls
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `cpu_count` | `cpu_count()` | `int` | — | Number of logical CPU cores (`>= 1`; always `1` in WASM) |
+| `is_cancelled` | `is_cancelled()` | `bool` | — | `true` if the current task has been cancelled (`false` in WASM) |
+| `cancel` | `cancel(task)` | `none` | `TypeError`, `InvalidInstructionError` | Requests cooperative cancellation on `task` |
+| `done` | `done(task)` | `bool` | `TypeError`, `InvalidInstructionError` | `true` if `task` has completed, errored, or been cancelled |
+| `wait_for` | `wait_for(task, timeout_ms: int)` | task result | `TypeError`, `TimeoutError`, `CancelledError`, task errors | Awaits `task` up to `timeout_ms` ms |
+| `release` | `release(task)` | `none` | `TypeError`, `InvalidInstructionError` | Explicitly releases scheduler resources for `task` |
+
+### Bounded Channels
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `channel` | `channel(capacity: int)` | `Channel` | `TypeError`, `ResourceLimitError` | Creates a bounded FIFO channel (`1 <= capacity <= 4096`) |
+| `send` | `send(ch, value)` | `none` | `TypeError`, `ChannelClosedError`, `OutOfMemoryError` | Sends `value`, blocking/suspending if full |
+| `receive` | `receive(ch)` | `any` | `TypeError`, `ChannelClosedError` | Receives next value; raises `ChannelClosedError` when closed and empty |
+| `close` | `close(ch)` | `none` | `TypeError` | Closes `ch`, waking all blocked senders/receivers |
+| `send_for` | `send_for(ch, value, timeout_ms: int)` | `none` | `TypeError`, `TimeoutError`, `ChannelClosedError`, `CancelledError` | Sends within `timeout_ms` ms or raises `TimeoutError` |
+| `receive_for` | `receive_for(ch, timeout_ms: int)` | `any` | `TypeError`, `TimeoutError`, `ChannelClosedError`, `CancelledError` | Receives within `timeout_ms` ms or raises `TimeoutError` |
+| `try_receive` | `try_receive(ch)` | `any \| none` | `TypeError` | Non-blocking receive; returns `none` if queue is currently empty |
+
+### Atomic `shared_int`
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `shared_int` | `shared_int(initial: int = 0)` | `SharedInt` | `TypeError`, `ResourceLimitError` | Allocates an atomic 64-bit shared integer |
+| `shared_get` | `shared_get(handle)` | `int` | `TypeError`, `OverflowError` | Atomically loads current value |
+| `shared_set` | `shared_set(handle, value: int)` | `none` | `TypeError` | Atomically stores `value` |
+| `shared_add` | `shared_add(handle, delta: int)` | `int` | `TypeError`, `OverflowError` | Atomically adds `delta` and returns the **updated** value |
+| `shared_cas` | `shared_cas(handle, expected: int, new_value: int)` | `bool` | `TypeError` | Atomic compare-and-swap; `true` if updated |
+
+### Thread-Safe `shared_dict`
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `shared_dict` | `shared_dict()` | `SharedDict` | `ResourceLimitError`, `OutOfMemoryError` | Allocates a lock-guarded concurrent string-keyed map |
+| `shared_put` | `shared_put(handle, key: string, value)` | `none` | `TypeError`, `OutOfMemoryError` | Atomically sets `key -> value` (primitives only: `none`, `bool`, `int`, `float`, `str`) |
+| `shared_get_key` | `shared_get_key(handle, key: string)` | `any \| none` | `TypeError`, `OverflowError` | Atomically fetches `key`, or `none` if absent |
+| `shared_has` | `shared_has(handle, key: string)` | `bool` | `TypeError` | `true` if `key` exists in the shared dict |
+| `shared_del` | `shared_del(handle, key: string)` | `bool` | `TypeError` | Removes `key`; returns `true` if removed, `false` if absent |
+| `shared_len` | `shared_len(handle)` | `int` | `TypeError` | Current number of entries in the shared dict |
+
+---
+
+## Task & Scheduler Functions
+
+### `cpu_count()`
+
+Returns the number of logical CPU cores reported by the OS (`>= 1`). Returns `1` in WebAssembly.
+
+### `cancel(task)` / `is_cancelled()`
+
+- `cancel(task)` flags a running `async` task handle for cooperative cancellation. The target task receives `CancelledError` at its next cancellation poll point (every 4096 instructions or upon blocking operations).
+- `is_cancelled()` returns `true` inside a task once `cancel(task)` has been invoked on it, letting cleanup loops check cancellation state explicitly.
+
+### `done(task)`
+
+Returns `true` if `task` has finished (succeeded, raised an error, or was cancelled) and `false` while it is still running. Does not consume the task's result.
+
+### `wait_for(task, timeout_ms: int)`
+
+Waits up to `timeout_ms` milliseconds (`>= 0`) for `task` to finish and returns its result.
+
+- **Errors**:
+  - `TimeoutError` if `task` is still running when `timeout_ms` elapses (note: `wait_for` does **not** automatically cancel `task`—call `cancel(task)` yourself if you want to stop it).
+  - Re-raises any exception raised by `task` (including `CancelledError`).
+  - `TypeError` if `timeout_ms < 0` or `task` is not a task handle.
+
+### `release(task)`
+
+Releases scheduler slots held by a finished or unwanted task handle when you choose not to `await` it.
+
+```kirana
+# kirana: language=en
+from kirana.tasks import wait_for, cancel, done, release, is_cancelled
+
+def slow_job():
+    i = 0
+    while i < 50:
+        if is_cancelled():
+            return "stopped"
+        sleep(20)
+        i = i + 1
+    return "finished"
+
+t = async slow_job()
+try:
+    res = wait_for(t, 40)
+    print("Got:", res)
+except err:
+    print("Timed out, cancelling:", err)
+    cancel(t)
+    release(t)
 ```
 
 ---
 
-## 3. Atomic Shared Integer (`shared_int`)
+## Bounded Channels
 
-`shared_int` is a lock-free, thread-safe atomic integer that can be shared across `async` tasks and channels without data races.
+### `channel(capacity: int)`
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `shared_int(initial: int = 0)` | `initial: int` (default `0`) | `shared_int` | `TypeError`, `OutOfMemoryError` | Creates a new atomic integer initialized to `initial` |
-| `shared_get(handle)` | `handle: shared_int` | `int` | `TypeError`, `OverflowError` | Atomically reads the current value |
-| `shared_set(handle, value: int)` | `handle: shared_int`, `value: int` | `none` | `TypeError` | Atomically stores `value` |
-| `shared_add(handle, delta: int)` | `handle: shared_int`, `delta: int` | `int` | `TypeError`, `OverflowError` | Atomically adds `delta` and returns the **new** value |
-| `shared_cas(handle, expected: int, new_value: int)` | `handle: shared_int`, `expected: int`, `new_value: int` | `bool` | `TypeError` | Atomically replaces value with `new_value` if it equals `expected`; returns `true` on swap |
+Creates a reference-counted, thread-safe bounded FIFO channel holding up to `capacity` messages (`1 <= capacity <= 4096`).
 
-### Example: Lock-Free Counter & Compare-And-Swap
+- **Errors**: `TypeError` if `capacity <= 0` or not an `int`; `ResourceLimitError` if `capacity > 4096` or more than `4096` channel handles are attached to one VM.
+
+### `send(ch, value)` / `receive(ch)` / `close(ch)`
+
+- `send(ch, value)` deep-copies transferable values (primitives, strings, lists, tuples, dicts, `SharedInt`, `SharedDict`, `Channel` handles) into an owned packet and appends it to `ch`. If `ch` is full, the task suspends cooperatively until space opens. Raises `ChannelClosedError` if `ch` is closed.
+- `receive(ch)` pops and restores the oldest message from `ch`. If `ch` is empty and open, it suspends until a message arrives. Once `ch` is closed **and** all buffered messages have been drained, `receive(ch)` raises `ChannelClosedError`.
+- `close(ch)` marks `ch` closed and wakes all waiting senders and receivers. Buffered items already in `ch` can still be drained by receivers before `ChannelClosedError` is raised.
+
+### `send_for(ch, value, timeout_ms: int)` / `receive_for(ch, timeout_ms: int)`
+
+Timed variants of `send` and `receive` (`timeout_ms >= 0`):
+- Raise `TimeoutError` if the operation cannot complete before `timeout_ms` elapses.
+- Raise `ChannelClosedError` if the channel is closed (and empty, for `receive_for`).
+- `send_for` returns `none` on success; `receive_for` returns the received value.
+
+### `try_receive(ch)`
+
+Immediately pops and returns the next message if one is queued, or returns `none` without blocking if the channel is currently empty (whether open or closed).
 
 ```kirana
+# kirana: language=en
+from kirana.tasks import channel, send, send_for, receive_for, try_receive, close
+
+ch = channel(1)
+send(ch, "first")
+print("try_receive:", try_receive(ch))  # first
+print("empty poll:", try_receive(ch))   # none
+
+send_for(ch, "second", 100)
+try:
+    # Channel is full (capacity 1), so sending again times out
+    send_for(ch, "overflow", 20)
+except err:
+    print("send timed out:", err)
+
+print("got:", receive_for(ch, 100))     # second
+close(ch)
+```
+
+---
+
+## Atomic `shared_int`
+
+Lock-free atomic 64-bit integer safe to share across any number of `async` tasks (limit `4096` attached handles per VM).
+
+- **`shared_int(initial: int = 0)`**: Allocates a `SharedInt` initialized to `initial`.
+- **`shared_get(handle) -> int`**: Atomic acquire load.
+- **`shared_set(handle, value: int)`**: Atomic release store.
+- **`shared_add(handle, delta: int) -> int`**: Atomic fetch-add (`delta` may be positive or negative) returning the **new** value (`previous + delta`). Raises `OverflowError` if the result exceeds 48-bit signed `int`.
+- **`shared_cas(handle, expected: int, new_value: int) -> bool`**: Atomically replaces `expected` with `new_value` if and only if the current value equals `expected`. Returns `true` on swap, `false` otherwise.
+
+```kirana
+# kirana: language=en
 from kirana.tasks import shared_int, shared_get, shared_set, shared_add, shared_cas
 
-counter = shared_int(10)
-print(shared_add(counter, 5))          # 15
-print(shared_cas(counter, 15, 100))    # true
-print(shared_cas(counter, 15, 200))    # false (current value is 100)
-shared_set(counter, 0)
-print(shared_get(counter))             # 0
+hits = shared_int(10)
+print(shared_add(hits, 5))          # 15
+print(shared_cas(hits, 15, 100))    # true
+print(shared_cas(hits, 15, 200))    # false (current value is 100)
+shared_set(hits, 0)
+print(shared_get(hits))             # 0
 ```
 
 ---
 
-## 4. Concurrent Shared Dictionary (`shared_dict`)
+## Thread-Safe `shared_dict`
 
-`shared_dict` is a thread-safe string-keyed dictionary safe for concurrent reads and writes across tasks.
+Spinlock-guarded concurrent string-keyed dictionary safe to share across `async` tasks (limit `4096` attached handles per VM).
 
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `shared_dict()` | none | `shared_dict` | `OutOfMemoryError` | Creates an empty thread-safe dictionary |
-| `shared_put(handle, key: string, value)` | `handle: shared_dict`, `key: string`, `value: int \| float \| bool \| string \| none` | `none` | `TypeError`, `OutOfMemoryError` | Inserts or updates `key` with a thread-safe scalar or string value |
-| `shared_get_key(handle, key: string)` | `handle: shared_dict`, `key: string` | `any` | `TypeError` | Returns the value for `key`, or `none` if `key` is absent |
-| `shared_has(handle, key: string)` | `handle: shared_dict`, `key: string` | `bool` | `TypeError` | Returns `true` if `key` exists |
-| `shared_del(handle, key: string)` | `handle: shared_dict`, `key: string` | `bool` | `TypeError` | Removes `key`; returns `true` if it existed, `false` otherwise |
-| `shared_len(handle)` | `handle: shared_dict` | `int` | `TypeError` | Returns the number of entries currently stored |
-
-### Example: Shared State Across Workers
+- **Supported value types**: `none`, `bool`, `int`, `float`, and `str`. Passing a `list`, `dict`, or class instance to `shared_put` raises `TypeError` (serialize nested structures with [`kirana.json`](../json/) `encode()` if you need to store them in a `shared_dict`).
+- **`shared_dict()`**: Creates an empty `SharedDict`.
+- **`shared_put(handle, key: string, value)`**: Inserts or overwrites `key` with a cloned copy of `value`.
+- **`shared_get_key(handle, key: string)`**: Returns the stored value, or `none` if `key` is absent.
+- **`shared_has(handle, key: string) -> bool`**: Distinguishes a missing key from a key explicitly storing `none`.
+- **`shared_del(handle, key: string) -> bool`**: Deletes `key`; returns `true` if `key` was present and removed, `false` otherwise.
+- **`shared_len(handle) -> int`**: Returns the current entry count.
 
 ```kirana
+# kirana: language=en
 from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_del, shared_len
 
-state = shared_dict()
-shared_put(state, "status", "ready")
-shared_put(state, "workers", 4)
-
-print(shared_len(state))              # 2
-print(shared_get_key(state, "status")) # ready
-print(shared_has(state, "workers"))   # true
-print(shared_del(state, "workers"))   # true
-print(shared_get_key(state, "workers")) # none
+cache = shared_dict()
+shared_put(cache, "status", "ready")
+shared_put(cache, "retries", 3)
+print(shared_len(cache), shared_has(cache, "status"), shared_get_key(cache, "retries"))  # 2 true 3
+print(shared_del(cache, "retries"), shared_del(cache, "missing"))                        # true false
 ```
 
 ---
 
-## Limits & Platform Support
+## Common Recipes & Real-World Scenarios
 
-- **Channel capacity**: Must be `> 0`. Sending a `channel` inside another `channel` raises `TypeError`.
-- **Transfer packet bounds**: Values passed into `async`, returned from `await`, or sent over a `channel` are bounded to **8 MiB**, **65,536 nodes**, and **depth 256** (`ResourceLimitError`).
-- **`shared_dict` value types**: Accepts `int`, `float`, `bool`, `string`, and `none`. Passing mutable collections (`list`, `dict`, `set`) raises `TypeError`.
-- **WASM Playground**: `shared_int` and `shared_dict` work single-threaded and `cpu_count()` returns `1`; multi-threaded `async` task execution is available on native runtimes (`kirana run`, `kirana serve`).
+### 1. Fan-Out / Fan-In Worker Pool Across CPU Cores
+
+```kirana
+# kirana: language=en
+from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, shared_add, shared_get
+
+def square_worker(jobs, results):
+    while true:
+        try:
+            n = receive(jobs)
+            send(results, n * n)
+        except err:
+            break
+
+jobs = channel(32)
+results = channel(32)
+num_workers = cpu_count()
+if num_workers > 4:
+    num_workers = 4
+
+workers = []
+i = 0
+while i < num_workers:
+    workers.append(async square_worker(jobs, results))
+    i = i + 1
+
+for n in range(1, 11):
+    send(jobs, n)
+close(jobs)
+
+total = 0
+for idx in range(10):
+    total = total + receive(results)
+
+for w in workers:
+    await w
+close(results)
+print("Sum of squares 1..10:", total)  # 385
+```
+
+### 2. Lock-Free Maximum Update Using `shared_cas`
+
+```kirana
+# kirana: language=en
+from kirana.tasks import shared_int, shared_get, shared_cas
+
+def atomic_max(handle, candidate: int):
+    while true:
+        cur = shared_get(handle)
+        if candidate <= cur:
+            return cur
+        if shared_cas(handle, cur, candidate):
+            return candidate
+
+peak = shared_int(0)
+print(atomic_max(peak, 42))  # 42
+print(atomic_max(peak, 17))  # 42
+print(atomic_max(peak, 99))  # 99
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **`receive(ch)` raises `ChannelClosedError` on closed empty channels**: It does *not* return `none` when closed—catch `ChannelClosedError` in worker loops to detect clean shutdown. Use `try_receive(ch)` only for non-blocking polling (where `none` means "currently empty", not necessarily "closed").
+- **Storing lists or dicts directly in `shared_dict`**: `shared_put` only stores primitive values (`none`, `bool`, `int`, `float`, `str`). For structured values, encode with `kirana.json.encode(obj)` before `shared_put` and `decode()` after `shared_get_key`.
+- **Distinguishing missing keys from `none` values**: `shared_get_key(d, k)` returns `none` for both. Call `shared_has(d, k)` when `none` is a valid stored value.
+- **Channel deadlocks**: Sending to a full channel when no receiver is running (e.g., on the single main thread with `capacity = 1`) will block forever. Use `send_for(ch, val, timeout_ms)` or spawn receivers before filling the channel.
+
+## Platform Support
+
+| Target | `cpu_count`, `is_cancelled`, `shared_int`, `shared_dict` | Multi-Core `async`/`await` & Channels |
+| :--- | :---: | :---: |
+| Kirana VM | Full | Full |
+| Native AOT | Full | Full |
+| WebAssembly | Full (`cpu_count() == 1`, single-threaded) | Native-only (`IoError`) |
+
+## Related Modules
+
+- [Concurrency & Shared Memory](../../language/concurrency/) — Deep dive into `async`/`await` and isolated heaps
+- [`kirana.time`](../time/) — Deadlines and cooperative `sleep_ms`
+- [`kirana.json`](../json/) — Encoding structured payloads for `shared_dict`
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

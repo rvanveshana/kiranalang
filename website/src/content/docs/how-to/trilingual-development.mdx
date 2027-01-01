@@ -1,0 +1,160 @@
+---
+title: Trilingual Development (en / kn / knu)
+description: Write, mix, test, format, lint, and document KiranaLang projects across English (en), Kanglish (kn), and Kannada Unicode (knu) syntax profiles.
+---
+
+KiranaLang treats English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) as equal, first-class syntax profiles. All three normalize at lex time into the exact same AST, bytecode, and Native AOT machine code — with zero runtime overhead and 100% feature parity.
+
+---
+
+## 1. Declaring a File's Language Profile
+
+Put the language directive on line 1 of every `.krn` file (English is the default when omitted, though declaring `# kirana: language=en` explicitly is good practice):
+
+| Profile | Line 1 Header | CLI Override |
+| :--- | :--- | :--- |
+| **English** | `# kirana: language=en` | `--lang en` |
+| **Kanglish (ASCII Kannada)** | `# kirana: language=kn` | `--lang kn` |
+| **Kannada Unicode (`ಕನ್ನಡ`)** | `# kirana: language=knu` | `--lang knu` |
+
+Each individual file uses **one** profile. Mixing keywords from two profiles inside the same file produces a compile-time error so code stays uniform and readable.
+
+---
+
+## 2. The Same Module in All Three Profiles
+
+Below is an identical small billing helper written in English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`). All three compile to identical bytecode and run cleanly in both `kirana run` and `kirana build`.
+
+### English (`en`)
+
+```kirana
+# kirana: language=en
+class Wallet:
+    def __init__(owner: str, balance: int):
+        self.owner = owner
+        self.balance = balance
+
+    def deposit(amount: int) -> int:
+        if amount <= 0:
+            raise "amount must be positive"
+        self.balance = self.balance + amount
+        return self.balance
+
+w = Wallet("Kiran", 500)
+print(f"{w.owner}: {w.deposit(250)}")
+```
+
+### Kanglish (`kn`)
+
+```kirana
+# kirana: language=kn
+roopa Chila:
+    kriya __init__(hesaru: padya, motta: sankhye):
+        tanna.hesaru = hesaru
+        tanna.motta = motta
+
+    kriya jama(hana: sankhye) -> sankhye:
+        adre hana <= 0:
+            yese "hana sunne ginta hecchu irabeku"
+        tanna.motta = tanna.motta + hana
+        kodu tanna.motta
+
+c = Chila("Kiran", 500)
+mudrisu(f"{c.hesaru}: {c.jama(250)}")
+```
+
+### Kannada Unicode (`knu`)
+
+```kirana
+# kirana: language=knu
+ರೂಪ ಖಾತೆ:
+    ಕ್ರಿಯೆ __init__(ಹೆಸರು: ಪಠ್ಯ, ಬ್ಯಾಲೆನ್ಸ್: ಸಂಖ್ಯೆ):
+        ತನ್ನ.ಹೆಸರು = ಹೆಸರು
+        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ಬ್ಯಾಲೆನ್ಸ್
+
+    ಕ್ರಿಯೆ ಜಮಾ(ಮೊತ್ತ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
+        ಆದರೆ ಮೊತ್ತ <= 0:
+            ಎಸೆ "ಮೊತ್ತ ಧನಾತ್ಮಕವಾಗಿರಬೇಕು"
+        ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ = ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್ + ಮೊತ್ತ
+        ಕೊಡು ತನ್ನ.ಬ್ಯಾಲೆನ್ಸ್
+
+ಖ = ಖಾತೆ("ಕಿರಣ", 500)
+ಮುದ್ರಿಸು(f"{ಖ.ಹೆಸರು}: {ಖ.ಜಮಾ(250)}")
+```
+
+---
+
+## 3. Importing Across Profiles in One Project
+
+While a single `.krn` file stays in one profile, **modules in different profiles import each other freely**. Every `kirana.*` standard library module is written in `en`, and both `kn` and `knu` files import them directly:
+
+```kirana
+# kirana: language=knu
+ಇಂದ kirana.math ತಗೋ gcd
+ಇಂದ kirana.json ತಗೋ encode
+
+ಫಲಿತಾಂಶ = {"gcd": gcd(48, 18), "ಸರಿ": ಸರಿ}
+ಮುದ್ರಿಸು(encode(ಫಲಿತಾಂಶ))
+```
+
+In a team project, you can keep shared domain libraries in `en` (or `knu`) and let contributors write scripts, teaching materials, or tests in whichever profile suits them best.
+
+---
+
+## 4. Writing Tests in `kn` and `knu`
+
+`kirana.testing` works cleanly from Kanglish and Kannada Unicode files too:
+
+```kirana
+# kirana: language=kn
+inda kirana.testing tago TestSuite, assert_eq, assert_raises
+
+suite = TestSuite("KanglishMath")
+
+kriya jodu(a: sankhye, b: sankhye) -> sankhye:
+    kodu a + b
+
+kriya test_jodu():
+    assert_eq(jodu(19, 23), 42)
+
+kriya test_bad_div():
+    kriya fail_fn():
+        kodu 1 / 0
+    assert_raises(fail_fn)
+
+suite.test("addition works", test_jodu)
+suite.test("zero division raises", test_bad_div)
+suite.finish()
+```
+
+Run it with `kirana test` just like any English test file.
+
+---
+
+## 5. Formatting, Linting & Documenting Trilingual Codebases
+
+All KiranaLang developer tools respect the `# kirana: language=...` file header:
+
+- **Format & check**: `kirana fmt app_knu.krn` and `kirana fmt-check app_knu.krn` preserve Kannada Unicode identifiers, strings, comments, and keywords without altering encoding.
+- **Type & syntax check**: `kirana check app_knu.krn` validates imports across mixed-profile modules automatically.
+- **Static analysis**: `kiranalint src/ --strict --kdoc` checks KEP-001/KEP-002 rules across all files; write `##` KDoc comments in English, Kannada, or both, while keeping tag keywords (`@param`, `@returns`, `@raises`, `@example`, `@note`, `@warning`, `@see`) in standard ASCII so `kiranadoc` and `kirana-lsp` parse them uniformly.
+- **Editor & Playground**: Both the official VS Code extension and the WASM Playground detect line 1's language directive and filter keyword/method autocomplete strictly to the active profile.
+
+```kirana
+# kirana: language=knu
+## ಎರಡು ಸಂಖ್ಯೆಗಳ ಮೊತ್ತವನ್ನು ಲೆಕ್ಕಹಾಕುತ್ತದೆ (Adds two integers).
+## @param ಅ: ಮೊದಲ ಸಂಖ್ಯೆ.
+## @param ಆ: ಎರಡನೇ ಸಂಖ್ಯೆ.
+## @returns ಒಟ್ಟು ಮೊತ್ತ.
+ಕ್ರಿಯೆ ಕೂಡಿಸು(ಅ: ಸಂಖ್ಯೆ, ಆ: ಸಂಖ್ಯೆ) -> ಸಂಖ್ಯೆ:
+    ಕೊಡು ಅ + ಆ
+
+ಮುದ್ರಿಸು(ಕೂಡಿಸು(12, 30))
+```
+
+---
+
+## Related Reference
+
+- [Language Profiles (en / kn / knu)](../../getting-started/trilingual-profiles/) — full keyword, built-in, type, and method lookup tables
+- [KEP Standards, KiranaLint & KiranaDoc](../../tooling/kep-standards/) — KDoc tags and linting workflow
