@@ -64,6 +64,14 @@ jobs:
         run: |
           mkdir -p dist/pkg/lib dist/pkg/include
           cp zig-out/bin/kirana zig-out/bin/kirana-lsp dist/pkg/
+          if [ "${{ matrix.target_name }}" = "linux-x86_64" ]; then
+            if curl -fsSL "https://github.com/rvanveshana/kiranapkg/releases/latest/download/kiranapkg-linux-x86_64.tar.gz" -o /tmp/kpkg.tar.gz; then
+              tar -xzf /tmp/kpkg.tar.gz -C dist/pkg
+              chmod +x dist/pkg/kpkg || true
+            else
+              echo "::warning::kpkg binary unavailable for linux-x86_64; packaging kirana without bundled kpkg"
+            fi
+          fi
           cp -r lib/kirana dist/pkg/lib/
           cp -r include/* dist/pkg/include/
           cp README.md LICENSE dist/pkg/
@@ -77,6 +85,16 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/pkg/lib, dist/pkg/include | Out-Null
           Copy-Item zig-out/bin/kirana.exe, zig-out/bin/kirana-lsp.exe dist/pkg/
+          try {
+            Invoke-WebRequest -Uri "https://github.com/rvanveshana/kiranapkg/releases/latest/download/kiranapkg-windows-x86_64.zip" -OutFile "$env:TEMP\kpkg.zip" -UseBasicParsing
+            New-Item -ItemType Directory -Force "$env:TEMP\kpkg_stage" | Out-Null
+            Expand-Archive -Path "$env:TEMP\kpkg.zip" -DestinationPath "$env:TEMP\kpkg_stage" -Force
+            if (Test-Path "$env:TEMP\kpkg_stage\kpkg.exe") {
+              Copy-Item "$env:TEMP\kpkg_stage\kpkg.exe" dist/pkg/
+            }
+          } catch {
+            Write-Warning "kpkg.exe unavailable; packaging kirana without bundled kpkg"
+          }
           Copy-Item -Recurse lib/kirana dist/pkg/lib/
           Copy-Item -Recurse include/* dist/pkg/include/
           Copy-Item README.md, LICENSE dist/pkg/
@@ -203,7 +221,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
-          name: "KiranaLang ${{ inputs.tag || github.ref_name }}"
+          name: "${{ inputs.tag || github.ref_name }}"
           body_path: release_notes.md
           generate_release_notes: false
           append_body: false

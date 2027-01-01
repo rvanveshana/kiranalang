@@ -27,7 +27,7 @@ fn normalizeSemver(allocator: std.mem.Allocator, raw: []const u8) []const u8 {
     return allocator.dupe(u8, no_v) catch no_v;
 }
 
-const fallback_version = "0.6.0-dev";
+const fallback_version = "0.7.0-dev";
 
 fn resolveVersion(b: *std.Build) []const u8 {
     if (b.option([]const u8, "version", "KiranaLang release version (e.g. v0.6.0 or 0.6.0)")) |opt| {
