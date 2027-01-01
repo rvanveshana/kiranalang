@@ -1,40 +1,42 @@
 ---
 title: Comments & Syntax
-description: Complete guide to comments, language profile headers, indentation rules, identifiers, line continuations, and canonical formatting in KiranaLang.
+description: Complete guide to KiranaLang source syntax — comments, doc comments, language profile headers, strict 4-space indentation, bracket line continuation, identifiers, privacy rules, and automatic formatting.
+---
+
+KiranaLang's syntax is designed so source files read cleanly from top to bottom with minimal punctuation. Understanding the lexer's exact rules—especially around comments, indentation, line continuation, and naming—prevents almost all syntax errors before they happen.
+
+---
+
+## Source Encoding & Line Endings
+
+- Source files must be valid **UTF-8**.
+- Both Unix (`LF`, `\n`) and Windows (`CRLF`, `\r\n`) line endings are accepted.
+- A leading UTF-8 BOM (`\xEF\xBB\xBF`) is stripped automatically by the lexer, so files saved by Windows editors still parse and detect `# kirana: language=...` on line 1.
+- Standard file extension: `.krn`.
+
 ---
 
 ## Comments
 
-Comments explain your code to human readers and are completely ignored when your program runs.
+Comments are stripped during compilation and have zero runtime cost.
 
-### Single-Line Comments (`#`)
+### Single-Line and Inline Comments (`#`)
 
-Start a comment anywhere on a line with `#`. Everything from `#` to the end of the line is treated as a comment:
+Everything from `#` to the end of the line is a comment:
 
 ```kirana
 # Calculate the area of a rectangle
 width = 12
 height = 8
-area = width * height
-print(area)
-```
+area = width * height   # Inline comment after a statement
 
-### Inline Comments
-
-You can place a `#` comment after any statement or expression on the same line:
-
-```kirana
-tax_rate = 0.18        # 18% GST
-max_retries = 3        # Retry transient network errors
-enabled = true         # Feature flag for v2 checkout
-
-if enabled:            # Comments after ':' are fully supported
-    print(tax_rate)
+if area > 50:           # Comments after ':' are valid
+    print(area)
 ```
 
 ### Multi-Line Comments
 
-KiranaLang uses `#` on each line for multi-line explanations (just like Python):
+KiranaLang has no `/* ... */` block comment syntax. Prefix each line with `#`:
 
 ```kirana
 # Step 1: Load user configuration from disk
@@ -42,51 +44,71 @@ KiranaLang uses `#` on each line for multi-line explanations (just like Python):
 # Step 3: Start the HTTP server on port 8080
 ```
 
-> **Note:** `#` inside a string literal (such as `"#FF9900"` or `'item #4'`) is part of the string, not a comment.
+### Doc Comments (`##`)
+
+A double-hash comment (`##`) directly above a module, function, class, or constant is recognized by **KiranaDoc** (`kiranadoc.json`) and the LSP hover provider as documentation:
 
 ```kirana
-accent_color = "#F59E0B"   # This part is a comment; "#F59E0B" is a string
-print(accent_color)        # Output: #F59E0B
+## Clamps `value` into the closed interval `[lower, upper]`.
+## @param value: Input number.
+## @param lower: Inclusive lower bound.
+## @param upper: Inclusive upper bound.
+## @returns Clamped value.
+def clamp(value: int, lower: int, upper: int) -> int:
+    if value < lower:
+        return lower
+    if value > upper:
+        return upper
+    return value
+```
+
+### `#` Inside Strings
+
+Inside any string literal (`"..."`, `'...'`, `"""..."""`, `r"..."`, `f"..."`), `#` is ordinary text, never a comment:
+
+```kirana
+accent_color = "#F59E0B"   # Everything after the closing quote is a comment
+ticket = 'Issue #42'
+print(accent_color, ticket)
 ```
 
 ---
 
-## Language Profile Directive
+## Language Profile Directive (Line 1)
 
-When placed on the **very first line** of a `.krn` file, a `# kirana: language=<profile>` comment selects that file's keyword profile:
+Placing `# kirana: language=<profile>` on the **very first line** of a `.krn` file sets that file's keyword profile:
 
 ```kirana
 # kirana: language=en
-# Default English profile (optional header)
 ```
 
-```kirana
-# kirana: language=kn
-# Kanglish (romanized Kannada) profile
-```
+Valid profiles are:
+- `en` — English keywords (default if no header is present)
+- `kn` — Kanglish (romanized Kannada in ASCII)
+- `knu` — Kannada Unicode script (`ಕನ್ನಡ`)
 
-```kirana
-# kirana: language=knu
-# Kannada Unicode script profile
-```
+Precedence order when KiranaLang determines a file's language profile:
+1. CLI flag `--lang en|kn|knu` (highest priority)
+2. Line-1 header `# kirana: language=en|kn|knu`
+3. `"language"` field in `kirana.json`
+4. Default: `en`
 
-If no header is present, KiranaLang defaults to `en` (unless overridden via `--lang en|kn|knu`). See [Language Profiles](../trilingual-profiles/) for full tables across all three profiles.
+An unrecognized profile value (for example `# kirana: language=fr`) fails immediately with `InvalidLanguageHeader`. Note that the directive **must be on line 1** (leading/trailing spaces on line 1 are trimmed, and a UTF-8 BOM is ignored, but a blank line before it prevents recognition).
 
 ---
 
 ## Indentation & Code Blocks
 
-KiranaLang uses **indentation**—not curly braces `{}` or semicolons `;`—to define code blocks after a colon (`:`):
+KiranaLang uses **indentation**—not curly braces `{}` or semicolons `;`—to delimit code blocks after a colon (`:`):
 
-- Every indented block uses **4 spaces** per level (standard convention enforced by `kirana fmt`).
-- A tab character counts as **4 columns**. Mixing tabs and spaces in the same file is discouraged; run `kirana fmt` to normalize to 4 spaces.
-- Blank lines and comment-only lines do not affect indentation levels.
-- Decreasing indentation closes one or more open blocks (`DEDENT`).
-- Every block header (`if`, `elif`, `else`, `for`, `while`, `def`, `class`, `try`, `except`, `finally`, `with`) must end with `:` followed by an indented body. Use `pass` for an intentionally empty block.
+- **Spaces only**: The lexer **rejects tab characters (`\t`) in leading indentation** with `IndentationError: inconsistent use of tabs and spaces in indentation`. Always indent with spaces.
+- **4 spaces per level**: The canonical convention enforced by `kirana fmt` is 4 spaces per block level.
+- **Blank lines and comment-only lines**: Ignored for indentation tracking; they never emit `INDENT` or `DEDENT` tokens.
+- **Exact dedent alignment**: When closing one or more blocks, the dedented line's column must match an earlier active indentation level. Landing on an unmatched column (for example indenting 4 spaces, then dedenting to 2) raises `IndentationError`.
+- **Required block body**: Every compound header (`if`, `elif`, `else`, `for`, `while`, `def`, `class`, `try`, `except`, `finally`, `with`, `match`, `case`, `enum`) must end with `:` followed by at least one indented statement. Use `pass` for an intentionally empty block.
 
 ```kirana
 def classify(score: int) -> str:
-    # Nested blocks are indented 4 spaces per level
     if score >= 90:
         return "A"
     elif score >= 75:
@@ -94,13 +116,13 @@ def classify(score: int) -> str:
     else:
         return "C"
 
-class EmptyMarker:
+class Marker:
     pass
 ```
 
-### Common Indentation Errors
+### Example Diagnostics
 
-If you forget to indent after `:` or align a line to an unmatched column, KiranaLang reports a clear `IndentationError` or `SyntaxError` pointing to the exact line:
+Forgetting to indent after `:` reports the exact line and column:
 
 ```text
   File "app.krn", line 3, column 1
@@ -111,77 +133,138 @@ SyntaxError: expected an indented block after ':'
   hint: indent the block body by 4 spaces (or add 'pass')
 ```
 
+Using a tab character at the start of a line reports:
+
+```text
+  File "app.krn", line 2, column 1
+   1 | if true:
+>  2 | 	print(1)
+     | ^
+IndentationError: inconsistent use of tabs and spaces in indentation
+  hint: use consistent 4-space indentation for blocks
+```
+
 ---
 
-## Line Continuation Inside Brackets
+## Statements & Line Continuation
 
-Statements normally end at a newline. Inside parentheses `(...)`, square brackets `[...]`, or curly braces `{...}`, newlines and indentation are ignored automatically—no backslash is needed:
+Normally, a newline ends the current statement. KiranaLang does not use semicolons as statement terminators.
+
+### Implicit Continuation Inside Brackets
+
+Whenever the lexer is inside unclosed parentheses `(...)`, square brackets `[...]`, or curly braces `{...}`, newlines and indentation changes are suppressed automatically. You can split long expressions, calls, imports, lists, tuples, sets, and dictionaries cleanly across lines without backslashes:
 
 ```kirana
-# Multi-line list
+# Multi-line list (trailing commas are allowed)
 planets = [
     "Mercury",
     "Venus",
     "Earth",
-    "Mars"
+    "Mars",
 ]
 
 # Multi-line dictionary
 config = {
     "host": "127.0.0.1",
     "port": 8080,
-    "debug": false
+    "debug": false,
 }
 
 # Multi-line function call
 def compute_invoice(sub: float, tax: float, disc: float) -> float:
     return (sub - disc) * (1.0 + tax)
 
-subtotal = 100.0
-tax_rate = 0.18
-discount = 10.0
-
 total = compute_invoice(
-    subtotal,
-    tax_rate,
-    discount
+    100.0,
+    0.18,
+    10.0,
 )
-print(total)
+
+# Multi-line grouped arithmetic expression
+weighted = (
+    total * 0.90
+    + 25.0
+)
+
+# Multi-line from-import
+from kirana.math import (
+    gcd,
+    clamp,
+    pow_int,
+)
 ```
+
+Comments are also permitted inside multi-line bracketed expressions, lists, dictionaries, and function calls.
 
 ---
 
-## Identifiers & Naming Rules
+## Identifiers, Visibility & Naming Conventions
 
-Identifiers name variables, functions, parameters, classes, and modules:
+Identifiers name variables, parameters, functions, classes, enums, methods, and modules.
 
-- **Starting character**: ASCII letter (`a`–`z`, `A`–`Z`), underscore (`_`), or a Unicode letter (including Kannada script characters such as `ಹೆಸರು`, `ಮೊತ್ತ`, `ಖಾತೆ`).
-- **Subsequent characters**: Letters, digits (`0`–`9`), underscores (`_`), or Unicode letters/combining marks.
+### Lexical Rules
+
+- **First character**: ASCII letter (`a`–`z`, `A`–`Z`), underscore (`_`), or any non-ASCII UTF-8 byte sequence (allowing full Unicode identifiers such as Kannada names `ಹೆಸರು`, `ಮೊತ್ತ`, `ಖಾತೆ`).
+- **Subsequent characters**: ASCII letters, ASCII digits (`0`–`9`), underscores (`_`), or UTF-8 non-ASCII characters.
 - **Case sensitivity**: `count`, `Count`, and `COUNT` are three distinct identifiers.
 - **Maximum length**: 256 UTF-8 bytes.
-- **Reserved words**: Keywords belonging to the file's active language profile cannot be used as identifier names.
+- **Reserved words**: Keywords from the active language profile—and keywords from the **other two profiles**—cannot be used as standalone variable or function names. (Member names immediately following a dot `.`, such as `obj.tago()`, are always lexed as identifiers so cross-profile library methods work without collisions.)
+
+### Strict `_` Prefix Privacy
+
+KiranaLang has no `public` or `private` keywords. Instead, visibility is encoded directly in the identifier name:
+
+| Name Pattern | Meaning | Example |
+| :--- | :--- | :--- |
+| No leading `_` | **Public** — exported from modules and accessible outside classes | `calculate()`, `User`, `PI` |
+| Single leading `_` | **Private** — restricted to the defining module or class | `_helper()`, `_cache` |
+| Single `_` alone | Discard / unused variable placeholder | `for _ in range(3):` |
+| Double `__name__` | **Dunder protocol hook** — language-defined hooks | `__init__`, `__enter__`, `__exit__`, `__str__` |
+
+Attempting to import a `_private` symbol from another module is rejected by the module resolver (`PrivateSymbol`).
 
 ### Recommended Naming Conventions
 
-| Entity | Convention | Example |
+| Entity | Convention | Examples |
 | :--- | :--- | :--- |
-| Variables & functions | `snake_case` | `total_amount`, `read_config` |
-| Classes & exceptions | `PascalCase` | `HttpClient`, `ValidationError` |
-| Constants | `UPPER_SNAKE_CASE` | `MAX_RETRIES`, `MS_PER_DAY` |
-| File & module names | `snake_case.krn` | `user_service.krn` |
+| Variables, parameters, functions, methods | `snake_case` | `total_amount`, `read_config` |
+| Classes, enums, exceptions | `PascalCase` | `HttpClient`, `OrderStatus`, `ValidationError` |
+| Module-level constants | `UPPER_SNAKE_CASE` | `MAX_RETRIES`, `MS_PER_DAY` |
+| Private helpers & internal fields | `_leading_underscore` | `_parse_header`, `_buffer` |
+| Source files & modules | `snake_case.krn` | `user_service.krn` |
 
 ---
 
 ## Automatic Formatting (`kirana fmt`)
 
-KiranaLang includes a built-in syntax-aware formatter that normalizes indentation (4 spaces), operator spacing, punctuation spacing, blank lines, and comment alignment while preserving string literals and comments:
+KiranaLang includes a lossless, syntax-aware formatter built directly into the CLI and `kirana-lsp`. It normalizes indentation to 4 spaces, operator spacing, comma spacing, and blank lines while preserving all comments and string literals:
 
 ```bash
 # Format a file in place
 kirana fmt app.krn
 
-# Check formatting in CI (exits 1 if changes are needed)
+# Verify formatting in CI (exits 0 if clean, 1 if changes would be made)
 kirana fmt-check app.krn
 ```
 
-In VS Code, press **`Shift+Alt+F`** (or click **✨ Format** in the editor toolbar/CodeLens) to format any `.krn` file instantly.
+In VS Code with the KiranaLang extension, press `Shift+Alt+F` (or enable Format on Save) to format automatically via `kirana-lsp`.
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Using tab characters for indentation**: Unlike some editors that display tabs as 4 spaces, KiranaLang's lexer strictly rejects `\t` at line start. Configure your editor to insert 4 spaces, or run `kirana fmt`.
+- **Putting `# kirana: language=kn` on line 2**: A blank line or comment before the language directive causes KiranaLang to default to `en`, which then rejects `kn`/`knu` keywords as `MixedLanguageKeyword`.
+- **Using a keyword from another profile as a variable name**: In an English file (`en`), naming a variable `kriya`, `houdu`, or `adre` fails lexing because those are reserved keywords in `kn`. Choose a non-keyword name instead.
+- **Wrapping a binary expression across lines without parentheses**: Writing `a +\n b` outside `(...)` ends the statement after `+` and causes a `SyntaxError`. Wrap multi-line expressions in parentheses `(a + b)`.
+- **Declaring `self` explicitly in class method parameter lists**: In KiranaLang, `self` (`tanna` in `kn`, `ತನ್ನ` in `knu`) is bound implicitly inside class methods. Write `def area(): return self.w * self.h`, not `def area(self):`.
+
+---
+
+## See Also
+
+- [Language Profiles (en / kn / knu)](../trilingual-profiles/) — Every keyword, built-in, and method name across all three profiles.
+- [Operators & Precedence](../../language/operators/) — Complete operator precedence table and evaluation order.
+- [Control Flow](../../language/control-flow/) — `if`/`elif`/`else`, `match`/`case`, loops, and `assert`.
+- [KEP Standards, KiranaLint & KiranaDoc](../../tooling/kep-standards/) — Doc comment tags (`##`, `@param`, `@returns`) and style standards.
+- [CLI & Debugger](../../tooling/cli-and-debugger/) — Using `kirana tokens`, `kirana bytecode`, and `kirana fmt`.

@@ -1,34 +1,45 @@
 ---
 title: Functions & Closures
-description: Complete guide to defining functions, type annotations, default arguments, *args, **kwargs, keyword arguments, lambdas, lexical closures, and recursion in KiranaLang.
+description: Complete guide to functions, gradual type annotations, default arguments, *args, **kwargs, keyword arguments, anonymous lambdas, lexical closure capture cells, loop-capture gotchas, and recursion in KiranaLang.
+---
+
+Functions are first-class values in KiranaLang. They support gradual type annotations enforced at compile time and runtime, flexible Python-style parameter signatures, lexical closures with mutable shared capture cells, and full parity between `kirana run` (VM) and `kirana build` (Native AOT).
+
 ---
 
 ## Defining Functions
 
-Define functions with `def` in English (`kriya` in `kn`, `ಕ್ರಿಯೆ` in `knu`). Functions return `none` when no `return` statement executes:
+Define a function with `def` (`kriya` in `kn`, `ಕ್ರಿಯೆ` in `knu`). If control reaches the end of a function without executing `return`, it returns `none`:
 
 ```kirana
 def greet(name: str) -> str:
     return f"Hello, {name}!"
 
-print(greet("Asha"))   # Hello, Asha!
+def log_banner(title: str):
+    print(f"=== {title} ===")
+
+print(greet("Asha"))            # Hello, Asha!
+print(log_banner("Startup"))    # prints banner, then none
 ```
+
+Top-level functions whose names begin with a single underscore (`def _parse_line(...):`) are **module-private** and cannot be imported by other modules.
 
 ---
 
-## Parameters: Defaults, Keyword Args, `*args`, and `**kwargs`
-
-KiranaLang supports Python-style flexible parameter lists:
+## Parameter Forms: Defaults, Keyword Args, `*args`, and `**kwargs`
 
 ### Default Values & Keyword Arguments
 
-```kirana
-def connect(host: str, port: int = 8080, retries: int = 3) -> str:
-    return f"{host}:{port} (retries={retries})"
+Parameters can define default expressions, and callers may pass arguments positionally or by name:
 
-print(connect("localhost"))                      # localhost:8080 (retries=3)
-print(connect("api.local", 9000))                # api.local:9000 (retries=3)
-print(connect("api.local", retries=5))           # api.local:8080 (retries=5)
+```kirana
+def connect(host: str, port: int = 8080, retries: int = 3, tls: bool = true) -> str:
+    scheme = "https" if tls else "http"
+    return f"{scheme}://{host}:{port} (retries={retries})"
+
+print(connect("localhost"))                       # https://localhost:8080 (retries=3)
+print(connect("api.local", 9000))                 # https://api.local:9000 (retries=3)
+print(connect("api.local", retries=5, tls=false)) # http://api.local:8080 (retries=5)
 ```
 
 ### Variadic Positional Arguments (`*args`)
@@ -36,14 +47,14 @@ print(connect("api.local", retries=5))           # api.local:8080 (retries=5)
 Collect any number of extra positional arguments into a `list`:
 
 ```kirana
-def sum_all(*numbers) -> int:
+def sum_weighted(weight: int, *numbers) -> int:
     total = 0
     for n in numbers:
-        total = total + n
+        total += n * weight
     return total
 
-print(sum_all(1, 2, 3, 4, 5))   # 15
-print(sum_all())                # 0
+print(sum_weighted(2, 10, 20, 30))   # 120
+print(sum_weighted(2))               # 0
 ```
 
 ### Variadic Keyword Arguments (`**kwargs`)
@@ -53,93 +64,192 @@ Collect extra named arguments into a `dict`:
 ```kirana
 def build_tag(name: str, **attrs) -> str:
     parts = [name]
-    for pair in attrs.items():
-        parts.append(f"{pair[0]}={pair[1]}")
+    for key, val in attrs.items():
+        parts.append(f"{key}=\"{val}\"")
     return "<" + " ".join(parts) + ">"
 
 print(build_tag("button", id="save", role="primary"))
+# <button id="save" role="primary">
 ```
 
 ---
 
-## Type Annotations & Runtime Guards
+## Gradual Type Annotations & Runtime Guards
 
-Parameter and return annotations are checked at compile time (`kirana check`) and enforced at runtime:
+Type annotations on parameters and return types are optional, but adding them gives you three concrete benefits:
+
+1. **Static checking** in `kirana check` and `kirana-lsp` (catch type mistakes before running).
+2. **Runtime boundary enforcement** — passing a mismatched dynamic value (`any`) or returning the wrong type raises `TypeError` right at the function boundary.
+3. **Unboxed AOT code generation** — `kirana build` compiles pure, annotated numeric functions directly into unboxed `i64` / `f64` machine-register routines with zero boxing overhead.
+
+Supported annotation forms include primitives (`int`, `float`, `str`, `bool`, `none`, `any`), generics (`list[int]`, `dict[str, int]`, `set[str]`), optional types (`str?`), and union types (`int | str`):
 
 ```kirana
-def multiply(a: int, b: int) -> int:
-    return a * b
+def parse_limit(raw: int | str, fallback: int = 50) -> int:
+    if type(raw) == "int":
+        return raw
+    if raw == "":
+        return fallback
+    return int(raw)
 
-print(multiply(6, 7))   # 42
+print(parse_limit(25))      # 25
+print(parse_limit("100"))   # 100
+print(parse_limit(""))      # 50
 
-# Passing the wrong runtime type raises TypeError
+# Runtime guard catches mismatched dynamic values
 try:
-    bad: any = "six"
-    multiply(bad, 7)
-except TypeError:
-    print("Type mismatch caught!")
+    bad: any = [1, 2, 3]
+    parse_limit(bad)
+except TypeError as err:
+    print(f"Guarded: {err}")
 ```
 
 ---
 
-## First-Class Functions & Anonymous Lambdas
+## First-Class Functions & Lambdas
 
-Functions are first-class values—store them in variables, pass them as callbacks, or return them from other functions:
+Functions can be stored in variables, kept in lists or dictionaries (dispatch tables), passed as callbacks, or returned from factories:
 
 ```kirana
-# Single-expression anonymous function
+# Single-expression anonymous lambdas
 square = lambda x: x * x
 add = lambda a, b: a + b
 
 print(square(9))      # 81
 print(add(15, 27))    # 42
 
-# Higher-order function accepting a callback
-def apply_to_all(items: list[int], func) -> list[int]:
+# Higher-order pipeline scenario
+def filter_map(items: list[int], predicate, transform) -> list[int]:
     out = []
     for x in items:
-        out.append(func(x))
+        if predicate(x):
+            out.append(transform(x))
     return out
 
-doubled = apply_to_all([1, 2, 3, 4], lambda n: n * 2)
-print(doubled)        # [2, 4, 6, 8]
+result = filter_map(
+    [1, 2, 3, 4, 5, 6],
+    lambda n: n % 2 == 0,
+    lambda n: n * 10,
+)
+print(result)         # [20, 40, 60]
+```
+
+### Dispatch Table Pattern
+
+```kirana
+ops = {
+    "add": lambda a, b: a + b,
+    "sub": lambda a, b: a - b,
+    "mul": lambda a, b: a * b,
+}
+
+def evaluate(op_name: str, a: int, b: int) -> int:
+    fn = ops.get(op_name, none)
+    if fn is none:
+        raise f"Unknown operation: {op_name}"
+    return fn(a, b)
+
+print(evaluate("mul", 6, 7))   # 42
 ```
 
 ---
 
-## Lexical Closures
+## Lexical Closures & Capture Lifecycle
 
-Nested functions capture variables from enclosing scopes by reference—including mutable state that persists across calls, even after the outer function has returned:
+Nested `def` functions and `lambda` expressions capture variables from enclosing scopes **by mutable cell reference** (`RtCell` in both the VM and Native AOT).
+
+This means:
+- Captured state **outlives** the outer function call that created it.
+- Multiple closures created in the same scope **share** the same cell and see each other's updates.
+- Multi-level nested closures (such as decorator factories) propagate capture cells cleanly through intermediate scopes.
 
 ```kirana
-def make_counter(start: int):
-    count = start
+def make_rate_limiter(max_calls: int):
+    used = 0
 
-    def next_value() -> int:
-        count = count + 1
-        return count
+    def try_acquire() -> bool:
+        if used >= max_calls:
+            return false
+        used += 1
+        return true
 
-    return next_value
+    def remaining() -> int:
+        return max_calls - used
 
-counter = make_counter(10)
-print(counter())   # 11
-print(counter())   # 12
-print(counter())   # 13
+    return (try_acquire, remaining)
+
+acquire, left = make_rate_limiter(2)
+print(acquire(), left())   # true 1
+print(acquire(), left())   # true 0
+print(acquire(), left())   # false 0
 ```
 
-Multi-level nested closures (such as decorator factories) automatically propagate captures through intermediate scopes.
+### Loop-Variable Closure Capture (Classic Gotcha!)
+
+Because closures capture a variable's **cell** rather than snapshotting its value at creation time, creating closures inside a `for` or `while` loop without introducing a fresh binding causes every closure to share the loop variable's **final** value:
+
+```kirana
+# PITFALL: all 3 lambdas capture the SAME loop variable `i`
+bad_callbacks = []
+for i in range(3):
+    bad_callbacks.append(lambda: i)
+
+for cb in bad_callbacks:
+    print(cb())   # prints 2, 2, 2 (not 0, 1, 2!)
+```
+
+**Fix:** Bind the current iteration value in a small helper factory function so each call gets its own dedicated parameter cell (this is the exact pattern used in `kirana.testing.TestSuite.subtest`):
+
+```kirana
+def make_printer(val: int):
+    return lambda: val
+
+good_callbacks = []
+for i in range(3):
+    good_callbacks.append(make_printer(i))
+
+for cb in good_callbacks:
+    print(cb())   # prints 0, 1, 2!
+```
 
 ---
 
-## Recursion
+## Recursion & Stack Limits
 
-Functions may call themselves directly or mutually:
+Functions can call themselves directly or mutually. Deep unbounded recursion triggers `CallStackOverflowError` (with collapsed repeated stack frames in human diagnostics):
 
 ```kirana
-def factorial(n: int) -> int:
+# Direct recursion with an explicit memoization dictionary
+def fib(n: int, memo: dict) -> int:
     if n <= 1:
-        return 1
-    return n * factorial(n - 1)
+        return n
+    key = str(n)
+    if memo.contains(key):
+        return memo[key]
+    ans = fib(n - 1, memo) + fib(n - 2, memo)
+    memo[key] = ans
+    return ans
 
-print(factorial(10))   # 3628800
+print(fib(40, {}))   # 102334155
 ```
+
+For tight numeric recursion without a cache (like `cpu_fib(32)`), compiling with `kirana build` lowers annotated recursive functions into direct native calls with no VM frame allocation.
+
+---
+
+## Common Pitfalls
+
+1. **Capturing a loop variable directly in a `lambda` or nested `def`:** Always wrap loop-created callbacks in a small factory function (`def bind(x): return lambda: ...`) so each callback owns a separate capture cell.
+2. **Writing `self` in a class method's parameter list:** Unlike Python, KiranaLang binds `self` implicitly inside class methods. Writing `def foo(self, x):` is a compile-time error; write `def foo(x):` instead.
+3. **Shadowing built-in function names (`KIRANA-W001`):** Naming a parameter or variable `str`, `list`, `dict`, `int`, `range`, or `print` hides that built-in inside your function and emits a `KIRANA-W001` compiler warning.
+4. **Assuming closures transfer mutable host state across `async` tasks:** When you spawn a closure with `async`, KiranaLang deep-copies its capture cells into the worker task's isolated heap. Mutating a captured variable inside a spawned task does **not** mutate the parent's local variable; use `shared_int`, `shared_dict`, or `channel` for cross-task state.
+5. **Omitting types on hot numeric functions when targeting AOT:** Unannotated functions still compile cleanly in `kirana build`, but explicit `int` / `float` parameter and return annotations unlock unboxed native register fast paths.
+
+---
+
+## See Also
+
+- [Decorators & Reflection](../decorators-and-reflection/) — Wrapping functions with `@decorator` and inspecting signatures via `kirana.inspect.fn_meta`
+- [Classes & Objects](../classes-and-objects/) — Methods, implicit `self`, and `__dunder__` protocols
+- [Concurrency & Shared Memory](../concurrency/) — Running any function concurrently with `async` / `await`
+- [Memory, Performance & Execution Modes](../memory-and-performance/) — How AOT lowers pure typed functions

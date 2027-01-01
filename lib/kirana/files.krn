@@ -1,14 +1,78 @@
 # kirana: language=en
-## kirana.files — Pythonic File Handling, Filesystem Operations, Path Helpers & Environment Access.
+## kirana.files — File Handling, Filesystem Operations, Path Helpers & Environment Access.
 ##
-## Provides the `File` context manager (`open()`), convenience text/binary I/O one-liners,
-## directory and metadata utilities, path parsing helpers, and environment variable lookup.
+## Provides the `File` context manager (`open()`), text and binary one-liners (`read_text`,
+## `write_text`, `read_bytes`, `write_bytes`, `copy_file`), directory and metadata operations
+## (`exists`, `is_file`, `is_dir`, `stat`, `mkdir`, `rmdir`, `list_dir`, `remove`, `rename`),
+## path helpers (`path_join`, `basename`, `dirname`, `extension`, `stem`), and environment
+## variable lookup (`env_get`).
+##
+## Runtime limits: up to 256 concurrently open `File` handles per process, 16 MiB per `File`
+## read/write call, 8 MiB for `read_text`/`write_text`, and 64 MiB for `read_bytes`. Open
+## handles are also closed automatically when the owning VM exits.
 
-## Context-managed handle for reading, writing, and seeking an open file.
+## Context-managed handle for positional reading, writing, seeking, and flushing an open file.
+##
+## Typically obtained via `open(path, mode)` and used in a `with` block so the OS descriptor
+## is released deterministically even when an exception occurs. Tracks cursor position in
+## bytes and enforces UTF-8 validation on all text reads.
+##
+## @see files.open, files.read_text, files.write_text
+## @example Writing and reading back lines using a `with` block
+## ```kirana
+## from kirana.files import open
+##
+## with open("notes.txt", "w") as f:
+##     f.writeline("first")
+##     f.writeline("second")
+##
+## with open("notes.txt", "r") as f:
+##     print(f.read())
+## ```
+## @example Random-access read and overwrite using `"r+"` and `seek`
+## ```kirana
+## from kirana.files import open
+##
+## with open("notes.txt", "r+") as f:
+##     head = f.read_n(5)
+##     f.seek(0)
+##     f.write(head.upper())
+## ```
 class File:
     ## Opens the file at `path` using the given access `mode`.
-    ## @param path: Path to the target file.
-    ## @param mode: File open mode (e.g., `"r"`, `"w"`, `"a"`, `"r+"`).
+    ##
+    ## Supported modes:
+    ## - `"r"` / `"rt"`: read-only (file must exist)
+    ## - `"r+"` / `"rt+"`: read and write without truncation (file must exist)
+    ## - `"w"` / `"wt"`: write-only, creating or truncating the file
+    ## - `"w+"` / `"wt+"`: read and write, creating or truncating the file
+    ## - `"a"` / `"at"`: append-only, creating if absent; cursor starts at EOF
+    ## - `"a+"` / `"at+"`: read and append, creating if absent; cursor starts at EOF
+    ## - `"x"` / `"xt"`: exclusive create write-only (fails if `path` already exists)
+    ## - `"x+"`: exclusive create read/write (fails if `path` already exists)
+    ##
+    ## @param path: Relative or absolute filesystem path (1..32,768 bytes, no NUL bytes).
+    ## @param mode: File access mode string (e.g., `"r"`, `"w"`, `"a"`, `"r+"`, `"x"`).
+    ## @raises TypeError: If `path` or `mode` is not `str`, or `mode` is unrecognized.
+    ## @raises IoError: If the file cannot be opened/created, `path` is invalid, or all 256 slots are full.
+    ## @see files.open
+    ## @example Opening a file exclusively with mode `"x"`
+    ## ```kirana
+    ## from kirana.files import File
+    ##
+    ## f = File("lock.tmp", "x")
+    ## f.write("owned")
+    ## f.close()
+    ## ```
+    ## @example Catching an unsupported mode or missing file
+    ## ```kirana
+    ## from kirana.files import File
+    ##
+    ## try:
+    ##     File("missing.txt", "r")
+    ## except err:
+    ##     print("Open failed: " + str(err))
+    ## ```
     def __init__(path: str, mode: str):
         self.path = path
         self.mode = mode
@@ -16,32 +80,178 @@ class File:
         self.closed = false
 
     ## Enters a `with` context block and returns this `File` instance.
+    ##
+    ## Ensures `__exit__()` closes the underlying file handle when leaving the `with` block.
+    ##
     ## @returns This open `File` handle.
+    ## @see files.File.__exit__, files.File.close
+    ## @example Managing a file handle with `with`
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("log.txt", "w") as f:
+    ##     f.write("started\n")
+    ## ```
+    ## @example Nesting two `with` blocks to stream from input to output
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("in.txt", "r") as src:
+    ##     with open("out.txt", "w") as dst:
+    ##         dst.write(src.read())
+    ## ```
     def __enter__():
         return self
 
-    ## Exits a `with` context block, automatically closing the underlying file handle.
+    ## Exits a `with` context block and closes the underlying file handle.
+    ##
+    ## Delegates to `self.close()`, which is safe if the file was already closed inside the block.
+    ##
+    ## @see files.File.__enter__, files.File.close
+    ## @example Closing early inside a `with` block safely
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("log.txt", "w") as f:
+    ##     f.write("done\n")
+    ##     f.close()
+    ## ```
+    ## @example Verifying the handle is closed after leaving `with`
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## handle = open("log.txt", "w")
+    ## with handle as f:
+    ##     f.write("entry\n")
+    ## print(handle.closed)  # true
+    ## ```
     def __exit__():
         self.close()
 
-    ## Reads all remaining text from the current position until EOF.
-    ## @returns File contents as `str`.
+    ## Reads all remaining UTF-8 text from the current cursor position until EOF.
+    ##
+    ## Reads up to 16 MiB (16,777,216 bytes), advances the file cursor to the end of the
+    ## bytes read, and validates that the content is valid UTF-8. Returns `""` at EOF.
+    ##
+    ## @returns Remaining file contents as `str`, or `""` if already at EOF.
+    ## @raises IoError: If the file is closed, not opened for reading, or an OS read fails.
+    ## @raises UnicodeError: If the bytes read are not valid UTF-8.
+    ## @see files.File.read_n, files.File.readline, files.read_bytes
+    ## @example Reading an entire text file through a `File` handle
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("README.md", "r") as f:
+    ##     content = f.read()
+    ##     print(content.length())
+    ## ```
+    ## @example Second `read()` at EOF returns an empty string
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("README.md", "r") as f:
+    ##     first = f.read()
+    ##     second = f.read()
+    ##     print(second == "")  # true
+    ## ```
     def read() -> str:
         return __kirana_file_read(self.handle, 0)
 
-    ## Reads up to `max_bytes` bytes from the current position as text.
-    ## @param max_bytes: Maximum number of bytes to read (`0` reads to EOF).
-    ## @returns Chunk read as `str`.
+    ## Reads up to `max_bytes` bytes from the current cursor position as a UTF-8 string.
+    ##
+    ## Passing `max_bytes <= 0` reads until EOF (capped at 16 MiB). Positive values are clamped
+    ## at 16 MiB. Advances the cursor by the number of bytes read and returns `""` at EOF.
+    ##
+    ## @param max_bytes: Maximum byte count to read (`<= 0` reads to EOF up to 16 MiB).
+    ## @returns Decoded UTF-8 chunk as `str`, or `""` at EOF.
+    ## @raises TypeError: If `max_bytes` is not an `int`.
+    ## @raises IoError: If the file is closed, write-only, or an OS read fails.
+    ## @raises UnicodeError: If the chunk ends mid-codepoint or contains invalid UTF-8.
+    ## @note For arbitrary binary chunks or multi-byte UTF-8 files that could split mid-character,
+    ##   prefer `read_bytes()` or `readline()`.
+    ## @see files.File.read, files.File.seek
+    ## @example Reading a fixed ASCII header prefix
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("data.csv", "r") as f:
+    ##     prefix = f.read_n(16)
+    ##     print(prefix)
+    ## ```
+    ## @example Streaming an ASCII file in 4 KiB blocks
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("data.csv", "r") as f:
+    ##     total = 0
+    ##     while true:
+    ##         chunk = f.read_n(4096)
+    ##         if chunk.length() == 0:
+    ##             break
+    ##         total = total + chunk.length()
+    ## ```
     def read_n(max_bytes: int) -> str:
         return __kirana_file_read(self.handle, max_bytes)
 
-    ## Reads the next line from the file (including trailing newline if present).
-    ## @returns Next line as `str`, or `""` at EOF.
+    ## Reads the next newline-delimited UTF-8 line from the current cursor position.
+    ##
+    ## Reads bytes up to and including the next `"\n"` (up to 16 MiB), or until EOF if the
+    ## final line does not end with a newline. Returns `""` when already at EOF.
+    ##
+    ## @returns Next line including trailing `"\n"` if present, or `""` at EOF.
+    ## @raises IoError: If the file is closed, write-only, or an OS read fails.
+    ## @raises UnicodeError: If the line contains invalid UTF-8 bytes.
+    ## @see files.File.readlines, files.File.writeline
+    ## @example Iterating line-by-line over a large log file
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("app.log", "r") as f:
+    ##     while true:
+    ##         line = f.readline()
+    ##         if line.length() == 0:
+    ##             break
+    ##         print(line.strip())
+    ## ```
+    ## @example Reading the header line separately from body lines
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("table.csv", "r") as f:
+    ##     header = f.readline().strip()
+    ##     rows = f.readlines()
+    ##     print(header)
+    ##     print(rows.length())
+    ## ```
     def readline() -> str:
         return __kirana_file_readline(self.handle)
 
-    ## Reads all remaining lines from the file into a list.
-    ## @returns List of line strings (`list[str]`).
+    ## Reads all remaining lines from the current cursor position into a list of strings.
+    ##
+    ## Repeatedly invokes `readline()` until EOF (`""`). Each element retains its trailing
+    ## newline (`"\n"` or `"\r\n"`) if present in the file. Returns `[]` at EOF.
+    ##
+    ## @returns List of remaining line strings (`list[str]`).
+    ## @raises IoError: If the file is closed, write-only, or an OS read fails.
+    ## @raises UnicodeError: If any line contains invalid UTF-8 bytes.
+    ## @see files.File.readline, files.read_lines
+    ## @example Collecting all lines from an open file
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("items.txt", "r") as f:
+    ##     lines = f.readlines()
+    ##     print(lines.length())
+    ## ```
+    ## @example Stripping line endings from collected lines
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## clean = []
+    ## with open("items.txt", "r") as f:
+    ##     for line in f.readlines():
+    ##         clean.append(line.strip())
+    ## ```
     def readlines() -> list[str]:
         lines = []
         while true:
@@ -51,52 +261,245 @@ class File:
             lines.append(line)
         return lines
 
-    ## Writes `text` at the current file position.
-    ## @param text: String data to write.
+    ## Writes UTF-8 string `text` at the current cursor position (or EOF in append modes).
+    ##
+    ## Advances the file cursor by the number of UTF-8 bytes written. In `"a"` / `"a+"` modes,
+    ## writes always target the current end of the file regardless of prior `seek()` calls.
+    ## Single calls are capped at 16 MiB (`StringTooLongError`).
+    ##
+    ## @param text: UTF-8 string data to write.
     ## @returns Number of bytes written (`int`).
+    ## @raises TypeError: If `text` is not a `str`.
+    ## @raises StringTooLongError: If `text` exceeds 16 MiB.
+    ## @raises IoError: If the file is closed, read-only, or the OS write fails.
+    ## @see files.File.writeline, files.File.writelines, files.File.flush
+    ## @example Writing text and checking the byte count written
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("out.txt", "w") as f:
+    ##     n = f.write("hello")
+    ##     print(n)  # 5
+    ## ```
+    ## @example Writing to a read-only handle raises an error
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("out.txt", "r") as f:
+    ##     try:
+    ##         f.write("nope")
+    ##     except err:
+    ##         print("Write denied: " + str(err))
+    ## ```
     def write(text: str) -> int:
         return __kirana_file_write(self.handle, text)
 
-    ## Writes `text` followed by a newline (`"\n"`).
-    ## @param text: Line text to write.
-    ## @returns Number of bytes written (`int`).
+    ## Writes `text` followed by a line feed (`"\n"`) at the current position.
+    ##
+    ## Equivalent to `self.write(text + "\n")`. Returns the total bytes written including `"\n"`.
+    ##
+    ## @param text: Line text to write without a trailing newline.
+    ## @returns Number of bytes written including `"\n"` (`int`).
+    ## @raises TypeError: If `text` is not a `str`.
+    ## @raises IoError: If the file is closed, read-only, or the OS write fails.
+    ## @see files.File.write, files.File.writelines, files.File.readline
+    ## @example Appending structured log lines
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("events.log", "a") as f:
+    ##     f.writeline("INFO server started")
+    ##     f.writeline("INFO ready")
+    ## ```
+    ## @example Writing a blank separator line
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("doc.txt", "w") as f:
+    ##     f.writeline("Title")
+    ##     f.writeline("")
+    ##     f.writeline("Body")
+    ## ```
     def writeline(text: str) -> int:
         return __kirana_file_write(self.handle, text + "\n")
 
     ## Writes each element of `lines` sequentially as strings without adding extra newlines.
-    ## @param lines: Iterable of line strings (or stringifiable items).
-    ## @returns Total number of bytes written (`int`).
+    ##
+    ## Converts each item via `str(line)` before writing, matching the format returned by
+    ## `readlines()`. Include `"\n"` in each string if newline separation is desired.
+    ##
+    ## @param lines: Iterable of strings (or values convertible via `str()`).
+    ## @returns Total number of bytes written across all items (`int`).
+    ## @raises IoError: If the file is closed, read-only, or an OS write fails.
+    ## @see files.File.writeline, files.write_lines, files.File.readlines
+    ## @example Writing a list of pre-terminated lines
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("list.txt", "w") as f:
+    ##     total = f.writelines(["alpha\n", "beta\n", "gamma\n"])
+    ##     print(total)
+    ## ```
+    ## @example Copying lines filtered from one file into another
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## kept = []
+    ## with open("list.txt", "r") as src:
+    ##     for line in src.readlines():
+    ##         if line.strip() != "beta":
+    ##             kept.append(line)
+    ## with open("filtered.txt", "w") as dst:
+    ##     dst.writelines(kept)
+    ## ```
     def writelines(lines) -> int:
         total = 0
         for line in lines:
             total = total + __kirana_file_write(self.handle, str(line))
         return total
 
-    ## Flushes any buffered writes to the operating system.
+    ## Syncs buffered writes on the underlying OS file handle to storage.
+    ##
+    ## Calls the platform's file sync operation (`fsync`/`FlushFileBuffers`). Fails if the
+    ## handle has already been closed.
+    ##
+    ## @raises IoError: If the file handle is closed.
+    ## @see files.File.write, files.File.close
+    ## @example Flushing critical checkpoint data before continuing
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("checkpoint.txt", "w") as f:
+    ##     f.writeline("step=42")
+    ##     f.flush()
+    ## ```
+    ## @example Flushing inside a long-running append loop
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("audit.log", "a") as f:
+    ##     f.writeline("tx_commit=101")
+    ##     f.flush()
+    ## ```
     def flush():
         return __kirana_file_flush(self.handle)
 
-    ## Moves the file cursor to byte offset `offset` from the start of the file.
-    ## @param offset: Byte offset from the beginning of the file.
-    ## @returns New cursor position in bytes (`int`).
+    ## Moves the file cursor to byte offset `offset` relative to the start of the file.
+    ##
+    ## Updates the tracked cursor position used by subsequent `read()`, `read_n()`, `readline()`,
+    ## and non-append `write()` calls. Negative offsets are rejected.
+    ##
+    ## @param offset: Non-negative byte offset from the beginning of the file.
+    ## @returns New cursor byte offset (`int`).
+    ## @raises TypeError: If `offset` is not an `int` or is negative (`offset < 0`).
+    ## @raises IoError: If the file handle is closed.
+    ## @see files.File.tell
+    ## @example Rewinding a file to re-read from the start
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("notes.txt", "r") as f:
+    ##     first = f.read()
+    ##     f.seek(0)
+    ##     again = f.read()
+    ##     print(first == again)  # true
+    ## ```
+    ## @example Rejecting negative seek offsets
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("notes.txt", "r") as f:
+    ##     try:
+    ##         f.seek(-1)
+    ##     except err:
+    ##         print("Invalid offset: " + str(err))
+    ## ```
     def seek(offset: int) -> int:
         return __kirana_file_seek(self.handle, offset)
 
-    ## Returns the current byte offset of the file cursor.
-    ## @returns Current cursor offset in bytes (`int`).
+    ## Returns the current byte offset of the file cursor from the start of the file.
+    ##
+    ## @returns Current cursor position in bytes (`int`).
+    ## @raises IoError: If the file handle is closed.
+    ## @see files.File.seek
+    ## @example Tracking byte offset while reading lines
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("notes.txt", "r") as f:
+    ##     print(f.tell())  # 0
+    ##     f.readline()
+    ##     print(f.tell())  # byte offset after first line
+    ## ```
+    ## @example Measuring bytes written using `tell()`
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## with open("notes.txt", "w") as f:
+    ##     f.write("kirana")
+    ##     print(f.tell())  # 6
+    ## ```
     def tell() -> int:
         return __kirana_file_tell(self.handle)
 
-    ## Closes the file handle if it is still open (safe to call multiple times).
+    ## Closes the file handle and releases its native slot.
+    ##
+    ## Idempotent: after the first call sets `self.closed = true`, further calls are no-ops.
+    ##
+    ## @see files.File.__exit__
+    ## @example Explicit close and idempotent repeat call
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## f = open("notes.txt", "r")
+    ## f.close()
+    ## f.close()
+    ## print(f.closed)  # true
+    ## ```
+    ## @example Reading after `close()` raises `IoError`
+    ## ```kirana
+    ## from kirana.files import open
+    ##
+    ## f = open("notes.txt", "r")
+    ## f.close()
+    ## try:
+    ##     f.read()
+    ## except err:
+    ##     print("Handle closed: " + str(err))
+    ## ```
     def close():
         if not self.closed:
             __kirana_file_close(self.handle)
             self.closed = true
 
-## Opens `path` and returns a `File` context manager (defaults to mode `"r"`).
+## Opens `path` and returns a `File` context manager (default mode `"r"`).
+##
+## Accepts an optional mode string as the second positional argument (`"r"`, `"r+"`, `"w"`,
+## `"w+"`, `"a"`, `"a+"`, `"x"`, `"x+"`, plus `"t"` text variants like `"rt"` / `"wt"`).
+## Any additional positional arguments beyond the mode are ignored.
+##
 ## @param path: Path to the file to open.
-## @param opts: Optional variadic mode argument (first item sets mode, default `"r"`).
-## @returns Open `File` instance.
+## @param opts: Optional variadic arguments where `opts[0]` overrides the default `"r"` mode.
+## @returns Open `File` instance ready for `with` management.
+## @raises TypeError: If `path` or mode is not `str`, or the mode string is unsupported.
+## @raises IoError: If opening or creating the file fails.
+## @see files.File, files.read_text, files.write_text
+## @example Opening a file for reading with the default `"r"` mode
+## ```kirana
+## from kirana.files import open
+##
+## with open("config.json") as f:
+##     raw = f.read()
+## ```
+## @example Opening with explicit `"w"` and `"a"` modes
+## ```kirana
+## from kirana.files import open
+##
+## with open("report.txt", "w") as f:
+##     f.writeline("Header")
+## with open("report.txt", "a") as f:
+##     f.writeline("Row 1")
+## ```
 def open(path: str, *opts):
     mode = "r"
     if opts.length() >= 1:
@@ -105,156 +508,675 @@ def open(path: str, *opts):
 
 # --- Convenience One-Liners ---
 
-## Reads the entire UTF-8 text content of `path`.
-## @param path: Path to the source file.
-## @returns File contents as `str`.
+## Reads the entire UTF-8 text content of `path` in one call.
+##
+## Enforces a maximum file size of 8 MiB and validates UTF-8 strictly. For files larger than
+## 8 MiB or arbitrary binary content, use `open()` or `read_bytes()`.
+##
+## @param path: Path to the source text file.
+## @returns Full file contents as `str`.
+## @raises TypeError: If `path` is not a `str`.
+## @raises IoError: If `path` does not exist, cannot be read, or exceeds 8 MiB.
+## @raises UnicodeError: If the file contains invalid UTF-8 bytes.
+## @see files.write_text, files.read_bytes, files.read_lines
+## @example Reading a UTF-8 configuration file
+## ```kirana
+## from kirana.files import read_text
+##
+## raw = read_text("kirana.toml")
+## print(raw)
+## ```
+## @example Handling a missing file safely
+## ```kirana
+## from kirana.files import read_text
+##
+## try:
+##     read_text("does_not_exist.txt")
+## except err:
+##     print("Read failed: " + str(err))
+## ```
 def read_text(path: str) -> str:
     return __kirana_read_text(path)
 
-## Overwrites (or creates) `path` with UTF-8 string `content`.
+## Writes UTF-8 string `content` to `path`, creating or truncating the file.
+##
+## Validates that `content` is valid UTF-8 and does not exceed 8 MiB. Parent directories must
+## already exist (create them first with `mkdir()` if needed).
+##
 ## @param path: Destination file path.
-## @param content: Text content to write.
+## @param content: UTF-8 string content to write (max 8 MiB).
+## @raises TypeError: If `path` or `content` is not `str`.
+## @raises StringTooLongError: If `content` exceeds 8 MiB.
+## @raises UnicodeError: If `content` contains invalid UTF-8 bytes.
+## @raises IoError: If the file cannot be created or written.
+## @see files.read_text, files.append_text, files.write_bytes
+## @example Writing a text file and reading it back
+## ```kirana
+## from kirana.files import read_text, write_text
+##
+## write_text("hello.txt", "Namaskara!\n")
+## print(read_text("hello.txt"))
+## ```
+## @example Writing an empty file to truncate existing contents
+## ```kirana
+## from kirana.files import write_text
+##
+## write_text("hello.txt", "")
+## ```
 def write_text(path: str, content: str):
     return __kirana_write_text(path, content)
 
-## Reads the entire binary contents of `path` into a contiguous `u8` buffer.
+## Reads the entire raw binary content of `path` into a contiguous `u8` buffer.
+##
+## Performs no UTF-8 decoding, making it suitable for images, compressed archives, SQLite
+## databases, and binary wire payloads up to 64 MiB.
+##
 ## @param path: Path to the source file.
-## @returns `u8` `TypedBuffer` containing raw file bytes.
+## @returns Contiguous `u8` `TypedBuffer` containing the raw file bytes.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` cannot be opened/read or exceeds 64 MiB.
+## @raises OutOfMemoryError: If the buffer cannot be allocated.
+## @see files.write_bytes, files.copy_file, buffers.length
+## @example Inspecting the first magic bytes of a binary file
+## ```kirana
+## from kirana.buffers import get, length
+## from kirana.files import read_bytes
+##
+## data = read_bytes("logo.png")
+## print(length(data))
+## print(get(data, 0))  # 137 (0x89)
+## ```
+## @example Reading and converting a UTF-8 file via `buffers.to_string`
+## ```kirana
+## from kirana.buffers import to_string
+## from kirana.files import read_bytes
+##
+## raw = read_bytes("notes.txt")
+## print(to_string(raw))
+## ```
 def read_bytes(path: str):
     return __kirana_file_read_bytes(path)
 
-## Writes raw bytes from `TypedBuffer` `buf` to `path`, creating or truncating the file.
+## Writes the raw backing bytes of `TypedBuffer` `buf` to `path`, creating or truncating it.
+##
+## Accepts any `TypedBuffer` dtype (`u8`, `i32`, `i64`, `f32`, `f64`) and writes its raw
+## little-endian bytes directly without boxing or UTF-8 checks.
+##
 ## @param path: Destination file path.
 ## @param buf: Source `TypedBuffer` whose raw bytes are written.
-## @returns Number of bytes written (`int`).
+## @returns Number of raw bytes written (`int`).
+## @raises TypeError: If `path` is not `str` or `buf` is not a `TypedBuffer`.
+## @raises IoError: If the file cannot be created or written.
+## @see files.read_bytes, files.copy_file
+## @example Saving a raw `u8` byte buffer to disk
+## ```kirana
+## from kirana.buffers import from_string
+## from kirana.files import write_bytes
+##
+## n = write_bytes("payload.bin", from_string("RAWDATA"))
+## print(n)  # 7
+## ```
+## @example Serializing an `f64` numeric buffer directly to binary storage
+## ```kirana
+## from kirana.buffers import alloc, fill
+## from kirana.files import write_bytes
+##
+## vec = alloc("f64", 4)
+## fill(vec, 1.5)
+## print(write_bytes("weights.f64", vec))  # 32 (4 * 8 bytes)
+## ```
 def write_bytes(path: str, buf) -> int:
     return __kirana_file_write_bytes(path, buf)
 
 ## Removes an empty directory at `path`.
-## @param path: Directory path to remove.
+##
+## Fails if the directory still contains files or subdirectories, or if `path` does not exist.
+##
+## @param path: Path to the empty directory to remove.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist, is not a directory, or is non-empty.
+## @see files.mkdir, files.remove, files.list_dir
+## @example Creating and removing a temporary directory
+## ```kirana
+## from kirana.files import mkdir, rmdir
+##
+## mkdir("tmp_empty_dir")
+## rmdir("tmp_empty_dir")
+## ```
+## @example Handling a non-empty directory removal error
+## ```kirana
+## from kirana.files import rmdir
+##
+## try:
+##     rmdir("non_empty_dir")
+## except err:
+##     print("Cannot remove directory: " + str(err))
+## ```
 def rmdir(path: str):
     return __kirana_file_rmdir(path)
 
-## Returns filesystem metadata for `path`.
-## @param path: File or directory path to inspect.
-## @returns Dictionary with keys `size` (`int`), `is_file` (`bool`), and `is_dir` (`bool`).
+## Returns filesystem metadata for the file or directory at `path`.
+##
+## Returned dictionary keys:
+## - `"size"` (`int`): File size in bytes (`0` for directories when opened via directory fallback).
+## - `"is_file"` (`bool`): `true` if `path` is a regular file.
+## - `"is_dir"` (`bool`): `true` if `path` is a directory.
+##
+## @param path: Existing file or directory path to inspect.
+## @returns Metadata dictionary with `"size"`, `"is_file"`, and `"is_dir"`.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist or cannot be inspected.
+## @see files.exists, files.is_file, files.is_dir, files.file_size
+## @example Inspecting metadata for a file
+## ```kirana
+## from kirana.files import stat
+##
+## info = stat("kirana.toml")
+## print(info["is_file"])
+## print(info["size"])
+## ```
+## @example Distinguishing files from directories and handling missing paths
+## ```kirana
+## from kirana.files import stat
+##
+## try:
+##     info = stat("src")
+##     if info["is_dir"]:
+##         print("Directory found")
+## except err:
+##     print("Stat failed: " + str(err))
+## ```
 def stat(path: str) -> dict:
     return __kirana_file_stat(path)
 
-## Appends UTF-8 `content` to the end of `path` (creating the file if absent).
+## Appends UTF-8 `content` to the end of `path`, creating the file if it does not exist.
+##
+## Opens `path` in `"a"` mode inside a `with` block, writes `content`, and closes the file
+## before returning.
+##
 ## @param path: Target file path.
-## @param content: Text to append.
+## @param content: UTF-8 string to append.
 ## @returns Number of bytes written (`int`).
+## @raises TypeError: If `path` or `content` is not `str`.
+## @raises IoError: If the file cannot be opened or written.
+## @see files.write_text, files.open
+## @example Appending log lines across separate calls
+## ```kirana
+## from kirana.files import append_text, read_text
+##
+## append_text("run.log", "line 1\n")
+## append_text("run.log", "line 2\n")
+## print(read_text("run.log"))
+## ```
+## @example Creating a new file via `append_text`
+## ```kirana
+## from kirana.files import append_text
+##
+## bytes_written = append_text("new_log.txt", "initialized\n")
+## print(bytes_written)  # 12
+## ```
 def append_text(path: str, content: str) -> int:
     with open(path, "a") as f:
         return f.write(content)
 
 ## Reads all lines from `path` into a list of strings.
-## @param path: Source file path.
+##
+## Opens `path` in `"r"` mode inside a `with` block and delegates to `File.readlines()`.
+## Each returned string retains its trailing newline when present.
+##
+## @param path: Source text file path.
 ## @returns List of line strings (`list[str]`).
+## @raises IoError: If `path` does not exist or cannot be read.
+## @raises UnicodeError: If the file contains invalid UTF-8 bytes.
+## @see files.write_lines, files.read_text, files.File.readlines
+## @example Counting lines in a file
+## ```kirana
+## from kirana.files import read_lines
+##
+## lines = read_lines("notes.txt")
+## print(lines.length())
+## ```
+## @example Iterating over trimmed non-empty lines
+## ```kirana
+## from kirana.files import read_lines
+##
+## for line in read_lines("hosts.txt"):
+##     entry = line.strip()
+##     if entry.length() > 0:
+##         print(entry)
+## ```
 def read_lines(path: str) -> list[str]:
     with open(path, "r") as f:
         return f.readlines()
 
-## Writes an iterable of `lines` to `path`, overwriting any existing content.
+## Writes an iterable of `lines` to `path`, creating or truncating any existing file.
+##
+## Opens `path` in `"w"` mode inside a `with` block and calls `File.writelines(lines)`.
+## Does not automatically append `"\n"` after each element.
+##
 ## @param path: Destination file path.
-## @param lines: Iterable of line strings to write.
+## @param lines: Iterable of line strings (or stringifiable items).
 ## @returns Total number of bytes written (`int`).
+## @raises IoError: If `path` cannot be created or written.
+## @see files.read_lines, files.write_text, files.File.writelines
+## @example Writing a list of newline-terminated lines
+## ```kirana
+## from kirana.files import write_lines
+##
+## n = write_lines("out.txt", ["one\n", "two\n", "three\n"])
+## print(n)
+## ```
+## @example Writing an empty list to create an empty file
+## ```kirana
+## from kirana.files import write_lines
+##
+## print(write_lines("empty.txt", []))  # 0
+## ```
 def write_lines(path: str, lines) -> int:
     with open(path, "w") as f:
         return f.writelines(lines)
 
-## Copies raw file bytes from `src` to `dst`.
-## @param src: Source file path.
+## Copies raw file bytes from `src` to `dst`, creating or overwriting `dst`.
+##
+## Performs a binary-safe copy by reading `src` into a `u8` buffer (up to 64 MiB) and writing
+## it to `dst`. Does not preserve file permissions or timestamps.
+##
+## @param src: Existing source file path.
 ## @param dst: Destination file path.
 ## @returns Number of bytes copied (`int`).
+## @raises TypeError: If `src` or `dst` is not `str`.
+## @raises IoError: If `src` cannot be read, exceeds 64 MiB, or `dst` cannot be written.
+## @see files.read_bytes, files.write_bytes, files.rename
+## @example Backing up a binary or text file
+## ```kirana
+## from kirana.files import copy_file
+##
+## copied = copy_file("config.json", "config.json.bak")
+## print(copied)
+## ```
+## @example Handling a missing source path during copy
+## ```kirana
+## from kirana.files import copy_file
+##
+## try:
+##     copy_file("missing.bin", "out.bin")
+## except err:
+##     print("Copy failed: " + str(err))
+## ```
 def copy_file(src: str, dst: str) -> int:
     data = __kirana_file_read_bytes(src)
     return __kirana_file_write_bytes(dst, data)
 
 # --- Filesystem Inspection & Manipulation ---
 
-## Reports whether a file or directory exists at `path`.
-## @param path: Filesystem path to check.
-## @returns `true` if `path` exists, otherwise `false`.
+## Reports whether a file or directory currently exists at `path`.
+##
+## Returns `true` for both regular files and directories, and `false` if the path is absent
+## or inaccessible. Still validates that `path` is a non-empty valid string.
+##
+## @param path: Filesystem path to probe.
+## @returns `true` if a file or directory exists at `path`, otherwise `false`.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` is empty, exceeds 32,768 bytes, or contains a NUL byte.
+## @see files.is_file, files.is_dir, files.stat
+## @example Guarding a file read with `exists()`
+## ```kirana
+## from kirana.files import exists, read_text
+##
+## if exists("settings.json"):
+##     print(read_text("settings.json"))
+## ```
+## @example Checking both files and directories
+## ```kirana
+## from kirana.files import exists
+##
+## print(exists("."))                 # true
+## print(exists("no_such_path_xyz"))  # false
+## ```
 def exists(path: str) -> bool:
     return __kirana_file_exists(path)
 
-## Reports whether `path` exists and is a regular file.
+## Reports whether `path` exists and refers to a regular file.
+##
+## Returns `false` for directories and non-existent paths.
+##
 ## @param path: Filesystem path to check.
-## @returns `true` if `path` is a file, otherwise `false`.
+## @returns `true` if `path` is an existing regular file, otherwise `false`.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` is empty or contains NUL bytes.
+## @see files.is_dir, files.exists, files.stat
+## @example Filtering regular files from a directory listing
+## ```kirana
+## from kirana.files import is_file, list_dir, path_join
+##
+## for name in list_dir("."):
+##     full = path_join(".", name)
+##     if is_file(full):
+##         print("file: " + name)
+## ```
+## @example Verifying a directory returns `false`
+## ```kirana
+## from kirana.files import is_file
+##
+## print(is_file("."))  # false
+## ```
 def is_file(path: str) -> bool:
     return __kirana_file_is_file(path)
 
-## Reports whether `path` exists and is a directory.
+## Reports whether `path` exists and refers to a directory.
+##
+## Returns `false` for regular files and non-existent paths.
+##
 ## @param path: Filesystem path to check.
-## @returns `true` if `path` is a directory, otherwise `false`.
+## @returns `true` if `path` is an existing directory, otherwise `false`.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` is empty or contains NUL bytes.
+## @see files.is_file, files.exists, files.list_dir
+## @example Checking whether a target directory exists before listing it
+## ```kirana
+## from kirana.files import is_dir, list_dir
+##
+## if is_dir("src"):
+##     print(list_dir("src").length())
+## ```
+## @example Confirming `.` is a directory and missing paths return `false`
+## ```kirana
+## from kirana.files import is_dir
+##
+## print(is_dir("."))                 # true
+## print(is_dir("missing_dir_xyz"))   # false
+## ```
 def is_dir(path: str) -> bool:
     return __kirana_file_is_dir(path)
 
 ## Returns the size of the file at `path` in bytes.
-## @param path: File path to inspect.
+##
+## @param path: Path to an existing file.
 ## @returns File size in bytes (`int`).
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist or cannot be stated.
+## @see files.stat, files.is_file
+## @example Checking the byte length of a file on disk
+## ```kirana
+## from kirana.files import file_size, write_text
+##
+## write_text("size_test.txt", "12345")
+## print(file_size("size_test.txt"))  # 5
+## ```
+## @example Handling a missing file
+## ```kirana
+## from kirana.files import file_size
+##
+## try:
+##     file_size("missing.dat")
+## except err:
+##     print("Cannot read size: " + str(err))
+## ```
 def file_size(path: str) -> int:
     return __kirana_file_size(path)
 
 ## Deletes the file at `path`.
-## @param path: File path to delete.
+##
+## Only removes files; use `rmdir()` to delete an empty directory.
+##
+## @param path: Path to the file to delete.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist, is a directory, or deletion is denied.
+## @see files.rmdir, files.exists
+## @example Cleaning up a temporary file if it exists
+## ```kirana
+## from kirana.files import exists, remove
+##
+## if exists("temp.out"):
+##     remove("temp.out")
+## ```
+## @example Catching an error when deleting a missing file
+## ```kirana
+## from kirana.files import remove
+##
+## try:
+##     remove("already_gone.txt")
+## except err:
+##     print("Remove failed: " + str(err))
+## ```
 def remove(path: str):
     return __kirana_file_remove(path)
 
 ## Renames or moves a file or directory from `src` to `dst`.
-## @param src: Current path.
+##
+## Executes an OS rename within the current working directory context. Atomic on POSIX when
+## `src` and `dst` reside on the same filesystem.
+##
+## @param src: Existing source file or directory path.
 ## @param dst: New destination path.
+## @raises TypeError: If `src` or `dst` is not `str`.
+## @raises IoError: If `src` does not exist, destination parent is missing, or rename fails.
+## @see files.copy_file, files.remove
+## @example Atomically replacing a file after writing a temp file
+## ```kirana
+## from kirana.files import rename, write_text
+##
+## write_text("state.json.tmp", '{"ok":true}')
+## rename("state.json.tmp", "state.json")
+## ```
+## @example Handling a missing source path during rename
+## ```kirana
+## from kirana.files import rename
+##
+## try:
+##     rename("missing.txt", "target.txt")
+## except err:
+##     print("Rename failed: " + str(err))
+## ```
 def rename(src: str, dst: str):
     return __kirana_file_rename(src, dst)
 
-## Creates a directory at `path`.
+## Creates the directory at `path`, including any missing parent directories.
+##
+## Behaves like `mkdir -p`: creates intermediate parent directories as needed and succeeds
+## without error if the directory already exists.
+##
 ## @param path: Directory path to create.
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If creation fails due to permissions or a conflicting file along the path.
+## @see files.rmdir, files.is_dir
+## @example Creating nested output directories in one call
+## ```kirana
+## from kirana.files import is_dir, mkdir
+##
+## mkdir("build/cache/assets")
+## print(is_dir("build/cache/assets"))  # true
+## ```
+## @example Calling `mkdir` safely when the directory already exists
+## ```kirana
+## from kirana.files import mkdir
+##
+## mkdir("build")
+## mkdir("build")
+## ```
 def mkdir(path: str):
     return __kirana_file_mkdir(path)
 
-## Lists entry names directly inside the directory at `path`.
-## @param path: Directory path to read.
-## @returns List of child entry names (`list[str]`).
+## Lists direct child entry names inside the directory at `path`.
+##
+## Returns bare entry names (not joined with `path`) in OS iteration order, excluding `.` and
+## `..`. Combine with `path_join(path, name)` to build full child paths.
+##
+## @param path: Path to an existing directory.
+## @returns List of direct child file and directory names (`list[str]`).
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist, is not a directory, or cannot be opened.
+## @see files.is_dir, files.path_join
+## @example Listing all `.krn` files in a directory
+## ```kirana
+## from kirana.files import extension, list_dir
+##
+## for name in list_dir("src"):
+##     if extension(name) == ".krn":
+##         print(name)
+## ```
+## @example Handling `list_dir` on a missing directory
+## ```kirana
+## from kirana.files import list_dir
+##
+## try:
+##     list_dir("no_such_dir")
+## except err:
+##     print("List failed: " + str(err))
+## ```
 def list_dir(path: str) -> list[str]:
     return __kirana_file_listdir(path)
 
-## Returns the process's current working directory.
-## @returns Current working directory path (`str`).
+## Returns the process's current working directory as a resolved absolute path.
+##
+## @returns Canonical absolute path of the current working directory (`str`).
+## @raises IoError: If the current working directory cannot be resolved.
+## @see files.abs_path, files.path_join
+## @example Printing the current working directory
+## ```kirana
+## from kirana.files import cwd
+##
+## print(cwd())
+## ```
+## @example Building a path relative to the current working directory
+## ```kirana
+## from kirana.files import cwd, path_join
+##
+## cfg = path_join(cwd(), "kirana.toml")
+## print(cfg)
+## ```
 def cwd() -> str:
     return __kirana_file_cwd()
 
-## Resolves `path` to an absolute filesystem path.
-## @param path: Relative or absolute path.
-## @returns Resolved absolute path (`str`).
+## Resolves an existing relative or absolute `path` to its canonical absolute filesystem path.
+##
+## Expands `.`, `..`, and symlinks via the OS real-path resolver. The target path must exist
+## on disk; non-existent paths raise `IoError`.
+##
+## @param path: Existing relative or absolute filesystem path.
+## @returns Resolved canonical absolute path (`str`).
+## @raises TypeError: If `path` is not `str`.
+## @raises IoError: If `path` does not exist or cannot be resolved.
+## @see files.cwd, files.path_join
+## @example Resolving a relative file path to its absolute location
+## ```kirana
+## from kirana.files import abs_path
+##
+## print(abs_path("."))
+## ```
+## @example Catching an error when resolving a non-existent path
+## ```kirana
+## from kirana.files import abs_path
+##
+## try:
+##     abs_path("does_not_exist_123")
+## except err:
+##     print("Resolve failed: " + str(err))
+## ```
 def abs_path(path: str) -> str:
     return __kirana_file_abs_path(path)
 
 # --- Path & Environment Helpers ---
 
-## Joins two path segments using the platform directory separator.
+## Joins two path segments using the host platform's directory separator.
+##
+## Pure string path manipulation (does not touch the filesystem). Handles trailing separators
+## on `left` and uses `\` on Windows or `/` on POSIX targets.
+##
 ## @param left: Leading directory or base path.
 ## @param right: Trailing path segment.
-## @returns Combined path string (`str`).
+## @returns Joined path string (`str`).
+## @raises TypeError: If `left` or `right` is not `str`.
+## @see files.dirname, files.basename
+## @example Joining nested path segments portably
+## ```kirana
+## from kirana.files import path_join
+##
+## full = path_join(path_join("src", "models"), "user.krn")
+## print(full)
+## ```
+## @example Joining when `left` already has a trailing separator
+## ```kirana
+## from kirana.files import path_join
+##
+## print(path_join("lib/", "main.krn"))
+## ```
 def path_join(left: str, right: str) -> str:
     return __kirana_path_join(left, right)
 
-## Returns the final filename component of `path`.
+## Returns the final filename or directory name component of `path`.
+##
+## Pure string operation (does not inspect the filesystem). Recognizes both `/` and `\`
+## separators on Windows.
+##
 ## @param path: Input path string.
-## @returns Basename string (`str`).
+## @returns Final path component (`str`).
+## @raises TypeError: If `path` is not `str`.
+## @see files.dirname, files.stem, files.extension
+## @example Extracting a filename from a nested path
+## ```kirana
+## from kirana.files import basename
+##
+## print(basename("lib/kirana/files.krn"))  # files.krn
+## ```
+## @example Calling `basename` on a bare filename
+## ```kirana
+## from kirana.files import basename
+##
+## print(basename("README.md"))  # README.md
+## ```
 def basename(path: str) -> str:
     return __kirana_basename(path)
 
-## Returns the parent directory component of `path`.
+## Returns the parent directory component of `path`, or `"."` if none is present.
+##
+## Pure string operation (does not inspect the filesystem). When `path` is a bare filename
+## with no directory separator, returns `"."`.
+##
 ## @param path: Input path string.
-## @returns Parent directory path (`str`).
+## @returns Parent directory path (`str`), or `"."` when `path` has no directory prefix.
+## @raises TypeError: If `path` is not `str`.
+## @see files.basename, files.path_join
+## @example Extracting parent directories from nested and bare paths
+## ```kirana
+## from kirana.files import dirname
+##
+## print(dirname("lib/kirana/files.krn"))  # lib/kirana
+## print(dirname("files.krn"))             # .
+## ```
+## @example Finding a sibling file next to a known config path
+## ```kirana
+## from kirana.files import dirname, path_join
+##
+## sibling = path_join(dirname("app/config.json"), "secrets.json")
+## print(sibling)
+## ```
 def dirname(path: str) -> str:
     return __kirana_dirname(path)
 
-## Extracts the last dot-prefixed file extension from `path` (e.g., `".krn"`), ignoring leading dots.
-## @param path: Input file path.
-## @returns Extension including the leading `"."`, or `""` if none.
+## Extracts the final dot-prefixed file extension from `path`, ignoring leading dotfiles.
+##
+## Inspects only `basename(path)` so dots in parent directory names (like `v1.0/README`) are
+## ignored. Leading dots such as `".gitignore"` return `""`. Multi-dot names such as
+## `"archive.tar.gz"` return only the last extension (`".gz"`).
+##
+## @param path: Input file path string.
+## @returns Final extension including the leading `"."`, or `""` if the filename has none.
+## @see files.stem, files.basename
+## @example Extracting extensions from regular and multi-dot filenames
+## ```kirana
+## from kirana.files import extension
+##
+## print(extension("src/main.krn"))       # .krn
+## print(extension("archive.tar.gz"))     # .gz
+## ```
+## @example Edge cases: dotfiles, extensionless names, and dotted parent directories
+## ```kirana
+## from kirana.files import extension
+##
+## print(extension(".gitignore"))         # ""
+## print(extension("v2.0/Makefile"))      # ""
+## ```
 def extension(path: str) -> str:
     base = __kirana_basename(path)
     idx = base.find(".")
@@ -269,9 +1191,29 @@ def extension(path: str) -> str:
         pos = pos + 1 + next_dot
     return base[pos : base.length()]
 
-## Returns the filename of `path` without its final extension.
-## @param path: Input file path.
-## @returns Basename with `extension(path)` stripped (`str`).
+## Returns the filename of `path` with its final extension stripped.
+##
+## Strips `extension(path)` from `basename(path)`. Leading dotfiles (e.g., `".env"`) and
+## extensionless filenames are returned unchanged; multi-dot names strip only the last
+## extension (`"archive.tar.gz"` -> `"archive.tar"`).
+##
+## @param path: Input file path string.
+## @returns Basename without its final extension (`str`).
+## @see files.extension, files.basename
+## @example Extracting module stems from file paths
+## ```kirana
+## from kirana.files import stem
+##
+## print(stem("lib/kirana/files.krn"))  # files
+## print(stem("archive.tar.gz"))        # archive.tar
+## ```
+## @example Edge cases with dotfiles and extensionless files
+## ```kirana
+## from kirana.files import stem
+##
+## print(stem(".env"))        # .env
+## print(stem("dir/LICENSE")) # LICENSE
+## ```
 def stem(path: str) -> str:
     base = __kirana_basename(path)
     ext = extension(base)
@@ -279,8 +1221,30 @@ def stem(path: str) -> str:
         return base
     return base[0 : base.length() - ext.length()]
 
-## Looks up the environment variable named `name`.
-## @param name: Environment variable name.
-## @returns Variable value as `str`, or `none` if unset.
+## Looks up the process environment variable named `name`.
+##
+## Returns `none` when the variable is unset rather than raising an error, so callers can
+## easily provide defaults. Validates that the retrieved value is valid UTF-8.
+##
+## @param name: Environment variable name (case sensitivity follows the host OS).
+## @returns Environment variable value as `str`, or `none` if not set.
+## @raises TypeError: If `name` is not `str`.
+## @raises UnicodeError: If the variable value is not valid UTF-8.
+## @example Reading a configuration variable with a default fallback
+## ```kirana
+## from kirana.files import env_get
+##
+## port = env_get("PORT")
+## if port == none:
+##     port = "8080"
+## print(port)
+## ```
+## @example Checking for an unset environment variable
+## ```kirana
+## from kirana.files import env_get
+##
+## val = env_get("KIRANA_UNLIKELY_VAR_12345")
+## print(val == none)  # true
+## ```
 def env_get(name: str):
     return __kirana_env(name)

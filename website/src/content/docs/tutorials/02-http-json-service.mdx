@@ -1,0 +1,330 @@
+---
+title: "Part 2: Build an HTTP JSON API Service"
+description: Turn the task tracker into a concurrent HTTP JSON API served with kirana serve, covering routing, status codes, validation, custom headers, and kirana.http client tests.
+---
+
+In [Part 1](../01-cli-task-manager/), you built a persistent CLI task tracker backed by `tasks.json`. In **Part 2**, you will expose that same task store as a REST-style JSON API using KiranaLang's built-in concurrent HTTP server (`kirana serve`) and write an automated client test script with [`kirana.http`](../../stdlib/http/).
+
+---
+
+## How `kirana serve` Works
+
+`kirana serve` compiles your `.krn` file once and runs it per incoming HTTP/1.1 request in a share-nothing worker context:
+
+1. Call `req = current_request()` to read the request method (`req.method`), path without query string (`req.path`), query parameters (`req.param("key")`), headers (`req.header("name")`), and body (`req.text` or `req.json()`).
+2. Build a response with `json_response(status, data, headers=...)` or `text_response(status, text, headers=...)`.
+3. Call `.send()` to write the status line, headers, and body back to the client.
+
+Because each request runs in isolation, durable state belongs on disk (such as `tasks.json` or SQLite via KiranaDB) rather than in module-level globals.
+
+---
+
+## Step 1: API Contract
+
+We will implement five routes sharing a common `X-API-Version: 1` response header:
+
+| Method | Path | Behavior | Status Codes |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Service liveness check | `200` |
+| `GET` | `/tasks` | List tasks (optional `?done=true` or `?done=false` filter) | `200`, `400` |
+| `POST` | `/tasks` | Create a task from JSON `{"title": "..."}` | `201`, `400` |
+| `PATCH` | `/tasks/<id>` | Update `done` (`bool`) or `title` (`str`) | `200`, `400`, `404` |
+| `DELETE` | `/tasks/<id>` | Delete a task by ID | `200`, `400`, `404` |
+
+Every error returns a consistent JSON envelope:
+
+```json
+{"error": "validation_error", "message": "title must be a non-empty string"}
+```
+
+---
+
+## Step 2: Write `api_server.krn`
+
+Create `api_server.krn` in the same directory as Part 1. Notice how we write to a temporary file and call `rename()` inside `save_tasks()` so concurrent readers never observe a half-written `tasks.json` file.
+
+```kirana
+# kirana: language=en
+from kirana.http import current_request, json_response
+from kirana.files import exists, read_text, write_text, rename
+from kirana.json import decode, encode
+from kirana.time import iso_now
+
+STORE_PATH = "tasks.json"
+API_HEADERS = {"X-API-Version": "1"}
+
+def send_json(status: int, payload):
+    json_response(status, payload, headers=API_HEADERS).send()
+
+def send_error(status: int, code: str, message: str):
+    send_json(status, {"error": code, "message": message})
+
+def load_tasks() -> list:
+    if not exists(STORE_PATH):
+        return []
+    raw = read_text(STORE_PATH).strip()
+    if raw.length() == 0:
+        return []
+    return decode(raw)
+
+def save_tasks(tasks: list):
+    tmp_path = STORE_PATH + ".tmp"
+    write_text(tmp_path, encode(tasks) + "\n")
+    rename(tmp_path, STORE_PATH)
+
+def next_id(tasks: list) -> int:
+    highest = 0
+    for item in tasks:
+        if item["id"] > highest:
+            highest = item["id"]
+    return highest + 1
+
+def parse_task_id_from_path(path: str):
+    prefix = "/tasks/"
+    if path.find(prefix) != 0:
+        return none
+    tail = path[prefix.length() : path.length()]
+    if tail.length() == 0 or tail.find("/") >= 0:
+        return none
+    try:
+        tid = int(tail)
+    except TypeError:
+        return -1
+    if tid <= 0:
+        return -1
+    return tid
+
+def parse_json_object(req):
+    if req.text.strip().length() == 0:
+        return none
+    try:
+        body = req.json()
+    except JsonError:
+        return none
+    if type(body) != "dict":
+        return none
+    return body
+
+def handle_list_tasks(req):
+    tasks = load_tasks()
+    done_filter = req.param("done")
+    if done_filter is none:
+        send_json(200, {"tasks": tasks, "count": tasks.length()})
+        return
+    if done_filter != "true" and done_filter != "false":
+        send_error(400, "invalid_query", "query param 'done' must be 'true' or 'false'")
+        return
+    want_done = done_filter == "true"
+    filtered = []
+    for item in tasks:
+        if item["done"] == want_done:
+            filtered.append(item)
+    send_json(200, {"tasks": filtered, "count": filtered.length()})
+
+def handle_create_task(req):
+    body = parse_json_object(req)
+    if body is none:
+        send_error(400, "invalid_json", "request body must be a JSON object")
+        return
+    raw_title = body.get("title")
+    if type(raw_title) != "str" or raw_title.strip().length() == 0:
+        send_error(400, "validation_error", "field 'title' must be a non-empty string")
+        return
+    tasks = load_tasks()
+    record = {
+        "id": next_id(tasks),
+        "title": raw_title.strip(),
+        "done": false,
+        "created_at": iso_now()
+    }
+    tasks.append(record)
+    save_tasks(tasks)
+    send_json(201, record)
+
+def handle_patch_task(req, task_id: int):
+    body = parse_json_object(req)
+    if body is none:
+        send_error(400, "invalid_json", "request body must be a JSON object")
+        return
+    tasks = load_tasks()
+    for item in tasks:
+        if item["id"] == task_id:
+            if body.contains("done"):
+                done_val = body.get("done")
+                if type(done_val) != "bool":
+                    send_error(400, "validation_error", "field 'done' must be a boolean")
+                    return
+                item["done"] = done_val
+            if body.contains("title"):
+                title_val = body.get("title")
+                if type(title_val) != "str" or title_val.strip().length() == 0:
+                    send_error(400, "validation_error", "field 'title' must be a non-empty string")
+                    return
+                item["title"] = title_val.strip()
+            save_tasks(tasks)
+            send_json(200, item)
+            return
+    send_error(404, "not_found", f"task #{task_id} not found")
+
+def handle_delete_task(task_id: int):
+    tasks = load_tasks()
+    kept = []
+    found = false
+    for item in tasks:
+        if item["id"] == task_id:
+            found = true
+        else:
+            kept.append(item)
+    if not found:
+        send_error(404, "not_found", f"task #{task_id} not found")
+        return
+    save_tasks(kept)
+    send_json(200, {"deleted": task_id})
+
+def route():
+    req = current_request()
+    if req.path == "/health":
+        if req.method != "GET":
+            send_error(405, "method_not_allowed", "use GET /health")
+            return
+        send_json(200, {"status": "ok", "service": "kirana-tasks"})
+        return
+
+    if req.path == "/tasks":
+        if req.method == "GET":
+            handle_list_tasks(req)
+        elif req.method == "POST":
+            handle_create_task(req)
+        else:
+            send_error(405, "method_not_allowed", "use GET or POST on /tasks")
+        return
+
+    task_id = parse_task_id_from_path(req.path)
+    if task_id != none:
+        if task_id < 0:
+            send_error(400, "invalid_id", "task id must be a positive integer")
+            return
+        if req.method == "PATCH":
+            handle_patch_task(req, task_id)
+        elif req.method == "DELETE":
+            handle_delete_task(task_id)
+        else:
+            send_error(405, "method_not_allowed", "use PATCH or DELETE on /tasks/<id>")
+        return
+
+    send_error(404, "not_found", f"no route for {req.method} {req.path}")
+
+try:
+    route()
+except err:
+    send_error(500, "internal_error", str(err))
+```
+
+---
+
+## Step 3: Start the Server
+
+Launch the server in one terminal:
+
+```bash
+kirana serve api_server.krn --host 127.0.0.1 --port 8080
+```
+
+You can inspect it immediately from a second terminal using `curl` or a Kirana client script.
+
+---
+
+## Step 4: Write an Automated Client Test (`test_api.krn`)
+
+Instead of clicking through endpoints manually, use `kirana.http.Session` together with `kirana.testing` assertions to verify status codes, JSON payloads, query filtering, validation errors, and custom headers.
+
+`Session` keeps the TCP connection alive across requests and closes cleanly when exiting the `with` block.
+
+```kirana
+# kirana: language=en
+from kirana.http import Session
+from kirana.testing import TestSuite, assert_eq, assert_true
+
+BASE_URL = "http://127.0.0.1:8080"
+suite = TestSuite("TaskHttpApi")
+
+def test_health_and_headers():
+    with Session(base_url=BASE_URL, timeout=3000) as api:
+        res = api.get("/health").raise_for_status()
+        assert_eq(res.status, 200)
+        assert_eq(res.header("X-API-Version"), "1")
+        body = res.json()
+        assert_eq(body["status"], "ok")
+
+def test_crud_lifecycle():
+    with Session(base_url=BASE_URL, timeout=3000) as api:
+        # 1. Create a task
+        created = api.post("/tasks", json={"title": "Verify HTTP PATCH"})
+        assert_eq(created.status, 201)
+        task = created.json()
+        tid = task["id"]
+        assert_eq(task["done"], false)
+
+        # 2. Mark it completed via PATCH
+        updated = api.patch(f"/tasks/{tid}", json={"done": true})
+        assert_eq(updated.status, 200)
+        assert_eq(updated.json()["done"], true)
+
+        # 3. Filter completed tasks via query parameter
+        listed = api.get("/tasks", params={"done": "true"})
+        assert_eq(listed.status, 200)
+        assert_true(listed.json()["count"] >= 1)
+
+        # 4. Delete the task
+        deleted = api.delete(f"/tasks/{tid}")
+        assert_eq(deleted.status, 200)
+        assert_eq(deleted.json()["deleted"], tid)
+
+def test_validation_and_not_found():
+    with Session(base_url=BASE_URL, timeout=3000) as api:
+        bad = api.post("/tasks", json={"title": "   "})
+        assert_eq(bad.status, 400)
+        assert_eq(bad.json()["error"], "validation_error")
+
+        bad_id = api.delete("/tasks/not-a-number")
+        assert_eq(bad_id.status, 400)
+
+        missing = api.delete("/tasks/999999")
+        assert_eq(missing.status, 404)
+
+suite.test("health endpoint returns 200 and version header", test_health_and_headers)
+suite.test("create, patch, filter, and delete task", test_crud_lifecycle)
+suite.test("invalid payloads and missing ids return 400/404", test_validation_and_not_found)
+suite.finish()
+```
+
+With `kirana serve` running in Terminal 1, execute the client tests in Terminal 2:
+
+```bash
+kirana test test_api.krn
+```
+
+Expected terminal output:
+
+```text
+  PASS TaskHttpApi :: health endpoint returns 200 and version header (3ms)
+  PASS TaskHttpApi :: create, patch, filter, and delete task (8ms)
+  PASS TaskHttpApi :: invalid payloads and missing ids return 400/404 (4ms)
+Suite [TaskHttpApi]: 3 passed, 0 failed, 0 errored, 0 skipped (15ms)
+```
+
+---
+
+## Deploying via CGI
+
+The exact same `api_server.krn` file also runs behind Apache, Nginx, or any CGI-capable host without a single code change:
+
+```bash
+kirana cgi api_server.krn
+```
+
+---
+
+## Next Step
+
+In [Part 3: Testing, Linting & Native AOT Compilation](../03-native-aot-and-testing/), you will extract reusable library logic, write parameterized `kirana.testing` suites, enforce KEP-001/KEP-002 with `kiranalint`, compile to a standalone Native AOT executable, and measure VM vs AOT speed.

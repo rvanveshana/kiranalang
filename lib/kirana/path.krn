@@ -1,70 +1,275 @@
 # kirana: language=en
-## kirana.path — Cross-Platform Path, Directory, Environment & Text I/O Helpers (VM + Native AOT Safe).
+## kirana.path — Cross-Platform Path, Directory, Environment & Text I/O Helpers.
 ##
-## Use `kirana.path` for filesystem inspection, path joining, extension/stem parsing,
-## environment lookup, and whole-file text reads/writes across Windows, Linux, and macOS.
+## Provides filesystem inspection (`exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`),
+## pure path manipulation (`path_join`, `basename`, `dirname`, `extension`, `stem`),
+## OS environment lookup (`env_get`), and whole-file UTF-8 text I/O (`read_text`,
+## `write_text`).
+##
+## All functions work in both the Kirana VM and Native AOT binaries across Windows,
+## Linux, and macOS. Pure path helpers also run on WebAssembly; filesystem and
+## environment operations are unavailable on WebAssembly (returning `false`/`none` or
+## raising `IoError`).
+##
+## @note For streaming file handles, binary buffers, `stat`, `rename`, or `remove`,
+## use `kirana.files`.
+## @see kirana.files, kirana.sys
 
-## Checks whether a file or directory exists on disk.
+## Checks whether a file or directory exists at `path`.
+##
+## Inspects `path` relative to the current working directory (or as an absolute path).
+## Succeeds for both regular files and directories. On WebAssembly targets, always
+## returns `false` without raising.
+##
 ## @param path: Filesystem path to inspect.
-## @returns `true` if `path` exists, otherwise `false`.
-## @example
+## @returns `true` if `path` exists as a file or directory, otherwise `false`.
+## @raises IoError: In the VM if `path` is empty, exceeds 32,768 bytes, or contains a NUL byte.
+## @raises TypeError: If `path` is not a string.
+## @see is_file, is_dir
+## @example Guarding a configuration load
 ## ```kirana
-## from kirana.path import exists
+## from kirana.path import exists, read_text
+##
 ## if exists("kirana.json"):
-##     print("Found Kirana project manifest")
+##     raw = read_text("kirana.json")
+##     print("Loaded manifest:", raw.length(), "chars")
+## ```
+## @example Checking both files and directories
+## ```kirana
+## from kirana.path import exists, mkdir
+##
+## mkdir("build/cache")
+## print(exists("build/cache"))  # true
+## print(exists("build/missing.txt"))  # false
 ## ```
 def exists(path: str) -> bool:
     return __kirana_file_exists(path)
 
 ## Checks whether `path` exists and refers to a regular file.
-## @param path: Filesystem path.
-## @returns `true` if `path` is a regular file.
+##
+## Returns `false` if `path` does not exist, points to a directory, cannot be stated
+## due to permissions, or when running on WebAssembly.
+##
+## @param path: Filesystem path to test.
+## @returns `true` if `path` is an existing regular file, otherwise `false`.
+## @raises IoError: In the VM if `path` is empty, exceeds 32,768 bytes, or contains a NUL byte.
+## @raises TypeError: If `path` is not a string.
+## @see exists, is_dir
+## @example Filtering regular files in a directory
+## ```kirana
+## from kirana.path import is_file, list_dir, path_join
+##
+## files = []
+## for entry in list_dir("src"):
+##     full = path_join("src", entry)
+##     if is_file(full):
+##         files.append(full)
+## ```
+## @example Distinguishing a directory from a file
+## ```kirana
+## from kirana.path import is_file, is_dir
+##
+## print(is_file("lib"))  # false
+## print(is_dir("lib"))   # true
+## ```
 def is_file(path: str) -> bool:
     return __kirana_file_is_file(path)
 
 ## Checks whether `path` exists and refers to a directory.
-## @param path: Filesystem path.
-## @returns `true` if `path` is a directory.
+##
+## Attempts to open `path` as a directory. Returns `false` for regular files, missing
+## paths, unreadable paths, or on WebAssembly targets.
+##
+## @param path: Filesystem path to test.
+## @returns `true` if `path` is an existing directory, otherwise `false`.
+## @raises IoError: In the VM if `path` is empty, exceeds 32,768 bytes, or contains a NUL byte.
+## @raises TypeError: If `path` is not a string.
+## @see exists, is_file, mkdir
+## @example Ensuring a directory exists before listing it
+## ```kirana
+## from kirana.path import is_dir, list_dir
+##
+## if is_dir("docs"):
+##     for name in list_dir("docs"):
+##         print(name)
+## ```
+## @example Handling a file path passed to `is_dir`
+## ```kirana
+## from kirana.path import is_dir
+##
+## print(is_dir("README.md"))      # false
+## print(is_dir("does/not/exist")) # false
+## ```
 def is_dir(path: str) -> bool:
     return __kirana_file_is_dir(path)
 
-## Creates a new directory at `path`.
+## Creates the directory at `path`, including any missing parent directories.
+##
+## Uses recursive directory creation (`createDirPath`), so nested paths like
+## `"out/reports/2026"` are created in a single call and calling `mkdir` on an
+## existing directory succeeds without error.
+##
 ## @param path: Directory path to create.
+## @returns `none`.
+## @raises IoError: If creation fails (permissions, file conflict, invalid path, or WASM).
+## @raises TypeError: If `path` is not a string.
+## @see is_dir, list_dir
+## @example Creating nested output directories
+## ```kirana
+## from kirana.path import mkdir, write_text, path_join
+##
+## mkdir("dist/assets/images")
+## write_text(path_join("dist/assets", "manifest.txt"), "ready\n")
+## ```
+## @example Handling creation errors gracefully
+## ```kirana
+## from kirana.path import mkdir
+##
+## try:
+##     mkdir("")
+## except err:
+##     print("Could not create directory:", err)
+## ```
 def mkdir(path: str):
     return __kirana_file_mkdir(path)
 
-## Lists entry names (files and subdirectories) directly inside `path`.
-## @param path: Directory path to enumerate.
-## @returns List of entry name strings.
+## Lists direct child entry names (files and subdirectories) inside `path`.
+##
+## Returns entry basenames only (not joined with `path`) and omits `.` and `..`.
+## The order of entries depends on the underlying OS filesystem and is not sorted.
+##
+## @param path: Existing directory path to enumerate.
+## @returns List of entry name strings (`list[str]`).
+## @raises IoError: If `path` does not exist, is not a directory, cannot be read, or on WASM.
+## @raises TypeError: If `path` is not a string.
+## @see is_dir, path_join, extension
+## @example Finding all `.krn` source files in a folder
+## ```kirana
+## from kirana.path import list_dir, extension, path_join
+##
+## sources = []
+## for name in list_dir("src"):
+##     if extension(name) == ".krn":
+##         sources.append(path_join("src", name))
+## ```
+## @example Handling a missing directory
+## ```kirana
+## from kirana.path import list_dir
+##
+## try:
+##     entries = list_dir("nonexistent_dir")
+## except err:
+##     print("Directory read failed:", err)
+## ```
 def list_dir(path: str) -> list[str]:
     return __kirana_file_listdir(path)
 
-## Joins two path segments cleanly using the platform separator.
-## @param left: Base directory path.
-## @param right: Child segment or filename.
+## Joins two path segments using the host platform path separator.
+##
+## Normalizes redundant separators between `left` and `right` (using `\` on Windows
+## and `/` on POSIX). Pure string operation that does not touch the filesystem.
+##
+## @param left: Base directory or prefix path.
+## @param right: Child segment or filename to append.
 ## @returns Joined path string.
-## @example
+## @raises IoError: In the VM if either segment exceeds 32,768 bytes or contains a NUL byte.
+## @raises TypeError: If `left` or `right` is not a string.
+## @see dirname, basename
+## @example Building a nested file path
 ## ```kirana
-## full = path_join("docs", "guide.md")
+## from kirana.path import path_join
+##
+## doc_path = path_join("docs", "guide.md")
+## nested = path_join(path_join("build", "out"), "app.bin")
+## ```
+## @example Handling empty or trailing-slash segments
+## ```kirana
+## from kirana.path import path_join
+##
+## print(path_join("src/", "main.krn"))
+## print(path_join("", "config.json"))
 ## ```
 def path_join(left: str, right: str) -> str:
     return __kirana_path_join(left, right)
 
-## Returns the final filename component of `path` (e.g., `"src/main.krn"` -> `"main.krn"`).
-## @param path: Full or relative path.
-## @returns Basename string.
+## Returns the final path component of `path` (e.g., `"src/main.krn"` -> `"main.krn"`).
+##
+## Pure string operation that accepts both `/` and platform separators without
+## accessing disk. Trailing slashes are stripped before extracting the final name.
+##
+## @param path: Full or relative filesystem path.
+## @returns Final path component string, or `""` for root-only or empty paths.
+## @raises IoError: In the VM if `path` exceeds 32,768 bytes or contains a NUL byte.
+## @raises TypeError: If `path` is not a string.
+## @see dirname, stem, extension
+## @example Extracting a filename from a nested path
+## ```kirana
+## from kirana.path import basename
+##
+## print(basename("lib/kirana/path.krn"))  # "path.krn"
+## print(basename("README.md"))            # "README.md"
+## ```
+## @example Handling trailing slashes and directory paths
+## ```kirana
+## from kirana.path import basename
+##
+## print(basename("build/output/"))  # "output"
+## print(basename(""))               # ""
+## ```
 def basename(path: str) -> str:
     return __kirana_basename(path)
 
 ## Returns the parent directory portion of `path` (e.g., `"src/main.krn"` -> `"src"`).
-## @param path: Full or relative path.
-## @returns Directory name string.
+##
+## Pure string operation that does not access disk. When `path` contains no directory
+## separator (such as `"main.krn"`), returns `"."`.
+##
+## @param path: Full or relative filesystem path.
+## @returns Parent directory string, or `"."` when `path` has no parent component.
+## @raises IoError: In the VM if `path` exceeds 32,768 bytes or contains a NUL byte.
+## @raises TypeError: If `path` is not a string.
+## @see basename, path_join
+## @example Resolving a sibling file in the same directory
+## ```kirana
+## from kirana.path import dirname, path_join
+##
+## parent = dirname("configs/prod/app.json")  # "configs/prod"
+## backup = path_join(parent, "app.json.bak")
+## ```
+## @example Bare filenames default to current directory
+## ```kirana
+## from kirana.path import dirname
+##
+## print(dirname("notes.txt"))  # "."
+## ```
 def dirname(path: str) -> str:
     return __kirana_dirname(path)
 
-## Returns the final dot-prefixed file extension (e.g., `"archive.tar.gz"` -> `".gz"`), or `""`.
+## Returns the final dot-prefixed file extension (e.g., `"archive.tar.gz"` -> `".gz"`).
+##
+## Inspects only `basename(path)` so dots in parent directories (such as
+## `"v1.0/readme"`) are ignored. Leading-dot filenames without a second dot
+## (such as `".gitignore"`) are treated as having no extension and return `""`.
+##
 ## @param path: File path or filename.
-## @returns Extension string including leading dot, or `""` when none exists.
+## @returns Final extension including its leading `"."`, or `""` if none exists.
+## @raises TypeError: If `path` is not a string.
+## @see stem, basename
+## @example Checking file extensions on paths
+## ```kirana
+## from kirana.path import extension
+##
+## print(extension("src/main.krn"))      # ".krn"
+## print(extension("archive.tar.gz"))    # ".gz"
+## print(extension("v2.1/Makefile"))     # ""
+## ```
+## @example Dotfiles with and without secondary extensions
+## ```kirana
+## from kirana.path import extension
+##
+## print(extension(".gitignore"))        # ""
+## print(extension(".env.local"))        # ""
+## ```
 def extension(path: str) -> str:
     base = __kirana_basename(path)
     idx = base.find(".")
@@ -79,9 +284,31 @@ def extension(path: str) -> str:
         pos = pos + 1 + next_dot
     return base[pos : base.length()]
 
-## Returns the filename without its final extension (e.g., `"src/main.krn"` -> `"main"`).
+## Returns the filename without its directory prefix or final extension.
+##
+## Strips the directory via `basename(path)` and removes `extension(base)` from the
+## end. For multi-dot names like `"archive.tar.gz"`, only the final `".gz"` suffix is
+## removed (`"archive.tar"`). When no extension exists, returns the full basename.
+##
 ## @param path: File path or filename.
 ## @returns Filename stem string.
+## @raises TypeError: If `path` is not a string.
+## @see extension, basename
+## @example Deriving an output artifact name from a source file
+## ```kirana
+## from kirana.path import stem, dirname, path_join
+##
+## src = "src/parser.krn"
+## out = path_join(dirname(src), stem(src) + ".out")  # "src/parser.out"
+## ```
+## @example Compound extensions and extensionless files
+## ```kirana
+## from kirana.path import stem
+##
+## print(stem("backup.tar.gz"))  # "backup.tar"
+## print(stem("dir/Makefile"))   # "Makefile"
+## print(stem(".gitignore"))     # ".gitignore"
+## ```
 def stem(path: str) -> str:
     base = __kirana_basename(path)
     ext = extension(base)
@@ -89,24 +316,99 @@ def stem(path: str) -> str:
         return base
     return base[0 : base.length() - ext.length()]
 
-## Reads an OS environment variable by name.
-## @param name: Environment variable name (e.g., `"PATH"` or `"HOME"`).
-## @returns Variable value string, or `none` if unset.
+## Reads an OS environment variable by `name`.
+##
+## Performs a process environment lookup without modifying the environment. Returns
+## `none` if `name` is not set or when running on WebAssembly. On Windows, variable
+## name matching follows OS case-insensitivity; on Linux and macOS, names are
+## case-sensitive.
+##
+## @param name: Environment variable name (e.g., `"PATH"`, `"HOME"`, `"CI"`).
+## @returns Variable value as `str`, or `none` if unset.
+## @raises UnicodeError: In the VM if the variable's raw OS bytes are not valid UTF-8.
+## @raises TypeError: If `name` is not a string.
+## @see kirana.sys.platform
+## @example Reading a configuration variable with a fallback default
+## ```kirana
+## from kirana.path import env_get
+##
+## raw_port = env_get("PORT")
+## port = raw_port if raw_port != none else "8080"
+## print("Listening on port", port)
+## ```
+## @example Checking whether a feature flag is enabled in CI
+## ```kirana
+## from kirana.path import env_get
+##
+## in_ci = env_get("CI") != none
+## print("CI mode:", in_ci)
+## ```
 def env_get(name: str):
     return __kirana_env(name)
 
-## Reads the full contents of a file on disk into a string.
-## @param path: Source file path.
-## @returns File contents as `str`.
-## @example
+## Reads the entire UTF-8 text contents of the file at `path` into a string.
+##
+## Opens `path` relative to the current working directory (or as an absolute path),
+## validates UTF-8 encoding, and returns the full file content. In the VM, reads are
+## capped at 8 MiB per call; for larger or binary files, use `kirana.files`.
+##
+## @param path: Source file path to read.
+## @returns Full UTF-8 file contents as `str`.
+## @raises IoError: If `path` does not exist, cannot be read, exceeds 8 MiB in VM, or on WASM.
+## @raises UnicodeError: If the file contains invalid UTF-8 bytes.
+## @raises TypeError: If `path` is not a string.
+## @see write_text, exists, kirana.files
+## @example Reading a text file line by line
 ## ```kirana
+## from kirana.path import read_text
+##
 ## text = read_text("README.md")
+## lines = text.split("\n")
+## print("Line count:", lines.length())
+## ```
+## @example Handling missing files with `try ... except`
+## ```kirana
+## from kirana.path import read_text
+##
+## config_raw = "{}"
+## try:
+##     config_raw = read_text("local.json")
+## except err:
+##     print("Using default config:", err)
 ## ```
 def read_text(path: str) -> str:
     return __kirana_read_text(path)
 
-## Writes `content` to `path`, creating or replacing the file atomically.
+## Writes `content` as UTF-8 text to `path`, creating or truncating the file.
+##
+## If `path` already exists, its previous contents are replaced. Parent directories
+## must already exist (call `mkdir` first if needed). In the VM, writes are capped at
+## 8 MiB and validated as UTF-8.
+##
 ## @param path: Destination file path.
-## @param content: Text or raw byte string to write.
+## @param content: UTF-8 text string to write.
+## @returns `none`.
+## @raises IoError: If `path` cannot be opened or written, parent dir is missing, or on WASM.
+## @raises StringTooLongError: In the VM if `content` exceeds 8 MiB.
+## @raises UnicodeError: In the VM if `content` is not valid UTF-8.
+## @raises TypeError: If `path` or `content` is not a string.
+## @see read_text, mkdir
+## @example Writing a generated report to disk
+## ```kirana
+## from kirana.path import mkdir, write_text, path_join
+##
+## mkdir("reports")
+## out = path_join("reports", "summary.txt")
+## write_text(out, "status: ok\ncount: 42\n")
+## ```
+## @example Handling write failures cleanly
+## ```kirana
+## from kirana.path import write_text
+##
+## try:
+##     write_text("missing_parent/out.txt", "hello")
+## except err:
+##     print("Write failed:", err)
+## ```
 def write_text(path: str, content: str):
     return __kirana_write_text(path, content)

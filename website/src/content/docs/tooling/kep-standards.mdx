@@ -1,43 +1,63 @@
 ---
 title: KEP Standards, KiranaLint & KiranaDoc
-description: Official Kirana Enhancement Proposals (KEP-001 Style Guide, KEP-002 ## KDoc Standard, KEP-003 Project Layout) and the KiranaLint & KiranaDoc developer toolchain.
+description: Official Kirana Enhancement Proposals (KEP-001 Style Guide, KEP-002 ## KDoc Standard, KEP-003 Project Layout) and how to enforce them with KiranaLint, kirana fmt, and KiranaDoc.
 ---
 
-## Overview
+Across the KiranaLang standard library and official ecosystem, code style, API documentation, and repository layout are governed by three **Kirana Enhancement Proposals (KEPs)**. Instead of leaving conventions as prose that drifts over time, they are checked automatically by `kirana fmt`, **[KiranaLint](https://rvanveshana.github.io/kiranalint/)**, `kirana-lsp`, and **[KiranaDoc](https://rvanveshana.github.io/kiranadoc/)**.
 
-KiranaLang standardizes code style, API documentation, and package directory layout across the entire ecosystem through three foundational **Kirana Enhancement Proposals (KEPs)** enforced automatically by **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** and **[KiranaDoc](https://rvanveshana.github.io/kiranadoc/)**.
-
-| Standard | Name | Enforced By | Purpose |
+| Standard | Title | Enforced By | Purpose |
 | :--- | :--- | :--- | :--- |
-| **KEP-001** | Style & Idioms Guide | `kirana fmt`, `kiranalint` | Clean naming (`snake_case` / `PascalCase`), 4-space indentation, modularity (`<= 450` lines), zero builtin shadowing |
-| **KEP-002** | `##` KDoc Standard | `kiranalint --kdoc`, `kiranadoc`, `kirana-lsp` | One unified zero-overhead documentation syntax (`##`, `@param`, `@returns`, `@raises`, `@deprecated`, `@example`) |
-| **KEP-003** | Standard Package Layout | `kirana.json`, `kiranadoc` | Clean top-level `lib/` (libraries) or `src/` (apps), `tests/`, `docs/`, and `docs/assets/` — zero deep `bindings/` nesting |
+| **KEP-001** | Style & Idioms Guide | `kirana fmt`, `kiranalint`, `kirana-lsp` | Naming (`snake_case` / `PascalCase`), 4-space indentation, modularity (`<= 450` lines), zero built-in shadowing, explicit `except` clauses |
+| **KEP-002** | `##` KDoc Standard | `kiranalint --kdoc`, `kiranadoc`, `kirana-lsp` | Zero-runtime-overhead comment documentation (`##`, `@param`, `@returns`, `@raises`, `@deprecated`, `@example`) |
+| **KEP-003** | Standard Package Layout | `kirana.json`, `kpkg`, `kiranadoc` | Top-level `lib/` (libraries) or `src/` (apps), `tests/`, `docs/`, and `docs/assets/` with no deep `bindings/` nesting |
 
 ---
 
-## KEP-001: Style & Naming Rules
+## KEP-001: Style & Idioms Guide
 
-- **Indentation**: Always 4 spaces (never tabs).
-- **Naming**:
-  - Modules, functions, methods, variables: `snake_case` (`parse_exif_header`)
-  - Classes: `PascalCase` (`ImageContext`, `TestSuite`)
-  - Private internal helpers: single leading underscore (`_decode_chunk`)
-  - Built-in protocol hooks: double underscores (`__init__`, `__str__`, `__enter__`, `__exit__`)
-- **Single Canonical Keywords**: Always use `def`, `async`, `await` (legacy `fn`/`function`/`spawn`/`wait` are removed).
-- **No Builtin Shadowing**: Never name variables `list`, `str`, `dict`, `range`, or `print`.
-- **Modularity**: Keep files focused (`<= 450` lines in application/library repos) by separating models, services, and UI views.
+KEP-001 keeps KiranaLang codebases uniform across contributors and easy for both humans and static analyzers to read:
 
-Run **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** in CI or live inside VS Code:
+- **Indentation & Formatting:** Always 4 spaces (never tabs). Run `kirana fmt <file.krn>` (or `Shift+Alt+F` in VS Code) to normalize spacing around operators, colons, commas, and brackets while preserving comments and strings.
+- **Naming Conventions:**
+  - Modules, functions, methods, variables: `snake_case` (`parse_exif_header`, `retry_count`)
+  - Classes and exception types: `PascalCase` (`ImageContext`, `TestSuite`, `ValidationError`)
+  - Private helpers and internal fields: single leading underscore (`_decode_chunk`, `self._tokens`) — enforced by the compiler, not just convention
+  - Protocol hooks: double underscores (`__init__`, `__str__`, `__enter__`, `__exit__`)
+- **Canonical Keywords:** Always use `def`, `async`, and `await` (in `en` profile) and lowercase `true`, `false`, `none`.
+- **No Built-In Shadowing (`KIRANA-W001` / `E001`):** Never name variables or parameters `list`, `str`, `dict`, `int`, `range`, or `print`.
+- **No Silent Bare `except:` (`E002`):** Always catch a concrete exception class (`except IoError as err:`) or bind and handle the error explicitly.
+- **File Modularity:** Keep individual `.krn` files focused (`<= 450` lines recommended) by separating models, services, and presentation code.
+
+### Running `KiranaLint` Locally and in CI
 
 ```bash
+# Lint source files with strict mode and KEP-002 KDoc verification
 kiranalint src/ --strict --kdoc
+
+# Verify formatting in CI without rewriting files (exits 1 on diff)
+kirana fmt-check src/main.krn
 ```
+
+Because `KiranaLint` uses KiranaLang's linear-time PikeVM regex engine and compiles with Native AOT, linting all 18 standard library files with `--kdoc` finishes in ~188 ms.
 
 ---
 
 ## KEP-002: `##` KDoc Documentation Standard
 
-KiranaLang adopts **comment-based `##` KDoc** directly above modules, classes, methods, and functions. Because `##` comments are stripped at lex time, rich API documentation adds **0 bytes** of runtime memory overhead to VM or Native AOT binaries.
+KiranaLang uses comment-based `##` KDoc placed directly above module headers, classes, methods, and functions. Because `##` comments are stripped during lexing, rich inline documentation and examples add **0 bytes** to VM bytecode or Native AOT binaries.
+
+### Supported KDoc Tags
+
+| Tag | Usage |
+| :--- | :--- |
+| `## Summary line` | First line of a KDoc block; appears in index tables and IDE hover popups |
+| `@param name: desc` | Documents each parameter (excluding implicit `self`) |
+| `@returns desc` | Describes the return value and edge-case returns (e.g. `none` on miss) |
+| `@raises ErrorType: when` | Documents expected exceptions callers should handle |
+| `@deprecated reason` | Flags superseded APIs in docs and editor hover cards |
+| `@example` | Starts a fenced `kirana` code example rendered verbatim in generated docs |
+
+### Complete KEP-002 Example
 
 ```kirana
 # kirana: language=en
@@ -48,7 +68,7 @@ KiranaLang adopts **comment-based `##` KDoc** directly above modules, classes, m
 ## @param y1: First Y coordinate.
 ## @param x2: Second X coordinate.
 ## @param y2: Second Y coordinate.
-## @returns Distance as a float.
+## @returns Distance as a `float` (`>= 0.0`).
 ## @example
 ## ```kirana
 ## d = distance_2d(0.0, 0.0, 3.0, 4.0)  # 5.0
@@ -59,27 +79,71 @@ def distance_2d(x1: float, y1: float, x2: float, y2: float) -> float:
     return (dx * dx + dy * dy) ** 0.5
 ```
 
-Generate a complete versioned static HTML site (with Markdown guides, Mermaid diagrams, syntax highlighting, live search, and trailing-slash Google SEO canonicals) using **[KiranaDoc](https://rvanveshana.github.io/kiranadoc/)**:
+### Generating Versioned Docs with `KiranaDoc`
 
-```bash
-kiranadoc --config kiranadoc.json --version v0.1.0 --out site
+Place a `kiranadoc.json` manifest at your repository root (here is the real pattern used by KiranaLang's own stdlib API portal):
+
+```json
+{
+  "name": "MyLibrary API",
+  "version": "v0.6",
+  "versions": ["latest", "v0.6"],
+  "versionGranularity": "minor",
+  "description": "KEP-002 API reference for MyLibrary.",
+  "repoUrl": "https://github.com/org/my-library",
+  "baseUrl": "https://org.github.io/my-library/api",
+  "docsDir": "docs",
+  "assetsDir": "docs/assets",
+  "sources": ["lib"],
+  "outDir": "site_api",
+  "accent": "#14b8a6"
+}
 ```
 
-> **Not Restricted to KiranaLang**: `KiranaDoc` is a universal **~340 KB** native static documentation generator that builds entire Markdown + Mermaid sites in **~0.1 seconds** with zero Node.js or Python dependencies — ideal for Python, Rust, Go, JavaScript, C/C++, DevOps, or product documentation on GitHub Pages and Cloudflare Pages.
+Build the static HTML documentation site:
+
+```bash
+kiranadoc --config kiranadoc.json --version v0.6 --out site_api
+```
+
+> **Universal static docs generator:** `KiranaDoc` is a standalone ~340 KB native binary with zero Node.js or Python dependencies. It builds complete Markdown + Mermaid + KDoc sites in ~0.1 seconds and can document projects in any language for GitHub Pages or Cloudflare Pages.
 
 ---
 
-## KEP-003: Clean Project & Package Layout
+## KEP-003: Standard Project & Package Layout
 
-Reusable Kirana packages place their importable `.krn` modules directly in top-level `lib/` (never deeply nested under `bindings/kirana/...`), while standalone applications use `src/`:
+KEP-003 keeps reusable packages predictable for `kpkg`, `kirana.json`, and `KiranaDoc`:
+
+- **Libraries** place public importable `.krn` modules directly in top-level `lib/` (never deeply nested under `bindings/kirana/...`).
+- **Applications** place their entrypoint and source modules in `src/`.
+- **Tests** live in `tests/` using `test_*.krn` or `*_test.krn` naming so `kirana test` discovers them automatically.
+- **Guides and media** live in `docs/` and `docs/assets/`.
 
 ```text
 my-kirana-package/
-├── kirana.json         # Project manifest ("libDirs": ["lib"])
+├── kirana.json         # Manifest ("paths": { "src": "lib" } or "build": { "libDirs": ["lib"] })
 ├── kiranadoc.json      # Documentation & SEO configuration
-├── kiranalint.json     # Linter rule configuration
+├── kiranalint.json     # Linter rules configuration
 ├── lib/                # Public KiranaLang modules
-├── src/                # Optional native engine source or app entrypoint
-├── tests/              # kirana.testing unit test suites (*_test.krn)
+├── src/                # Optional native C/Zig engine source or CLI entrypoint
+├── tests/              # kirana.testing suites (*_test.krn / test_*.krn)
 └── docs/               # Markdown user guides + docs/assets/ visuals
 ```
+
+---
+
+## Common Pitfalls
+
+1. **Using `#` instead of `##` for API docstrings:** Single `#` comments are ordinary implementation notes and are ignored by `KiranaDoc`, `KiranaLint --kdoc`, and `kirana-lsp` hover tooltips.
+2. **Putting `# kirana: language=en` below a KDoc block:** The profile directive must appear on line 1; place the module `##` summary starting on line 2.
+3. **Documenting private `_helper` functions while leaving public functions undocumented:** `kiranalint --kdoc` checks public symbols (`def`, `class`, public methods); focus KDoc on the exported API surface.
+4. **Skipping `kirana fmt-check` in pull requests:** Formatting drift creates noisy diffs; running `kirana fmt-check` and `kiranalint --strict --kdoc` in CI catches style and doc regressions automatically.
+
+---
+
+## See Also
+
+- [Project Architecture & Guidelines](../project-architecture/) — Progressive project tiers and layered app design
+- [VS Code Extension](../vscode-extension/) — Enabling live `KiranaLint` diagnostics and `Shift+Alt+F` formatting
+- [Modules, Projects & Testing](../../language/modules-and-projects/) — `kirana.json` and `kirana test` discovery
+- [Official Ecosystem Libraries](../ecosystem/) — Links to `KiranaLint`, `KiranaDoc`, and `KiranaPkg`

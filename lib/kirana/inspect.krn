@@ -1,16 +1,64 @@
 # kirana: language=en
 ## kirana.inspect — Runtime Function & Signature Reflection Utilities.
+##
+## Exposes compiled bytecode signature metadata for KiranaLang functions and closures at
+## runtime. Used by HTTP routers, CLI argument binders, dependency containers, and runtime
+## schema validators across both the native VM and WebAssembly targets.
 
-## Inspects a KiranaLang function or method at runtime and returns its parameter names, types, and metadata.
-## Useful for web routing frameworks, dependency injection, and schema validation.
-## @param func: Function or method object to inspect.
-## @returns Dictionary containing `name`, `params`, and signature metadata.
-## @example
+## Inspects a KiranaLang function or closure and returns its compiled signature metadata.
+##
+## Reads parameter names, type annotations, arity counts, and variadic flags directly from
+## the active bytecode chunk (up to 64 parameters). Internal module name prefixes are
+## stripped from both the function name and parameter names.
+##
+## Returned dictionary keys:
+## - `"name"` (`str`): Function name with any internal module prefix removed.
+## - `"arity"` (`int`): Total number of declared parameters (fixed plus variadic slots).
+## - `"fixed_count"` (`int`): Number of fixed positional parameters.
+## - `"params"` (`list[str]`): Parameter names in declaration order.
+## - `"param_types"` (`dict[str, str]`): Map from each parameter name to its annotation string.
+## - `"return_type"` (`str`): Declared return type annotation string.
+## - `"has_varargs"` (`bool`): `true` if the signature accepts `*args`.
+## - `"has_kwargs"` (`bool`): `true` if the signature accepts `**kwargs`.
+##
+## @param func: KiranaLang function or closure object to inspect.
+## @returns Dictionary describing the function's name, arity, parameters, types, and variadic flags.
+## @raises TypeError: If `func` is not a KiranaLang function or closure.
+## @raises InvalidFunctionError: If the function handle does not refer to a valid bytecode entry.
+## @note Passing native built-in intrinsics or non-callable values raises `TypeError`.
+## @example Inspecting a typed function signature
 ## ```kirana
 ## from kirana.inspect import fn_meta
-## def greet(name: str) -> str:
-##     return "Hello " + name
-## print(fn_meta(greet))
+##
+## def greet(name: str, count: int) -> str:
+##     return name
+##
+## meta = fn_meta(greet)
+## print(meta["name"])                 # greet
+## print(meta["params"])               # ["name", "count"]
+## print(meta["param_types"]["name"])  # str
+## print(meta["return_type"])          # str
+## ```
+## @example Inspecting variadic `*args` and `**kwargs` signatures
+## ```kirana
+## from kirana.inspect import fn_meta
+##
+## def handler(route: str, *parts, **opts):
+##     return route
+##
+## meta = fn_meta(handler)
+## print(meta["fixed_count"])  # 1
+## print(meta["has_varargs"])  # true
+## print(meta["has_kwargs"])   # true
+## ```
+## @example Guarding against non-callable inputs
+## ```kirana
+## from kirana.inspect import fn_meta
+##
+## try:
+##     fn_meta(123)
+## except err:
+##     print("Inspection failed: " + str(err))
 ## ```
 def fn_meta(func):
     return __kirana_fn_meta(func)

@@ -1,0 +1,163 @@
+---
+title: Error Handling Patterns
+description: Practical patterns for typed try/except/finally blocks, custom Exception hierarchies, deterministic resource cleanup with context managers, and bounded retry loops.
+---
+
+Reliable KiranaLang programs treat errors as explicit control flow rather than catching everything blindly. This guide covers four patterns you can drop straight into CLI tools, HTTP services, and libraries.
+
+---
+
+## 1. Catch Specific Built-In Exceptions
+
+Match the narrowest built-in exception type (`IoError`, `JsonError`, `TypeError`, `KeyError`, `ZeroDivisionError`, `TimeoutError`) so unrelated bugs still surface immediately during development.
+
+```kirana
+# kirana: language=en
+from kirana.files import read_text
+from kirana.json import decode
+
+def load_config(path: str) -> dict:
+    try:
+        raw = read_text(path)
+        parsed = decode(raw)
+        if type(parsed) != "dict":
+            raise "config root must be a JSON object"
+        return parsed
+    except IoError as err:
+        print(f"Config missing or unreadable ({path}): {err}")
+        return {"port": 8080, "debug": false}
+    except JsonError as err:
+        raise f"Invalid JSON in {path}: {err}"
+```
+
+Use `except err:` (or `except as err:`) only at top-level application boundaries such as `main()` or an HTTP router, where you need to format a final exit code or `500` response.
+
+---
+
+## 2. Build a Custom `Exception` Hierarchy
+
+For libraries and multi-module apps, define a small base class inheriting from `Exception` with structured fields (`code`, `message`). Callers can catch either a specific subclass or the base `AppError`.
+
+```kirana
+# kirana: language=en
+class AppError(Exception):
+    def __init__(code: str, message: str):
+        self.code = code
+        self.message = message
+
+class ValidationError(AppError):
+    def __init__(message: str):
+        super.__init__("validation_error", message)
+
+class NotFoundError(AppError):
+    def __init__(resource: str, item_id: int):
+        super.__init__("not_found", f"{resource} #{item_id} does not exist")
+
+def find_user(users: dict, user_id: int) -> dict:
+    if user_id <= 0:
+        raise ValidationError("user_id must be positive")
+    user = users.get(user_id)
+    if user is none:
+        raise NotFoundError("user", user_id)
+    return user
+
+db = {1: {"id": 1, "name": "Asha"}}
+
+for probe in [1, -5, 42]:
+    try:
+        u = find_user(db, probe)
+        print(f"Found: {u['name']}")
+    except ValidationError as err:
+        print(f"[400 {err.code}] {err.message}")
+    except NotFoundError as err:
+        print(f"[404 {err.code}] {err.message}")
+```
+
+Because `ValidationError` and `NotFoundError` inherit from `AppError`, a caller that only wants to handle any domain error can write `except AppError as err:` and inspect `err.code`.
+
+---
+
+## 3. Guarantee Resource Cleanup with `with`
+
+Never rely on garbage collection to close files, network sessions, or lockfiles. Any class defining `__enter__()` and `__exit__()` runs `__exit__()` even when the body returns early or raises an exception.
+
+```kirana
+# kirana: language=en
+class ScopedFlag:
+    def __init__(state: dict, key: str):
+        self.state = state
+        self.key = key
+
+    def __enter__():
+        self.state[self.key] = true
+        return self
+
+    def __exit__():
+        self.state[self.key] = false
+
+status = {"busy": false}
+
+try:
+    with ScopedFlag(status, "busy"):
+        print("Inside block, busy =", status["busy"])
+        raise "simulated failure"
+except err:
+    print("Caught:", err)
+
+print("After block, busy =", status["busy"])
+```
+
+The same pattern applies to OS resources:
+
+- Always wrap `kirana.files.open(path, mode)` in `with` so file descriptors flush and close on error.
+- Always wrap `kirana.http.Session(...)` in `with` so keep-alive sockets close cleanly.
+- Always wrap native `kirana.ffi` handles in a `with` wrapper (see [C FFI Bindings & Native Buffers](../c-ffi-bindings/)).
+
+---
+
+## 4. Bounded Retry Loops with Backoff and Deadlines
+
+Transient network or lock conflicts should retry with a hard cap on both attempt count and total wall time. Use `kirana.time.deadline_ms`, `is_expired`, and `sleep_ms` so a retry loop can never stall indefinitely.
+
+```kirana
+# kirana: language=en
+from kirana.time import deadline_ms, is_expired, sleep_ms
+
+def retry_with_backoff(work_fn, max_attempts: int, base_delay_ms: int, budget_ms: int):
+    limit = deadline_ms(budget_ms)
+    attempt = 1
+    delay = base_delay_ms
+    last_err = ""
+
+    while attempt <= max_attempts:
+        try:
+            return work_fn(attempt)
+        except err:
+            last_err = str(err)
+            if attempt == max_attempts or is_expired(limit):
+                raise f"failed after {attempt} attempt(s): {last_err}"
+            sleep_ms(delay)
+            delay = delay * 2
+            attempt = attempt + 1
+
+def flaky_fetch(attempt: int) -> str:
+    if attempt < 3:
+        raise "transient 503"
+    return "payload-ok"
+
+result = retry_with_backoff(flaky_fetch, 4, 5, 1000)
+print("Result:", result)
+```
+
+### Retry Rules of Thumb
+
+- **Only retry idempotent operations** (reads, `PUT`/`DELETE` with idempotency keys, or lock acquisition).
+- **Do not retry validation errors**: catch a narrower error (e.g., `except IoError as err:`) inside the retry loop so programming bugs or `400 Bad Request` responses fail fast.
+- **Always enforce a deadline** with `deadline_ms(...)` in addition to `max_attempts`, because individual failing calls can themselves block until their per-request timeout expires.
+
+---
+
+## Related Reference
+
+- [Errors & Exceptions](../../language/errors-and-exceptions/) — full table of built-in exception types
+- [Context Managers & File Handling](../../language/context-managers-and-files/) — `__enter__` / `__exit__` lifecycle details

@@ -1,0 +1,216 @@
+---
+title: Concurrent Pipelines & Worker Pools
+description: Build race-free fan-out/fan-in pipelines, bounded-channel worker pools, cooperative cancellation, and shared atomic counters with async/await and kirana.tasks.
+---
+
+KiranaLang uses **colorless `async` / `await`** with **isolated per-task heaps**. Any normal `def` function can run synchronously or concurrently at the call site, and tasks exchange data explicitly through bounded channels (`channel`), atomic counters (`shared_int`), and thread-safe maps (`shared_dict`) from [`kirana.tasks`](../../stdlib/tasks/).
+
+---
+
+## 1. Fan-Out / Fan-In Over a Batch
+
+Spawn a list of tasks with `async fn(...)` and collect their results with `await`. Because each task runs in its own isolated heap, concurrent workers cannot corrupt each other's lists or dicts.
+
+```kirana
+# kirana: language=en
+def score_chunk(chunk_id: int, values: list) -> dict:
+    total = 0
+    for v in values:
+        total = total + v * v
+    return {"chunk": chunk_id, "sum_sq": total}
+
+batches = [
+    [1, 2, 3, 4],
+    [5, 6, 7, 8],
+    [9, 10, 11, 12]
+]
+
+# Fan out concurrently
+handles = []
+idx = 0
+while idx < batches.length():
+    handles.append(async score_chunk(idx, batches[idx]))
+    idx = idx + 1
+
+# Fan in results
+grand_total = 0
+for h in handles:
+    res = await h
+    grand_total = grand_total + res["sum_sq"]
+
+print("Grand sum of squares:", grand_total)  # 650
+```
+
+---
+
+## 2. Bounded-Channel Worker Pool
+
+When you have many jobs (hundreds of files, URLs, or payloads), spawning one task per job wastes memory. Instead, spawn a fixed number of workers (typically `cpu_count()`) pulling from a bounded input channel and pushing into an output channel.
+
+A bounded capacity (`channel(capacity)`) provides natural backpressure: `send()` blocks the producer when workers fall behind, keeping memory flat.
+
+```kirana
+# kirana: language=en
+from kirana.tasks import channel, send, receive, close, cpu_count
+
+def worker_loop(worker_id: int, jobs_ch, results_ch):
+    while true:
+        try:
+            job = receive(jobs_ch)
+        except ChannelClosedError:
+            break
+        processed = job * job + 1
+        send(results_ch, {"worker": worker_id, "input": job, "output": processed})
+
+worker_count = cpu_count()
+if worker_count > 4:
+    worker_count = 4
+
+jobs_ch = channel(8)
+results_ch = channel(16)
+
+# Start fixed worker pool
+workers = []
+for wid in range(worker_count):
+    workers.append(async worker_loop(wid, jobs_ch, results_ch))
+
+# Feed jobs, then close the input channel so workers exit once drained
+job_count = 12
+for n in range(1, job_count + 1):
+    send(jobs_ch, n)
+close(jobs_ch)
+
+# Wait for all workers to finish, then close results
+for w in workers:
+    await w
+close(results_ch)
+
+# Collect outputs until ChannelClosedError signals drain complete
+total = 0
+received = 0
+while true:
+    try:
+        item = receive(results_ch)
+    except ChannelClosedError:
+        break
+    total = total + item["output"]
+    received = received + 1
+
+print(f"Processed {received} jobs across {worker_count} workers; total={total}")
+```
+
+Closing `jobs_ch` wakes every worker blocked in `receive(jobs_ch)` and raises `ChannelClosedError` once all buffered items have been consumed.
+
+---
+
+## 3. Timeouts & Non-Blocking Channel Operations
+
+In latency-sensitive pipelines, avoid blocking indefinitely on a slow consumer or producer:
+
+- `send_for(ch, value, timeout_ms)` queues `value` within `timeout_ms`, raising `TimeoutError` if the channel stays full.
+- `receive_for(ch, timeout_ms)` returns the next item within `timeout_ms`, raising `TimeoutError` on timeout or `ChannelClosedError` if closed and empty.
+- `try_receive(ch)` returns immediately with an item or `none` if empty.
+
+```kirana
+# kirana: language=en
+from kirana.tasks import channel, send_for, receive_for, try_receive, close
+
+ch = channel(2)
+
+print("Empty try_receive:", try_receive(ch))   # none
+send_for(ch, "alpha", 50)
+send_for(ch, "beta", 50)
+
+# Channel is now full (capacity 2) — send_for raises TimeoutError
+try:
+    send_for(ch, "gamma", 20)
+except TimeoutError:
+    print("Full channel timed out as expected")
+
+print("Read 1:", receive_for(ch, 50))          # alpha
+print("Read 2:", try_receive(ch))              # beta
+close(ch)
+```
+
+---
+
+## 4. Cooperative Cancellation & Task Timeouts
+
+Long-running background workers should periodically poll `is_cancelled()` so callers can abort cleanly using `cancel(task)`. Use `wait_for(task, timeout_ms)` to bound how long the caller waits — it raises `TimeoutError` if the task is still running when the budget expires.
+
+```kirana
+# kirana: language=en
+from kirana.tasks import cancel, is_cancelled, wait_for, done, release
+
+def scan_batches(limit: int) -> int:
+    completed = 0
+    for i in range(limit):
+        if is_cancelled():
+            return completed
+        sleep(5)
+        completed = completed + 1
+    return completed
+
+task = async scan_batches(100)
+try:
+    first_try = wait_for(task, 15)
+    print("Finished early:", first_try)
+except TimeoutError:
+    if not done(task):
+        cancel(task)
+
+try:
+    partial = await task
+    print("Worker exited cleanly after batches:", partial)
+except CancelledError:
+    print("Worker cancelled")
+
+release(task)
+```
+
+---
+
+## 5. Lock-Free Metrics & Shared State Across Workers
+
+Because regular `int` variables and `dict`s are isolated per task, use `shared_int` for atomic counters/flags and `shared_dict` for shared lookup tables:
+
+```kirana
+# kirana: language=en
+from kirana.tasks import (
+    shared_int, shared_add, shared_get, shared_cas,
+    shared_dict, shared_put, shared_get_key, shared_has, shared_len
+)
+
+processed_count = shared_int(0)
+peak_score = shared_int(0)
+summary_cache = shared_dict()
+
+def record_batch(name: str, count: int, score: int, counter, peak, cache):
+    shared_add(counter, count)
+    # Atomic max update via compare-and-swap loop
+    while true:
+        cur = shared_get(peak)
+        if score <= cur:
+            break
+        if shared_cas(peak, cur, score):
+            break
+    shared_put(cache, name, score)
+
+t1 = async record_batch("shard-a", 120, 88, processed_count, peak_score, summary_cache)
+t2 = async record_batch("shard-b", 95, 94, processed_count, peak_score, summary_cache)
+await t1
+await t2
+
+print("Total items:", shared_get(processed_count))      # 215
+print("Peak score:", shared_get(peak_score))            # 94
+print("Cache entries:", shared_len(summary_cache))      # 2
+if shared_has(summary_cache, "shard-b"):
+    print("shard-b:", shared_get_key(summary_cache, "shard-b"))
+```
+
+---
+
+## Related Reference
+
+- [Concurrency & Shared Memory](../../language/concurrency/) — language-level concurrency model
+- [`kirana.tasks`](../../stdlib/tasks/) — full channel, task, and shared memory API

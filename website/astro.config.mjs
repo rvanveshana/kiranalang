@@ -142,6 +142,27 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Tutorials',
+          items: [
+            { label: 'Part 1: CLI Task Tracker', slug: 'tutorials/01-cli-task-manager' },
+            { label: 'Part 2: HTTP JSON API Service', slug: 'tutorials/02-http-json-service' },
+            { label: 'Part 3: Testing, Linting & Native AOT', slug: 'tutorials/03-native-aot-and-testing' },
+            { label: 'Part 4: Bare-Metal Embedded Firmware', slug: 'tutorials/04-embedded-firmware' },
+          ],
+        },
+        {
+          label: 'How-to Guides',
+          items: [
+            { label: 'Error Handling Patterns', slug: 'how-to/error-handling-patterns' },
+            { label: 'C FFI Bindings & Native Buffers', slug: 'how-to/c-ffi-bindings' },
+            { label: 'Concurrent Pipelines & Worker Pools', slug: 'how-to/concurrent-pipelines' },
+            { label: 'File & Binary I/O', slug: 'how-to/file-and-binary-io' },
+            { label: 'Testing, Linting & CI Automation', slug: 'how-to/testing-and-ci' },
+            { label: 'Performance Tuning & Native AOT', slug: 'how-to/performance-and-aot' },
+            { label: 'Trilingual Development (en / kn / knu)', slug: 'how-to/trilingual-development' },
+          ],
+        },
+        {
           label: 'Data Types',
           items: [
             { label: 'Types, Variables & Conversions', slug: 'types/overview' },

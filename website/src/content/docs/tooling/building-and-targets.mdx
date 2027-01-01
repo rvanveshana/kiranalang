@@ -1,55 +1,74 @@
 ---
 title: Building Binaries, Shared Libs & FFI
-description: Compile KiranaLang (.krn) files into standalone native executables, cross-platform binaries, C-ABI shared libraries (.dll/.so/.dylib), WebAssembly modules, and integrate with native C/C++/Rust/Python libraries via kirana_abi.h.
+description: Compile KiranaLang (.krn) modules into standalone native executables, cross-platform binaries, Windows GUI apps, C-ABI shared libraries (.dll/.so/.dylib), WebAssembly modules, and bare-metal firmware — plus the kirana_abi.h C99 FFI specification.
 ---
 
-## Overview
+`kirana build` lowers KiranaLang modules ahead of time through Zig/LLVM into standalone native binaries, C-ABI dynamic libraries, freestanding WebAssembly modules, or bare-metal microcontroller firmware.
 
-`kirana build` compiles KiranaLang source modules ahead of time into optimized native machine code, WebAssembly, or bare-metal microcontroller firmware. From the same `.krn` toolchain you can produce four artifact types:
+From the same `.krn` toolchain you can emit four artifact classes:
 
-1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS) — with **conditional runtime pruning** (unused `http`, `proc`, `tasks`, `ffi`, and `files` runtimes are automatically omitted)
+1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS) with **conditional runtime pruning** (unused `proc`, `net/http`, `tasks`, `ffi`, and `files` runtimes are automatically omitted)
 2. **C-ABI shared libraries** (`.dll`, `.so`, `.dylib`) callable from Python (`ctypes`), C/C++, Rust, Go, or `kirana.ffi`
-3. **WebAssembly modules** (`.wasm`) for browsers and edge runtimes
+3. **WebAssembly modules** (`.wasm`) exporting `kirana_main`
 4. **Bare-metal microcontroller firmware** (`.bin`, `.hex`, `.elf`, `.o`, or `.a` + `.h`) via `--embedded --map <board.map.json>`
 
 ---
 
 ## 1. Building Standalone Executables
 
-### Current Host OS
+### Host OS & Project Defaults
+
+If a `kirana.json` manifest is present, `kirana build` automatically resolves `"entry"`, `"build.binName"`, `"build.subsystem"`, and `"paths.out"` (default `dist/`):
 
 ```bash
-# Windows -> produces app.exe
-kirana build app.krn
+# Inside a project with kirana.json -> emits dist/<binName> (or dist/<binName>.exe)
+kirana build
 
-# Linux / macOS -> produces ./app
+# Single file on host OS -> app.exe (Windows) or ./app (Linux/macOS)
 kirana build app.krn
 
 # Explicit output path
 kirana build app.krn -o dist/my_tool
+
+# Windows GUI app without a console window (also configurable via kirana.json build.subsystem = "gui")
+kirana build --gui app.krn -o dist/MyApp.exe
+
+# Retain DWARF/PDB debug symbols (disables -fstrip for native debuggers/profilers)
+kirana build --debug-info app.krn -o dist/my_tool_dbg
 ```
 
 ### Cross-Compiling for Other Platforms (`--target`)
 
-`kirana build` targets the portable baseline CPU instruction set (`-mcpu=baseline`) by default so compiled binaries run safely across older and newer x86_64 and ARM64 CPUs without AVX/AVX2 crashes.
+`kirana build` compiles with `-OReleaseFast -mcpu=baseline` (and `-fstrip` unless `--debug-info` is passed) so binaries run reliably across older and newer x86_64 and ARM64 CPUs without illegal AVX/AVX2 instructions.
 
-| Target OS & Architecture | Command | Output Artifact |
-| :--- | :--- | :--- |
-| **Windows x86_64** | `kirana build app.krn --target x86_64-windows-gnu -o app.exe` | Windows PE executable (`app.exe`) |
-| **Linux x86_64 (glibc 2.28+, FFI enabled)** | `kirana build app.krn --target x86_64-linux-gnu.2.28 -o app-linux-x64` | Dynamic ELF binary with `dlopen` / `kirana.ffi` support |
-| **Linux ARM64 (glibc 2.28+, FFI enabled)** | `kirana build app.krn --target aarch64-linux-gnu.2.28 -o app-linux-arm64` | Dynamic ARM64 ELF binary with `dlopen` / `kirana.ffi` support |
-| **Linux x86_64 (static, no FFI)** | `kirana build app.krn --target x86_64-linux-musl -o app-linux-static` | Fully static ELF binary (zero runtime deps; `dlopen` disabled by musl) |
-| **macOS Apple Silicon** | `kirana build app.krn --target aarch64-macos -o app-macos-arm64` | ARM64 Mach-O binary |
-| **macOS Intel** | `kirana build app.krn --target x86_64-macos -o app-macos-x64` | x86_64 Mach-O binary |
-| **WebAssembly** | `kirana build app.krn --target wasm -o app.wasm` | Freestanding `.wasm` (exports `kirana_main`) |
+| Target OS & Architecture | Command | Output Artifact | Notes |
+| :--- | :--- | :--- | :--- |
+| **Windows x86_64** | `kirana build app.krn --target x86_64-windows-gnu -o dist/app.exe` | Windows PE (`app.exe`) | Portable x86_64 Windows binary |
+| **Linux x86_64 (glibc 2.28+)** | `kirana build app.krn --target x86_64-linux-gnu.2.28 -o dist/app-linux-x64` | Dynamic ELF | Supports `dlopen` / `kirana.ffi`; runs on Ubuntu 18.04+, Debian 10+, RHEL 8+ |
+| **Linux ARM64 (glibc 2.28+)** | `kirana build app.krn --target aarch64-linux-gnu.2.28 -o dist/app-linux-arm64` | Dynamic ARM64 ELF | Supports `dlopen` / `kirana.ffi` (AWS Graviton, Raspberry Pi OS 64-bit) |
+| **Linux x86_64 (static musl)** | `kirana build app.krn --target x86_64-linux-musl -o dist/app-linux-static` | Fully static ELF | Zero shared-library deps (great for `FROM scratch` containers); `dlopen` disabled by musl |
+| **macOS Apple Silicon** | `kirana build app.krn --target aarch64-macos -o dist/app-macos-arm64` | ARM64 Mach-O | Apple M1/M2/M3/M4 native |
+| **macOS Intel** | `kirana build app.krn --target x86_64-macos -o dist/app-macos-x64` | x86_64 Mach-O | Intel macOS |
+| **WebAssembly** | `kirana build app.krn --target wasm -o dist/app.wasm` | Freestanding `.wasm` | Compiled with `-OReleaseSmall -fno-entry -rdynamic`; exports `kirana_main` |
+
+### Linking External Native Libraries (`-L` and `-l`)
+
+When a KiranaLang application links against native C-ABI libraries (such as `KiranaUI` or custom C/Zig/Rust archives), pass `-L` / `--lib-dir` and `-l` / `--link` (both are repeatable and automatically link `-lc`):
+
+```bash
+kirana build src/main.krn -L ./native/lib -l kiranaui -l sqlite3 -o dist/my_app
+```
 
 ---
 
 ## 2. Building C-ABI Shared Libraries (`--shared`)
 
-Pass `--shared` to compile top-level KiranaLang functions—including `int`, `float`, `bool`, and `str` parameters/return values as well as `kirana.process` interactive controllers—into a native dynamic library exporting standard C-ABI symbols.
+Pass `--shared` to compile top-level KiranaLang functions — supporting `int`, `float`, `bool`, and `str` parameters and return values, as well as `kirana.process` interactive controllers — into a dynamic library exporting standard C symbols.
 
-When a function returns `str`, it returns a NUL-terminated C string (`const char*`); call the automatically exported `kirana_free_str(ptr)` from C or Python `ctypes` to release the string cleanly. Shared libraries that use `kirana.process` also export `kirana_proc_last_status()` (`0` = ok, `1` = EOF, `2` = timeout, `3` = error) so foreign callers can distinguish empty reads, timeouts, and EOF deterministically.
+### Memory & Status Rules for Exported Shared Functions
+
+- **Returning `str`:** Functions returning `str` export a NUL-terminated `const char*`. Foreign callers (C, Python `ctypes`, Rust) must release the returned pointer using the automatically exported `kirana_free_str(ptr)` symbol.
+- **Process status helper:** Shared libraries using `kirana.process` also export `kirana_proc_last_status()` (`0` = ok, `1` = EOF, `2` = timeout, `3` = error) so foreign callers can distinguish empty reads, timeouts, and EOF cleanly.
 
 ### Example `fastmath.krn`
 
@@ -63,18 +82,18 @@ def fib(n: int) -> int:
     return fib(n - 1) + fib(n - 2)
 ```
 
-### Build per OS
+### Build Commands per OS
 
 | Target OS | Command | Default Output |
 | :--- | :--- | :--- |
 | **Windows (native)** | `kirana build --shared fastmath.krn` | `fastmath.dll` |
 | **Linux (native)** | `kirana build --shared fastmath.krn` | `libfastmath.so` |
 | **macOS (native)** | `kirana build --shared fastmath.krn` | `libfastmath.dylib` |
-| **Cross-compile Windows** | `kirana build --shared fastmath.krn --target x86_64-windows-gnu -o fastmath.dll` | `fastmath.dll` |
-| **Cross-compile Linux** | `kirana build --shared fastmath.krn --target x86_64-linux-gnu -o libfastmath.so` | `libfastmath.so` |
-| **Cross-compile macOS** | `kirana build --shared fastmath.krn --target aarch64-macos -o libfastmath.dylib` | `libfastmath.dylib` |
+| **Cross-compile Windows** | `kirana build --shared fastmath.krn --target x86_64-windows-gnu -o dist/fastmath.dll` | `dist/fastmath.dll` |
+| **Cross-compile Linux** | `kirana build --shared fastmath.krn --target x86_64-linux-gnu.2.28 -o dist/libfastmath.so` | `dist/libfastmath.so` |
+| **Cross-compile macOS** | `kirana build --shared fastmath.krn --target aarch64-macos -o dist/libfastmath.dylib` | `dist/libfastmath.dylib` |
 
-### Call from Python (`ctypes`)
+### Calling From Python (`ctypes`)
 
 ```python
 import ctypes
@@ -89,14 +108,14 @@ print(lib.add_i64(19, 23))  # 42
 print(lib.fib(32))          # 2178309
 ```
 
-### Call from KiranaLang (`kirana.ffi`)
+### Calling From KiranaLang (`kirana.ffi`)
 
 ```kirana
 from kirana.ffi import open, close, call_i64_1, call_i64_2
 
 lib = open("./fastmath.dll")
-print(call_i64_2(lib, "add_i64", 19, 23))
-print(call_i64_1(lib, "fib", 32))
+print(call_i64_2(lib, "add_i64", 19, 23))   # 42
+print(call_i64_1(lib, "fib", 32))           # 2178309
 close(lib)
 ```
 
@@ -104,7 +123,7 @@ close(lib)
 
 ## 3. Native C99 FFI ABI Specification (`include/kirana_abi.h`)
 
-Every KiranaLang release includes `include/kirana_abi.h` for writing native extensions in C, C++, Rust, or Go loaded dynamically via [`kirana.ffi`](../../stdlib/ffi/):
+Every KiranaLang release ships `include/kirana_abi.h` for writing native C, C++, Zig, or Rust extensions loaded dynamically via [`kirana.ffi`](../../stdlib/ffi/) without recompiling KiranaLang:
 
 ```c
 #ifndef KIRANA_ABI_H
@@ -149,35 +168,35 @@ typedef int64_t (*KiranaFnBuf2I64)(uint8_t *a_data, size_t a_len, uint8_t *b_dat
 
 ### FFI Calling Conventions & Lifetime Rules
 
-| `kirana.ffi` Function | C Function Signature | Semantics |
+| `kirana.ffi` Function | C Function Signature | Semantics & Validation |
 | :--- | :--- | :--- |
-| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t)` | Result must fit 48-bit signed `int` (`OverflowError` otherwise) |
-| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t, int64_t)` | Result must fit 48-bit signed `int` |
+| `call_i64_1(lib, sym, a)` | `int64_t fn(int64_t)` | Return value must fit 48-bit signed `int` (`OverflowError` otherwise) |
+| `call_i64_2(lib, sym, a, b)` | `int64_t fn(int64_t, int64_t)` | Return value must fit 48-bit signed `int` |
 | `call_f64_2(lib, sym, a, b)` | `double fn(double, double)` | Accepts `float` or `int` arguments |
-| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char *)` | Temporary NUL-terminated UTF-8 string |
-| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t *, size_t, uint8_t)` | Zero-copy pointer to `buf` (`NULL` if empty), element count, dtype |
+| `call_cstr_i64(lib, sym, text)` | `int64_t fn(const char *)` | Temporary NUL-terminated UTF-8 pointer valid for the call duration |
+| `call_buf_i64(lib, sym, buf)` | `int64_t fn(uint8_t *, size_t, uint8_t)` | Zero-copy pointer to `buf` (`NULL` if empty), element count, `KiranaDType` |
 | `call_buf_f64(lib, sym, buf)` | `double fn(uint8_t *, size_t, uint8_t)` | Zero-copy buffer pointer; returns `float` |
-| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t *, size_t, uint8_t *, size_t, uint8_t)` | Requires `dtype(a) == dtype(b)` (`TypeError` otherwise) |
+| `call_buf2_i64(lib, sym, a, b)` | `int64_t fn(uint8_t *, size_t, uint8_t *, size_t, uint8_t)` | Both buffers must have matching `dtype` (`TypeError` otherwise) |
 
-- **Pointer lifetime**: Buffer pointers passed to `call_buf_*` are valid **only during the native call**; never retain or `free()` them.
-- **In-place mutation**: Native functions may mutate `data[0 .. len * elem_size(dtype)]` in place with zero copying.
-- **Cleanup**: Call `kirana.ffi.close(lib)` when done (open handles are also unloaded automatically on exit).
+- **Pointer lifetime:** Raw buffer pointers (`data`) and C strings (`const char*`) are valid **only during the native call**. Never store them past return or call `free()` on them.
+- **In-place mutation:** Native functions may mutate `data[0 .. len * elem_size(dtype)]` directly with zero copying.
+- **Cleanup:** Call `kirana.ffi.close(lib)` when finished (remaining open handles are unloaded on process exit).
 
 ---
 
 ## 4. Building AOT WebAssembly Modules (`--target wasm`)
 
 ```bash
-kirana build --target wasm app.krn -o app.wasm
+kirana build --target wasm app.krn -o dist/app.wasm
 ```
 
-Produces a compact freestanding `.wasm` binary exporting `kirana_main()`. Freestanding WebAssembly does not include OS threads, sockets, processes, or disk I/O.
+Compiles to `wasm32-freestanding` with `-OReleaseSmall -fno-entry -rdynamic`, exporting `kirana_main`. Because freestanding WebAssembly has no OS layer, disk I/O, sockets, subprocesses, FFI, and multi-threaded tasks are not available in freestanding `.wasm` outputs.
 
 ---
 
 ## 5. Building Bare-Metal Microcontroller Firmware (`--embedded`)
 
-For ARM Cortex-M (STM32, RP2040, nRF52, SAMD21) and RISC-V (ESP32-C3/C6, CH32V003) targets, pass `--embedded --map <board.map.json>` to compile a strict zero-GC, zero-heap subset directly to flashable firmware:
+For ARM Cortex-M and RISC-V microcontrollers, pass `--embedded --map <board.map.json>` to compile KiranaLang's strict zero-GC subset into ready-to-flash firmware images or vendor-SDK static archives:
 
 ```bash
 # Ready-to-flash raw binary (.bin) and Intel HEX (.hex)
@@ -187,9 +206,25 @@ kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
 kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
   examples/embedded/full_firmware/firmware.krn -o dist/firmware.hex
 
-# Static library (.a) + C header (.h) for ESP-IDF / Zephyr / FreeRTOS SDKs
+# Static archive (.a) + generated C header (.h) for ESP-IDF / Zephyr / FreeRTOS
 kirana build --embedded --static-lib --map examples/embedded/cortex_m4.map.json \
   examples/embedded/blink_sensor.krn -o dist/libblink_m4.a
 ```
 
-See [Embedded & Microcontroller Builds](../embedded-and-board-maps/) for the full schema, sized types, and hardware API.
+---
+
+## Common Pitfalls
+
+1. **Using `x86_64-linux-musl` for a program that loads plugins with `kirana.ffi`:** Static musl binaries disable `dlopen`. Target `x86_64-linux-gnu.2.28` or `aarch64-linux-gnu.2.28` when your app dynamically opens `.so` libraries.
+2. **Returning a 64-bit integer outside 48-bit bounds from C via `call_i64_*`:** KiranaLang integers are checked 48-bit signed values (`-2^47 .. 2^47 - 1`). Values outside that range raise `OverflowError`; pass binary/64-bit bit patterns via `kirana.buffers` (`i64` / `u8`) when full 64-bit width is required.
+3. **Forgetting to call `kirana_free_str(ptr)` in C/Python callers of `--shared` libraries:** Strings returned across the C ABI are heap-allocated; failing to free them leaks memory in long-running host processes.
+4. **Missing `zig` on `PATH` when running `kirana build`:** `kirana build` invokes the Zig compiler toolchain (`zig build-exe` / `zig build-lib`) under the hood to emit optimized LLVM machine code. Verify `zig version` works in your shell.
+
+---
+
+## See Also
+
+- [Native AOT & Benchmarks](../aot-and-benchmarks/) — VM vs AOT feature parity and measured performance numbers
+- [Embedded & Microcontroller Builds](../embedded-and-board-maps/) — Full `--embedded` subset, hardware API, and `board.map.json` schema
+- [`kirana.ffi`](../../stdlib/ffi/) and [`kirana.buffers`](../../stdlib/buffers/) — Runtime FFI and zero-copy buffer APIs
+- [CLI & Debugger](../cli-and-debugger/) — Full list of `kirana build` flags

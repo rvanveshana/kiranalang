@@ -1,11 +1,11 @@
 ---
 title: Official Ecosystem Libraries & Tools
-description: Complete guide to the KiranaLang ecosystem — KiranaUI, KiranaEmbedded, KiranaDB, KiranaIMG, KiranaONNX, KiranaVec, KiranaReport, KiranaLint, KiranaDoc, Kirana VS Code, and kproc.
+description: Complete guide to the KiranaLang ecosystem — KiranaPkg (kpkg), KiranaUI, KiranaEmbedded, KiranaDB, KiranaIMG, KiranaONNX, KiranaVec, KiranaReport, KiranaLint, KiranaDoc, Kirana VS Code, and kproc.
 ---
 
-KiranaLang's official ecosystem follows one clear engineering philosophy: **tiny, modular, focused libraries with zero Electron, zero WebView, and zero hidden runtime bloat.**
+KiranaLang's official ecosystem is built around one engineering rule: **small, focused, modular libraries with zero Electron, zero WebView, and zero hidden runtime bloat.**
 
-Every package works identically on `kirana run` (VM) and `kirana build` (Native AOT standalone executables), enforces **KEP-001/KEP-002/KEP-003**, and publishes versioned documentation.
+Every Kirana package works identically on `kirana run` (VM) and `kirana build` (Native AOT standalone executables), follows **KEP-001 / KEP-002 / KEP-003**, and ships versioned documentation.
 
 ---
 
@@ -16,7 +16,7 @@ Every package works identically on `kirana run` (VM) and `kirana build` (Native 
 | **KiranaPkg (`kpkg`)** | Package Manager | [Docs](https://rvanveshana.github.io/kiranapkg/latest/) | [rvanveshana/kiranapkg](https://github.com/rvanveshana/kiranapkg) | Pure-Kirana package manager for official, GitHub, Git URL, HTTPS archive & local path packages with SHA-256 verification and `kirana.lock` |
 | **KiranaUI** | Desktop UI | [Docs](https://rvanveshana.github.io/kiranaui/) | [rvanveshana/kiranaui](https://github.com/rvanveshana/kiranaui) | Zero-WebView reactive CSS native desktop UI (~11 MB RAM, 0% idle CPU, 9 vector charts, `VirtualGrid`, headless `TestDriver`) |
 | **KiranaEmbedded** | MCUs & RTOS | [Docs](https://rvanveshana.github.io/kirana-embedded/latest/) | [rvanveshana/kirana-embedded](https://github.com/rvanveshana/kirana-embedded) | Modular bare-metal & RTOS SDK for STM32, RP2040, nRF52, SAMD21, ESP32-C3/C6 & CH32V003 (`.bin`/`.hex`/`.elf`/`.a`) with 0-byte unused pruning |
-| **KiranaDB** | Database | [Docs](https://rvanveshana.github.io/kiranadb/) | [rvanveshana/kiranadb](https://github.com/rvanveshana/kiranadb) | Pure-async Django-style SQLite WAL ORM, automatic `AutoMigrator` schema migrations & zero-copy `BlobCache` |
+| **KiranaDB** | Database | [Docs](https://rvanveshana.github.io/kiranadb/) | [rvanveshana/kiranadb](https://github.com/rvanveshana/kiranadb) | Pure-async declarative SQLite WAL ORM, automatic `AutoMigrator` schema migrations & zero-copy `BlobCache` |
 | **KiranaIMG** | Imaging | [Docs](https://rvanveshana.github.io/kiranaimg/) | [rvanveshana/kiranaimg](https://github.com/rvanveshana/kiranaimg) | Universal camera RAW/EXIF parser, shrink-on-load decoder, pHash/dHash, sharpness scoring, ONNX tensors & 16-bit color + 3D LUTs |
 | **KiranaONNX** | Local AI | [Docs](https://rvanveshana.github.io/kiranaonnx/) | [rvanveshana/kiranaonnx](https://github.com/rvanveshana/kiranaonnx) | Zero-copy local GPU/CPU ONNX Runtime bridge (DirectML, CUDA, CoreML, CPU) & `ModelHub` |
 | **KiranaVec** | Vectors | [Docs](https://rvanveshana.github.io/kiranavec/) | [rvanveshana/kiranavec](https://github.com/rvanveshana/kiranavec) | 100% pure-Kirana AOT cosine/L2 `VectorIndex`, 64-bit `PhashIndex` & temporal burst clustering |
@@ -28,21 +28,39 @@ Every package works identically on `kirana run` (VM) and `kirana build` (Native 
 
 ---
 
-## Which Library Should I Choose? (Decision Guide)
+## Managing Dependencies with KiranaPkg (`kpkg`)
 
-| What You Are Building | Recommended Stack |
-| :--- | :--- |
-| **CLI Tool or Dev Utility** | `kiranalang` core (`kirana.path`, `kirana.sys`, `kirana.process`, `kirana.json`, `kirana.regex`) + `kirana build` |
-| **Cross-Platform Native Desktop App** | `KiranaUI` + `KiranaDB` (local persistence) + `KiranaLint` + `KiranaReport` |
-| **Local AI / Photo / Media Workstation** | `KiranaUI` + `KiranaDB` + `KiranaIMG` + `KiranaONNX` + `KiranaVec` |
-| **Microcontroller / IoT Firmware** | `kirana build --embedded` + `KiranaEmbedded` (`boards/`, `drivers/`, `stacks/` for FreeRTOS/TinyUSB/ESP-IDF) |
-| **CI Testing & Documentation Pipeline** | `kirana test --json` → `KiranaReport` (HTML/JUnit) + `KiranaLint --kdoc --strict` + `KiranaDoc` |
+**[KiranaPkg (`kpkg`)](https://rvanveshana.github.io/kiranapkg/latest/)** is the official package manager for KiranaLang projects. Rather than hiding a global mutable package cache that causes cross-project conflicts, `kpkg` installs dependencies directly into each project's `.kirana/deps` and `.kirana/dev_deps` directories and records exact SHA-256 digests in `kirana.lock`.
+
+### Supported Dependency Sources
+
+- **Official Kirana packages** (such as `kiranaui`, `kiranadb`, `kiranavec`, `kiranareport`)
+- **GitHub repositories & Git URLs** pinned to tags or commits
+- **Direct HTTPS archives** with SHA-256 integrity checks
+- **Local workspace path packages** for monorepos and local library development
+
+Because `kirana run`, `kirana check`, `kirana build`, and `kirana test` automatically read `kirana.json` and resolve `.kirana/deps` (plus `.kirana/dev_deps` in `test`/`check`/`debug` modes), packages installed by `kpkg` are immediately importable with zero manual `KIRANA_LIB_DIRS` configuration.
 
 ---
 
-## Example: Combining Multiple Ecosystem Libraries Cleanly
+## Decision Guide: Picking Your Stack
 
-Every native-backed library uses deterministic `with` cleanup so GPU textures, SQLite WAL connections, and ONNX sessions close automatically:
+| What You Are Building | Recommended Stack |
+| :--- | :--- |
+| **CLI Tool or Automation Utility** | `kiranalang` core (`kirana.path`, `kirana.sys`, `kirana.process`, `kirana.json`, `kirana.regex`) + `kirana build` |
+| **Lightweight HTTP Service / CGI Endpoint** | `kirana.http` + `kirana.json` + `kirana serve` or `kirana cgi` |
+| **Cross-Platform Native Desktop App** | `kpkg` + `KiranaUI` + `KiranaDB` (local SQLite WAL) + `KiranaLint` + `KiranaReport` |
+| **Local AI / Photo / Media Workstation** | `kpkg` + `KiranaUI` + `KiranaDB` + `KiranaIMG` + `KiranaONNX` + `KiranaVec` |
+| **Microcontroller / IoT Firmware** | `kirana build --embedded` + `KiranaEmbedded` (`boards/`, `drivers/`, `stacks/` for FreeRTOS / TinyUSB / ESP-IDF) |
+| **CI Quality & Documentation Pipeline** | `kirana fmt-check` + `kiranalint --kdoc --strict` + `kirana test --json` → `KiranaReport` + `KiranaDoc` |
+
+---
+
+## Real-World Scenarios
+
+### Scenario 1: Desktop App Combining `KiranaUI` and `KiranaDB`
+
+Every native-backed library implements the `with` context manager protocol so GPU textures, OS windows, and SQLite WAL connections close deterministically when leaving scope:
 
 ```kirana
 from kiranaui import App
@@ -59,11 +77,41 @@ with Database("studio.db") as db:
         app.run()
 ```
 
+### Scenario 2: CI Quality Gate with `kirana test`, `KiranaReport`, and `KiranaLint`
+
+```bash
+# 1. Verify canonical formatting
+kirana fmt-check src/main.krn
+
+# 2. Enforce KEP-001 style and KEP-002 KDoc rules
+kiranalint src/ --strict --kdoc
+
+# 3. Run discovered test suites and export canonical JSON for KiranaReport
+kirana test --json dist/test-report.json
+```
+
 ---
 
 ## Polyglot C-ABI Interoperability
 
-Native-core libraries (`kiranaui`, `kiranadb`, `kiranaimg`, `kiranaonnx`, `kproc`) also expose clean C ABIs — meaning teams can reuse the exact same native `.dll` / `.so` / `.dylib` engines from Python (`ctypes`), C/C++, Zig, or Rust alongside KiranaLang.
+Native-core libraries (`kiranaui`, `kiranadb`, `kiranaimg`, `kiranaonnx`, `kproc`) expose clean C99 ABIs alongside their Kirana bindings. Teams working across mixed codebases can call the exact same compiled `.dll` / `.so` / `.dylib` engines from Python (`ctypes`), C/C++, Zig, or Rust — or build their own Kirana-to-C shared libraries with `kirana build --shared`.
+
+---
+
+## Common Pitfalls
+
+1. **Installing dev-only tools like `kiranareport` under runtime `dependencies`:** Put test reporters and mock helpers in `devDependencies` (`.kirana/dev_deps`) so they stay out of production builds.
+2. **Opening native resources (`App`, `Database`, `ImageContext`, `OnnxSession`) without `with`:** Always wrap external handles in `with` blocks so OS descriptors and GPU buffers are released deterministically, even on exceptions.
+3. **Forgetting to match `lib/` layout when authoring a reusable package:** Follow [KEP-003](../kep-standards/) (`lib/` for importable `.krn` modules) so `kpkg` and `kirana.json` resolve imports cleanly without deep nested paths.
+
+---
+
+## See Also
+
+- [Modules, Projects & Testing](../../language/modules-and-projects/) — `kirana.json` manifest, resolution order, and `kpkg` dependency folders
+- [KEP Standards, KiranaLint & KiranaDoc](../kep-standards/) — Ecosystem style, `##` KDoc, and package layout rules
+- [Project Architecture & Guidelines](../project-architecture/) — Recommended directory structures for single-file tools and desktop apps
+- [Building Binaries, Shared Libs & FFI](../building-and-targets/) — Linking native libraries and exporting C-ABI shared libraries
 
 ---
 

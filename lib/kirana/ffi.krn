@@ -1,349 +1,1424 @@
 # kirana: language=en
 ## kirana.ffi — Native C-ABI Foreign Function Interface, 64-bit Opaque Pointers & Callback Bridge.
 ##
-## Supports dynamic shared libraries (`.so` / `.dylib` / `.dll`) with zero-copy `TypedBuffer`
-## marshaling, lossless 64-bit pointer handles, and thread-safe C-to-Kirana callbacks.
+## Loads dynamic shared libraries (`.so`, `.dylib`, `.dll`) at runtime without recompiling
+## KiranaLang, exposing typed C-ABI trampolines, zero-copy `TypedBuffer` marshaling, a
+## lossless 64-bit opaque pointer handle table, and a thread-safe C-to-Kirana callback queue.
+##
+## Key runtime invariants:
+## - Library table: up to 256 loaded libraries per process, refcounted per VM owner and path
+##   (up to 512 bytes), with a 16-entry symbol lookup cache per library (names up to 64 bytes).
+## - Pointer handle table: up to 4096 active handles (`1..4096`; `0` is canonical `NULL`),
+##   keeping full 64-bit native addresses outside KiranaLang's 48-bit inline integers.
+## - Callback ring buffer: holds up to 4095 queued `[cb_id, arg1, arg2]` events; events
+##   arriving when the ring is full are dropped without blocking the C thread.
+## - Buffer calls: `call_buf_*` / `call_buf2_i64` pass element counts plus `KiranaDType` tags
+##   (`0=u8`, `1=i32`, `2=i64`, `3=f32`, `4=f64` from `include/kirana_abi.h`), whereas
+##   `call_ptr_*buf*` functions pass raw byte lengths (`buf.data.len`).
+## - Unavailable on freestanding WebAssembly targets (calls fail with `IoError`).
 
-## Loads a dynamic shared library from `path` (incrementing its refcount if already open).
-## @param path: Filesystem path or platform library name (`.so`, `.dylib`, or `.dll`).
-## @returns Integer library handle (`int`) used in subsequent FFI calls.
+## Loads a dynamic shared library from `path`, incrementing its refcount if already open.
+##
+## Searches for `path` in order:
+## 1. Exact `path` (and platform-prefixed/suffixed filename if `path` has no separator).
+## 2. Executable directory and adjacent `lib/` and `../lib/` directories.
+## 3. Directories listed in the `KIRANA_LIB_DIRS` environment variable (`;` on Windows, `:` on POSIX).
+## 4. Current working directory (`"."`, `"lib"`, `"dist/lib"`, `"zig-out/bin"`, `"zig-out/lib"`),
+##    plus sibling `../<stem>/dist/lib`, `../<stem>/zig-out/bin`, and `../<stem>/zig-out/lib`.
+##
+## Opening the same path (up to 512 bytes) twice in the same VM increments the slot refcount
+## and returns the existing handle. All handles owned by a VM are closed automatically on exit.
+##
+## @param path: Filesystem path, bare stem (e.g., `"sqlite3"`), or library filename (`.so`/`.dylib`/`.dll`).
+## @returns Non-negative integer library handle (`int`) for subsequent FFI calls.
+## @raises TypeError: If `path` is not a string.
+## @raises IoError: If `path` is empty, contains NUL bytes, exceeds 4096 bytes, or cannot be loaded.
+## @raises OutOfMemoryError: If all 256 library table slots are already occupied.
+## @see ffi.close, ffi.has_symbol
+## @example Opening a native library by logical name and closing it
+## ```kirana
+## from kirana.ffi import close, has_symbol, open
+##
+## lib = open("kiranadb_sqlite")
+## print(has_symbol(lib, "kdb_open"))
+## close(lib)
+## ```
+## @example Handling missing libraries safely
+## ```kirana
+## from kirana.ffi import open
+##
+## try:
+##     open("nonexistent_native_lib")
+## except err:
+##     print("Library load failed: " + str(err))
+## ```
 def open(path: string):
     return __kirana_ffi_open(path)
 
-## Releases a dynamic library handle previously returned by `open()`, unloading it when its refcount reaches zero.
-## @param lib: Library handle from `open()`.
+## Releases a dynamic library handle previously returned by `open()`.
+##
+## Decrements the slot's reference count and unloads the shared library when the count
+## reaches zero. If an FFI call is still executing on that slot, unloading is deferred until
+## the in-flight call completes.
+##
+## @param lib: Library handle returned by `open()`.
+## @raises TypeError: If `lib` is not an `int`.
+## @raises IndexError: If `lib` is out of range or already closed.
+## @warning Calling any FFI function on a closed `lib` handle fails with `IoError`.
+## @see ffi.open
+## @example Opening and releasing a library in a `try` / cleanup flow
+## ```kirana
+## from kirana.ffi import call_i64_1, close, open
+##
+## lib = open("my_math_ext")
+## res = call_i64_1(lib, "double_val", 21)
+## close(lib)
+## print(res)
+## ```
+## @example Reference-counted double `open()` requires two `close()` calls
+## ```kirana
+## from kirana.ffi import close, open
+##
+## h1 = open("my_ext")
+## h2 = open("my_ext")
+## close(h1)  # refcount drops from 2 to 1; library stays loaded
+## close(h2)  # refcount reaches 0; library unloads
+## ```
 def close(lib: int):
     return __kirana_ffi_close(lib)
 
 ## Checks whether `lib` exports a C symbol named `symbol`.
-## @param lib: Library handle from `open()`.
-## @param symbol: Exported C symbol name.
-## @returns `true` if the symbol exists in `lib`, otherwise `false`.
+##
+## Returns `false` on freestanding WebAssembly targets or when the symbol is absent, without
+## caching misses. Symbol names must be 1..255 bytes with no NUL bytes.
+##
+## @param lib: Open library handle from `open()`.
+## @param symbol: Exported C symbol name (1..255 bytes, no NUL bytes).
+## @returns `true` if `symbol` exists in `lib`, otherwise `false`.
+## @raises TypeError: If `lib` is not `int` or `symbol` is not `str`.
+## @raises IoError: If `lib` is closed or `symbol` is empty, too long, or contains NUL.
+## @see ffi.open
+## @example Probing optional native extension features before calling them
+## ```kirana
+## from kirana.ffi import call_i64_1, close, has_symbol, open
+##
+## lib = open("my_ext")
+## if has_symbol(lib, "fast_hash_v2"):
+##     print(call_i64_1(lib, "fast_hash_v2", 42))
+## close(lib)
+## ```
+## @example Checking for a nonexistent symbol returns `false`
+## ```kirana
+## from kirana.ffi import close, has_symbol, open
+##
+## lib = open("my_ext")
+## print(has_symbol(lib, "symbol_that_does_not_exist"))  # false
+## close(lib)
+## ```
 def has_symbol(lib: int, symbol: string):
     return __kirana_ffi_has_symbol(lib, symbol)
 
 ## Returns the canonical null opaque pointer handle (`0`).
-## @returns Null pointer handle (`0`).
+##
+## Pass this handle whenever a C function expects a `NULL` pointer argument (`void*`).
+##
+## @returns Canonical null pointer handle (`0`).
+## @see ffi.ptr_is_null, ffi.ptr_release
+## @example Passing `NULL` to a C function that accepts an optional context pointer
+## ```kirana
+## from kirana.ffi import call_ptr_1, ptr_is_null, ptr_null
+##
+## p = ptr_null()
+## print(ptr_is_null(p))  # true
+## ```
+## @example Initializing an optional native handle variable before allocation
+## ```kirana
+## from kirana.ffi import ptr_is_null, ptr_null
+##
+## handle = ptr_null()
+## if ptr_is_null(handle):
+##     print("Not allocated yet")
+## ```
 def ptr_null() -> int:
     return __kirana_ffi_ptr_null()
 
-## Reports whether an opaque pointer handle represents `NULL` (`0`).
-## @param ptr: Opaque pointer handle (`int`).
-## @returns `true` if `ptr` is null, otherwise `false`.
+## Reports whether an opaque pointer handle represents `NULL` (`0` or `none`).
+##
+## Returns `true` for `0` (the value returned by `ptr_null()` or by C functions returning
+## `NULL`) and for `none`; returns `false` for any non-zero integer handle.
+##
+## @param ptr: Opaque pointer handle (`int`, or `none`).
+## @returns `true` if `ptr` represents `NULL`, otherwise `false`.
+## @raises TypeError: If `ptr` is neither `int` nor `none`.
+## @see ffi.ptr_null, ffi.call_ptr_0, ffi.call_ptr_1
+## @example Checking whether a native constructor returned `NULL`
+## ```kirana
+## from kirana.ffi import call_ptr_0, ptr_is_null
+##
+## ctx = call_ptr_0(lib, "ctx_create")
+## if ptr_is_null(ctx):
+##     raise "Failed to allocate native context"
+## ```
+## @example Verifying `ptr_null()` and a non-zero handle
+## ```kirana
+## from kirana.ffi import ptr_is_null, ptr_null
+##
+## print(ptr_is_null(ptr_null()))  # true
+## print(ptr_is_null(1))           # false
+## ```
 def ptr_is_null(ptr: int) -> bool:
     return __kirana_ffi_ptr_is_null(ptr)
 
-## Releases an opaque pointer slot in the FFI pointer handle table (does not free native memory).
-## @param ptr: Opaque pointer handle to release.
+## Releases an opaque pointer slot in the 4096-entry FFI pointer handle table.
+##
+## Only frees the table handle slot — it does NOT call `free()` or any C destructor on the
+## native memory. Always invoke the library's C destroy function (e.g., via `call_void_ptr`)
+## before calling `ptr_release()`. Passing `0`, out-of-range handles, already-released slots,
+## or the singleton `callback_trampoline()` handle is a safe no-op.
+##
+## @param ptr: Opaque pointer handle previously returned by `call_ptr_*` or `buf_ptr()`.
+## @raises TypeError: If `ptr` is not an `int`.
+## @warning Calling `ptr_release()` without freeing the native object leaks native memory;
+##   using `ptr` in an FFI call after releasing it raises `IndexError`.
+## @see ffi.call_void_ptr, ffi.buf_ptr
+## @example Destroying a native C object and then releasing its handle slot
+## ```kirana
+## from kirana.ffi import call_ptr_0, call_void_ptr, ptr_is_null, ptr_release
+##
+## obj = call_ptr_0(lib, "obj_new")
+## if not ptr_is_null(obj):
+##     call_void_ptr(lib, "obj_free", obj)
+##     ptr_release(obj)
+## ```
+## @example Releasing a temporary `buf_ptr` handle after passing it to C
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import buf_ptr, call_ptr_i64, ptr_release
+##
+## buf = bytes_alloc(64)
+## p = buf_ptr(buf)
+## status = call_ptr_i64(lib, "inspect_raw", p)
+## ptr_release(p)
+## ```
 def ptr_release(ptr: int):
     return __kirana_ffi_ptr_release(ptr)
 
 ## Registers the raw data pointer of a `TypedBuffer` in the FFI pointer table and returns its handle.
-## @param buf: Contiguous `TypedBuffer` (returns `0` if empty).
-## @returns Opaque pointer handle (`int`) referencing `buf`'s underlying bytes.
+##
+## Enables zero-copy access to `buf`'s underlying memory for C functions taking `void*`.
+## Returns `0` (`ptr_null()`) if `buf` has zero length. Release the handle with `ptr_release()`
+## once no longer needed so the 4096-slot table does not fill up.
+##
+## @param buf: Contiguous `TypedBuffer` of any dtype.
+## @returns Opaque pointer handle (`int`) to `buf`'s raw bytes, or `0` if `buf` is empty.
+## @raises TypeError: If `buf` is not a `TypedBuffer`.
+## @raises OutOfMemoryError: If all 4096 pointer handle slots are occupied.
+## @warning Keep `buf` reachable in KiranaLang for the entire duration that C code accesses
+##   the pointer, and release the handle with `ptr_release()` before discarding it.
+## @see ffi.ptr_release, ffi.call_ptr_buf_i64
+## @example Passing a `TypedBuffer`'s raw address to a C function taking `void*`
+## ```kirana
+## from kirana.buffers import alloc
+## from kirana.ffi import buf_ptr, call_ptr_i64, ptr_release
+##
+## buf = alloc("f64", 16)
+## p = buf_ptr(buf)
+## code = call_ptr_i64(lib, "process_doubles", p)
+## ptr_release(p)
+## ```
+## @example Empty buffers return the null handle (`0`)
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import buf_ptr, ptr_is_null
+##
+## p = buf_ptr(bytes_alloc(0))
+## print(ptr_is_null(p))  # true
+## ```
 def buf_ptr(buf) -> int:
     return __kirana_ffi_buf_ptr(buf)
 
-## Returns an opaque handle to the callback trampoline `void fn(int64_t cb_id, int64_t a, int64_t b)`.
-## @returns Opaque function pointer handle (`int`) safe to pass to C libraries via `call_ptr_cb()`.
+## Returns the singleton opaque handle to the thread-safe C callback trampoline.
+##
+## The trampoline has C signature `void trampoline(int64_t cb_id, int64_t arg1, int64_t arg2)`.
+## When invoked from any native thread, it pushes `[cb_id, arg1, arg2]` into a lock-protected
+## 4096-slot ring buffer drained on the Kirana side via `poll_event()` or `CallbackRegistry`.
+## Returns `0` on freestanding WebAssembly targets. The trampoline handle is permanent and
+## ignored by `ptr_release()`.
+##
+## @returns Opaque function pointer handle (`int`) to pass to C via `call_ptr_cb()`.
+## @raises OutOfMemoryError: If the pointer table is full on first initialization.
+## @see ffi.call_ptr_cb, ffi.poll_event, ffi.CallbackRegistry
+## @example Registering the trampoline with a native library and a `CallbackRegistry`
+## ```kirana
+## from kirana.ffi import CallbackRegistry, call_ptr_cb, callback_trampoline
+##
+## reg = CallbackRegistry()
+## cid = reg.register(lambda a, b: print("event: " + str(a) + ", " + str(b)))
+## call_ptr_cb(lib, "set_on_click", widget_ptr, callback_trampoline(), cid)
+## ```
+## @example Verifying the trampoline returns a stable non-null singleton handle
+## ```kirana
+## from kirana.ffi import callback_trampoline, ptr_is_null
+##
+## t1 = callback_trampoline()
+## t2 = callback_trampoline()
+## print(not ptr_is_null(t1) and t1 == t2)  # true
+## ```
 def callback_trampoline() -> int:
     return __kirana_ffi_callback_trampoline()
 
-## Pops the next queued C callback invocation from the trampoline event ring buffer.
-## @returns A 3-element list `[cb_id, arg1, arg2]`, or `none` if the queue is empty.
+## Pops the oldest pending C callback event from the trampoline ring buffer.
+##
+## Non-blocking: returns `[cb_id, arg1, arg2]` as a 3-element `list[int]` if an event is
+## waiting, or `none` if the queue is empty. Most applications should use
+## `CallbackRegistry.dispatch_all()` instead of polling manually.
+##
+## @returns 3-element list `[cb_id, arg1, arg2]` of integers, or `none` when no event is queued.
+## @raises OverflowError: If any queued 64-bit value lies outside KiranaLang's inline integer range.
+## @see ffi.callback_trampoline, ffi.CallbackRegistry
+## @example Polling raw callback events in an event loop
+## ```kirana
+## from kirana.ffi import poll_event
+##
+## ev = poll_event()
+## if ev != none:
+##     print("cb=" + str(ev[0]) + " a=" + str(ev[1]) + " b=" + str(ev[2]))
+## ```
+## @example Draining all queued events manually
+## ```kirana
+## from kirana.ffi import poll_event
+##
+## count = 0
+## while true:
+##     ev = poll_event()
+##     if ev == none:
+##         break
+##     count = count + 1
+## print(count)
+## ```
 def poll_event() -> dynamic:
     return __kirana_ffi_poll_event()
 
 ## Invokes a C symbol with signature `int64_t fn(int64_t)`.
-## @param lib: Library handle from `open()`.
+##
+## Matches `KiranaFnI64_1` in `include/kirana_abi.h`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
 ## @param a: First 64-bit signed integer argument.
-## @returns 64-bit integer result (`int`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` or `a` is not `int`, or `symbol` is not `str`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value exceeds KiranaLang's 48-bit inline integer range.
+## @see ffi.call_i64_2
+## @example Calling a unary native integer function
+## ```kirana
+## from kirana.ffi import call_i64_1, close, open
+##
+## lib = open("my_math")
+## print(call_i64_1(lib, "square_i64", 12))  # 144
+## close(lib)
+## ```
+## @example Catching a missing symbol error
+## ```kirana
+## from kirana.ffi import call_i64_1
+##
+## try:
+##     call_i64_1(lib, "no_such_fn", 1)
+## except err:
+##     print("FFI call failed: " + str(err))
+## ```
 def call_i64_1(lib: int, symbol: string, a: int):
     return __kirana_ffi_call_i64_1(lib, symbol, a)
 
 ## Invokes a C symbol with signature `int64_t fn(int64_t, int64_t)`.
-## @param lib: Library handle from `open()`.
+##
+## Matches `KiranaFnI64_2` in `include/kirana_abi.h`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
 ## @param a: First 64-bit signed integer argument.
 ## @param b: Second 64-bit signed integer argument.
-## @returns 64-bit integer result (`int`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `a`, or `b` is not `int`, or `symbol` is not `str`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the returned integer overflows KiranaLang's inline integer range.
+## @see ffi.call_i64_1, ffi.call_f64_2
+## @example Calling a binary native integer function
+## ```kirana
+## from kirana.ffi import call_i64_2, close, open
+##
+## lib = open("my_math")
+## print(call_i64_2(lib, "add_i64", 19, 23))  # 42
+## close(lib)
+## ```
+## @example Passing negative 64-bit integer arguments
+## ```kirana
+## from kirana.ffi import call_i64_2
+##
+## delta = call_i64_2(lib, "sub_i64", -10, 5)
+## print(delta)
+## ```
 def call_i64_2(lib: int, symbol: string, a: int, b: int):
     return __kirana_ffi_call_i64_2(lib, symbol, a, b)
 
 ## Invokes a C symbol with signature `double fn(double, double)`.
-## @param lib: Library handle from `open()`.
+##
+## Matches `KiranaFnF64_2` in `include/kirana_abi.h`. Integer arguments are widened to
+## IEEE-754 `double` automatically before calling the native symbol.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param a: First 64-bit floating-point argument.
-## @param b: Second 64-bit floating-point argument.
+## @param a: First 64-bit floating-point argument (`float` or `int`).
+## @param b: Second 64-bit floating-point argument (`float` or `int`).
 ## @returns 64-bit floating-point result (`float`).
+## @raises TypeError: If `lib` is not `int`, `symbol` is not `str`, or `a`/`b` is not numeric.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_i64_2
+## @example Calling a native double-precision math function
+## ```kirana
+## from kirana.ffi import call_f64_2, close, open
+##
+## lib = open("my_math")
+## print(call_f64_2(lib, "hypot_f64", 3.0, 4.0))  # 5.0
+## close(lib)
+## ```
+## @example Passing integer values widened to `double`
+## ```kirana
+## from kirana.ffi import call_f64_2
+##
+## res = call_f64_2(lib, "mul_f64", 3, 2.5)
+## print(res)  # 7.5
+## ```
 def call_f64_2(lib: int, symbol: string, a: float, b: float):
     return __kirana_ffi_call_f64_2(lib, symbol, a, b)
 
-## Invokes a C symbol with signature `const char* fn(void)` and copies the returned NUL-terminated string.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol with signature `const char* fn(void)` and copies the returned C string.
+##
+## Reads a NUL-terminated UTF-8 C string from the returned pointer and interns a KiranaLang
+## copy. Returns `""` when the C function returns `NULL`. Does not free the returned pointer.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @returns Decoded string (or `""` if the C function returns `NULL`).
+## @returns Copied string (`str`), or `""` if the native function returns `NULL`.
+## @raises TypeError: If `lib` is not `int` or `symbol` is not `str`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_ptr_cstr_ret, ffi.call_cstr_i64
+## @example Querying a native library's version string
+## ```kirana
+## from kirana.ffi import call_cstr_0, close, open
+##
+## lib = open("kiranadb_sqlite")
+## print(call_cstr_0(lib, "kdb_version"))
+## close(lib)
+## ```
+## @example Handling a `NULL` return as an empty string
+## ```kirana
+## from kirana.ffi import call_cstr_0
+##
+## err_msg = call_cstr_0(lib, "last_global_error")
+## if err_msg.length() > 0:
+##     print("Native error: " + err_msg)
+## ```
 def call_cstr_0(lib: int, symbol: string) -> str:
     return __kirana_ffi_call_cstr_0(lib, symbol)
 
 ## Invokes a C symbol with signature `int64_t fn(const char*)`.
-## @param lib: Library handle from `open()`.
+##
+## Marshals `text` into a temporary NUL-terminated UTF-8 buffer for the duration of the call
+## (strings containing embedded NUL bytes are rejected). Matches `KiranaFnCStrI64`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param text: String marshaled as a NUL-terminated UTF-8 C string.
-## @returns 64-bit integer result (`int`).
+## @param text: UTF-8 string without embedded NUL bytes.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` is not `int`, or `symbol`/`text` is not `str`.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_cstr_i64, ffi.call_cstr_0
+## @example Passing a string to a native checksum or length function
+## ```kirana
+## from kirana.ffi import call_cstr_i64, close, open
+##
+## lib = open("my_codec")
+## h = call_cstr_i64(lib, "fnv1a_cstr", "kirana")
+## close(lib)
+## print(h)
+## ```
+## @example Passing an empty string to C
+## ```kirana
+## from kirana.ffi import call_cstr_i64
+##
+## print(call_cstr_i64(lib, "str_len_i64", ""))  # 0
+## ```
 def call_cstr_i64(lib: int, symbol: string, text: string):
     return __kirana_ffi_call_cstr_i64(lib, symbol, text)
 
-## Invokes a C symbol with signature `int64_t fn(uint8_t* data, size_t len, uint8_t dtype)` passing a zero-copy buffer.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `int64_t fn(uint8_t* data, size_t len, uint8_t dtype)` with zero copy.
+##
+## Passes `buf`'s raw backing pointer (`NULL` when empty), its element count `len` (not byte
+## length), and its `KiranaDType` tag (`0=u8`, `1=i32`, `2=i64`, `3=f32`, `4=f64`). Matches
+## `KiranaFnBufI64` in `include/kirana_abi.h`. Native code may mutate elements in place.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param buf: Contiguous `TypedBuffer` whose raw pointer, element count, and dtype tag are passed.
-## @returns 64-bit integer result (`int`).
+## @param buf: Contiguous `TypedBuffer` of any supported dtype.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` is not `int`, `symbol` is not `str`, or `buf` is not a `TypedBuffer`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_buf_f64, ffi.call_buf2_i64
+## @example Running a native in-place buffer transform
+## ```kirana
+## from kirana.buffers import alloc, fill
+## from kirana.ffi import call_buf_i64
+##
+## buf = alloc("i32", 256)
+## fill(buf, 1)
+## rc = call_buf_i64(lib, "scale_inplace", buf)
+## print(rc)
+## ```
+## @example Passing an empty buffer (`data == NULL`, `len == 0`)
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import call_buf_i64
+##
+## rc = call_buf_i64(lib, "crc32_buf", bytes_alloc(0))
+## print(rc)
+## ```
 def call_buf_i64(lib: int, symbol: string, buf):
     return __kirana_ffi_call_buf_i64(lib, symbol, buf)
 
-## Invokes a C symbol with signature `double fn(uint8_t* data, size_t len, uint8_t dtype)` passing a zero-copy buffer.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `double fn(uint8_t* data, size_t len, uint8_t dtype)` with zero copy.
+##
+## Passes `buf`'s raw pointer (`NULL` if empty), element count `len`, and `KiranaDType` tag
+## (`0=u8`, `1=i32`, `2=i64`, `3=f32`, `4=f64`). Matches `KiranaFnBufF64` in `include/kirana_abi.h`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param buf: Contiguous `TypedBuffer` whose raw pointer, element count, and dtype tag are passed.
+## @param buf: Contiguous `TypedBuffer` of any supported dtype.
 ## @returns 64-bit floating-point result (`float`).
+## @raises TypeError: If `lib` is not `int`, `symbol` is not `str`, or `buf` is not a `TypedBuffer`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_buf_i64, ffi.call_buf2_i64
+## @example Computing a native L2 norm over an `f64` buffer
+## ```kirana
+## from kirana.buffers import alloc, set
+## from kirana.ffi import call_buf_f64
+##
+## v = alloc("f64", 2)
+## set(v, 0, 3.0)
+## set(v, 1, 4.0)
+## print(call_buf_f64(lib, "l2_norm", v))  # 5.0
+## ```
+## @example Calling a native reduction on an `f32` buffer
+## ```kirana
+## from kirana.buffers import alloc, fill
+## from kirana.ffi import call_buf_f64
+##
+## data = alloc("f32", 1024)
+## fill(data, 0.5)
+## mean = call_buf_f64(lib, "mean_buf", data)
+## print(mean)
+## ```
 def call_buf_f64(lib: int, symbol: string, buf):
     return __kirana_ffi_call_buf_f64(lib, symbol, buf)
 
 ## Invokes a C symbol `int64_t fn(uint8_t* a, size_t a_len, uint8_t* b, size_t b_len, uint8_t dtype)`.
-## Both buffers must share the same `dtype` matching `KiranaFnBuf2I64` in `include/kirana_abi.h`.
-## @param lib: Library handle from `open()`.
+##
+## Both buffers must have the exact same `dtype`; passes each buffer's raw pointer (`NULL` if
+## empty), element count, and the shared `KiranaDType` tag (`0..4`). Matches `KiranaFnBuf2I64`
+## in `include/kirana_abi.h`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
 ## @param a: First contiguous `TypedBuffer`.
-## @param b: Second contiguous `TypedBuffer` (same dtype as `a`).
-## @returns 64-bit integer result (`int`).
+## @param b: Second contiguous `TypedBuffer` with the same dtype as `a`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If either buffer is invalid or `a` and `b` have different dtypes.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_buf_i64, ffi.call_ptr_buf2_i64
+## @example Running a native input-to-output codec on two `u8` buffers
+## ```kirana
+## from kirana.buffers import bytes_alloc, from_string
+## from kirana.ffi import call_buf2_i64
+##
+## src = from_string("compress me")
+## dst = bytes_alloc(128)
+## written = call_buf2_i64(lib, "lz4_compress", src, dst)
+## print(written)
+## ```
+## @example Guarding against mismatched buffer dtypes
+## ```kirana
+## from kirana.buffers import alloc
+## from kirana.ffi import call_buf2_i64
+##
+## try:
+##     call_buf2_i64(lib, "vec_add", alloc("f32", 4), alloc("f64", 4))
+## except err:
+##     print("DType mismatch: " + str(err))
+## ```
 def call_buf2_i64(lib: int, symbol: string, a, b):
     return __kirana_ffi_call_buf2_i64(lib, symbol, a, b)
 
 ## Invokes a C symbol with signature `void* fn(void)` and registers the returned pointer.
-## @param lib: Library handle from `open()`.
+##
+## Returns `0` (`ptr_null()`) if the C function returns `NULL`. Otherwise allocates a slot in
+## the 4096-entry pointer table and returns its integer handle. Remember to destroy the native
+## resource and call `ptr_release()` when finished.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
+## @returns Opaque pointer handle (`int`), or `0` if the C function returned `NULL`.
+## @raises TypeError: If `lib` is not `int` or `symbol` is not `str`.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OutOfMemoryError: If all 4096 pointer handle slots are occupied.
+## @see ffi.call_void_ptr, ffi.ptr_is_null, ffi.ptr_release
+## @example Creating and cleaning up an opaque native context
+## ```kirana
+## from kirana.ffi import call_ptr_0, call_void_ptr, ptr_is_null, ptr_release
+##
+## ctx = call_ptr_0(lib, "engine_new")
+## if not ptr_is_null(ctx):
+##     call_void_ptr(lib, "engine_free", ctx)
+##     ptr_release(ctx)
+## ```
+## @example Checking for allocation failure (`NULL`)
+## ```kirana
+## from kirana.ffi import call_ptr_0, ptr_is_null
+##
+## ctx = call_ptr_0(lib, "engine_new")
+## if ptr_is_null(ctx):
+##     print("Native allocation failed")
+## ```
 def call_ptr_0(lib: int, symbol: string) -> int:
     return __kirana_ffi_call_ptr_0(lib, symbol)
 
 ## Invokes a C symbol with signature `void* fn(void*)` and registers the returned pointer.
-## @param lib: Library handle from `open()`.
+##
+## Passes `p1` (with `0` / `none` marshaled as `NULL`) and stores any non-`NULL` returned
+## pointer in a new handle table slot.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @returns Opaque pointer handle (`int`) for the returned pointer, or `0` if `NULL`.
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and does not refer to an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OutOfMemoryError: If the pointer table is full.
+## @see ffi.call_ptr_0, ffi.call_void_ptr, ffi.ptr_release
+## @example Creating a child native handle derived from a parent context
+## ```kirana
+## from kirana.ffi import call_ptr_1, call_void_ptr, ptr_is_null, ptr_release
+##
+## child = call_ptr_1(lib, "ctx_clone", parent_ptr)
+## if not ptr_is_null(child):
+##     call_void_ptr(lib, "ctx_free", child)
+##     ptr_release(child)
+## ```
+## @example Passing `ptr_null()` to a function that accepts an optional parent pointer
+## ```kirana
+## from kirana.ffi import call_ptr_1, ptr_null
+##
+## root = call_ptr_1(lib, "node_create", ptr_null())
+## ```
 def call_ptr_1(lib: int, symbol: string, p1: int) -> int:
     return __kirana_ffi_call_ptr_1(lib, symbol, p1)
 
 ## Invokes a C symbol with signature `void fn(void*)`.
-## @param lib: Library handle from `open()`.
+##
+## Typically used to call native destructors (e.g., `ctx_free(ptr)`) or state transitions
+## that take a single opaque pointer and return nothing. Follow destructor calls with
+## `ptr_release(p1)` to recycle the handle slot.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.ptr_release, ffi.call_ptr_0
+## @example Freeing a native handle and releasing its slot
+## ```kirana
+## from kirana.ffi import call_void_ptr, ptr_release
+##
+## call_void_ptr(lib, "db_close", db_ptr)
+## ptr_release(db_ptr)
+## ```
+## @example Triggering a void flush operation on a native handle
+## ```kirana
+## from kirana.ffi import call_void_ptr
+##
+## call_void_ptr(lib, "renderer_present", win_ptr)
+## ```
 def call_void_ptr(lib: int, symbol: string, p1: int):
     return __kirana_ffi_call_void_ptr(lib, symbol, p1)
 
 ## Invokes a C symbol with signature `int64_t fn(void*)`.
-## @param lib: Library handle from `open()`.
+##
+## Common for status queries, row counts, step operations, or destructors returning an error code.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_void_ptr, ffi.call_ptr_i64_i64
+## @example Stepping a prepared native statement and inspecting its status code
+## ```kirana
+## from kirana.ffi import call_ptr_i64
+##
+## status = call_ptr_i64(lib, "stmt_step", stmt_ptr)
+## print(status)
+## ```
+## @example Reading a count property from an opaque handle
+## ```kirana
+## from kirana.ffi import call_ptr_i64
+##
+## cols = call_ptr_i64(lib, "stmt_column_count", stmt_ptr)
+## print(cols)
+## ```
 def call_ptr_i64(lib: int, symbol: string, p1: int) -> int:
     return __kirana_ffi_call_ptr_i64(lib, symbol, p1)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, int64_t, int64_t)`.
-## @param lib: Library handle from `open()`.
+##
+## Useful for binding integer parameters by index, resizing windows, or querying indexed slots.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
 ## @param a: First 64-bit signed integer argument.
 ## @param b: Second 64-bit signed integer argument.
-## @returns 64-bit integer result (`int`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `p1`, `a`, or `b` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_i64, ffi.call_ptr_i64_i64_i64
+## @example Binding an integer parameter at column index 1 on a native statement
+## ```kirana
+## from kirana.ffi import call_ptr_i64_i64
+##
+## rc = call_ptr_i64_i64(lib, "stmt_bind_i64", stmt_ptr, 1, 9001)
+## print(rc)
+## ```
+## @example Resizing a native canvas or viewport
+## ```kirana
+## from kirana.ffi import call_ptr_i64_i64
+##
+## call_ptr_i64_i64(lib, "win_resize", win_ptr, 1280, 720)
+## ```
 def call_ptr_i64_i64(lib: int, symbol: string, p1: int, a: int, b: int) -> int:
     return __kirana_ffi_call_ptr_i64_i64(lib, symbol, p1, a, b)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, int64_t, int64_t, int64_t)`.
-## @param lib: Library handle from `open()`.
+##
+## Useful for 3-parameter geometry, RGB color, or ranged integer native operations.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
 ## @param a: First 64-bit signed integer argument.
 ## @param b: Second 64-bit signed integer argument.
 ## @param c: Third 64-bit signed integer argument.
-## @returns 64-bit integer result (`int`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `p1`, `a`, `b`, or `c` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_i64_i64
+## @example Setting an RGB background color on a native UI handle
+## ```kirana
+## from kirana.ffi import call_ptr_i64_i64_i64
+##
+## call_ptr_i64_i64_i64(lib, "widget_set_rgb", widget_ptr, 24, 32, 48)
+## ```
+## @example Configuring a 3-axis range on a native tensor handle
+## ```kirana
+## from kirana.ffi import call_ptr_i64_i64_i64
+##
+## rc = call_ptr_i64_i64_i64(lib, "tensor_reshape3", t_ptr, 1, 224, 224)
+## print(rc)
+## ```
 def call_ptr_i64_i64_i64(lib: int, symbol: string, p1: int, a: int, b: int, c: int) -> int:
     return __kirana_ffi_call_ptr_i64_i64_i64(lib, symbol, p1, a, b, c)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, const char*)`.
-## @param lib: Library handle from `open()`.
+##
+## Copies `text` into a temporary NUL-terminated UTF-8 buffer for the duration of the call
+## (embedded NUL bytes are rejected with `IoError`).
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param text: String marshaled as a NUL-terminated C string.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param text: UTF-8 string marshaled as `const char*` (no embedded NUL bytes).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol`/`text` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_cstr_ptr, ffi.call_ptr_cstr_cstr_i64
+## @example Executing a SQL statement on a native database connection
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_i64
+##
+## rc = call_ptr_cstr_i64(lib, "kdb_exec", db_ptr, "CREATE TABLE t (id INT)")
+## print(rc)
+## ```
+## @example Updating a native window title
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_i64
+##
+## call_ptr_cstr_i64(lib, "win_set_title", win_ptr, "Kirana Studio")
+## ```
 def call_ptr_cstr_i64(lib: int, symbol: string, p1: int, text: string) -> int:
     return __kirana_ffi_call_ptr_cstr_i64(lib, symbol, p1, text)
 
 ## Invokes a C symbol with signature `void* fn(void*, const char*)` and registers the returned pointer.
-## @param lib: Library handle from `open()`.
+##
+## Marshals `text` as a NUL-terminated C string and stores any non-`NULL` returned pointer
+## in the handle table (returning `0` if the C function returns `NULL`).
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param text: String marshaled as a NUL-terminated C string.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param text: UTF-8 string marshaled as `const char*` (no embedded NUL bytes).
 ## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol`/`text` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OutOfMemoryError: If the 4096-entry pointer table is full.
+## @see ffi.call_ptr_cstr_i64, ffi.ptr_is_null, ffi.ptr_release
+## @example Preparing a SQL statement handle from a database connection
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_ptr, call_void_ptr, ptr_is_null, ptr_release
+##
+## stmt = call_ptr_cstr_ptr(lib, "kdb_prepare", db_ptr, "SELECT id, name FROM users")
+## if not ptr_is_null(stmt):
+##     call_void_ptr(lib, "kdb_finalize", stmt)
+##     ptr_release(stmt)
+## ```
+## @example Passing `ptr_null()` as the first argument to open a standalone file handle
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_ptr, ptr_null
+##
+## db = call_ptr_cstr_ptr(lib, "kdb_open", ptr_null(), "app.sqlite")
+## ```
 def call_ptr_cstr_ptr(lib: int, symbol: string, p1: int, text: string) -> int:
     return __kirana_ffi_call_ptr_cstr_ptr(lib, symbol, p1, text)
 
-## Invokes a C symbol with signature `void* fn(const char*, int64_t, int64_t)` and registers the returned pointer.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `void* fn(const char*, int64_t, int64_t)` and registers the returned pointer.
+##
+## Designed for native constructors taking a name/title/path string and two integer dimensions
+## or flags (such as creating a native GUI window or opening a parameterized resource).
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param text: String marshaled as a NUL-terminated C string.
-## @param a: First 64-bit signed integer argument.
-## @param b: Second 64-bit signed integer argument.
+## @param text: UTF-8 string marshaled as `const char*` (no embedded NUL bytes).
+## @param a: First 64-bit signed integer argument (e.g., width or flags).
+## @param b: Second 64-bit signed integer argument (e.g., height or mode).
 ## @returns Opaque pointer handle (`int`), or `0` if `NULL`.
+## @raises TypeError: If `lib`, `a`, or `b` is not `int`, or `symbol`/`text` is not `str`.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OutOfMemoryError: If the pointer table is full.
+## @see ffi.call_void_ptr, ffi.ptr_is_null, ffi.ptr_release
+## @example Creating a native window with title, width, and height
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_i64_i64, call_void_ptr, ptr_is_null, ptr_release
+##
+## win = call_ptr_cstr_i64_i64(lib, "ui_window_new", "Demo", 800, 600)
+## if not ptr_is_null(win):
+##     call_void_ptr(lib, "ui_window_free", win)
+##     ptr_release(win)
+## ```
+## @example Checking for `NULL` when native initialization fails
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_i64_i64, ptr_is_null
+##
+## handle = call_ptr_cstr_i64_i64(lib, "pool_open", "bad://uri", 4, 1000)
+## print(ptr_is_null(handle))
+## ```
 def call_ptr_cstr_i64_i64(lib: int, symbol: string, text: string, a: int, b: int) -> int:
     return __kirana_ffi_call_ptr_cstr_i64_i64(lib, symbol, text, a, b)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, void*)`.
-## @param lib: Library handle from `open()`.
+##
+## Useful for attaching child handles to parent containers, comparing two native objects, or
+## linking two opaque contexts together.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: First opaque pointer handle argument.
-## @param p2: Second opaque pointer handle argument.
-## @returns 64-bit integer result (`int`).
+## @param p1: First opaque pointer handle (`0` for `NULL`).
+## @param p2: Second opaque pointer handle (`0` for `NULL`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `p1`, or `p2` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` or `p2` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_1, ffi.call_ptr_i64
+## @example Attaching a child widget pointer into a parent container
+## ```kirana
+## from kirana.ffi import call_ptr_ptr_i64
+##
+## rc = call_ptr_ptr_i64(lib, "box_add_child", box_ptr, btn_ptr)
+## print(rc)
+## ```
+## @example Passing `ptr_null()` as the second pointer to clear an association
+## ```kirana
+## from kirana.ffi import call_ptr_ptr_i64, ptr_null
+##
+## call_ptr_ptr_i64(lib, "view_set_model", view_ptr, ptr_null())
+## ```
 def call_ptr_ptr_i64(lib: int, symbol: string, p1: int, p2: int) -> int:
     return __kirana_ffi_call_ptr_ptr_i64(lib, symbol, p1, p2)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, const char*, const char*)`.
-## @param lib: Library handle from `open()`.
+##
+## Marshals both `s1` and `s2` as temporary NUL-terminated UTF-8 C strings (embedded NUL
+## bytes in either string raise `IoError`).
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param s1: First NUL-terminated C string argument.
-## @param s2: Second NUL-terminated C string argument.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param s1: First UTF-8 string marshaled as `const char*`.
+## @param s2: Second UTF-8 string marshaled as `const char*`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib` or `p1` is not `int`, or any string argument is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `s1`/`s2` contains a NUL byte.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_cstr_i64
+## @example Setting a key-value property on a native handle
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_cstr_i64
+##
+## rc = call_ptr_cstr_cstr_i64(lib, "cfg_set", cfg_ptr, "theme", "dark")
+## print(rc)
+## ```
+## @example Passing an empty value string to clear a native setting
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_cstr_i64
+##
+## call_ptr_cstr_cstr_i64(lib, "cfg_set", cfg_ptr, "proxy", "")
+## ```
 def call_ptr_cstr_cstr_i64(lib: int, symbol: string, p1: int, s1: string, s2: string) -> int:
     return __kirana_ffi_call_ptr_cstr_cstr_i64(lib, symbol, p1, s1, s2)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, int64_t, const char*)`.
-## @param lib: Library handle from `open()`.
+##
+## Commonly used for binding text parameters by positional index in prepared SQL statements
+## or setting indexed string items in native widgets.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param a: 64-bit signed integer argument.
-## @param text: String marshaled as a NUL-terminated C string.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: 64-bit signed integer argument (e.g., parameter or row index).
+## @param text: UTF-8 string marshaled as `const char*` (no embedded NUL bytes).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `p1`, or `a` is not `int`, or `symbol`/`text` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_i64_cstr_ret, ffi.call_ptr_cstr_i64
+## @example Binding a text parameter at index 1 on a prepared statement
+## ```kirana
+## from kirana.ffi import call_ptr_i64_cstr_i64
+##
+## rc = call_ptr_i64_cstr_i64(lib, "stmt_bind_text", stmt_ptr, 1, "Bengaluru")
+## print(rc)
+## ```
+## @example Updating an indexed label in a native UI list
+## ```kirana
+## from kirana.ffi import call_ptr_i64_cstr_i64
+##
+## call_ptr_i64_cstr_i64(lib, "list_set_item", list_ptr, 0, "First item")
+## ```
 def call_ptr_i64_cstr_i64(lib: int, symbol: string, p1: int, a: int, text: string) -> int:
     return __kirana_ffi_call_ptr_i64_cstr_i64(lib, symbol, p1, a, text)
 
-## Invokes a C symbol with signature `const char* fn(void*, int64_t)` and copies the returned C string.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol with signature `const char* fn(void*, int64_t)` and copies the string.
+##
+## Copies the returned NUL-terminated UTF-8 C string into KiranaLang memory without freeing
+## the native pointer. Returns `""` when the C function returns `NULL`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param a: 64-bit signed integer argument.
-## @returns Decoded string (or `""` if the C function returns `NULL`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: 64-bit signed integer argument (e.g., column or item index).
+## @returns Copied string (`str`), or `""` if the C function returns `NULL`.
+## @raises TypeError: If `lib`, `p1`, or `a` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_ptr_cstr_ret, ffi.call_ptr_i64_cstr_i64
+## @example Reading a text column by index from a database row
+## ```kirana
+## from kirana.ffi import call_ptr_i64_cstr_ret
+##
+## name = call_ptr_i64_cstr_ret(lib, "stmt_col_text", stmt_ptr, 1)
+## print(name)
+## ```
+## @example Treating a `NULL` column result as an empty string
+## ```kirana
+## from kirana.ffi import call_ptr_i64_cstr_ret
+##
+## note = call_ptr_i64_cstr_ret(lib, "stmt_col_text", stmt_ptr, 2)
+## if note.length() == 0:
+##     print("(empty or NULL)")
+## ```
 def call_ptr_i64_cstr_ret(lib: int, symbol: string, p1: int, a: int) -> str:
     return __kirana_ffi_call_ptr_i64_cstr_ret(lib, symbol, p1, a)
 
-## Invokes a C symbol with signature `int64_t fn(void*, uint8_t* data, size_t byte_len)`.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `int64_t fn(void*, uint8_t* data, size_t byte_len)` with zero copy.
+##
+## Passes `buf`'s raw byte pointer (`NULL` when empty) and its total byte length
+## (`buf.data.len`, NOT element count for multi-byte dtypes). Native code may read or write
+## directly into `buf`'s backing memory.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param buf: Contiguous `TypedBuffer` passed as `(uint8_t* data, size_t byte_len)`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`/`p1` is not `int`, `symbol` is not `str`, or `buf` is not a `TypedBuffer`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_buf2_i64, ffi.call_ptr_i64_buf_i64, ffi.call_buf_i64
+## @example Uploading RGBA pixel bytes to a native texture handle
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import call_ptr_buf_i64
+##
+## pixels = bytes_alloc(64 * 64 * 4)
+## rc = call_ptr_buf_i64(lib, "tex_upload_rgba", tex_ptr, pixels)
+## print(rc)
+## ```
+## @example Passing an empty buffer (`data == NULL`, `byte_len == 0`)
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import call_ptr_buf_i64
+##
+## rc = call_ptr_buf_i64(lib, "hash_update", hasher_ptr, bytes_alloc(0))
+## print(rc)
+## ```
 def call_ptr_buf_i64(lib: int, symbol: string, p1: int, buf) -> int:
     return __kirana_ffi_call_ptr_buf_i64(lib, symbol, p1, buf)
 
-## Invokes a C symbol with signature `int64_t fn(void*, const void* cb_ptr, int64_t user_id)` to register a C callback.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `int64_t fn(void*, const void* cb_ptr, int64_t user_id)` to register a callback.
+##
+## Pairs `callback_trampoline()` with a `CallbackRegistry.register()` ID so native C code
+## (including background OS threads) can safely enqueue events back into KiranaLang.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param cb_ptr: Opaque function pointer handle (typically from `callback_trampoline()`).
-## @param user_id: User callback identifier passed back to the trampoline as `cb_id`.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param cb_ptr: Opaque function pointer handle (typically from `callback_trampoline()`, or `0` to clear).
+## @param user_id: Integer callback identifier forwarded back as `cb_id` in `poll_event()`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`, `p1`, `cb_ptr`, or `user_id` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` or `cb_ptr` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.callback_trampoline, ffi.CallbackRegistry, ffi.poll_event
+## @example Registering a button click handler via `CallbackRegistry`
+## ```kirana
+## from kirana.ffi import CallbackRegistry, call_ptr_cb, callback_trampoline
+##
+## reg = CallbackRegistry()
+## cid = reg.register(lambda a, b: print("clicked: " + str(a)))
+## call_ptr_cb(lib, "btn_on_click", btn_ptr, callback_trampoline(), cid)
+## ```
+## @example Clearing a registered native callback by passing `ptr_null()`
+## ```kirana
+## from kirana.ffi import call_ptr_cb, ptr_null
+##
+## call_ptr_cb(lib, "btn_on_click", btn_ptr, ptr_null(), 0)
+## ```
 def call_ptr_cb(lib: int, symbol: string, p1: int, cb_ptr: int, user_id: int) -> int:
     return __kirana_ffi_call_ptr_cb(lib, symbol, p1, cb_ptr, user_id)
 
-## Invokes a C symbol `int64_t fn(void*, uint8_t* in_data, size_t in_len, uint8_t* out_data, size_t out_len)`.
-## @param lib: Library handle from `open()`.
+## Invokes `int64_t fn(void*, uint8_t* in_data, size_t in_len, uint8_t* out_data, size_t out_len)`.
+##
+## Passes both `in_buf` and `out_buf` zero-copy as raw byte pointers (`NULL` when empty) and
+## raw byte lengths (`buf.data.len`). Unlike `call_buf2_i64()`, the two buffers do not need to
+## share the same `dtype`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param in_buf: Input `TypedBuffer` passed as raw byte pointer and byte length.
-## @param out_buf: Output `TypedBuffer` passed as raw byte pointer and byte length.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param in_buf: Input `TypedBuffer` passed as `(in_data, in_byte_len)`.
+## @param out_buf: Output `TypedBuffer` passed as `(out_data, out_byte_len)`.
+## @returns 64-bit signed integer result (`int`, typically output bytes written or error code).
+## @raises TypeError: If `lib`/`p1` is not `int`, `symbol` is not `str`, or either buffer is invalid.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_buf_i64, ffi.call_buf2_i64
+## @example Encrypting or transforming bytes from `in_buf` into `out_buf`
+## ```kirana
+## from kirana.buffers import bytes_alloc, from_string
+## from kirana.ffi import call_ptr_buf2_i64
+##
+## plain = from_string("secret payload")
+## out = bytes_alloc(128)
+## written = call_ptr_buf2_i64(lib, "cipher_seal", ctx_ptr, plain, out)
+## print(written)
+## ```
+## @example Running a mixed-dtype native inference call (`f32` input, `f64` output)
+## ```kirana
+## from kirana.buffers import alloc
+## from kirana.ffi import call_ptr_buf2_i64
+##
+## x = alloc("f32", 16)
+## y = alloc("f64", 4)
+## rc = call_ptr_buf2_i64(lib, "model_run", model_ptr, x, y)
+## print(rc)
+## ```
 def call_ptr_buf2_i64(lib: int, symbol: string, p1: int, in_buf, out_buf) -> int:
     return __kirana_ffi_call_ptr_buf2_i64(lib, symbol, p1, in_buf, out_buf)
 
-## Invokes a C symbol with signature `int64_t fn(void*, int64_t, uint8_t* data, size_t byte_len)`.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `int64_t fn(void*, int64_t, uint8_t* data, size_t byte_len)`.
+##
+## Passes `buf`'s raw byte pointer (`NULL` when empty) and total byte length (`buf.data.len`)
+## alongside an integer index or channel argument `a`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param a: 64-bit signed integer argument.
-## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: 64-bit signed integer argument (e.g., parameter index, slot, or flags).
+## @param buf: Contiguous `TypedBuffer` passed as `(uint8_t* data, size_t byte_len)`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`/`p1`/`a` is not `int`, `symbol` is not `str`, or `buf` is invalid.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_buf_i64, ffi.call_ptr_cstr_buf_i64
+## @example Binding a binary BLOB parameter at index 1 on a SQL statement
+## ```kirana
+## from kirana.buffers import from_string
+## from kirana.ffi import call_ptr_i64_buf_i64
+##
+## blob = from_string("PNGDATA")
+## rc = call_ptr_i64_buf_i64(lib, "stmt_bind_blob", stmt_ptr, 1, blob)
+## print(rc)
+## ```
+## @example Reading a binary column into a pre-allocated output `u8` buffer
+## ```kirana
+## from kirana.buffers import bytes_alloc
+## from kirana.ffi import call_ptr_i64_buf_i64
+##
+## dst = bytes_alloc(1024)
+## n = call_ptr_i64_buf_i64(lib, "stmt_read_blob", stmt_ptr, 0, dst)
+## print(n)
+## ```
 def call_ptr_i64_buf_i64(lib: int, symbol: string, p1: int, a: int, buf) -> int:
     return __kirana_ffi_call_ptr_i64_buf_i64(lib, symbol, p1, a, buf)
 
 ## Invokes a C symbol with signature `int64_t fn(void*, int64_t, double)`.
-## @param lib: Library handle from `open()`.
+##
+## Widens integer `val` arguments to IEEE-754 `double` automatically. Commonly used for
+## binding `float` SQL parameters by index or configuring numeric properties.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param a: 64-bit signed integer argument.
-## @param val: 64-bit floating-point argument.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: 64-bit signed integer argument (e.g., parameter index or property ID).
+## @param val: 64-bit floating-point argument (`float` or `int`).
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`/`p1`/`a` is not `int`, `symbol` is not `str`, or `val` is not numeric.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_i64_f64_ret
+## @example Binding a double-precision float parameter at index 2
+## ```kirana
+## from kirana.ffi import call_ptr_i64_f64_i64
+##
+## rc = call_ptr_i64_f64_i64(lib, "stmt_bind_f64", stmt_ptr, 2, 99.95)
+## print(rc)
+## ```
+## @example Passing an integer value widened automatically to `double`
+## ```kirana
+## from kirana.ffi import call_ptr_i64_f64_i64
+##
+## call_ptr_i64_f64_i64(lib, "slider_set_value", ui_ptr, 0, 50)
+## ```
 def call_ptr_i64_f64_i64(lib: int, symbol: string, p1: int, a: int, val: float) -> int:
     return __kirana_ffi_call_ptr_i64_f64_i64(lib, symbol, p1, a, val)
 
 ## Invokes a C symbol with signature `double fn(void*, int64_t)`.
-## @param lib: Library handle from `open()`.
+##
+## Commonly used for reading floating-point columns by index from database rows or querying
+## indexed numeric metrics from a native handle.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param a: 64-bit signed integer argument.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: 64-bit signed integer argument (e.g., column index or metric ID).
 ## @returns 64-bit floating-point result (`float`).
+## @raises TypeError: If `lib`, `p1`, or `a` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_ptr_i64_f64_i64
+## @example Reading a `double` column at index 3 from a native database row
+## ```kirana
+## from kirana.ffi import call_ptr_i64_f64_ret
+##
+## price = call_ptr_i64_f64_ret(lib, "stmt_col_f64", stmt_ptr, 3)
+## print(price)
+## ```
+## @example Querying a floating-point property from a native engine
+## ```kirana
+## from kirana.ffi import call_ptr_i64_f64_ret
+##
+## fps = call_ptr_i64_f64_ret(lib, "engine_get_metric", eng_ptr, 0)
+## print(fps)
+## ```
 def call_ptr_i64_f64_ret(lib: int, symbol: string, p1: int, a: int) -> float:
     return __kirana_ffi_call_ptr_i64_f64_ret(lib, symbol, p1, a)
 
-## Invokes a C symbol with signature `int64_t fn(void*, const char*, uint8_t* data, size_t byte_len)`.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol `int64_t fn(void*, const char*, uint8_t* data, size_t byte_len)`.
+##
+## Marshals `text` as a NUL-terminated UTF-8 C string and passes `buf` zero-copy as raw byte
+## pointer (`NULL` if empty) and byte length (`buf.data.len`).
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @param text: String marshaled as a NUL-terminated C string.
-## @param buf: Contiguous `TypedBuffer` passed as raw byte pointer and byte length.
-## @returns 64-bit integer result (`int`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param text: UTF-8 string marshaled as `const char*` (no embedded NUL bytes).
+## @param buf: Contiguous `TypedBuffer` passed as `(uint8_t* data, size_t byte_len)`.
+## @returns 64-bit signed integer result (`int`).
+## @raises TypeError: If `lib`/`p1` is not `int`, `symbol`/`text` is not `str`, or `buf` is invalid.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed, `symbol` is missing, or `text` contains a NUL byte.
+## @raises OverflowError: If the C return value overflows KiranaLang's inline integer range.
+## @see ffi.call_ptr_buf_i64, ffi.call_ptr_i64_buf_i64
+## @example Writing a named binary entry into a native key-value store
+## ```kirana
+## from kirana.buffers import from_string
+## from kirana.ffi import call_ptr_cstr_buf_i64
+##
+## payload = from_string("cached bytes")
+## rc = call_ptr_cstr_buf_i64(lib, "kv_put_bytes", store_ptr, "item:42", payload)
+## print(rc)
+## ```
+## @example Reading a named tensor weight into a pre-allocated `f32` buffer
+## ```kirana
+## from kirana.buffers import alloc
+## from kirana.ffi import call_ptr_cstr_buf_i64
+##
+## weights = alloc("f32", 512)
+## rc = call_ptr_cstr_buf_i64(lib, "model_read_tensor", model_ptr, "fc1.weight", weights)
+## print(rc)
+## ```
 def call_ptr_cstr_buf_i64(lib: int, symbol: string, p1: int, text: string, buf) -> int:
     return __kirana_ffi_call_ptr_cstr_buf_i64(lib, symbol, p1, text, buf)
 
-## Invokes a C symbol with signature `const char* fn(void*)` and copies the returned C string.
-## @param lib: Library handle from `open()`.
+## Invokes a C symbol with signature `const char* fn(void*)` and copies the returned string.
+##
+## Reads a NUL-terminated UTF-8 C string from the returned pointer without freeing it.
+## Returns `""` when the C function returns `NULL`.
+##
+## @param lib: Open library handle from `open()`.
 ## @param symbol: Exported C symbol name.
-## @param p1: Opaque pointer handle argument.
-## @returns Decoded string (or `""` if the C function returns `NULL`).
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @returns Copied string (`str`), or `""` if the C function returns `NULL`.
+## @raises TypeError: If `lib` or `p1` is not `int`, or `symbol` is not `str`.
+## @raises IndexError: If `p1` is non-zero and not an active pointer slot.
+## @raises IoError: If `lib` is closed or `symbol` cannot be resolved.
+## @see ffi.call_cstr_0, ffi.call_ptr_i64_cstr_ret
+## @example Retrieving the last error message from a native connection handle
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_ret
+##
+## msg = call_ptr_cstr_ret(lib, "kdb_last_error", db_ptr)
+## if msg.length() > 0:
+##     print("DB error: " + msg)
+## ```
+## @example Reading a text property from a native UI input widget
+## ```kirana
+## from kirana.ffi import call_ptr_cstr_ret
+##
+## val = call_ptr_cstr_ret(lib, "input_get_text", input_ptr)
+## print(val)
+## ```
 def call_ptr_cstr_ret(lib: int, symbol: string, p1: int) -> str:
     return __kirana_ffi_call_ptr_cstr_ret(lib, symbol, p1)
 
 ## Maps integer callback IDs to Kirana handlers and dispatches queued C trampoline events.
+##
+## Bridges C libraries that fire callbacks through `callback_trampoline()` with KiranaLang
+## closures. Exceptions thrown inside individual callback handlers are isolated so one
+## failing handler never aborts dispatch of remaining queued events.
+##
+## @see ffi.callback_trampoline, ffi.call_ptr_cb, ffi.poll_event
+## @example Wiring native UI events to Kirana handlers and draining the queue
+## ```kirana
+## from kirana.ffi import CallbackRegistry, call_ptr_cb, callback_trampoline
+##
+## reg = CallbackRegistry()
+## reg.set_error_handler(lambda msg: print("Callback error: " + msg))
+## cid = reg.register(lambda a, b: print("Args: " + str(a) + ", " + str(b)))
+## call_ptr_cb(lib, "set_callback", ctx_ptr, callback_trampoline(), cid)
+## dispatched = reg.dispatch_all()
+## print(dispatched)
+## ```
+## @example Registering and unregistering a one-shot handler
+## ```kirana
+## from kirana.ffi import CallbackRegistry
+##
+## reg = CallbackRegistry()
+## cid = reg.register(lambda a, b: print(a + b))
+## reg.unregister(cid)
+## print(reg.dispatch_all())  # 0
+## ```
 class CallbackRegistry:
-    ## Initializes an empty callback registry with IDs starting at `1`.
+    ## Initializes an empty callback registry with monotonically increasing IDs starting at `1`.
+    ##
+    ## Sets `self.handlers = {}`, `self.next_id = 1`, and `self.error_handler = none`.
+    ##
+    ## @example Creating a new registry
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## print(reg.next_id)  # 1
+    ## ```
+    ## @example Creating a registry and attaching an error handler upfront
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## reg.set_error_handler(lambda msg: print("Callback failed: " + msg))
+    ## print(reg.handlers.length())  # 0
+    ## ```
     def __init__():
         self.handlers = {}
         self.next_id = 1
         self.error_handler = none
 
-    ## Sets an optional error handler invoked with the stringified exception when a callback fails.
+    ## Sets an optional error handler invoked with the stringified error when a callback raises.
+    ##
+    ## When `handler` is `none`, exceptions inside dispatched callbacks are swallowed silently
+    ## after advancing the dispatch loop. If `handler` itself raises, a diagnostic line is
+    ## printed with `[kirana.ffi] error_handler failed: ...`.
+    ##
     ## @param handler: Callable accepting one `str` error message argument, or `none` to clear.
+    ## @see ffi.CallbackRegistry.dispatch_all
+    ## @example Recording callback failures into a list
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## errors = []
+    ## reg = CallbackRegistry()
+    ## reg.set_error_handler(lambda msg: errors.append(msg))
+    ## ```
+    ## @example Clearing a previously installed error handler
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## reg.set_error_handler(none)
+    ## ```
     def set_error_handler(handler):
         self.error_handler = handler
 
     ## Registers a callback function `handler(arg1, arg2)` and returns its unique callback ID.
-    ## @param handler: Callable accepting `(arg1: int, arg2: int)`.
-    ## @returns Unique integer callback ID (`int`) to pass as `user_id` to `call_ptr_cb()`.
+    ##
+    ## IDs start at `1` and increment monotonically for each registration (never reused after
+    ## `unregister()`). Pass the returned ID as `user_id` to `call_ptr_cb()`.
+    ##
+    ## @param handler: Callable accepting two `int` arguments `(arg1, arg2)`.
+    ## @returns Unique positive integer callback ID (`int`).
+    ## @see ffi.CallbackRegistry.unregister, ffi.call_ptr_cb
+    ## @example Registering two distinct handlers and inspecting their IDs
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## id1 = reg.register(lambda a, b: print("first " + str(a)))
+    ## id2 = reg.register(lambda a, b: print("second " + str(b)))
+    ## print(id1)  # 1
+    ## print(id2)  # 2
+    ## ```
+    ## @example Registering a named function as a callback handler
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## def on_resize(width, height):
+    ##     print(str(width) + "x" + str(height))
+    ##
+    ## reg = CallbackRegistry()
+    ## cid = reg.register(on_resize)
+    ## print(cid)
+    ## ```
     def register(handler) -> int:
         cid = self.next_id
         self.next_id = self.next_id + 1
         self.handlers[cid] = handler
         return cid
 
-    ## Removes a previously registered callback handler by ID.
-    ## @param cid: Callback ID returned by `register()`.
+    ## Removes a previously registered callback handler by its callback ID.
+    ##
+    ## Safe to call with an unknown or already-unregistered ID (acts as a no-op). Events
+    ## arriving later for an unregistered ID are silently skipped by `dispatch_all()`.
+    ##
+    ## @param cid: Callback ID previously returned by `register()`.
+    ## @see ffi.CallbackRegistry.register, ffi.CallbackRegistry.dispatch_all
+    ## @example Unregistering a callback cleanly when tearing down a widget
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## cid = reg.register(lambda a, b: print(a))
+    ## reg.unregister(cid)
+    ## reg.unregister(cid)  # safe no-op
+    ## ```
+    ## @example Unregistering an unknown ID leaves other handlers intact
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## cid = reg.register(lambda a, b: print(a + b))
+    ## reg.unregister(999)
+    ## print(reg.handlers.contains(cid))  # true
+    ## ```
     def unregister(cid: int):
         if self.handlers.contains(cid):
             self.handlers.remove(cid)
 
     ## Drains all pending events from `poll_event()` and invokes matching registered handlers.
-    ## @returns Total number of matching callback events dispatched.
+    ##
+    ## Polls until the trampoline ring buffer is empty. Events whose `cb_id` is not in
+    ## `self.handlers` are discarded without incrementing the returned count. Exceptions raised
+    ## by a handler are forwarded to `self.error_handler` (if set) without halting remaining
+    ## queued events.
+    ##
+    ## @returns Total number of matching registered callbacks invoked (`int`).
+    ## @see ffi.poll_event, ffi.CallbackRegistry.set_error_handler
+    ## @example Draining events in a frame or polling loop
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## handled = reg.dispatch_all()
+    ## print(handled)  # 0 when queue is empty
+    ## ```
+    ## @example Dispatching with an error handler protecting the loop
+    ## ```kirana
+    ## from kirana.ffi import CallbackRegistry
+    ##
+    ## reg = CallbackRegistry()
+    ## reg.set_error_handler(lambda msg: print("Caught: " + msg))
+    ## reg.register(lambda a, b: print(a + b))
+    ## count = reg.dispatch_all()
+    ## print(count)
+    ## ```
     def dispatch_all() -> int:
         count = 0
         while true:

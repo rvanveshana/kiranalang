@@ -1,101 +1,229 @@
 ---
 title: kirana.json
-description: Complete API reference for kirana.json — strict RFC 8259 JSON encoding and decoding, type mappings, error handling, and runnable examples.
+description: Complete API reference for kirana.json — strict RFC 8259 JSON encode() and decode(), type mappings, safety limits, error handling, and real-world recipes.
 ---
 
 ## Overview
 
-`kirana.json` provides strict RFC 8259 JSON serialization (`encode`) and deserialization (`decode`) for KiranaLang values.
+`kirana.json` provides strict RFC 8259 JSON serialization (`encode`) and deserialization (`decode`). Both functions enforce explicit safety limits on payload size (8 MiB), nesting depth (128 levels), duplicate object keys, circular references, and non-finite floating-point numbers (`NaN` / `Infinity`).
+
+`kirana.json` runs identically across the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
-from kirana.json import encode, decode
-```
-
-## API Reference
-
-| Function | Parameters | Returns | Errors | Summary |
-| :--- | :--- | :--- | :--- | :--- |
-| `encode(value)` | `value: any` | `string` | `JsonError`, `OutOfMemoryError` | Serializes a KiranaLang value into a compact JSON string |
-| `decode(text: string)` | `text: string` | `any` | `JsonError`, `TypeError`, `OutOfMemoryError` | Parses a strict JSON string into KiranaLang values |
-
----
-
-## Type Mapping Table
-
-| KiranaLang Type | JSON Representation | Round-Trip Behavior |
-| :--- | :--- | :--- |
-| `none` | `null` | `decode("null")` → `none` |
-| `bool` (`true` / `false`) | `true` / `false` | Preserved exactly |
-| `int` | JSON integer (`42`) | Preserved as `int` (must fit 48-bit signed range) |
-| `float` | JSON number (`3.14`) | Finite floats preserved as `float`; `NaN`/`Infinity` raise `JsonError` |
-| `string` | JSON string (`"..."`) | UTF-8 strings with standard JSON escapes |
-| `list` | JSON array (`[...]`) | Preserved as `list` |
-| `dict` (with `string` keys) | JSON object (`{...}`) | Preserved as `dict`; non-string keys raise `JsonError` on `encode` |
-
-### Unsupported Types for `encode`
-Encoding functions, closures, class instances, sets, tuples, channels, buffers, or dictionaries with non-string keys raises `JsonError`. Convert custom objects to dictionaries before encoding.
-
----
-
-## Function Details
-
-### `encode(value)`
-Produces compact, standards-compliant JSON text:
-- Escapes control characters, quotes, and backslashes in strings.
-- Rejects non-finite floats (`NaN`, `Infinity`) and cyclic references with `JsonError`.
-
-### `decode(text: string)`
-Parses strict RFC 8259 JSON:
-- Rejects trailing commas, single-quoted strings, comments, unquoted keys, and trailing garbage with `JsonError`.
-- Parses JSON integers into `int` (when within 48-bit signed range) and decimals/exponents into `float`.
-- Raises `TypeError` if `text` is not a `string`.
-
----
-
-## Runnable Examples
-
-### Encoding and Decoding Nested Data
-
-```kirana
+# kirana: language=en
 from kirana.json import encode, decode
 
-payload = {
-    "service": "billing",
-    "version": 2,
-    "active": true,
-    "tags": ["fast", "json"],
-    "meta": {"region": "ap-south-1", "retries": 3},
-    "note": none
-}
-
+payload = {"lang": "KiranaLang", "version": 0.6, "features": ["aot", "wasm"], "beta": false}
 raw = encode(payload)
 print(raw)
 
 parsed = decode(raw)
-print(parsed.get("service"))
-print(parsed.get("tags")[0])
-print(parsed.get("meta").get("region"))
-print(parsed.get("note") is none)
+print(parsed["lang"])         # KiranaLang
+print(parsed["features"][0])  # aot
 ```
 
-### Handling Malformed JSON Safely
+## API Summary
+
+| Function | Signature | Returns | Errors | Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| `encode` | `encode(value)` | `str` | `JsonError`, `UnicodeError`, `OutOfMemoryError` | Serializes a KiranaLang value into a compact RFC 8259 JSON string |
+| `decode` | `decode(text: string)` | `any` | `JsonError`, `UnicodeError`, `OverflowError`, `TypeError`, `OutOfMemoryError` | Parses a strict RFC 8259 JSON string into native KiranaLang values |
+
+---
+
+## Type Mapping
+
+| KiranaLang (`encode`) | JSON Wire Representation | KiranaLang (`decode`) |
+| :--- | :--- | :--- |
+| `dict` (with `str` keys) | Object `{...}` | `dict` |
+| `list`, `tuple` | Array `[...]` | `list` |
+| `str` | String `"..."` | `str` |
+| `int` | Integer number | `int` (48-bit signed) or `float` |
+| `float` (finite only) | Floating-point number | `float` |
+| `true`, `false` | `true`, `false` | `bool` |
+| `none` | `null` | `none` |
+
+Unsupported types for `encode` (such as `set`, functions, class instances, buffers, sockets, or dicts with non-string keys) raise `JsonError`.
+
+---
+
+## Function Reference
+
+### `encode(value)`
+
+Serializes `value` into a compact UTF-8 RFC 8259 JSON string with no extra whitespace.
+
+- **Parameters**: `value` — `dict`, `list`, `tuple`, `str`, `int`, `float`, `bool`, or `none` (nested arbitrarily up to depth 128).
+- **Returns**: Compact JSON `str`.
+- **Errors**:
+  - `JsonError` if:
+    - `value` (or a nested element) is an unsupported type (`set`, function, class instance, etc.).
+    - A dictionary contains a non-string key (such as an `int` or `bool` key).
+    - A float is `NaN`, `+Inf`, or `-Inf` (RFC 8259 forbids non-finite numbers).
+    - A cyclic reference exists in a `list` or `dict`.
+    - Nesting depth exceeds `128`.
+    - Encoded output exceeds `8 MiB` (`8,388,608` bytes).
+  - `UnicodeError` if a string contains invalid UTF-8 bytes.
+- **Edge cases**:
+  - Both `list` and `tuple` serialize as JSON arrays; decoding back always produces a `list`.
+  - Top-level primitives are valid RFC 8259 JSON: `encode(42)` returns `"42"`, `encode(none)` returns `"null"`, `encode("hi")` returns `'"hi"'`.
+- **Platform / WASM**: Identical across VM, Native AOT, and WASM.
+
+#### Examples
 
 ```kirana
+# kirana: language=en
+from kirana.json import encode
+from kirana.math import sqrt
+
+# Nested objects, tuples, booleans, and none
+print(encode({"ok": true, "items": (1, 2, 3), "error": none}))
+
+# Top-level primitives
+print(encode(true))   # true
+print(encode(none))   # null
+print(encode("a\nb")) # "a\nb"
+
+# Cycle detection raises JsonError
+loop = []
+loop.append(loop)
+try:
+    encode(loop)
+except err:
+    print("cycle rejected:", err)
+
+# Non-finite float raises JsonError
+try:
+    encode({"val": sqrt(-1.0)})
+except err:
+    print("NaN rejected:", err)
+```
+
+### `decode(text: string)`
+
+Parses a strict RFC 8259 JSON document into KiranaLang values.
+
+- **Parameters**: `text: string` — valid UTF-8 JSON text.
+- **Returns**: Decoded `dict`, `list`, `str`, `int`, `float`, `bool`, or `none`.
+- **Errors**:
+  - `TypeError` if `text` is not a `str`.
+  - `UnicodeError` if `text` is not valid UTF-8.
+  - `JsonError` if:
+    - `text` is malformed JSON (trailing commas, single quotes, unquoted keys, comments, `NaN`, `Infinity`, truncated input).
+    - An object contains **duplicate keys** (e.g., `'{"a": 1, "a": 2}'`).
+    - Input length exceeds `8 MiB`.
+    - Nesting depth exceeds `128`.
+    - Total JSON nodes or separators exceed `65,536`.
+  - `OverflowError` if a JSON integer literal exceeds the 48-bit signed integer range `[-140737488355328, 140737488355327]` when parsed as an exact integer.
+- **Edge cases**:
+  - Numbers with decimal points or exponents (e.g., `1.0`, `1e5`) decode as `float`; bare integer literals within 48-bit signed range decode as `int`.
+  - Allocation is transactional: if parsing fails partway through, no partially constructed objects leak onto the VM heap.
+- **Platform / WASM**: Identical across VM, Native AOT, and WASM.
+
+#### Examples
+
+```kirana
+# kirana: language=en
 from kirana.json import decode
 
-def parse_or_default(text: str, fallback):
+# Standard object and array parsing
+doc = decode('{"id": 7, "tags": ["fast", "typed"], "active": true, "note": null}')
+print(doc["id"])          # 7
+print(doc["tags"][1])     # typed
+print(doc["note"] is none) # true
+
+# Strict RFC 8259 rejects duplicate keys and trailing commas
+for bad in ['{"a": 1, "a": 2}', '[1, 2, ]', "{'a': 1}"]:
     try:
-        return decode(text)
-    except JsonError as e:
+        decode(bad)
+    except err:
+        print("rejected:", bad, "->", err)
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Reading and Updating a JSON Configuration File
+
+Combine `kirana.json` with [`kirana.path`](../path/) to load, update, and persist configuration:
+
+```kirana
+# kirana: language=en
+from kirana.json import encode, decode
+from kirana.path import exists, read_text, write_text
+
+def load_config(cfg_path: str) -> dict:
+    if not exists(cfg_path):
+        return {"port": 8080, "debug": false}
+    return decode(read_text(cfg_path))
+
+def save_config(cfg_path: str, cfg: dict):
+    write_text(cfg_path, encode(cfg))
+
+cfg = load_config("app.config.json")
+cfg["port"] = 9090
+save_config("app.config.json", cfg)
+```
+
+### 2. Parsing NDJSON (Newline-Delimited JSON) Logs
+
+```kirana
+# kirana: language=en
+from kirana.json import decode
+
+def parse_ndjson(raw: str) -> list:
+    records = []
+    for line in raw.split("\n"):
+        trimmed = line.strip()
+        if trimmed.length() == 0:
+            continue
+        records.append(decode(trimmed))
+    return records
+
+sample = '{"level":"info","ms":12}\n{"level":"error","ms":440}\n'
+entries = parse_ndjson(sample)
+print(entries.length())      # 2
+print(entries[1]["level"])   # error
+```
+
+### 3. Safe Decoding with Fallback Defaults
+
+```kirana
+# kirana: language=en
+from kirana.json import decode
+
+def decode_or(raw: str, fallback):
+    try:
+        return decode(raw)
+    except err:
         return fallback
 
-good = parse_or_default('{"ok": true}', {})
-bad = parse_or_default('{invalid json}', {"ok": false})
-
-print(good.get("ok"))  # true
-print(bad.get("ok"))   # false
+print(decode_or('{"ok": true}', {}))  # {"ok": true}
+print(decode_or("not json", {}))      # {}
 ```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Non-string dictionary keys fail to encode**: `{1: "one"}` is valid in KiranaLang, but JSON objects require string keys. Convert keys to strings (`{"1": "one"}`) before calling `encode`.
+- **Duplicate keys in incoming JSON**: Strict RFC 8259 parsing rejects duplicate keys in the same object with `JsonError`. Clean upstream producers rather than relying on last-key-wins behavior.
+- **64-bit integer IDs (e.g., Twitter/Snowflake IDs)**: KiranaLang inline integers are 48-bit signed. Transmit 64-bit integers over JSON as decimal strings (e.g., `"id": "9223372036854775807"`) and pair with [`kirana.buffers`](../buffers/) `set_i64_str` / `get_i64_str` when binary 64-bit storage is required.
+- **`NaN` and `Infinity` fail `encode()`**: Check numeric values with `isnan` / `isinf` from [`kirana.math`](../math/) and convert them to `none` or a sentinel string before serializing.
+- **Large payloads exceeding 8 MiB or 65,536 nodes**: Split bulk datasets into NDJSON lines or multiple pages rather than one monolithic JSON document.
 
 ## Platform Support
 
-Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [`kirana.http`](../http/) — Built-in `Response.json()`, `Request.json()`, `json_response()`, and `json=` request payloads
+- [`kirana.path`](../path/) and [`kirana.files`](../files/) — Reading and writing JSON files on disk
+- [`kirana.buffers`](../buffers/) — Storing full 64-bit integers via `set_i64_str` / `get_i64_str`
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

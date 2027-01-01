@@ -1,9 +1,16 @@
 # kirana: language=en
 ## kirana.regex_nfa — Linear-Time Thompson NFA / PikeVM Executor.
 ##
-## Guarantees `O(|pattern| * |text|)` worst-case execution (ReDoS-proof) using
-## single-pass unanchored PikeVM over pre-decoded UTF-8 codepoints, with
-## submatch capture groups and `Match` / `Pattern` public wrappers.
+## Executes NFA bytecode programs produced by `kirana.regex_parse.compile_nfa()` in
+## guaranteed `O(|pattern| * |text|)` worst-case time (immune to catastrophic
+## backtracking / ReDoS). Decodes input strings into Unicode codepoints once per
+## search, evaluates leftmost-first thread priority for greedy and lazy quantifiers,
+## and exposes the low-level `pike_search` function plus the public `Match` and
+## `Pattern` classes re-exported by `kirana.regex`.
+##
+## @note Indices returned by `pike_search` and `Match` are zero-based UTF-8 codepoint
+## offsets matching Kirana string indexing and slicing (`text[s:e]`).
+## @see kirana.regex, kirana.regex_parse.compile_nfa
 
 from kirana.regex_parse import compile_nfa
 # Opcode table: 0=char, 1=any, 2=class, 3=bol, 4=eol, 5=wb, 6=jmp, 7=split, 8=save, 9=match
@@ -174,58 +181,237 @@ def _pike_search_cps(prog: dict, cps: list, start_pos: int, anchored: bool, igno
         idx = idx + 1
     return best
 
-## Executes a compiled NFA program `prog` against `text` using the linear-time PikeVM algorithm.
+## Executes a compiled NFA program `prog` against `text` using the linear-time PikeVM.
+##
+## Evaluates all active NFA threads in lockstep across the decoded codepoints of
+## `text`, deduplicating thread program counters per input step to guarantee
+## `O(|prog["code"]| * |text|)` worst-case runtime. Uses `prog["bol"]` and
+## `prog["lead_cp"]` hints to skip impossible starting positions quickly.
+##
+## Negative `start_pos` values are clamped to `0`. If `start_pos > text.length()`,
+## or if the pattern is start-anchored (`^`) and `start_pos > 0`, returns `none`.
+##
 ## @param prog: Compiled NFA program dictionary returned by `compile_nfa()`.
 ## @param text: Input text to match against.
-## @param start_pos: Zero-based starting index in `text` (clamped to `0`).
-## @param anchored: If `true`, only attempts a match starting at `start_pos`; if `false`, scans forward.
-## @param ignore_case: Enable ASCII case-insensitive character matching.
-## @returns List of flat capture slot offsets `[start0, end0, start1, end1, ...]`, or `none` if no match.
+## @param start_pos: Zero-based starting codepoint index in `text` (clamped to `>= 0`).
+## @param anchored: If `true`, only attempts a match beginning at `start_pos`; if `false`, scans forward.
+## @param ignore_case: Enable ASCII case-insensitive character matching (`A-Z` / `a-z`).
+## @returns Flat capture slot list `[start0, end0, start1, end1, ...]` (`-1` for unmatched
+## optional groups), or `none` if no match exists.
+## @see Pattern, Match, kirana.regex_parse.compile_nfa
+## @example Running an unanchored search with capture slots
+## ```kirana
+## from kirana.regex_parse import compile_nfa
+## from kirana.regex_nfa import pike_search
+##
+## prog = compile_nfa(r"(\w+)=(\d+)")
+## caps = pike_search(prog, "x=10 y=20", 0, false, false)
+## print(caps)  # [0, 4, 0, 1, 2, 4]
+## ```
+## @example Anchored match at a non-zero offset with case folding
+## ```kirana
+## from kirana.regex_parse import compile_nfa
+## from kirana.regex_nfa import pike_search
+##
+## prog = compile_nfa(r"ok")
+## print(pike_search(prog, "status:OK", 7, true, true))   # [7, 9]
+## print(pike_search(prog, "status:OK", 0, true, true))   # none
+## ```
 def pike_search(prog: dict, text: str, start_pos: int, anchored: bool, ignore_case: bool):
     cps = _decode_cps(text)
     return _pike_search_cps(prog, cps, start_pos, anchored, ignore_case)
 
-## Represents a single regular expression match with captured subgroups.
+## Immutable view of a single regular expression match and its captured subgroups.
+##
+## Returned by `Pattern.search`, `Pattern.match`, `Pattern.full_match`,
+## `Pattern.find_all`, and the top-level functions in `kirana.regex`. Group `0`
+## always represents the full matched substring; groups `1..N` correspond to
+## left-to-right capturing parentheses `(...)` in the pattern.
+##
+## @see Pattern, pike_search
+## @example Inspecting full match text, span, and subgroups
+## ```kirana
+## from kirana.regex import search
+##
+## m = search(r"(\d{4})-(\d{2})-(\d{2})", "Released 2026-08-15 today")
+## if m != none:
+##     print(m.text())    # "2026-08-15"
+##     print(m.span(0))   # [9, 19]
+##     print(m.groups())  # ["2026", "08", "15"]
+## ```
+## @example Handling optional capture groups that did not participate
+## ```kirana
+## from kirana.regex import full_match
+##
+## m = full_match(r"([a-z]+)(?::(\d+))?", "localhost")
+## print(m.group(1))   # "localhost"
+## print(m.group(2))   # none
+## print(m.start(2))   # -1
+## ```
 class Match:
-    ## Initializes a `Match` from the original `source` text and flat capture slot offsets `caps`.
-    ## @param source: Input string that was matched against.
-    ## @param caps: Flat list of `[start_i, end_i]` codepoint offsets for group `0` and all subgroups.
+    ## Initializes a `Match` from the matched `source` string and flat capture slots `caps`.
+    ##
+    ## Expects `caps` to contain `2 * num_groups` integers `[start0, end0, start1, end1, ...]`,
+    ## where `-1` marks an optional group that did not participate in the match.
+    ##
+    ## @param source: Original input string that was searched.
+    ## @param caps: Flat list of `[start_i, end_i]` codepoint offsets produced by `pike_search`.
+    ## @example Constructing a `Match` directly from `pike_search` output
+    ## ```kirana
+    ## from kirana.regex_parse import compile_nfa
+    ## from kirana.regex_nfa import Match, pike_search
+    ##
+    ## text = "id=42"
+    ## caps = pike_search(compile_nfa(r"(\d+)"), text, 0, false, false)
+    ## m = Match(text, caps)
+    ## print(m.text(), m.group(1))  # "42" "42"
+    ## ```
+    ## @example Representing an unmatched optional group with `-1` slots
+    ## ```kirana
+    ## from kirana.regex_nfa import Match
+    ##
+    ## m = Match("abc", [0, 3, -1, -1])
+    ## print(m.text())    # "abc"
+    ## print(m.group(1))  # none
+    ## ```
     def __init__(source: str, caps: list):
         self._source = source
         self._caps = caps
 
-    ## Returns the entire matched substring (equivalent to `group(0)`).
+    ## Returns the entire matched substring (shorthand for `group(0)`).
+    ##
     ## @returns Matched substring (`str`).
+    ## @see group, span
+    ## @example Reading the full match text
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"\b\w+\b", "  hello world")
+    ## print(m.text())  # "hello"
+    ## ```
+    ## @example Zero-width matches return an empty string
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"^", "abc")
+    ## print(m.text() == "")  # true
+    ## ```
     def text() -> str:
         return self.group(0)
 
-    ## Returns the inclusive start index of capture group `idx` (`0` for the full match).
-    ## @param idx: Capture group index (default `0`).
-    ## @returns Start offset (`int`), or `-1` if unmatched or out of range.
+    ## Returns the inclusive start codepoint index of capture group `idx`.
+    ##
+    ## Uses group `0` (the full match) by default. Returns `-1` if `idx` is negative,
+    ## exceeds the number of capture groups, or refers to an optional group that did
+    ## not match.
+    ##
+    ## @param idx: Zero-based capture group index (`0` for full match; default `0`).
+    ## @returns Inclusive start offset (`int`), or `-1` if unmatched or out of range.
+    ## @see end, span
+    ## @example Getting the start offset of the full match and a subgroup
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"key=(\w+)", "a=1 key=val")
+    ## print(m.start(0))  # 4
+    ## print(m.start(1))  # 8
+    ## ```
+    ## @example Out-of-range group index returns `-1`
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"abc", "xyzabc")
+    ## print(m.start(5))   # -1
+    ## print(m.start(-1))  # -1
+    ## ```
     def start(idx: int = 0) -> int:
         slot = idx * 2
         if slot < 0 or slot >= self._caps.length():
             return -1
         return self._caps[slot]
 
-    ## Returns the exclusive end index of capture group `idx` (`0` for the full match).
-    ## @param idx: Capture group index (default `0`).
-    ## @returns End offset (`int`), or `-1` if unmatched or out of range.
+    ## Returns the exclusive end codepoint index of capture group `idx`.
+    ##
+    ## Uses group `0` (the full match) by default. Returns `-1` if `idx` is negative,
+    ## exceeds the number of capture groups, or refers to an optional group that did
+    ## not match.
+    ##
+    ## @param idx: Zero-based capture group index (`0` for full match; default `0`).
+    ## @returns Exclusive end offset (`int`), or `-1` if unmatched or out of range.
+    ## @see start, span
+    ## @example Advancing a cursor past a matched token using `end(0)`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## pat = compile(r"\d+")
+    ## text = "a10 b20"
+    ## m1 = pat.search(text, 0)
+    ## m2 = pat.search(text, m1.end(0))
+    ## print(m1.text(), m2.text())  # "10" "20"
+    ## ```
+    ## @example Out-of-range group index returns `-1`
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"abc", "abc")
+    ## print(m.end(3))  # -1
+    ## ```
     def end(idx: int = 0) -> int:
         slot = idx * 2 + 1
         if slot < 0 or slot >= self._caps.length():
             return -1
         return self._caps[slot]
 
-    ## Returns the `[start, end]` index pair for capture group `idx`.
-    ## @param idx: Capture group index (default `0`).
+    ## Returns the two-element `[start, end]` codepoint span for capture group `idx`.
+    ##
+    ## Both entries are `-1` (`[-1, -1]`) if group `idx` is out of range or did not
+    ## participate in the match.
+    ##
+    ## @param idx: Zero-based capture group index (`0` for full match; default `0`).
     ## @returns Two-element list `[start, end]`.
+    ## @see start, end, group
+    ## @example Slicing the original text using `span()`
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## src = "score: 98/100"
+    ## m = search(r"(\d+)/(\d+)", src)
+    ## sp = m.span(1)
+    ## print(src[sp[0]:sp[1]])  # "98"
+    ## ```
+    ## @example Checking span of an unmatched optional group
+    ## ```kirana
+    ## from kirana.regex import full_match
+    ##
+    ## m = full_match(r"a(b)?", "a")
+    ## print(m.span(1))  # [-1, -1]
+    ## ```
     def span(idx: int = 0) -> list:
         return [self.start(idx), self.end(idx)]
 
     ## Returns the substring captured by group `idx` (`0` for the full match).
-    ## @param idx: Capture group index (default `0`).
-    ## @returns Captured substring (`str`), or `none` if the group did not participate in the match.
+    ##
+    ## Returns `none` if `idx` is out of range or if the capture group was inside an
+    ## optional branch that did not match.
+    ##
+    ## @param idx: Zero-based capture group index (`0` for full match; default `0`).
+    ## @returns Captured substring (`str`), or `none` if unmatched or out of range.
+    ## @see groups, text, span
+    ## @example Reading numbered groups from a parsed URL-like string
+    ## ```kirana
+    ## from kirana.regex import full_match
+    ##
+    ## m = full_match(r"(https?)://([^/]+)(/.*)?", "https://example.com/docs")
+    ## print(m.group(1), m.group(2), m.group(3))
+    ## ```
+    ## @example Safely handling an absent optional capture group
+    ## ```kirana
+    ## from kirana.regex import full_match
+    ##
+    ## m = full_match(r"(\w+)(?:@(\w+))?", "alice")
+    ## host = m.group(2) if m.group(2) != none else "local"
+    ## print(m.group(1), host)  # "alice" "local"
+    ## ```
     def group(idx: int = 0):
         s = self.start(idx)
         e = self.end(idx)
@@ -233,8 +419,27 @@ class Match:
             return none
         return self._source[s:e]
 
-    ## Returns all numbered capture subgroups (`1..N`) as a list (excluding group `0`).
-    ## @returns List of captured substrings (or `none` entries for unmatched optional groups).
+    ## Returns all numbered capture subgroups (`1..N`) as a list, excluding group `0`.
+    ##
+    ## Each entry is the captured substring (`str`), or `none` if that optional group
+    ## did not participate. Patterns without capturing parentheses return `[]`.
+    ##
+    ## @returns List of captured subgroup values (`list`).
+    ## @see group, text
+    ## @example Collecting all subgroups of a date match
+    ## ```kirana
+    ## from kirana.regex import full_match
+    ##
+    ## m = full_match(r"(\d{4})-(\d{2})-(\d{2})", "2027-01-01")
+    ## print(m.groups())  # ["2027", "01", "01"]
+    ## ```
+    ## @example Pattern with no capturing groups returns an empty list
+    ## ```kirana
+    ## from kirana.regex import search
+    ##
+    ## m = search(r"(?:foo|bar)\d+", "bar99")
+    ## print(m.groups())  # []
+    ## ```
     def groups() -> list:
         out = []
         n = self._caps.length() // 2
@@ -244,45 +449,171 @@ class Match:
             i = i + 1
         return out
 
-## A compiled linear-time regular expression pattern.
+## A compiled linear-time regular expression pattern backed by Thompson NFA bytecode.
+##
+## Holds the original `pattern` string, the `ignore_case` flag, and the precompiled
+## NFA program so repeated matches avoid reparsing. Safe to reuse across many inputs.
+##
+## @see Match, pike_search, kirana.regex.compile
+## @example Compiling a pattern once and matching multiple inputs
+## ```kirana
+## from kirana.regex_nfa import Pattern
+##
+## hex_color = Pattern(r"#[0-9a-f]{6}", true)
+## print(hex_color.full_match("#FF8800") != none)  # true
+## print(hex_color.full_match("#12345") == none)   # true
+## ```
+## @example Searching, replacing, and splitting with one `Pattern`
+## ```kirana
+## from kirana.regex_nfa import Pattern
+##
+## sep = Pattern(r"\s*;\s*")
+## print(sep.split("a; b ;c"))            # ["a", "b", "c"]
+## print(sep.replace("a; b ;c", ", "))    # "a, b, c"
+## ```
 class Pattern:
     ## Compiles `pattern` into a reusable Thompson NFA `Pattern`.
+    ##
+    ## Stores `self.pattern` and `self.ignore_case` as public attributes and compiles
+    ## the pattern immediately via `compile_nfa(pattern)`.
+    ##
     ## @param pattern: Regular expression pattern string.
     ## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+    ## @raises Exception: Raises a `"RegexError: ..."` string on syntax or bound errors.
+    ## @example Creating a case-sensitive and a case-insensitive pattern
+    ## ```kirana
+    ## from kirana.regex_nfa import Pattern
+    ##
+    ## p1 = Pattern(r"^GET\s+(/\S*)")
+    ## p2 = Pattern(r"^get\s+(/\S*)", true)
+    ## print(p1.pattern, p2.ignore_case)
+    ## ```
+    ## @example Catching a syntax error during pattern construction
+    ## ```kirana
+    ## from kirana.regex_nfa import Pattern
+    ##
+    ## try:
+    ##     _ = Pattern(r"[a-z")
+    ## except err:
+    ##     print("Compile failed:", err)
+    ## ```
     def __init__(pattern: str, ignore_case: bool = false):
         self.pattern = pattern
         self.ignore_case = ignore_case
         self._prog = compile_nfa(pattern)
 
-    ## Searches `text` starting at `start` for the first occurrence of this pattern.
+    ## Searches `text` starting at codepoint index `start` for the first match.
+    ##
+    ## Scans forward from `start` until the leftmost match is found. Negative `start`
+    ## values are clamped to `0`; `start > text.length()` returns `none`.
+    ##
     ## @param text: Input text to search.
-    ## @param start: Zero-based search start offset (default `0`).
+    ## @param start: Zero-based codepoint offset to begin searching (default `0`).
     ## @returns `Match` object if found, otherwise `none`.
+    ## @see match, full_match, find_all
+    ## @example Finding successive matches by advancing `start`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## pat = compile(r"\w+")
+    ## m1 = pat.search("one two three", 0)
+    ## m2 = pat.search("one two three", m1.end(0))
+    ## print(m1.text(), m2.text())  # "one" "two"
+    ## ```
+    ## @example Searching past the end of the string returns `none`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## pat = compile(r"a")
+    ## print(pat.search("aaa", 10) == none)  # true
+    ## ```
     def search(text: str, start: int = 0):
         caps = pike_search(self._prog, text, start, false, self.ignore_case)
         return none if caps == none else Match(text, caps)
 
-    ## Attempts to match this pattern anchored at index `start` of `text`.
-    ## @param text: Input text to match.
-    ## @param start: Zero-based anchored offset (default `0`).
-    ## @returns `Match` object if matched at `start`, otherwise `none`.
+    ## Attempts to match this pattern anchored exactly at codepoint index `start`.
+    ##
+    ## Does not advance past `start` if the match fails there. Useful for building
+    ## lexers and tokenizers that test candidate rules at the current cursor offset.
+    ##
+    ## @param text: Input text to match against.
+    ## @param start: Zero-based anchored offset in `text` (default `0`).
+    ## @returns `Match` object anchored at `start`, or `none` if it does not match there.
+    ## @see search, full_match
+    ## @example Tokenizing at an arbitrary offset inside a string
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## num = compile(r"\d+")
+    ## m = num.match("x = 1234", 4)
+    ## print(m.text())  # "1234"
+    ## ```
+    ## @example Non-matching offset returns `none` without scanning ahead
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## num = compile(r"\d+")
+    ## print(num.match("x = 1234", 0) == none)  # true
+    ## ```
     def match(text: str, start: int = 0):
         caps = pike_search(self._prog, text, start, true, self.ignore_case)
         return none if caps == none else Match(text, caps)
 
     ## Matches this pattern against the entire `text` from index `0` to `text.length()`.
-    ## @param text: Input text to match completely.
-    ## @returns `Match` object if the full string matches, otherwise `none`.
+    ##
+    ## Succeeds only when an anchored match at index `0` consumes the full input string.
+    ##
+    ## @param text: Input text to validate completely.
+    ## @returns `Match` object covering `[0, text.length()]`, or `none` otherwise.
+    ## @see match, search
+    ## @example Validating an identifier format
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## ident = compile(r"[a-z_][a-z0-9_]*")
+    ## print(ident.full_match("valid_name_1") != none)  # true
+    ## print(ident.full_match("valid_name!") == none)   # true
+    ## ```
+    ## @example Matching an empty string with a nullable pattern
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## opt = compile(r"[a-z]*")
+    ## m = opt.full_match("")
+    ## print(m != none and m.text() == "")  # true
+    ## ```
     def full_match(text: str):
         m = self.match(text, 0)
         if m != none and m.end(0) == text.length():
             return m
         return none
 
-    ## Finds up to `limit` non-overlapping matches (`0` for all matches) across `text`.
+    ## Finds up to `limit` non-overlapping matches (`0` for all) across `text`.
+    ##
+    ## Decodes `text` to codepoints once and reuses the decoded slice across all
+    ## iterations. On a zero-width match (`end <= pos`), advances `pos` by one
+    ## codepoint to prevent infinite loops.
+    ##
     ## @param text: Input text to scan.
-    ## @param limit: Maximum number of matches (`0` for unlimited).
+    ## @param limit: Maximum number of matches to collect (`0` for unlimited; default `0`).
     ## @returns List of `Match` objects (`list`).
+    ## @see search, replace, split
+    ## @example Collecting every integer in a string
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## ints = compile(r"-?\d+")
+    ## ms = ints.find_all("dx=-4, dy=12, dz=0")
+    ## print(ms.length(), ms[0].text(), ms[1].text())  # 3 "-4" "12"
+    ## ```
+    ## @example Capping results with `limit`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## words = compile(r"\w+")
+    ## first_two = words.find_all("alpha beta gamma delta", 2)
+    ## print(first_two.length(), first_two[1].text())  # 2 "beta"
+    ## ```
     def find_all(text: str, limit: int = 0) -> list:
         out = []
         cps = _decode_cps(text)
@@ -300,11 +631,30 @@ class Pattern:
             pos = (nxt + 1) if nxt <= pos else nxt
         return out
 
-    ## Replaces non-overlapping matches of this pattern in `text` with `replacement`.
+    ## Replaces non-overlapping matches of this pattern in `text` with literal `replacement`.
+    ##
+    ## If no matches occur, returns `text` unchanged. `replacement` is inserted
+    ## verbatim without backreference interpretation.
+    ##
     ## @param text: Input string.
     ## @param replacement: Literal replacement text inserted for each match.
-    ## @param count: Maximum number of replacements (`0` replaces all matches).
-    ## @returns Resulting string with replacements applied (`str`).
+    ## @param count: Maximum number of replacements (`0` replaces all; default `0`).
+    ## @returns Updated string with replacements applied (`str`).
+    ## @see find_all, split
+    ## @example Redacting numeric tokens in a log line
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## digits = compile(r"\d+")
+    ## print(digits.replace("user 42 spent 199", "<N>"))  # "user <N> spent <N>"
+    ## ```
+    ## @example Replacing only the first occurrence via `count = 1`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## pat = compile(r"foo")
+    ## print(pat.replace("foo bar foo", "baz", 1))  # "baz bar foo"
+    ## ```
     def replace(text: str, replacement: str, count: int = 0) -> str:
         matches = self.find_all(text, count)
         if matches.length() == 0:
@@ -319,9 +669,29 @@ class Pattern:
         return "".join(parts)
 
     ## Splits `text` on non-overlapping matches of this pattern.
+    ##
+    ## Returns a list of segments separated by matches. Leading or trailing delimiter
+    ## matches produce leading or trailing `""` entries. When `max_split > 0`, stops
+    ## after `max_split` delimiters and appends the untouched tail as the last item.
+    ##
     ## @param text: Input string to split.
-    ## @param max_split: Maximum number of splits (`0` for unlimited).
+    ## @param max_split: Maximum number of splits (`0` for unlimited; default `0`).
     ## @returns List of split string segments (`list`).
+    ## @see find_all, replace
+    ## @example Splitting on multiple whitespace or punctuation delimiters
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## delim = compile(r"[,;\s]+")
+    ## print(delim.split("a, b;c   d"))  # ["a", "b", "c", "d"]
+    ## ```
+    ## @example Preserving the remainder after `max_split = 2`
+    ## ```kirana
+    ## from kirana.regex import compile
+    ##
+    ## slash = compile(r"/")
+    ## print(slash.split("a/b/c/d", 2))  # ["a", "b", "c/d"]
+    ## ```
     def split(text: str, max_split: int = 0) -> list:
         matches = self.find_all(text, max_split)
         out = []

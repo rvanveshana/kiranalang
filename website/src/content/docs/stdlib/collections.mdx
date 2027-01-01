@@ -1,91 +1,205 @@
 ---
 title: kirana.collections
-description: Complete API reference for kirana.collections — sum, sum_from, all, and any with truthiness semantics and runnable examples.
+description: Complete API reference for kirana.collections — sum, sum_from, all, and any with short-circuit semantics, edge cases, and practical recipes.
 ---
 
 ## Overview
 
-`kirana.collections` provides functional aggregation and predicate helpers that work over any iterable collection (`list`, `tuple`, or `set`).
+`kirana.collections` provides four functional aggregation and predicate helpers (`sum`, `sum_from`, `all`, `any`) that operate on any iterable KiranaLang collection (`list`, `tuple`, `range`, `set`, or dict keys/values).
+
+All four functions are pure KiranaLang code with identical behavior across the VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
+# kirana: language=en
 from kirana.collections import sum, sum_from, all, any
+
+scores = [88, 92, 79, 95]
+print(sum(scores))            # 354
+print(sum_from(scores, 100))  # 454
+print(all(scores))            # true
+print(any([0, "", false, 1])) # true
 ```
 
-## API Reference
+## API Summary
 
-| Function | Parameters | Returns | Errors | Summary |
+| Function | Signature | Returns | Errors | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| `sum(values)` | `values: list \| tuple \| set` | `int \| float` | `TypeError`, `OverflowError` | Sums all elements starting from `0` |
-| `sum_from(values, start)` | `values: list \| tuple \| set`, `start: any` | `int \| float \| string` | `TypeError`, `OverflowError` | Folds all elements with `+` starting from `start` |
-| `all(values)` | `values: list \| tuple \| set` | `bool` | `TypeError` | Returns `true` if every element is truthy (or `values` is empty) |
-| `any(values)` | `values: list \| tuple \| set` | `bool` | `TypeError` | Returns `true` if at least one element is truthy (`false` if empty) |
+| `sum` | `sum(values)` | `int \| float` | `TypeError`, `OverflowError` | Sums every item in `values` starting from `0` |
+| `sum_from` | `sum_from(values, start)` | `any` | `TypeError`, `OverflowError` | Accumulates items in `values` starting from `start` |
+| `all` | `all(values)` | `bool` | `TypeError` | `true` if every item is truthy (vacuously `true` when empty) |
+| `any` | `any(values)` | `bool` | `TypeError` | `true` if at least one item is truthy (`false` when empty) |
 
 ---
 
-## Function Details
+## Function Reference
 
 ### `sum(values)`
-Iterates through `values` and accumulates `total = total + item` starting from `0`.
-- Returns `0` for an empty collection.
-- Promotes to `float` automatically if any element is a `float`.
-- Raises `OverflowError` if an integer sum exceeds the 48-bit signed integer range.
+
+Iterates over `values` and adds each item to an accumulator initialized to `0`.
+
+- **Parameters**: `values` — any iterable of numbers (`list`, `tuple`, `range`, `set`).
+- **Returns**: `int` if all items are `int` (or `values` is empty, returning `0`), or `float` if any item is `float`.
+- **Errors**:
+  - `TypeError` if `values` is not iterable or contains an element that cannot be added to `0` (such as a `str` or `none`).
+  - `OverflowError` if an integer sum exceeds the 48-bit signed integer limit.
+- **Edge cases**: `sum([])` returns `0`. Mixing `int` and `float` promotes the accumulator to `float` on the first `float` item.
+- **Platform / WASM**: Identical on VM, Native AOT, and WASM.
+
+```kirana
+from kirana.collections import sum
+
+print(sum([10, 20, 30]))      # 60
+print(sum((1.5, 2.5, 3.0)))   # 7.0
+print(sum(range(1, 101)))     # 5050
+print(sum([]))                # 0
+
+try:
+    sum(["a", "b"])
+except err:
+    print("cannot sum strings with sum():", err)
+```
 
 ### `sum_from(values, start)`
-Same accumulation as `sum`, but initializes the accumulator to `start` instead of `0`.
-- Useful for numeric offsets (e.g. `sum_from([1, 2, 3], 100) == 106`) or floating-point totals (`sum_from(xs, 0.0)`).
-- Also works with string concatenation when `start` and all elements are strings (for large string lists, prefer `"".join(items)`).
+
+Accumulates items from `values` using `total = total + item`, starting from an explicit initial accumulator `start`.
+
+- **Parameters**:
+  - `values` — iterable of values compatible with `+` against `start`.
+  - `start` — initial accumulator value (e.g., `0.0` for floats, a base balance, or `""` for short string concatenation).
+- **Returns**: Final accumulated value (or `start` unchanged when `values` is empty).
+- **Errors**:
+  - `TypeError` if `values` is not iterable or `total + item` is invalid for the element types.
+  - `OverflowError` on 48-bit integer overflow.
+- **Edge cases**:
+  - Pass `start = 0.0` when you want `float` output even for an empty list (`sum_from([], 0.0)` returns `0.0`).
+  - Because `sum_from` uses `+` in a loop, prefer `"".join(parts)` over `sum_from(parts, "")` for large string lists to avoid quadratic copying.
+
+```kirana
+from kirana.collections import sum_from
+
+# Floating-point base (always returns float, even when empty)
+print(sum_from([], 0.0))             # 0.0
+print(sum_from([15, 25], 100))       # 140
+print(sum_from([0.25, 0.75], 10.0))  # 11.0
+```
 
 ### `all(values)`
-Checks each element for truthiness and short-circuits on the first falsy element (`false`, `none`, `0`, or `0.0`), returning `false`.
-- Returns `true` for an empty collection (`all([]) == true`, vacuous truth).
+
+Returns `true` if every element in `values` is truthy; stops immediately and returns `false` on the first falsy element.
+
+- **Parameters**: `values` — any iterable (`list`, `tuple`, `range`, `set`).
+- **Returns**: `bool`.
+- **Errors**: `TypeError` if `values` is not iterable.
+- **Edge cases**:
+  - **Vacuous truth**: `all([])` returns `true` because no element is falsy.
+  - Falsy values in KiranaLang are `false`, `none`, `0`, `0.0`, `""`, and empty containers (`[]`, `()`, `{}`).
+
+```kirana
+from kirana.collections import all
+
+print(all([true, 1, "ok"]))      # true
+print(all([true, 0, "ok"]))      # false (short-circuits on 0)
+print(all([]))                   # true (vacuously true)
+print(all([none]))               # false
+```
 
 ### `any(values)`
-Checks each element for truthiness and short-circuits on the first truthy element, returning `true`.
-- Returns `false` for an empty collection (`any([]) == false`).
+
+Returns `true` if at least one element in `values` is truthy; stops immediately and returns `true` on the first truthy element.
+
+- **Parameters**: `values` — any iterable (`list`, `tuple`, `range`, `set`).
+- **Returns**: `bool`.
+- **Errors**: `TypeError` if `values` is not iterable.
+- **Edge cases**:
+  - `any([])` returns `false`.
+  - Only checks truthiness—does not return the truthy element itself, always returns `true` or `false`.
+
+```kirana
+from kirana.collections import any
+
+print(any([false, 0, "", none]))     # false
+print(any([false, 0, "ready"]))      # true (short-circuits on "ready")
+print(any([]))                       # false
+```
 
 ---
 
-## Runnable Examples
+## Common Recipes & Real-World Scenarios
 
-### Summing Lists, Tuples, and Sets
+### 1. Computing Arithmetic Mean Safely
 
 ```kirana
-from kirana.collections import sum, sum_from
+# kirana: language=en
+from kirana.collections import sum_from
 
-nums = [10, 20, 30, 40]
-print(sum(nums))               # 100
-print(sum_from(nums, 5))       # 105
-print(sum((1.5, 2.5, 3.0)))    # 7.0
-print(sum([]))                 # 0
+def mean(values: list) -> float:
+    if values.length() == 0:
+        raise "mean: cannot average an empty list"
+    return sum_from(values, 0.0) / float(values.length())
+
+print(mean([10, 20, 30, 40]))  # 25.0
 ```
 
-### Checking Predicates with `all` and `any`
+### 2. Multi-Field Form Validation with `all` and `any`
 
 ```kirana
+# kirana: language=en
 from kirana.collections import all, any
 
-print(all([1, true, "ok"]))    # true
-print(all([1, 0, "ok"]))       # false
-print(all([]))                 # true
+def validate_user(user: dict) -> bool:
+    required_ok = all([
+        user.get("name") != none and user.get("name").length() > 0,
+        user.get("email") != none and user.get("email").find("@") > 0
+    ])
+    has_contact = any([
+        user.get("phone"),
+        user.get("slack_id"),
+        user.get("email")
+    ])
+    return required_ok and has_contact
 
-print(any([0, false, none]))   # false
-print(any([0, false, 42]))     # true
-print(any([]))                 # false
+print(validate_user({"name": "Asha", "email": "asha@example.com"}))  # true
+print(validate_user({"name": "", "email": "asha@example.com"}))      # false
 ```
 
-### Validating Records
+### 3. Checking Budget Caps Across Line Items
 
 ```kirana
-from kirana.collections import all, any
+# kirana: language=en
+from kirana.collections import sum_from, all
 
-scores = [85, 92, 78, 90]
-flags = []
-for s in scores:
-    flags.append(s >= 70)
+def invoice_valid(items: list, max_total: float) -> bool:
+    prices = []
+    positive_flags = []
+    for item in items:
+        prices.append(item["price"])
+        positive_flags.append(item["price"] > 0.0)
+    return all(positive_flags) and sum_from(prices, 0.0) <= max_total
 
-print(all(flags))  # true (everyone passed)
+cart = [{"name": "Book", "price": 24.50}, {"name": "Pen", "price": 3.25}]
+print(invoice_valid(cart, 50.0))  # true
 ```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **`all([])` returns `true`, not `false`**: Guard with `items.length() > 0 and all(items)` when an empty input should be rejected.
+- **Summing large numeric arrays**: `kirana.collections.sum` iterates in Kirana bytecode over boxed values. For tens of thousands of floats or integers, use [`kirana.buffers`](../buffers/) `sum(buf)` and `dot(a, b)` for unboxed native loops.
+- **Concatenating strings with `sum_from`**: `sum_from(words, "")` works for a handful of strings, but allocates a new string per iteration. Use `"".join(words)` for anything non-trivial.
+- **Unexpected `TypeError` in `sum()`**: `sum()` always starts at integer `0`. If your items are floats and the list may be empty, or if you need a custom base, use `sum_from(values, 0.0)`.
 
 ## Platform Support
 
-Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [`kirana.buffers`](../buffers/) — Contiguous numeric buffers with native `sum` and `dot`
+- [`kirana.math`](../math/) — Scalar math helpers (`minimum`, `maximum`, `clamp`)
+- [Lists (`list`)](../../types/lists/) and [Tuples (`tuple`)](../../types/tuples/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

@@ -1,42 +1,62 @@
 ---
 title: Installation
-description: Install KiranaLang on Windows, Linux, or macOS with a single command, or download prebuilt portable archives.
+description: Install KiranaLang on Windows, Linux, or macOS with a single command, verify checksums, manage per-project versions, and configure environment variables.
+---
+
+KiranaLang distributes as a self-contained native toolchain: one CLI executable (`kirana`), one Language Server Protocol binary (`kirana-lsp`), the 16 standard library modules (`lib/kirana/`), and the C99 FFI header (`include/kirana_abi.h`). You do not need Python, Node.js, or a separate runtime installed to run `.krn` programs.
+
+## How KiranaLang Finds Its Files
+
+Before installing, it helps to know how the binary locates its standard library and project dependencies:
+
+- **Standard library discovery**: `kirana` automatically resolves `lib/kirana/` relative to its own executable path (`<exe_dir>/lib`), so standard usage needs zero environment variables.
+- **User-local storage**: Binaries install into your user data directory (`%LOCALAPPDATA%\kirana` on Windows, `~/.local/kirana` on Linux and macOS) with no administrator or `sudo` privileges required.
+- **Per-project isolation**: Project dependencies live inside each repository's `.kirana/deps` and `.kirana/dev_deps` directories (customizable in `kirana.json`), keeping projects separate from the global toolchain.
+
 ---
 
 ## Quick Install (Recommended)
 
-The official install scripts download the latest prebuilt release for your OS and architecture, verify the `SHA256SUMS.txt` checksum, and add `kirana` and `kirana-lsp` to your `PATH` automatically (no administrator privileges required).
-
-KiranaLang automatically discovers its standard library (`lib/kirana/`) relative to the `kirana` binary, so you do **not** need to configure any environment variables for standard usage.
+The official install scripts detect your platform and architecture, download the release archive from GitHub Releases, verify its SHA-256 hash against `SHA256SUMS.txt`, extract the files, and add the install directory to your `PATH`.
 
 ### Windows (PowerShell)
+
+Run this in PowerShell 5.1 or PowerShell 7+:
 
 ```powershell
 irm https://rvanveshana.github.io/kiranalang/install.ps1 | iex
 ```
 
-Installs to `%LOCALAPPDATA%\kirana` and adds it to your User `PATH`.
+What the script does:
+1. Downloads `kirana-windows-x86_64.zip` and `SHA256SUMS.txt` into a temporary folder.
+2. Verifies the SHA-256 checksum (aborts on mismatch).
+3. Extracts into `%LOCALAPPDATA%\kirana` (replacing any prior install in that folder).
+4. Prepends `%LOCALAPPDATA%\kirana` to your User `PATH` and current session `$env:PATH`.
 
-To pin a specific version or custom directory:
+#### Pin a Version or Custom Install Directory (Windows)
 
 ```powershell
-$env:KIRANA_VERSION = "v0.6.0"
+$env:KIRANA_VERSION = "v0.7.0"
 $env:KIRANA_INSTALL_DIR = "$HOME\tools\kirana"
 irm https://rvanveshana.github.io/kiranalang/install.ps1 | iex
 ```
 
-### Linux & macOS (Bash / Zsh)
+### Linux and macOS (Bash / Zsh / sh)
 
 ```bash
 curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
 ```
 
-Installs to `~/.local/kirana` and adds it to your shell profile (`~/.zshrc`, `~/.bashrc`, or `~/.profile`).
+What the script does:
+1. Detects `linux` or `macos` and `x86_64` or `aarch64` (`arm64`).
+2. Downloads the matching `.tar.gz` archive and verifies it with `sha256sum` or `shasum -a 256` against `SHA256SUMS.txt`.
+3. Extracts into `~/.local/kirana` and marks `kirana` and `kirana-lsp` executable.
+4. Appends `export PATH="$HOME/.local/kirana:$PATH"` to `~/.zshrc`, `~/.bashrc`, or `~/.profile`.
 
-To pin a specific version or custom directory:
+#### Pin a Version or Custom Install Directory (Linux / macOS)
 
 ```bash
-KIRANA_VERSION=v0.6.0 KIRANA_INSTALL_DIR="$HOME/kirana" \
+KIRANA_VERSION=v0.7.0 KIRANA_INSTALL_DIR="$HOME/tools/kirana" \
   curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
 ```
 
@@ -44,55 +64,57 @@ KIRANA_VERSION=v0.6.0 KIRANA_INSTALL_DIR="$HOME/kirana" \
 
 ## Verify Your Installation
 
-Open a new terminal and run:
+Open a fresh terminal (or reload your shell profile on Linux/macOS with `source ~/.zshrc` or `source ~/.bashrc`) and run:
 
 ```bash
 kirana --version
 kirana --help
 ```
 
-If both commands succeed, you are ready for the [Quickstart](../quickstart/).
+Check that the standard library is discovered properly by running a one-line check on a quick file:
+
+```kirana
+# verify.krn
+from kirana.sys import platform, arch
+print(f"KiranaLang running on {platform()} ({arch()})")
+```
+
+```bash
+kirana run verify.krn
+```
+
+If `kirana --version` prints `kirana 0.7.0` (or newer) and `verify.krn` prints your OS and CPU architecture, the installation is complete.
 
 ---
 
-## Manual Installation (Portable Archives)
+## Manual Installation (Portable Archives & Offline / CI)
 
-Prebuilt archives are also published on [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases) for CI, containers, and offline environments:
+For Docker images, air-gapped machines, or CI runners where piping remote scripts is disallowed, download the portable archives directly from [GitHub Releases](https://github.com/rvanveshana/kiranalang/releases):
 
 | Platform | Architecture | Archive |
 | :--- | :--- | :--- |
-| Linux | x86_64 | `kirana-linux-x86_64.tar.gz` |
-| Linux | ARM64 | `kirana-linux-aarch64.tar.gz` |
-| macOS (optional) | Apple Silicon (ARM64) | `kirana-macos-aarch64.tar.gz` |
-| macOS (optional) | Intel (x86_64) | `kirana-macos-x86_64.tar.gz` |
-| Windows | x86_64 | `kirana-windows-x86_64.zip` |
+| Linux | `x86_64` | `kirana-linux-x86_64.tar.gz` |
+| Linux | `aarch64` (ARM64) | `kirana-linux-aarch64.tar.gz` |
+| macOS | Apple Silicon (`aarch64`) | `kirana-macos-aarch64.tar.gz` |
+| macOS | Intel (`x86_64`) | `kirana-macos-x86_64.tar.gz` |
+| Windows | `x86_64` | `kirana-windows-x86_64.zip` |
 | VS Code Extension | Desktop & Web | `kiranalang-vscode.vsix` |
 
-## Per-Project Versions (Local Data Storage)
+### Archive Layout
 
-KiranaLang binaries are always stored in your user local data directory—never inside project folders—while project libraries stay isolated in `.kirana/deps` and `.kirana/dev_deps`:
+Every release archive contains the same self-contained directory tree:
 
-- **Windows**: `%LOCALAPPDATA%\kirana` (and versioned installs under `%LOCALAPPDATA%\kirana\versions\<tag>\`)
-- **Linux / macOS**: `~/.local/kirana` (and versioned installs under `~/.local/kirana/versions/<tag>/`)
-
-You can use the default `kirana` on your `PATH`, point a project to any full executable path via VS Code's `kirana.cliPath` setting, or pin a release tag in `kirana.json`:
-
-```json
-{
-  "name": "my-app",
-  "version": "0.1.0",
-  "entry": "src/main.krn",
-  "kiranaVersion": "v0.6.0"
-}
+```text
+kirana/
+├── kirana            # Compiler, bytecode VM, AOT builder, formatter, debugger, HTTP/CGI server
+├── kirana-lsp        # Language Server Protocol server for editors
+├── lib/
+│   └── kirana/       # 16 standard library modules (.krn)
+└── include/
+    └── kirana_abi.h  # C99 header for native FFI extensions
 ```
 
-Each archive contains:
-- `kirana` (`kirana.exe` on Windows) — compiler, runtime, AOT builder, formatter, debugger, and HTTP/CGI server
-- `kirana-lsp` (`kirana-lsp.exe` on Windows) — Language Server Protocol binary
-- `lib/kirana/` — the 16 standard library modules
-- `include/kirana_abi.h` — C99 header for native FFI extensions
-
-### Verify Checksums & Extract
+### Verify Checksums and Extract Manually
 
 ```bash
 # Linux / macOS
@@ -104,15 +126,123 @@ export PATH="$HOME/.local/kirana:$PATH"
 
 ```powershell
 # Windows (PowerShell)
-Get-FileHash kirana-windows-x86_64.zip -Algorithm SHA256
-Expand-Archive kirana-windows-x86_64.zip -DestinationPath "$HOME\kirana"
+Get-FileHash .\kirana-windows-x86_64.zip -Algorithm SHA256
+Expand-Archive .\kirana-windows-x86_64.zip -DestinationPath "$HOME\kirana" -Force
 $env:PATH = "$HOME\kirana;$env:PATH"
 ```
 
+### Example: CI Workflow Step (Linux x86_64)
+
+Pinning an exact release version in CI prevents unexpected toolchain changes:
+
+```bash
+KIRANA_VERSION=v0.7.0 KIRANA_INSTALL_DIR="$HOME/.local/kirana" \
+  curl -fsSL https://rvanveshana.github.io/kiranalang/install.sh | sh
+export PATH="$HOME/.local/kirana:$PATH"
+kirana fmt-check src/main.krn
+kirana test
+```
+
+---
+
+## Managing Multiple Versions & Project Manifests
+
+You can keep multiple toolchain releases side by side in user-local directories:
+
+- **Windows**: `%LOCALAPPDATA%\kirana\versions\<tag>\`
+- **Linux / macOS**: `~/.local/kirana/versions/<tag>/`
+
+Point a specific VS Code workspace to a pinned binary via `.vscode/settings.json`:
+
+```json
+{
+  "kirana.cliPath": "/home/asha/.local/kirana/versions/v0.7.0/kirana"
+}
+```
+
+And declare project metadata, entry point, default language profile, and custom directories in `kirana.json` at the root of your repository:
+
+```json
+{
+  "name": "my-app",
+  "version": "0.1.0",
+  "language": "en",
+  "entry": "src/main.krn",
+  "paths": {
+    "src": "src",
+    "deps": ".kirana/deps",
+    "devDeps": ".kirana/dev_deps",
+    "tests": "tests",
+    "out": "dist"
+  }
+}
+```
+
+When `kirana.json` is present (searched up to 16 parent directories from the target file), running `kirana run` or `kirana check` with no filename automatically uses `entry`, and `kirana test` discovers tests under `paths.tests`.
+
+---
+
 ## Optional Environment Variables
 
-| Variable | Purpose | Default |
-| :--- | :--- | :--- |
-| `KIRANA_STDLIB_DIR` | Override the official standard library location | Auto-discovered `<exe_dir>/lib` |
-| `KIRANA_LIB_DIRS` | Global/shared library directories (`;` on Windows, `:` on Unix) | None |
-| `KIRANA_LOG_LEVEL` | Default CLI log level (`error\|warn\|info\|debug\|trace`) | `error` |
+Most developers never need to set these, because `kirana` discovers `<exe_dir>/lib` automatically. They are useful when developing custom standard library patches, sharing internal libraries across repositories, or turning on verbose diagnostics in CI:
+
+| Variable | Purpose | Separator / Values | Default |
+| :--- | :--- | :--- | :--- |
+| `KIRANA_STDLIB_DIR` | Override the `lib` directory containing `kirana/*.krn` | Single directory path | `<exe_dir>/lib` |
+| `KIRANA_LIB_DIRS` | Extra module search directories checked for imports | `;` on Windows, `:` on Linux/macOS | Unset |
+| `KIRANA_LOG_LEVEL` | Default CLI diagnostic log level | `error`, `warn`, `info`, `debug`, `trace` | `error` |
+
+Module resolution order for imports is:
+1. Local project directories (`paths.src`, `paths.deps`, `paths.devDeps`, and `build.libDirs` from `kirana.json`).
+2. Official standard library (`KIRANA_STDLIB_DIR`, then `<exe_dir>/lib`, then `./lib`).
+3. Extra shared directories in `KIRANA_LIB_DIRS`.
+
+---
+
+## Prerequisites for Native AOT Compilation (`kirana build`)
+
+Running scripts on the bytecode VM (`kirana run`, `kirana check`, `kirana test`, `kirana serve`, `kirana fmt`) requires **no external tools**.
+
+If you want to compile `.krn` programs ahead-of-time to standalone native executables, C-ABI shared libraries (`--shared`), WebAssembly (`--target wasm`), or bare-metal firmware (`--embedded`), `kirana build` invokes `zig` on your `PATH` as its native codegen and linker backend. Install Zig if you plan to use `kirana build`.
+
+---
+
+## Upgrading & Uninstalling
+
+### Upgrading
+
+Re-run the quick install command. Both `install.ps1` and `install.sh` cleanly replace the contents of the install directory while keeping your `PATH` entry intact.
+
+### Uninstalling
+
+Remove the install directory and delete the `PATH` entry:
+
+```powershell
+# Windows (PowerShell)
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\kirana"
+```
+
+```bash
+# Linux / macOS
+rm -rf ~/.local/kirana
+# Then remove the KiranaLang export line from ~/.zshrc, ~/.bashrc, or ~/.profile
+```
+
+---
+
+## Common Mistakes & Gotchas
+
+- **`kirana` is not recognized right after installation**: Your current terminal still has the old `PATH`. Open a new terminal window (or run `source ~/.bashrc` / `source ~/.zshrc` on Unix).
+- **Copying only `kirana.exe` without `lib/`**: Moving the executable alone into another folder breaks `from kirana.* import ...` unless `lib/kirana/` moves alongside it or `KIRANA_STDLIB_DIR` points to the `lib` folder.
+- **Wrong path separator in `KIRANA_LIB_DIRS`**: Use `;` on Windows (`C:\libs\a;C:\libs\b`) and `:` on Linux/macOS (`/opt/a:/opt/b`). Using the wrong separator treats the entire string as one non-existent path.
+- **Running `kirana build` without Zig**: The bytecode VM runs immediately after installation, but `kirana build` needs `zig` available on `PATH` to emit native binaries.
+
+---
+
+## See Also
+
+- [Programming from Zero](../programming-basics/) — Start here if you have never written code before.
+- [Quickstart (5 Minutes)](../quickstart/) — Write, format, test, serve, and compile your first program.
+- [VS Code Extension](../../tooling/vscode-extension/) — Syntax highlighting, diagnostics, debugging, and formatting in VS Code.
+- [CLI & Debugger](../../tooling/cli-and-debugger/) — Full reference for every `kirana` subcommand and flag.
+- [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/) — Native AOT compilation, cross-compiling, and shared libraries.

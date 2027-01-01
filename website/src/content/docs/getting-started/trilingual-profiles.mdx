@@ -1,50 +1,59 @@
 ---
 title: Language Profiles (en / kn / knu)
-description: Complete reference for KiranaLang's three language profiles — English (en), Kanglish (kn), and Kannada Unicode (knu) — including all keywords, built-in functions, type names, and methods.
+description: Complete reference for KiranaLang's three language profiles — English (en), Kanglish (kn), and Kannada Unicode (knu) — including every keyword, built-in function, type name, method alias, and cross-profile import rules.
 ---
 
-## How Language Profiles Work
+KiranaLang is a **trilingual programming language** built around a single AST, type checker, bytecode VM, and native AOT backend. Instead of maintaining separate dialects or transpilers, the lexer maps keywords from one of three first-class profiles directly onto canonical tokens:
 
-KiranaLang supports **three first-class syntax profiles**:
+| Profile | Line-1 Header Directive | CLI Flag | `kirana.json` | Script Style |
+| :--- | :--- | :--- | :--- | :--- |
+| **English** *(default)* | `# kirana: language=en` | `--lang en` | `"language": "en"` | Pythonic English keywords |
+| **Kanglish** | `# kirana: language=kn` | `--lang kn` | `"language": "kn"` | Romanized Kannada in ASCII |
+| **Kannada Unicode** | `# kirana: language=knu` | `--lang knu` | `"language": "knu"` | Native Kannada script (`ಕನ್ನಡ`) |
 
-| Profile | Header Directive | CLI Override | Style |
-| :--- | :--- | :--- | :--- |
-| **English** *(default)* | `# kirana: language=en` | `--lang en` | Familiar Pythonic English keywords |
-| **Kanglish** | `# kirana: language=kn` | `--lang kn` | Romanized Kannada keywords in ASCII |
-| **Kannada Unicode** | `# kirana: language=knu` | `--lang knu` | Native Kannada script (`ಕನ್ನಡ`) keywords |
+---
 
-Every profile has **100% feature parity** and identical runtime performance:
+## Design Guarantees
 
-- **Single profile per file**: Mixing keywords from two profiles in the same file is rejected with a clear diagnostic so codebases stay consistent.
-- **Seamless cross-profile imports**: A Kannada Unicode (`knu`) file can import an English (`en`) library (including all `kirana.*` standard library modules), and an English file can import a Kanglish (`kn`) module.
-- **Profile-isolated autocomplete**: Both the VS Code extension and the Web Playground automatically detect the active file's profile and suggest only keywords and methods belonging to that profile.
+1. **100% feature parity and identical speed**: All three profiles lower to the exact same bytecode instructions and AOT Zig/LLVM output. There is zero performance difference between `en`, `kn`, and `knu`.
+2. **One profile per file**: Every `.krn` file uses a single active profile. Writing a keyword from another profile (for example `true` in a `kn` file, or `kriya` in an `en` file) is rejected immediately at lex time with `SyntaxError: keyword belongs to a different language profile`. This keeps individual files consistent and readable.
+3. **Cross-profile imports work out of the box**: Each imported module is lexed using its own line-1 header. A `knu` application can import English `kirana.*` standard library modules and `kn` helper modules in the same program.
+4. **Profile-aware tooling**: `kirana-lsp` (VS Code) and the Web Playground detect the active file's header and filter completions, hover docs, and keyword hints to that profile.
+5. **Member names never collide with keywords**: Tokens immediately following a dot (`.`) are always lexed as identifiers. That is why `cfg.tago("port")` works in `kn` even though `tago` is also the `import` keyword in `kn`.
 
 ---
 
 ## Complete Keyword Reference
 
+Every concept has **one canonical keyword** per profile—no redundant keyword aliases.
+
 | Concept | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
-| Conditional | `if`, `elif`, `else` | `adre`, `inadre`, `illa` | `ಆದರೆ`, `ಇಲ್ಲದಿದ್ದರೆ`, `ಇಲ್ಲ` |
+| Conditional branches | `if`, `elif`, `else` | `adre`, `inadre`, `illa` | `ಆದರೆ`, `ಇಲ್ಲದಿದ್ದರೆ`, `ಇಲ್ಲ` |
 | Loops | `while`, `for` | `vargu`, `prati` | `ವರೆಗೆ`, `ಪ್ರತಿ` |
-| Loop control | `break`, `continue`, `pass` | `nillu`, `munde`, `bidu` | `ನಿಲ್ಲು`, `ಮುಂದೆ`, `ಬಿಡು` |
-| Function | `def`, `lambda` | `kriya`, `lambda` | `ಕ್ರಿಯೆ`, `lambda` |
-| Return / Yield | `return`, `yield` | `kodu`, `taru` | `ಕೊಡು`, `ತರು` |
+| Loop control / no-op | `break`, `continue`, `pass` | `nillu`, `munde`, `bidu` | `ನಿಲ್ಲು`, `ಮುಂದೆ`, `ಬಿಡು` |
+| Functions | `def`, `lambda` | `kriya`, `lambda` | `ಕ್ರಿಯೆ`, `lambda` |
+| Return / Generator yield | `return`, `yield` | `kodu`, `taru` | `ಕೊಡು`, `ತರು` |
 | Concurrency | `async`, `await` | `asama`, `kaayu` | `ಅಸಮ`, `ಕಾಯು` |
-| Exceptions | `try`, `except`, `finally`, `raise`, `assert` | `nodu`, `tappu`, `kone`, `yese`, `assert` | `ನೋಡು`, `ತಪ್ಪು`, `ಕೊನೆ`, `ಎಸೆ`, `assert` |
-| Imports | `import`, `from`, `as` | `tago`, `inda`, `aagi` | `ತಗೋ`, `ಇಂದ`, `ಆಗಿ` |
+| Exception handling | `try`, `except`, `finally`, `raise` | `nodu`, `tappu`, `kone`, `yese` | `ನೋಡು`, `ತಪ್ಪು`, `ಕೊನೆ`, `ಎಸೆ` |
+| Module imports | `import`, `from`, `as` | `tago`, `inda`, `aagi` | `ತಗೋ`, `ಇಂದ`, `ಆಗಿ` |
 | Context manager | `with`, `as` | `jote`, `aagi` | `ಜೊತೆ`, `ಆಗಿ` |
-| Enums & Matching | `enum`, `match`, `case` | `enum`, `match`, `case` | `enum`, `match`, `case` |
 | Boolean literals | `true`, `false` | `houdu`, `sullu` | `ಸರಿ`, `ಸುಳ್ಳು` |
 | Null literal | `none` | `shunya` | `ಶೂನ್ಯ` |
 | Logical operators | `and`, `or`, `not` | `mattu`, `athva`, `alla` | `ಮತ್ತು`, `ಅಥವಾ`, `ಅಲ್ಲ` |
 | Membership / Identity | `in`, `is` | `alli`, `ide` | `ಅಲ್ಲಿ`, `ಇದೆ` |
 | Classes | `class` | `roopa` | `ರೂಪ` |
-| Instance receiver | `self` | `tanna` | `ತನ್ನ` |
-| Base class call | `super` | `guru` | `super` |
 | Global scope | `global` | `ella` | `ಎಲ್ಲ` |
 
-> **One canonical keyword per concept**: KiranaLang intentionally avoids duplicate keyword aliases (`def` only, `async`/`await` only) and replaces visibility keywords with **strict `_` prefix privacy** (no leading `_` = public; leading `_` = private to the class or module).
+### Contextual Statements & Receivers
+
+These contextual words are recognized by the parser or class runtime across all three profiles:
+
+| Concept | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| Current instance receiver | `self` | `tanna` | `ತನ್ನ` | Bound implicitly in class methods (omit from parameter list) |
+| Parent class receiver | `super` | `guru` | `ಗುರು` | Calls overridden base-class methods (e.g., `super.init()`) |
+| Contextual statements | `enum`, `match`, `case`, `assert` | `enum`, `match`, `case`, `assert` | `enum`, `match`, `case`, `assert` | Recognized contextually in statement position |
 
 ---
 
@@ -54,61 +63,143 @@ Every profile has **100% feature parity** and identical runtime performance:
 | :--- | :--- | :--- | :--- |
 | Print to stdout | `print(x)` | `mudrisu(x)` | `ಮುದ್ರಿಸು(x)` |
 | Runtime type name | `type(x)` | `vidha(x)` | `ವಿಧ(x)` |
-| Sleep milliseconds | `sleep(ms)` | `malagu(ms)` | `ಮಲಗು(ms)` |
-| Integer sequence | `range(...)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` |
-| Convert to integer | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` |
-| Convert to float | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` |
-| Convert to string | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` |
-| Convert to boolean | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` |
-| Convert to list | `list(x)` | `patti(x)` | `ಪಟ್ಟಿ(x)` |
-| Convert to tuple | `tuple(x)` | `tuple(x)` | `tuple(x)` |
-| Convert to set | `set(x)` | `gumpu(x)` | `ಗುಂಪು(x)` |
+| Cooperative task sleep (ms) | `sleep(ms)` | `malagu(ms)` | `ಮಲಗು(ms)` |
+| Integer sequence / loop range | `range(...)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` |
+| Convert to `int` | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` |
+| Convert to `float` | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` |
+| Convert to `str` | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` |
+| Convert to `bool` | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` |
+| Convert to `list` | `list(x)` / `list()` | `patti(x)` / `patti()` | `ಪಟ್ಟಿ(x)` / `ಪಟ್ಟಿ()` |
+| Convert to `tuple` | `tuple(x)` / `tuple()` | `tuple(x)` / `tuple()` | `tuple(x)` / `tuple()` |
+| Convert to `set` | `set(x)` / `set()` | `gumpu(x)` / `gumpu()` | `ಗುಂಪು(x)` / `ಗುಂಪು()` |
 
 ---
 
 ## Type Annotation Names
 
-| Type | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| Runtime Type | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
 | :--- | :--- | :--- | :--- |
-| Integer | `int` / `integer` | `sankhye` | `ಸಂಖ್ಯೆ` |
+| Integer | `int`, `integer` | `sankhye` | `ಸಂಖ್ಯೆ` |
 | Float | `float` | `dashamsha` | `ದಶಾಂಶ` |
-| String | `str` / `string` | `padya` | `ಪಠ್ಯ` |
-| Boolean | `bool` / `boolean` | `tarka` | `ತರ್ಕ` |
+| String | `str`, `string` | `padya` | `ಪಠ್ಯ` |
+| Boolean | `bool`, `boolean` | `tarka` | `ತರ್ಕ` |
 | None | `none` | `shunya` | `ಶೂನ್ಯ` |
 | Dynamic | `dynamic` | `dinamika` | `dynamic` |
 | Function | `function` | `kriya` | `ಕ್ರಿಯೆ` |
+| Never (non-returning) | `never` | `never` | `never` |
 | Collections | `list`, `tuple`, `set`, `dict` | `patti`, `tuple`, `gumpu`, `dict` | `ಪಟ್ಟಿ`, `tuple`, `ಗುಂಪು`, `dict` |
+
+Note: `integer` and `boolean` are valid in type annotations (`x: integer = 5`), while the callable conversion functions are `int(x)` and `bool(x)`. Generic bracket parameters (`list[int]`, `dict[str, int]`, `set[str]`) use the English container names (`list`, `dict`, `set`, `tuple`); in `kn` and `knu` profiles, use the unparameterized names (`patti`, `gumpu`, `ಪಟ್ಟಿ`, `ಗುಂಪು`) or English generics.
 
 ---
 
 ## Built-In Method Names Across Profiles
 
-| Operation | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
-| :--- | :--- | :--- | :--- |
-| Length | `.length()` | `.gatra()` | `.ಗಾತ್ರ()` |
-| Count | `.count()` | `.enisu()` | `.ಎಣಿಸು()` |
-| Lowercase / Uppercase | `.lower()`, `.upper()` | `.chikku()`, `.doddu()` | `.ಚಿಕ್ಕದು()`, `.ದೊಡ್ಡದು()` |
-| Trim whitespace | `.strip()` | `.kadi()` | `.ಕಡಿ()` |
-| Find / Replace | `.find(s)`, `.replace(a, b)` | `.huduk(s)`, `.badla(a, b)` | `.ಹುಡುಕು(s)`, `.ಬದಲಿಸು(a, b)` |
-| Split / Join | `.split(sep)`, `.join(xs)` | `.ode(sep)`, `.jote(xs)` | `.ಒಡೆ(sep)`, `.ಜೊತೆ(xs)` |
-| Append / Insert | `.append(v)`, `.insert(i, v)` | `.serisu(v)`, `.haku(i, v)` | `.ಸೇರಿಸು(v)`, `.ಹಾಕು(i, v)` |
-| Remove / Pop / Clear | `.remove(v)`, `.pop()`, `.clear()` | `.tegi(v)`, `.kithu()`, `.khaali()` | `.ತೆಗೆ(v)`, `.ಕಿತ್ತು()`, `.ಖಾಲಿ()` |
-| Contains | `.contains(v)` | `.olagide(v)` | `.ಒಳಗಿದೆ(v)` |
-| Reverse / Sort | `.reverse()`, `.sort()` | `.ultha()`, `.jodisu()` | `.ಉಲ್ಟಾ()`, `.ಜೋಡಿಸು()` |
-| Dict get / update | `.get(k)`, `.update(k, v)` | `.tago(k)`, `.badala(k, v)` | `.ತಗೋ(k)`, `.ನವೀಕರಿಸು(k, v)` |
-| Dict keys / values / items | `.keys()`, `.values()`, `.items()` | `.kili()`, `.bele()`, `.jodi()` | `.ಕೀಲಿ()`, `.ಬೆಲೆ()`, `.ಜೋಡಿ()` |
-| Set algebra | `.union(s)`, `.intersection(s)`, `.difference(s)` | `.koodu(s)`, `.ondu(s)`, `.bere(s)` | `.ಕೂಡು(s)`, `.ಒಂದು(s)`, `.ಬೇರೆ(s)` |
+Built-in methods on `str`, `list`, `tuple`, `set`, and `dict` resolve strictly against the active file's language profile:
+
+| Operation | Types | English (`en`) | Kanglish (`kn`) | Kannada Unicode (`knu`) |
+| :--- | :--- | :--- | :--- | :--- |
+| Length | `str`, `list`, `tuple`, `set`, `dict` | `.length()` | `.gatra()` | `.ಗಾತ್ರ()` |
+| Count (length alias) | `list`, `tuple`, `set` | `.count()` | `.enisu()` | `.ಎಣಿಸು()` |
+| Lowercase / Uppercase | `str` | `.lower()`, `.upper()` | `.chikku()`, `.doddu()` | `.ಚಿಕ್ಕದು()`, `.ದೊಡ್ಡದು()` |
+| Trim ASCII whitespace | `str` | `.strip()` | `.kadi()` | `.ಕಡಿ()` |
+| Find / Replace | `str` | `.find(sub)`, `.replace(a, b)` | `.huduk(sub)`, `.badla(a, b)` | `.ಹುಡುಕು(sub)`, `.ಬದಲಿಸು(a, b)` |
+| Split / Join | `str` | `.split(sep)`, `.join(xs)` | `.ode(sep)`, `.jote(xs)` | `.ಒಡೆ(sep)`, `.ಜೊತೆ(xs)` |
+| Append / Insert | `list`, `set` / `list` | `.append(v)`, `.insert(i, v)` | `.serisu(v)`, `.haku(i, v)` | `.ಸೇರಿಸು(v)`, `.ಹಾಕು(i, v)` |
+| Remove | `list`, `set`, `dict` | `.remove(v)` | `.tegi(v)` | `.ತೆಗೆ(v)` |
+| Pop | `list` (0 args), `dict` (1 arg) | `.pop()` / `.pop(k)` | `.kithu()` / `.kithu(k)` | `.ಕಿತ್ತು()` / `.ಕಿತ್ತು(k)` |
+| Clear | `list`, `set` | `.clear()` | `.khaali()` | `.ಖಾಲಿ()` |
+| Membership check | `list`, `tuple`, `set`, `dict` | `.contains(v)` | `.olagide(v)` | `.ಒಳಗಿದೆ(v)` |
+| Reverse / Sort | `list` | `.reverse()`, `.sort()` | `.ultha()`, `.jodisu()` | `.ಉಲ್ಟಾ()`, `.ಜೋಡಿಸು()` |
+| Dict lookup / upsert | `dict` | `.get(k)`, `.update(k, v)` | `.tago(k)`, `.badala(k, v)` | `.ತಗೋ(k)`, `.ನವೀಕರಿಸು(k, v)` |
+| Dict views | `dict` | `.keys()`, `.values()`, `.items()` | `.kili()`, `.bele()`, `.jodi()` | `.ಕೀಲಿ()`, `.ಬೆಲೆ()`, `.ಜೋಡಿ()` |
+| Set algebra | `set` | `.union(s)`, `.intersection(s)`, `.difference(s)` | `.koodu(s)`, `.ondu(s)`, `.bere(s)` | `.ಕೂಡು(s)`, `.ಒಂದು(s)`, `.ಬೇರೆ(s)` |
 
 ---
 
-## Cross-Profile Import Example
+## Side-by-Side Comparison: One Program in All Three Profiles
 
-A Kannada Unicode program importing the English `kirana.math` standard library:
+Here is the exact same order-total calculation—including functions, loops, collections, conditionals, and error handling—written in `en`, `kn`, and `knu`.
+
+### English (`en`)
+
+```kirana
+# kirana: language=en
+def summarize_orders(prices: list[int]) -> dict:
+    total = 0
+    for p in prices:
+        if p > 0:
+            total += p
+    return {"count": prices.length(), "total": total}
+
+report = summarize_orders([120, 350, 80])
+print(report.get("total"))   # 550
+```
+
+### Kanglish (`kn`)
+
+```kirana
+# kirana: language=kn
+kriya summarize_orders(prices: patti) -> dict:
+    total = 0
+    prati p alli prices:
+        adre p > 0:
+            total += p
+    kodu {"count": prices.gatra(), "total": total}
+
+report = summarize_orders([120, 350, 80])
+mudrisu(report.tago("total"))   # 550
+```
+
+### Kannada Unicode (`knu`)
+
+```kirana
+# kirana: language=knu
+ಕ್ರಿಯೆ ಒಟ್ಟು_ಲೆಕ್ಕ(ಬೆಲೆಗಳು: ಪಟ್ಟಿ) -> dict:
+    ಒಟ್ಟು = 0
+    ಪ್ರತಿ ಬೆಲೆ ಅಲ್ಲಿ ಬೆಲೆಗಳು:
+        ಆದರೆ ಬೆಲೆ > 0:
+            ಒಟ್ಟು += ಬೆಲೆ
+    ಕೊಡು {"count": ಬೆಲೆಗಳು.ಗಾತ್ರ(), "total": ಒಟ್ಟು}
+
+ವರದಿ = ಒಟ್ಟು_ಲೆಕ್ಕ([120, 350, 80])
+ಮುದ್ರಿಸು(ವರದಿ.ತಗೋ("total"))   # 550
+```
+
+---
+
+## Cross-Profile Imports in Practice
+
+A Kannada Unicode (`knu`) application importing English standard library modules (`kirana.math`, `kirana.json`):
 
 ```kirana
 # kirana: language=knu
 ಇಂದ kirana.math ತಗೋ gcd, pow_int
+ಇಂದ kirana.json ತಗೋ encode
 
-ಮುದ್ರಿಸು(gcd(48, 18))       # 6
-ಮುದ್ರಿಸು(pow_int(2, 10))    # 1024
+ಫಲಿತಾಂಶ = {
+    "gcd": gcd(48, 18),
+    "power": pow_int(2, 10)
+}
+ಮುದ್ರಿಸು(encode(ಫಲಿತಾಂಶ))
 ```
+
+Notice that imported symbol names (`gcd`, `pow_int`, `encode`) keep the names exported by their defining module, while all keywords (`ಇಂದ`, `ತಗೋ`) and built-ins (`ಮುದ್ರಿಸು`) follow the current file's `knu` profile.
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Mixing `true`/`false`/`none` into `kn` or `knu` files**: In `kn`, you must write `houdu`, `sullu`, and `shunya`. In `knu`, you must write `ಸರಿ`, `ಸುಳ್ಳು`, and `ಶೂನ್ಯ`. Using `true` in a `kn` file raises `SyntaxError: keyword belongs to a different language profile`.
+- **Calling English built-in methods inside a `kn` or `knu` file**: Method dispatch resolves built-in method names against the active file's profile. In `knu`, call `xs.ಗಾತ್ರ()` instead of `xs.length()`; in `kn`, call `xs.gatra()`.
+- **Passing `self` / `tanna` / `ತನ್ನ` as a class method parameter**: Class methods receive the instance implicitly. Write `ಕ್ರಿಯೆ ತೋರಿಸು():` and use `ತನ್ನ.ಹೆಸರು` inside the body, not `ಕ್ರಿಯೆ ತೋರಿಸು(ತನ್ನ):`.
+- **Forgetting `--lang` when testing headerless files**: Without a line-1 `# kirana: language=...` header or `"language"` in `kirana.json`, `kirana` defaults to `en`. Always include the line-1 header in `kn` and `knu` files so tools, LSP, and teammates do not have to pass `--lang` manually.
+
+---
+
+## See Also
+
+- [Comments & Syntax](../comments-and-syntax/) — Line-1 directive rules, UTF-8 identifiers, and formatting.
+- [Types, Variables & Conversions](../../types/overview/) — Conversion functions across all three profiles.
+- [Classes & Objects](../../language/classes-and-objects/) — Using `self`/`tanna`/`ತನ್ನ` and `super`/`guru`/`ಗುರು`.
+- [Modules, Projects & Testing](../../language/modules-and-projects/) — Configuring `"language"` in `kirana.json` and organizing multi-file projects.

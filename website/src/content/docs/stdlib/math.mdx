@@ -1,105 +1,536 @@
 ---
 title: kirana.math
-description: Complete API reference for kirana.math — abs, minimum, maximum, clamp, gcd, and pow_int with edge cases and runnable examples.
+description: Complete API reference for kirana.math — constants PI, E, TAU, integer helpers, floating-point trigonometry, logarithms, rounding, IEEE-754 checks, and pseudo-random numbers.
 ---
 
 ## Overview
 
-`kirana.math` provides numeric helper functions for integers and floating-point values, including absolute value, min/max selection, range clamping, greatest common divisor, and integer exponentiation.
+`kirana.math` exports mathematical constants (`PI`, `E`, `TAU`), exact integer helpers (`gcd`, `pow_int`), numeric bounds (`abs`, `minimum`, `maximum`, `clamp`), floating-point operations (`pow`, `sqrt`, `sin`, `cos`, `tan`, `atan2`, `log`, `exp`), integer rounding (`floor`, `ceil`, `round`), IEEE-754 predicates (`isnan`, `isinf`), and pseudo-random number generators (`random`, `randint`).
+
+All 24 exports run identically in the Kirana VM, Native AOT binaries, and the WebAssembly runtime.
 
 ```kirana
-from kirana.math import abs, minimum, maximum, clamp, gcd, pow_int
+# kirana: language=en
+from kirana.math import PI, sqrt, clamp, gcd, round, randint
+
+radius = 5.0
+area = PI * radius * radius
+print(round(area))         # 79
+print(sqrt(144))           # 12.0
+print(clamp(150, 0, 100))  # 100
+print(gcd(48, 18))         # 6
+print(randint(1, 6))       # 1..6
 ```
 
-## API Reference
+## API Summary
 
-| Function | Parameters | Returns | Errors | Summary |
+### Constants
+
+| Constant | Type | Value | Description |
+| :--- | :--- | :--- | :--- |
+| `PI` | `float` | `3.141592653589793` | Ratio of a circle's circumference to its diameter |
+| `E` | `float` | `2.718281828459045` | Base of the natural logarithm |
+| `TAU` | `float` | `6.283185307179586` | Full turn in radians (`2 * PI`) |
+
+### Functions
+
+| Function | Signature | Returns | Errors | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| `abs(value)` | `value: int \| float` | `int \| float` | `OverflowError` | Returns the absolute (non-negative) value |
-| `minimum(left, right)` | `left, right: int \| float` | `int \| float` | `TypeError` | Returns the smaller of two comparable values |
-| `maximum(left, right)` | `left, right: int \| float` | `int \| float` | `TypeError` | Returns the larger of two comparable values |
-| `clamp(value, lower, upper)` | `value, lower, upper: int \| float` | `int \| float` | `RaisedException` | Restricts `value` to the inclusive range `[lower, upper]` |
-| `gcd(left: int, right: int)` | `left: int, right: int` | `int` | `TypeError`, `OverflowError` | Computes the non-negative greatest common divisor |
-| `pow_int(base: int, exp: int)` | `base: int, exp: int` | `int` | `TypeError`, `RaisedException`, `OverflowError` | Computes `base` raised to the non-negative integer power `exp` |
+| `abs` | `abs(value)` | `int \| float` | `OverflowError`, `TypeError` | Non-negative magnitude preserving numeric type |
+| `minimum` | `minimum(left, right)` | `int \| float` | `TypeError` | Smaller of two comparable values |
+| `maximum` | `maximum(left, right)` | `int \| float` | `TypeError` | Larger of two comparable values |
+| `clamp` | `clamp(value, lower, upper)` | `int \| float` | `RaisedExceptionError`, `TypeError` | Restricts `value` to `[lower, upper]` |
+| `gcd` | `gcd(left: int, right: int)` | `int` | `TypeError`, `OverflowError` | Non-negative greatest common divisor |
+| `pow_int` | `pow_int(base: int, exp: int)` | `int` | `TypeError`, `RaisedExceptionError`, `OverflowError` | Exact integer exponentiation `base^exp` |
+| `pow` | `pow(base, exp)` | `int \| float` | `TypeError` | General exponentiation (`base ** exp`) |
+| `sqrt` | `sqrt(x) -> float` | `float` | `TypeError` | Square root of `x` (`NaN` for negative `x`) |
+| `sin` | `sin(x) -> float` | `float` | `TypeError` | Sine of `x` in radians |
+| `cos` | `cos(x) -> float` | `float` | `TypeError` | Cosine of `x` in radians |
+| `tan` | `tan(x) -> float` | `float` | `TypeError` | Tangent of `x` in radians |
+| `atan2` | `atan2(y, x) -> float` | `float` | `TypeError` | Quadrant-aware arctangent in `[-PI, PI]` |
+| `log` | `log(x) -> float` | `float` | `TypeError` | Natural logarithm `ln(x)` |
+| `exp` | `exp(x) -> float` | `float` | `TypeError` | Exponential `e ** x` |
+| `floor` | `floor(x) -> int` | `int` | `TypeError`, `OverflowError` | Largest integer less than or equal to `x` |
+| `ceil` | `ceil(x) -> int` | `int` | `TypeError`, `OverflowError` | Smallest integer greater than or equal to `x` |
+| `round` | `round(x) -> int` | `int` | `TypeError`, `OverflowError` | Nearest integer (ties away from zero) |
+| `isnan` | `isnan(x) -> bool` | `bool` | `TypeError` | `true` if `x` is IEEE-754 `NaN` |
+| `isinf` | `isinf(x) -> bool` | `bool` | `TypeError` | `true` if `x` is `+Inf` or `-Inf` |
+| `random` | `random() -> float` | `float` | — | Uniform pseudo-random `float` in `[0.0, 1.0)` |
+| `randint` | `randint(low: int, high: int) -> int` | `int` | `TypeError`, `RaisedExceptionError` | Uniform pseudo-random `int` in `[low, high]` |
 
 ---
 
-## Function Details
+## Constants
+
+### `PI`, `E`, `TAU`
+
+Double-precision (`f64`) mathematical constants defined at module level:
+
+- `PI = 3.141592653589793`
+- `E = 2.718281828459045`
+- `TAU = 6.283185307179586` (`2 * PI`)
+
+```kirana
+from kirana.math import PI, E, TAU, sin, log
+
+# Quarter turn in radians
+print(sin(TAU / 4.0))  # 1.0
+print(log(E))          # 1.0
+print(PI * 2.0 == TAU) # true
+```
+
+---
+
+## Bounds, Comparison & Integer Functions
 
 ### `abs(value)`
-Returns `0 - value` when `value < 0`, otherwise returns `value` unchanged. Preserves whether the input is `int` or `float`.
-- **Edge case**: Calling `abs(-140737488355328)` (the minimum 48-bit signed integer `-2^47`) raises `OverflowError` because `+2^47` exceeds the maximum 48-bit signed integer (`140737488355327`).
 
-### `minimum(left, right)` / `maximum(left, right)`
-Compares `left` and `right` using `<` or `>` and returns the smaller or larger value. Works on `int`, `float`, or mixed `int`/`float` operands.
+Returns `0 - value` when `value < 0`, otherwise returns `value` unchanged. Preserves whether the input is `int` or `float`.
+
+- **Parameters**: `value` (`int` or `float`).
+- **Returns**: Non-negative `int` or `float`.
+- **Errors**: `TypeError` if `value` cannot be compared to `0`; `OverflowError` for `-140737488355328` (the minimum 48-bit signed integer `-2^47`, whose negation exceeds `+2^47 - 1`).
+- **Platform / WASM**: Identical across VM, Native AOT, and WASM.
+
+```kirana
+from kirana.math import abs
+
+print(abs(-42))    # 42
+print(abs(0))      # 0
+print(abs(-3.25))  # 3.25
+
+try:
+    abs(-140737488355328)
+except err:
+    print("48-bit int overflow:", err)
+```
+
+### `minimum(left, right)`
+
+Returns `left` if `left < right`, otherwise returns `right`.
+
+- **Parameters**: `left`, `right` — comparable values (`int`, `float`, or mixed `int`/`float`).
+- **Returns**: Smaller operand (retaining its original type).
+- **Errors**: `TypeError` if operands are not mutually comparable.
+- **Edge cases**: If either operand is `NaN`, `<` evaluates to `false`, so `right` is returned.
+
+```kirana
+from kirana.math import minimum
+
+print(minimum(12, 7))      # 7
+print(minimum(-5, -10))    # -10
+print(minimum(3, 2.5))     # 2.5
+```
+
+### `maximum(left, right)`
+
+Returns `left` if `left > right`, otherwise returns `right`.
+
+- **Parameters**: `left`, `right` — comparable values (`int`, `float`, or mixed `int`/`float`).
+- **Returns**: Larger operand.
+- **Errors**: `TypeError` if operands are not mutually comparable.
+- **Edge cases**: If either operand is `NaN`, `>` evaluates to `false`, so `right` is returned.
+
+```kirana
+from kirana.math import maximum
+
+print(maximum(12, 7))      # 12
+print(maximum(-5, -10))    # -5
+print(maximum(3, 3.5))     # 3.5
+```
 
 ### `clamp(value, lower, upper)`
-Returns:
-- `lower` if `value < lower`
-- `upper` if `value > upper`
-- `value` if `lower <= value <= upper`
-- **Error**: Raises `"clamp: lower bound exceeds upper bound"` if `lower > upper`.
 
-### `gcd(left: int, right: int)`
-Computes the non-negative greatest common divisor using the Euclidean algorithm.
-- Negative inputs are normalized with `abs(...)`, so `gcd(-48, 18) == 6`.
-- `gcd(0, n) == abs(n)` and `gcd(0, 0) == 0`.
+Restricts `value` to the inclusive interval `[lower, upper]`: returns `lower` if `value < lower`, `upper` if `value > upper`, and `value` otherwise.
 
-### `pow_int(base: int, exp: int)`
-Computes integer exponentiation (`base^exp`) using checked 48-bit integer multiplication.
-- `pow_int(base, 0)` always returns `1` (including `pow_int(0, 0) == 1`).
-- **Errors**:
-  - Raises `"pow_int: negative exponent"` if `exp < 0`.
-  - Raises `OverflowError` if the result exceeds the 48-bit signed integer range.
-
----
-
-## Runnable Examples
-
-### Basic Numeric Helpers
+- **Parameters**: `value`, `lower`, `upper` (`int` or `float`).
+- **Returns**: Clamped value in `[lower, upper]`.
+- **Errors**: Raises `"clamp: lower bound exceeds upper bound"` if `lower > upper`.
+- **Edge cases**: When `lower == upper`, always returns `lower` (or `upper`).
 
 ```kirana
-from kirana.math import abs, minimum, maximum, clamp
+from kirana.math import clamp
 
-print(abs(-42))           # 42
-print(abs(-3.5))          # 3.5
-print(minimum(12, 7))     # 7
-print(maximum(12, 7))     # 12
-print(clamp(150, 0, 100)) # 100
-print(clamp(-5, 0, 100))  # 0
-print(clamp(42, 0, 100))  # 42
-```
-
-### Greatest Common Divisor & Integer Powers
-
-```kirana
-from kirana.math import gcd, pow_int
-
-print(gcd(48, 18))   # 6
-print(gcd(-24, 36))  # 12
-print(gcd(17, 13))   # 1
-
-print(pow_int(2, 10)) # 1024
-print(pow_int(3, 4))  # 81
-print(pow_int(5, 0))  # 1
-```
-
-### Handling Invalid Arguments
-
-```kirana
-from kirana.math import clamp, pow_int
+print(clamp(150, 0, 100))     # 100
+print(clamp(-5, 0, 100))      # 0
+print(clamp(42, 0, 100))      # 42
+print(clamp(0.75, 0.0, 1.0))  # 0.75
 
 try:
     clamp(5, 10, 1)
 except err:
-    print("caught invalid clamp bounds")
+    print("invalid bounds:", err)
+```
+
+### `gcd(left: int, right: int)`
+
+Computes the non-negative greatest common divisor of two integers using Euclid's algorithm.
+
+- **Parameters**: `left: int`, `right: int`.
+- **Returns**: Non-negative `int`.
+- **Errors**: `TypeError` if arguments are not `int`; `OverflowError` if either argument is `-2^47` (`abs` overflow).
+- **Edge cases**: Negative inputs are normalized with `abs`, so `gcd(-48, 18) == 6`. `gcd(0, n) == abs(n)` and `gcd(0, 0) == 0`.
+
+```kirana
+from kirana.math import gcd
+
+print(gcd(48, 18))   # 6
+print(gcd(-24, 36))  # 12
+print(gcd(0, 15))    # 15
+print(gcd(0, 0))     # 0
+```
+
+### `pow_int(base: int, exp: int)`
+
+Computes exact integer exponentiation `base^exp` via repeated checked 48-bit integer multiplication.
+
+- **Parameters**: `base: int`, `exp: int` (must be `>= 0`).
+- **Returns**: Exact `int`.
+- **Errors**:
+  - Raises `"pow_int: negative exponent"` if `exp < 0`.
+  - Raises `OverflowError` if an intermediate or final product exceeds the signed 48-bit integer range `[-140737488355328, 140737488355327]`.
+  - Raises `TypeError` if `base` or `exp` is not an `int`.
+- **Edge cases**: `pow_int(base, 0)` always returns `1`, including `pow_int(0, 0) == 1`.
+
+```kirana
+from kirana.math import pow_int
+
+print(pow_int(2, 10))   # 1024
+print(pow_int(-3, 3))   # -27
+print(pow_int(0, 0))    # 1
 
 try:
-    pow_int(2, -3)
+    pow_int(2, -1)
 except err:
-    print("caught negative exponent")
+    print("caught:", err)
 ```
+
+### `pow(base, exp)`
+
+Evaluates `base ** exp`. Unlike `pow_int`, `pow` accepts floating-point bases, negative exponents, and fractional exponents.
+
+- **Parameters**: `base`, `exp` (`int` or `float`).
+- **Returns**: Exact `int` when both operands are `int`, `exp >= 0`, and the result fits in 48-bit signed `int`; otherwise returns `float`.
+- **Errors**: `TypeError` for non-numeric arguments.
+- **Edge cases**:
+  - `pow(2, 47)` overflows 48-bit signed `int` and smoothly falls back to `float` (`1.40737488355328e14`) instead of raising `OverflowError`.
+  - `pow(9, 0.5)` returns `3.0`; `pow(2, -3)` returns `0.125`.
+
+```kirana
+from kirana.math import pow
+
+print(pow(2, 10))    # 1024 (int)
+print(pow(2, -3))    # 0.125 (float)
+print(pow(9.0, 0.5)) # 3.0 (float)
+```
+
+---
+
+## Floating-Point, Trigonometry & Logarithms
+
+All functions in this group accept either `int` or `float`, convert integers to `f64`, and raise `TypeError` for non-numeric values. They follow IEEE-754 floating-point semantics (returning `NaN` or `Inf` rather than throwing on domain errors such as `sqrt(-1)` or `log(0)`).
+
+### `sqrt(x) -> float`
+
+Returns the square root of `x` as `float`.
+
+- **Edge cases**: `sqrt(0)` returns `0.0`; `sqrt(-1)` returns `NaN` (check with `isnan`).
+
+```kirana
+from kirana.math import sqrt, isnan
+
+print(sqrt(2))         # 1.4142135623730951
+print(sqrt(0))         # 0.0
+print(isnan(sqrt(-4))) # true
+```
+
+### `sin(x) -> float`, `cos(x) -> float`, `tan(x) -> float`
+
+Trigonometric functions taking an angle `x` in **radians**.
+
+- **Returns**: `float` (`sin` and `cos` in `[-1.0, 1.0]`; `tan` unbounded).
+- **Edge cases**: Convert degrees with `deg * PI / 180.0`. Floating-point representation of `PI` means `sin(PI)` is approximately `1.2246e-16` rather than exact `0.0`.
+
+```kirana
+from kirana.math import PI, sin, cos, tan
+
+rad = 45.0 * PI / 180.0
+print(sin(rad))  # ~0.70710678
+print(cos(rad))  # ~0.70710678
+print(tan(rad))  # ~1.0
+```
+
+### `atan2(y, x) -> float`
+
+Returns the two-argument arctangent of `y / x` in radians in `[-PI, PI]`, using the signs of both arguments to determine the quadrant.
+
+- **Parameters**: `y` (vertical component), `x` (horizontal component). Note that `y` comes **first**.
+- **Returns**: Angle in radians (`float`).
+- **Edge cases**: Handles `x == 0` cleanly (`atan2(1, 0) == PI / 2`, `atan2(-1, 0) == -PI / 2`, `atan2(0, 0) == 0.0`).
+
+```kirana
+from kirana.math import PI, atan2
+
+angle_deg = atan2(1.0, -1.0) * 180.0 / PI
+print(angle_deg)  # 135.0
+```
+
+### `log(x) -> float`
+
+Returns the natural logarithm (`ln(x)`, base `E`) of `x`.
+
+- **Edge cases**: `log(1)` is `0.0`; `log(0)` returns `-Inf` (`isinf(log(0)) == true`); `log(-1)` returns `NaN`.
+- **Other bases**: Compute base-10 or base-2 logarithms with `log(x) / log(10)` or `log(x) / log(2)`.
+
+```kirana
+from kirana.math import E, log, isinf, isnan
+
+print(log(E))             # 1.0
+print(log(1000) / log(10)) # ~3.0
+print(isinf(log(0)))      # true
+print(isnan(log(-5)))     # true
+```
+
+### `exp(x) -> float`
+
+Returns `e ** x` as `float`.
+
+- **Edge cases**: `exp(0)` is `1.0`; very large inputs (above `709.78`) overflow to `+Inf`; very negative inputs underflow to `0.0`.
+
+```kirana
+from kirana.math import exp, isinf
+
+print(exp(0))            # 1.0
+print(exp(1))            # 2.718281828459045
+print(isinf(exp(1000)))  # true
+```
+
+---
+
+## Rounding & IEEE-754 Predicates
+
+### `floor(x) -> int`
+
+Returns the largest `int` less than or equal to `x` (rounds toward negative infinity).
+
+- **Parameters**: `x` (`int` or `float`).
+- **Returns**: `int`.
+- **Errors**: `TypeError` for non-numeric input; `OverflowError` if `x` is `NaN`, `Inf`, or outside the 48-bit signed integer range.
+
+```kirana
+from kirana.math import floor
+
+print(floor(3.9))   # 3
+print(floor(-3.1))  # -4
+print(floor(5))     # 5
+```
+
+### `ceil(x) -> int`
+
+Returns the smallest `int` greater than or equal to `x` (rounds toward positive infinity).
+
+- **Parameters**: `x` (`int` or `float`).
+- **Returns**: `int`.
+- **Errors**: `TypeError` for non-numeric input; `OverflowError` if `x` is `NaN`, `Inf`, or outside the 48-bit signed integer range.
+
+```kirana
+from kirana.math import ceil
+
+print(ceil(3.1))   # 4
+print(ceil(-3.9))  # -3
+print(ceil(5))     # 5
+```
+
+### `round(x) -> int`
+
+Rounds `x` to the nearest `int`, rounding halfway values (`.5`) away from zero.
+
+- **Parameters**: `x` (`int` or `float`).
+- **Returns**: `int`.
+- **Errors**: `TypeError` for non-numeric input; `OverflowError` if `x` is `NaN`, `Inf`, or outside the 48-bit signed integer range.
+
+```kirana
+from kirana.math import round
+
+print(round(2.4))   # 2
+print(round(2.5))   # 3
+print(round(-2.5))  # -3
+```
+
+### `isnan(x) -> bool`
+
+Returns `true` if `x` is IEEE-754 `NaN` (Not a Number), `false` otherwise.
+
+- **Parameters**: `x` (`int` or `float`).
+- **Returns**: `bool`.
+- **Errors**: `TypeError` for non-numeric input.
+
+```kirana
+from kirana.math import sqrt, isnan
+
+bad = sqrt(-1.0)
+print(isnan(bad))   # true
+print(isnan(42))    # false
+print(bad == bad)   # false (IEEE-754 NaN != NaN)
+```
+
+### `isinf(x) -> bool`
+
+Returns `true` if `x` is positive or negative infinity, `false` otherwise.
+
+- **Parameters**: `x` (`int` or `float`).
+- **Returns**: `bool`.
+- **Errors**: `TypeError` for non-numeric input.
+
+```kirana
+from kirana.math import exp, log, isinf
+
+print(isinf(exp(1000)))  # true (+Inf)
+print(isinf(log(0)))     # true (-Inf)
+print(isinf(1.5))        # false
+```
+
+---
+
+## Pseudo-Random Numbers
+
+### `random() -> float`
+
+Generates a pseudo-random `float` uniformly distributed in the half-open interval `[0.0, 1.0)` using a thread-safe SplitMix64 generator.
+
+- **Parameters**: None.
+- **Returns**: `float` in `[0.0, 1.0)`.
+- **Platform / WASM**: On native runtimes, the generator is automatically seeded once from the system wall clock in nanoseconds. In freestanding WASM builds, it starts from a fixed seed (`0x9e3779b97f4a7c15`) and produces a deterministic sequence per VM instance.
+- **Security note**: `random()` is a fast non-cryptographic PRNG—do not use it for passwords, session tokens, or encryption keys.
+
+```kirana
+from kirana.math import random
+
+r = random()
+print(r >= 0.0 and r < 1.0)  # true
+```
+
+### `randint(low: int, high: int) -> int`
+
+Generates a pseudo-random integer in the **inclusive** range `[low, high]`.
+
+- **Parameters**: `low: int`, `high: int`.
+- **Returns**: `int` satisfying `low <= result <= high`.
+- **Errors**:
+  - Raises `"randint: low exceeds high"` if `low > high`.
+  - Raises `TypeError` if `low` or `high` is not an `int`.
+- **Edge cases**: When `low == high`, always returns `low`.
+
+```kirana
+from kirana.math import randint
+
+die = randint(1, 6)
+print("rolled:", die)
+print(randint(7, 7))  # always 7
+
+try:
+    randint(10, 5)
+except err:
+    print("caught:", err)
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Euclidean Distance & Bearing Between Two 2D Points
+
+```kirana
+# kirana: language=en
+from kirana.math import PI, sqrt, atan2
+
+def distance_and_bearing(x1: float, y1: float, x2: float, y2: float) -> dict:
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = sqrt(dx * dx + dy * dy)
+    deg = atan2(dy, dx) * 180.0 / PI
+    return {"distance": dist, "degrees": deg}
+
+res = distance_and_bearing(0.0, 0.0, 3.0, 4.0)
+print(res["distance"])  # 5.0
+print(res["degrees"])   # ~53.13
+```
+
+### 2. Pagination & Page Count Calculation
+
+```kirana
+# kirana: language=en
+from kirana.math import ceil, clamp
+
+def paginate(total_items: int, page_size: int, requested_page: int) -> dict:
+    total_pages = ceil(total_items / float(page_size))
+    if total_pages < 1:
+        total_pages = 1
+    page = clamp(requested_page, 1, total_pages)
+    offset = (page - 1) * page_size
+    return {"page": page, "total_pages": total_pages, "offset": offset}
+
+print(paginate(95, 20, 99))  # {"page": 5, "total_pages": 5, "offset": 80}
+```
+
+### 3. Guarding External Sensor or User Calculations Against NaN / Infinity
+
+```kirana
+# kirana: language=en
+from kirana.math import log, isnan, isinf
+
+def safe_log_scale(value: float, fallback: float) -> float:
+    out = log(value)
+    if isnan(out) or isinf(out):
+        return fallback
+    return out
+
+print(safe_log_scale(10.0, 0.0))  # 2.302585...
+print(safe_log_scale(0.0, 0.0))   # 0.0
+print(safe_log_scale(-3.0, 0.0))  # 0.0
+```
+
+### 4. Fisher-Yates Shuffle with `randint`
+
+```kirana
+# kirana: language=en
+from kirana.math import randint
+
+def shuffle(items: list) -> list:
+    i = items.length() - 1
+    while i > 0:
+        j = randint(0, i)
+        tmp = items[i]
+        items[i] = items[j]
+        items[j] = tmp
+        i = i - 1
+    return items
+
+cards = ["A", "K", "Q", "J", "10"]
+print(shuffle(cards))
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Passing `NaN` or `Inf` to `floor`, `ceil`, or `round`**: These functions return a 48-bit `int`, so non-finite floats raise `OverflowError`. Check `isnan(x)` and `isinf(x)` first when rounding untrusted floating-point calculations.
+- **Confusing `pow_int` and `pow`**: `pow_int` requires non-negative integers and raises `OverflowError` above `2^47 - 1`; `pow` accepts floats and negative exponents and promotes overflowing integer powers to `float`.
+- **Degrees vs. radians**: `sin`, `cos`, `tan`, and `atan2` operate in **radians**, not degrees. Multiply degrees by `PI / 180.0` before calling trig functions.
+- **Argument order in `atan2(y, x)`**: Vertical `y` comes first and horizontal `x` comes second—reversing them rotates the angle.
+- **Using `random()` for security**: `random()` and `randint()` use SplitMix64 (fast, non-cryptographic). Do not use them to generate secrets or auth tokens.
 
 ## Platform Support
 
-Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.
+| Target | Status | Notes |
+| :--- | :---: | :--- |
+| Kirana VM | Full | Native SplitMix64 seeded from wall clock |
+| Native AOT | Full | Full parity with VM |
+| WebAssembly | Full | `random()` uses a fixed initial seed per VM instance |
+
+## Related Modules
+
+- [`kirana.buffers`](../buffers/) — Contiguous `f32`/`f64`/`i32`/`i64` arrays with native `sum` and `dot` product
+- [`kirana.collections`](../collections/) — Iterable `sum` and `sum_from`
+- [Numbers (`int`, `float` & `range`)](../../types/numbers/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

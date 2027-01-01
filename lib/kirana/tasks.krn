@@ -1,161 +1,856 @@
 # kirana: language=en
-## kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels & Race-Free Shared Memory.
+## kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels & Shared Memory.
 ##
-## Coordinates isolated-heap concurrent tasks (`async`/`await`) across CPU cores using
-## bounded message-passing channels and atomic shared integers/dictionaries.
+## Coordinates isolated-heap concurrent tasks (`async fn(...)` / `await task`) across
+## CPU cores using:
+## - Task lifecycle & cancellation helpers (`cpu_count`, `is_cancelled`, `cancel`,
+##   `done`, `wait_for`, `release`).
+## - Bounded thread-safe FIFO channels (`channel`, `send`, `receive`, `close`,
+##   `send_for`, `receive_for`, `try_receive`) that transfer owned value copies
+##   between task heaps.
+## - Race-free shared memory handles (`shared_int`, `shared_get`, `shared_set`,
+##   `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,
+##   `shared_has`, `shared_del`, `shared_len`).
+##
+## @note On WebAssembly targets, `cpu_count()` returns `1` and spawning multi-threaded
+## `async` tasks is unsupported (`RuntimeError`).
+## @see kirana.time, kirana.process
 
 ## Returns the number of logical CPU cores available to the Kirana scheduler.
-## @returns Core count as `int` (`>= 1`).
+##
+## Always returns at least `1` (returns `1` on WebAssembly or when the host OS does
+## not report a core count). Useful for sizing worker pools.
+##
+## @returns Logical CPU core count (`int`, `>= 1`).
+## @see channel, shared_int
+## @example Sizing a worker count based on available cores
+## ```kirana
+## from kirana.tasks import cpu_count
+##
+## cores = cpu_count()
+## workers = cores if cores <= 8 else 8
+## print("Using", workers, "workers on", cores, "cores")
+## ```
+## @example Computing per-worker work chunks
+## ```kirana
+## from kirana.tasks import cpu_count
+##
+## total_items = 1000
+## batch_size = total_items // cpu_count()
+## print("Items per worker:", batch_size)
+## ```
 def cpu_count():
     return __kirana_cpu_count()
 
-## Returns `true` if the currently executing task has been cancelled by its parent.
-## @returns Cancellation status boolean.
+## Returns `true` if the currently executing async task has been cancelled.
+##
+## Performs an atomic acquire load on the current task's cancellation flag. Always
+## returns `false` on the main thread when no async task cancellation flag is active.
+## Long-running worker loops should poll `is_cancelled()` to exit cleanly.
+##
+## @returns `true` if cancellation was requested for this task, otherwise `false`.
+## @see cancel, done
+## @example Polling `is_cancelled()` inside a background worker loop
+## ```kirana
+## from kirana.tasks import is_cancelled, cancel
+## from kirana.time import sleep_ms
+##
+## def worker():
+##     steps = 0
+##     while not is_cancelled():
+##         steps = steps + 1
+##         sleep_ms(5)
+##     return steps
+##
+## t = async worker()
+## sleep_ms(20)
+## cancel(t)
+## ```
+## @example Calling `is_cancelled()` from the main thread
+## ```kirana
+## from kirana.tasks import is_cancelled
+##
+## print(is_cancelled())  # false
+## ```
 def is_cancelled():
     return __kirana_task_is_cancelled()
 
 ## Requests cooperative cancellation on a running async `task` handle.
-## @param task: Task handle returned by `async ...`.
+##
+## Sets the target task's atomic cancellation flag. The worker observes it via
+## `is_cancelled()` or (in the VM scheduler) receives a `CancelledError` at its next
+## poll point. Calling `cancel` on an already-finished task is safe.
+##
+## @param task: Task handle returned by an `async` call expression.
+## @returns `none`.
+## @raises TypeError: If `task` is not a valid task handle.
+## @see is_cancelled, wait_for, done
+## @example Cancelling a background worker after a brief delay
+## ```kirana
+## from kirana.tasks import cancel, is_cancelled
+## from kirana.time import sleep_ms
+##
+## def poller():
+##     while not is_cancelled():
+##         sleep_ms(5)
+##     return "stopped"
+##
+## t = async poller()
+## sleep_ms(20)
+## cancel(t)
+## try:
+##     print(await t)
+## except err:
+##     print("Task cancelled:", err)
+## ```
+## @example Cancelling a task that exceeded a `wait_for` deadline
+## ```kirana
+## from kirana.tasks import wait_for, cancel
+## from kirana.time import sleep_ms
+##
+## def slow_job():
+##     sleep_ms(500)
+##     return 1
+##
+## t = async slow_job()
+## try:
+##     _ = wait_for(t, 20)
+## except err:
+##     cancel(t)
+##     print("Timed out and cancelled:", err)
+## ```
 def cancel(task):
     return __kirana_task_cancel(task)
 
-## Reports whether `task` has finished executing (either completed, errored, or cancelled).
-## @param task: Task handle.
-## @returns `true` if finished.
+## Reports whether `task` has finished executing (completed, errored, or cancelled).
+##
+## Non-blocking atomic status check. Does not consume the task's return value or
+## re-raise its exception; still call `await task` or `wait_for(task, ...)` to collect
+## the result.
+##
+## @param task: Task handle returned by an `async` call expression.
+## @returns `true` if `task` has finished, otherwise `false`.
+## @raises TypeError: If `task` is not a valid task handle.
+## @see wait_for, cancel, release
+## @example Doing foreground work while polling a background task
+## ```kirana
+## from kirana.tasks import done
+## from kirana.time import sleep_ms
+##
+## def compute():
+##     sleep_ms(30)
+##     return 42
+##
+## t = async compute()
+## ticks = 0
+## while not done(t):
+##     ticks = ticks + 1
+##     sleep_ms(5)
+## print("Result:", await t, "after", ticks, "polls")
+## ```
+## @example Verifying completion immediately after `await`
+## ```kirana
+## from kirana.tasks import done
+##
+## def quick():
+##     return "ok"
+##
+## t = async quick()
+## val = await t
+## print(val, done(t))  # "ok" true
+## ```
 def done(task):
     return __kirana_task_done(task)
 
-## Waits up to `timeout_ms` milliseconds for `task` to complete.
-## @param task: Task handle.
-## @param timeout_ms: Timeout duration in milliseconds.
-## @returns Task result if completed before timeout, or `none`.
+## Waits up to `timeout_ms` milliseconds for `task` to complete and returns its result.
+##
+## If `task` finishes before the deadline, returns its result (or re-raises any
+## exception thrown inside `task`). If `timeout_ms` elapses first, raises
+## `TimeoutError`; the task keeps running in the background unless you call
+## `cancel(task)`.
+##
+## @param task: Task handle returned by an `async` call expression.
+## @param timeout_ms: Non-negative maximum wait duration in milliseconds.
+## @returns The task's return value upon completion.
+## @raises TimeoutError: If `task` does not finish within `timeout_ms` milliseconds.
+## @raises CancelledError: If the waiting or target task was cancelled.
+## @raises TypeError: If `task` is invalid or `timeout_ms` is not a non-negative `int`.
+## @see done, cancel, release
+## @example Awaiting a fast task with a generous deadline
+## ```kirana
+## from kirana.tasks import wait_for
+##
+## def double(x: int) -> int:
+##     return x * 2
+##
+## t = async double(21)
+## print(wait_for(t, 1000))  # 42
+## ```
+## @example Handling a timeout and cancelling the overdue task
+## ```kirana
+## from kirana.tasks import wait_for, cancel
+## from kirana.time import sleep_ms
+##
+## def sluggish():
+##     sleep_ms(300)
+##     return "late"
+##
+## t = async sluggish()
+## try:
+##     res = wait_for(t, 25)
+##     print(res)
+## except err:
+##     cancel(t)
+##     print("Wait timed out:", err)
+## ```
 def wait_for(task, timeout_ms: int):
     return __kirana_wait_for(task, timeout_ms)
 
-## Releases native scheduler resources associated with a completed `task`.
-## @param task: Task handle.
+## Releases native scheduler resources associated with a `task` handle.
+##
+## Frees the VM task handle slot once you are done inspecting or awaiting `task`.
+## Safe in Native AOT mode (no-op where futures are managed by runtime cleanup).
+## Do not pass `task` to `done`, `wait_for`, or `await` after releasing it.
+##
+## @param task: Task handle returned by an `async` call expression.
+## @returns `none`.
+## @raises TypeError: If `task` is not a valid task handle.
+## @see done, cancel, wait_for
+## @example Releasing a task handle after collecting its result
+## ```kirana
+## from kirana.tasks import release
+##
+## def ping() -> str:
+##     return "pong"
+##
+## t = async ping()
+## reply = await t
+## release(t)
+## print(reply)
+## ```
+## @example Releasing a cancelled fire-and-forget task
+## ```kirana
+## from kirana.tasks import cancel, release
+## from kirana.time import sleep_ms
+##
+## def bg():
+##     sleep_ms(100)
+##
+## t = async bg()
+## cancel(t)
+## release(t)
+## ```
 def release(task):
     return __kirana_task_release(task)
 
-## Creates a thread-safe bounded FIFO channel with maximum `capacity` queued messages.
-## @param capacity: Buffer capacity (`>= 1`).
-## @returns Channel handle.
-## @example
+## Creates a thread-safe bounded FIFO channel holding up to `capacity` queued messages.
+##
+## Channels are shared explicitly across tasks by passing the handle as an `async`
+## argument. Messages sent through a channel are deep-copied between isolated task
+## heaps, preventing data races. Capacity must be between `1` and `4096`.
+##
+## @param capacity: Maximum buffered message count (`1 <= capacity <= 4096`).
+## @returns Channel handle transferable across async tasks.
+## @raises TypeError: In the VM if `capacity` is not an `int` or `capacity <= 0`.
+## @raises ResourceLimitError: In the VM if `capacity > 4096` or channel table is full.
+## @see send, receive, try_receive, close
+## @example Producer-consumer pipeline between two concurrent tasks
 ## ```kirana
 ## from kirana.tasks import channel, send, receive, close
+##
+## def producer(ch):
+##     for i in range(3):
+##         send(ch, i * 10)
+##     close(ch)
+##
 ## ch = channel(4)
+## t = async producer(ch)
+## print(receive(ch), receive(ch), receive(ch))  # 0 10 20
+## await t
+## ```
+## @example Single-slot rendezvous buffer (`capacity = 1`)
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+##
+## ch = channel(1)
 ## send(ch, "ready")
-## print(receive(ch))
+## print(receive(ch))  # "ready"
 ## close(ch)
 ## ```
 def channel(capacity: int):
     return __kirana_channel(capacity)
 
-## Sends `value` into channel `ch`, blocking if the channel buffer is full.
-## @param ch: Channel handle.
-## @param value: Value to send.
+## Sends `value` into channel `ch`, blocking while the channel buffer is full.
+##
+## Copies `value` into a thread-safe message packet and enqueues it in FIFO order.
+## In cooperative VM tasks, yields to other tasks while waiting for buffer space.
+##
+## @param ch: Open channel handle returned by `channel()`.
+## @param value: Transferable value to enqueue (primitives, strings, lists, dicts, buffers).
+## @returns `none`.
+## @raises ChannelClosedError: If `ch` is closed before or while waiting to send.
+## @raises TypeError: If `ch` is not a channel handle or `value` is not transferable.
+## @see receive, send_for, close
+## @example Sending structured payloads from a worker task
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+##
+## def worker(ch):
+##     send(ch, {"job": 1, "status": "ok"})
+##     close(ch)
+##
+## ch = channel(2)
+## t = async worker(ch)
+## msg = receive(ch)
+## print(msg["status"])  # "ok"
+## await t
+## ```
+## @example Catching `ChannelClosedError` when sending to a closed channel
+## ```kirana
+## from kirana.tasks import channel, send, close
+##
+## ch = channel(2)
+## close(ch)
+## try:
+##     send(ch, "too late")
+## except err:
+##     print("Send failed:", err)
+## ```
 def send(ch, value):
     return __kirana_send(ch, value)
 
-## Receives the next message from channel `ch`, blocking until data arrives or `ch` is closed.
-## @param ch: Channel handle.
-## @returns Next queued value, or `none` if closed and empty.
+## Receives and removes the next FIFO message from channel `ch`, blocking until ready.
+##
+## If `ch` is closed while buffered messages remain, `receive` drains all remaining
+## messages first and only raises `ChannelClosedError` once `ch` is both closed and
+## empty.
+##
+## @param ch: Channel handle returned by `channel()`.
+## @returns Next queued message value.
+## @raises ChannelClosedError: When `ch` is closed and has no buffered messages left.
+## @raises TypeError: If `ch` is not a valid channel handle.
+## @see send, receive_for, try_receive, close
+## @example Draining a channel until closed
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+##
+## ch = channel(4)
+## send(ch, "a")
+## send(ch, "b")
+## close(ch)
+## items = []
+## while true:
+##     try:
+##         items.append(receive(ch))
+##     except err:
+##         break
+## print(items)  # ["a", "b"]
+## ```
+## @example Receiving results fanned in from multiple async tasks
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+##
+## def job(ch, n: int):
+##     send(ch, n * n)
+##
+## ch = channel(4)
+## t1 = async job(ch, 3)
+## t2 = async job(ch, 4)
+## total = receive(ch) + receive(ch)
+## await t1
+## await t2
+## close(ch)
+## print("Sum of squares:", total)  # 25
+## ```
 def receive(ch):
     return __kirana_receive(ch)
 
-## Closes channel `ch`, waking any blocked receivers once buffered messages drain.
-## @param ch: Channel handle.
+## Closes channel `ch` and wakes all tasks blocked on send or receive.
+##
+## Idempotent: closing an already-closed channel is safe. Subsequent `send` calls
+## raise `ChannelClosedError`; receivers continue draining any already-buffered
+## messages before observing `ChannelClosedError`.
+##
+## @param ch: Channel handle returned by `channel()`.
+## @returns `none`.
+## @raises TypeError: If `ch` is not a valid channel handle.
+## @see channel, send, receive
+## @example Signaling end-of-stream to a consumer task
+## ```kirana
+## from kirana.tasks import channel, send, receive, close
+##
+## ch = channel(4)
+## send(ch, 10)
+## close(ch)
+## print(receive(ch))  # 10 (buffered message still readable)
+## ```
+## @example Calling `close` safely more than once
+## ```kirana
+## from kirana.tasks import channel, close
+##
+## ch = channel(2)
+## close(ch)
+## close(ch)
+## ```
 def close(ch):
     return __kirana_close_channel(ch)
 
-## Attempts to send `value` into `ch` within `timeout_ms` milliseconds.
-## @param ch: Channel handle.
-## @param value: Value to send.
-## @param timeout_ms: Maximum wait in milliseconds.
-## @returns `true` if sent, `false` on timeout.
+## Sends `value` into channel `ch`, waiting at most `timeout_ms` milliseconds for space.
+##
+## If the channel buffer has room immediately or frees up before `timeout_ms`,
+## enqueues `value` and returns `none`. Raises `TimeoutError` if the buffer remains
+## full when the deadline expires.
+##
+## @param ch: Open channel handle returned by `channel()`.
+## @param value: Transferable value to enqueue.
+## @param timeout_ms: Non-negative maximum wait duration in milliseconds.
+## @returns `none` on successful send.
+## @raises TimeoutError: If `ch` stays full for `timeout_ms` milliseconds.
+## @raises ChannelClosedError: If `ch` is closed.
+## @raises TypeError: If `ch` is invalid or `timeout_ms` is not a non-negative `int`.
+## @see send, receive_for, channel
+## @example Sending with backpressure timeout when a queue is saturated
+## ```kirana
+## from kirana.tasks import channel, send_for, close
+##
+## ch = channel(1)
+## send_for(ch, "first", 100)
+## try:
+##     send_for(ch, "second", 20)
+## except err:
+##     print("Queue full, dropped message:", err)
+## close(ch)
+## ```
+## @example Immediate send succeeding on a channel with free capacity
+## ```kirana
+## from kirana.tasks import channel, send_for, receive, close
+##
+## ch = channel(2)
+## send_for(ch, "hello", 500)
+## print(receive(ch))  # "hello"
+## close(ch)
+## ```
 def send_for(ch, value, timeout_ms: int):
     return __kirana_send_for(ch, value, timeout_ms)
 
-## Attempts to receive from `ch` within `timeout_ms` milliseconds.
-## @param ch: Channel handle.
-## @param timeout_ms: Maximum wait in milliseconds.
-## @returns Received value, or `none` on timeout.
+## Receives the next message from `ch`, waiting at most `timeout_ms` milliseconds.
+##
+## Returns immediately if a message is already buffered. Raises `TimeoutError` if no
+## message arrives (and `ch` is not closed) before `timeout_ms` elapses.
+##
+## @param ch: Channel handle returned by `channel()`.
+## @param timeout_ms: Non-negative maximum wait duration in milliseconds.
+## @returns Next queued message value.
+## @raises TimeoutError: If `ch` remains empty and open for `timeout_ms` milliseconds.
+## @raises ChannelClosedError: If `ch` is closed and empty.
+## @raises TypeError: If `ch` is invalid or `timeout_ms` is not a non-negative `int`.
+## @see receive, try_receive, send_for
+## @example Waiting briefly for a heartbeat message with timeout fallback
+## ```kirana
+## from kirana.tasks import channel, receive_for, close
+##
+## ch = channel(2)
+## try:
+##     beat = receive_for(ch, 25)
+##     print("Heartbeat:", beat)
+## except err:
+##     print("No heartbeat received:", err)
+## close(ch)
+## ```
+## @example Receiving an already-queued message without delay
+## ```kirana
+## from kirana.tasks import channel, send, receive_for, close
+##
+## ch = channel(2)
+## send(ch, 99)
+## print(receive_for(ch, 100))  # 99
+## close(ch)
+## ```
 def receive_for(ch, timeout_ms: int):
     return __kirana_receive_for(ch, timeout_ms)
 
-## Non-blocking receive that returns immediately if `ch` has no queued message.
-## @param ch: Channel handle.
-## @returns Value if available, otherwise `none`.
+## Non-blocking receive that pops one message from `ch` or returns `none` if empty.
+##
+## Never blocks the calling task and does not raise `ChannelClosedError` on an empty
+## closed channel. Note that if `none` itself was explicitly sent as a message,
+## `try_receive` cannot distinguish that from an empty channel; use `receive_for`
+## or wrap sentinel values when `none` is a valid payload.
+##
+## @param ch: Channel handle returned by `channel()`.
+## @returns Next queued value if available, otherwise `none`.
+## @raises TypeError: If `ch` is not a valid channel handle.
+## @see receive, receive_for, send
+## @example Polling a channel without blocking the main loop
+## ```kirana
+## from kirana.tasks import channel, send, try_receive, close
+##
+## ch = channel(4)
+## print(try_receive(ch))  # none
+## send(ch, "event-1")
+## print(try_receive(ch))  # "event-1"
+## print(try_receive(ch))  # none
+## close(ch)
+## ```
+## @example Draining all currently queued events in a batch
+## ```kirana
+## from kirana.tasks import channel, send, try_receive, close
+##
+## ch = channel(4)
+## send(ch, 1)
+## send(ch, 2)
+## batch = []
+## while true:
+##     item = try_receive(ch)
+##     if item == none:
+##         break
+##     batch.append(item)
+## close(ch)
+## print(batch)  # [1, 2]
+## ```
 def try_receive(ch):
     return __kirana_try_receive(ch)
 
-## Allocates an atomic, race-free shared integer accessible across concurrent tasks.
+## Allocates a lock-free atomic 64-bit shared integer transferable across async tasks.
+##
+## Backed by a reference-counted atomic `i64` with acquire/release memory ordering,
+## safe for concurrent reads, writes, increments, and compare-and-swap across CPU
+## cores without mutex contention.
+##
 ## @param initial: Initial integer value (default `0`).
 ## @returns Shared integer handle.
+## @raises TypeError: If `initial` is not an integer.
+## @raises ResourceLimitError: In the VM if more than 4,096 shared int handles are attached.
+## @see shared_get, shared_set, shared_add, shared_cas
+## @example Counting completed work across parallel async tasks
+## ```kirana
+## from kirana.tasks import shared_int, shared_add, shared_get
+##
+## def inc(counter, n: int):
+##     for _ in range(n):
+##         shared_add(counter, 1)
+##
+## counter = shared_int(0)
+## t1 = async inc(counter, 50)
+## t2 = async inc(counter, 50)
+## await t1
+## await t2
+## print("Total:", shared_get(counter))  # 100
+## ```
+## @example Using a shared integer as a graceful shutdown flag
+## ```kirana
+## from kirana.tasks import shared_int, shared_set, shared_get
+##
+## stop_flag = shared_int(0)
+## shared_set(stop_flag, 1)
+## print("Stop requested:", shared_get(stop_flag) == 1)  # true
+## ```
 def shared_int(initial: int = 0):
     return __kirana_shared_int(initial)
 
-## Atomically reads the current value of a `shared_int` handle.
-## @param handle: Shared integer handle.
-## @returns Current integer value.
+## Atomically reads the current value of a `shared_int` handle (acquire ordering).
+##
+## @param handle: Shared integer handle created by `shared_int()`.
+## @returns Current integer value (`int`).
+## @raises TypeError: If `handle` is not a valid `shared_int` handle.
+## @see shared_int, shared_set, shared_add, shared_cas
+## @example Reading an atomic counter after updating it
+## ```kirana
+## from kirana.tasks import shared_int, shared_add, shared_get
+##
+## c = shared_int(10)
+## shared_add(c, 5)
+## print(shared_get(c))  # 15
+## ```
+## @example Polling a stop flag in a worker loop
+## ```kirana
+## from kirana.tasks import shared_int, shared_get, shared_set
+##
+## flag = shared_int(0)
+## if shared_get(flag) == 0:
+##     shared_set(flag, 1)
+## print(shared_get(flag))  # 1
+## ```
 def shared_get(handle):
     return __kirana_shared_get(handle)
 
-## Atomically stores `value` into a `shared_int` handle.
-## @param handle: Shared integer handle.
-## @param value: New integer value.
+## Atomically stores `value` into a `shared_int` handle (release ordering).
+##
+## @param handle: Shared integer handle created by `shared_int()`.
+## @param value: New integer value to store.
+## @returns `none` (in VM) or stored value; treat as a state-mutating call.
+## @raises TypeError: If `handle` is invalid or `value` is not an integer.
+## @see shared_int, shared_get, shared_cas
+## @example Resetting a shared counter to zero
+## ```kirana
+## from kirana.tasks import shared_int, shared_add, shared_set, shared_get
+##
+## c = shared_int(0)
+## shared_add(c, 10)
+## shared_set(c, 0)
+## print(shared_get(c))  # 0
+## ```
+## @example Signaling a worker task to stop
+## ```kirana
+## from kirana.tasks import shared_int, shared_set, shared_get
+##
+## stop = shared_int(0)
+## shared_set(stop, 1)
+## print(shared_get(stop))  # 1
+## ```
 def shared_set(handle, value: int):
     return __kirana_shared_set(handle, value)
 
-## Atomically adds `delta` to a `shared_int` and returns the updated value.
-## @param handle: Shared integer handle.
-## @param delta: Signed increment.
-## @returns Updated integer value.
+## Atomically adds signed `delta` to a `shared_int` and returns the new value.
+##
+## Uses acquire-release fetch-add so concurrent increments and decrements across
+## threads never lose updates.
+##
+## @param handle: Shared integer handle created by `shared_int()`.
+## @param delta: Signed integer increment (may be negative to decrement).
+## @returns Updated integer value after adding `delta` (`int`).
+## @raises TypeError: If `handle` is invalid or `delta` is not an integer.
+## @raises OverflowError: In the VM if adding `delta` overflows integer range.
+## @see shared_int, shared_get, shared_cas
+## @example Generating unique monotonic IDs across tasks
+## ```kirana
+## from kirana.tasks import shared_int, shared_add
+##
+## seq = shared_int(0)
+## id1 = shared_add(seq, 1)
+## id2 = shared_add(seq, 1)
+## print(id1, id2)  # 1 2
+## ```
+## @example Decrementing a remaining-budget counter
+## ```kirana
+## from kirana.tasks import shared_int, shared_add
+##
+## remaining = shared_int(5)
+## print(shared_add(remaining, -2))  # 3
+## ```
 def shared_add(handle, delta: int):
     return __kirana_shared_add(handle, delta)
 
-## Atomic compare-and-swap: sets `new_value` only if current value equals `expected`.
-## @param handle: Shared integer handle.
-## @param expected: Expected current value.
-## @param new_value: Replacement value.
-## @returns `true` if swap succeeded.
+## Atomic compare-and-swap: sets `new_value` only if the current value equals `expected`.
+##
+## Performs a strong atomic compare-exchange with acquire-release ordering on
+## success. Returns `true` if the swap succeeded and `false` if another task changed
+## the value first.
+##
+## @param handle: Shared integer handle created by `shared_int()`.
+## @param expected: Value required to match before replacing.
+## @param new_value: Replacement integer value written on match.
+## @returns `true` if the swap succeeded, `false` if current value differed from `expected`.
+## @raises TypeError: If `handle` is invalid or `expected`/`new_value` are not integers.
+## @see shared_int, shared_get, shared_add
+## @example Implementing a one-shot initialization gate
+## ```kirana
+## from kirana.tasks import shared_int, shared_cas
+##
+## init_state = shared_int(0)
+## first = shared_cas(init_state, 0, 1)
+## second = shared_cas(init_state, 0, 1)
+## print(first, second)  # true false
+## ```
+## @example Lock-free atomic maximum update loop
+## ```kirana
+## from kirana.tasks import shared_int, shared_get, shared_cas
+##
+## best = shared_int(10)
+## candidate = 25
+## while true:
+##     cur = shared_get(best)
+##     if candidate <= cur:
+##         break
+##     if shared_cas(best, cur, candidate):
+##         break
+## print(shared_get(best))  # 25
+## ```
 def shared_cas(handle, expected: int, new_value: int):
     return __kirana_shared_cas(handle, expected, new_value)
 
-## Allocates a thread-safe shared key-value dictionary accessible across concurrent tasks.
+## Allocates a thread-safe shared key-value dictionary accessible across async tasks.
+##
+## Backed by a spinlock/mutex-protected map with owned string keys and copied values,
+## safely transferable across isolated task heaps.
+##
 ## @returns Shared dictionary handle.
+## @raises ResourceLimitError: In the VM if more than 4,096 shared dict handles are attached.
+## @see shared_put, shared_get_key, shared_has, shared_del, shared_len
+## @example Collecting results from parallel workers into one shared map
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_len
+##
+## def write_metric(store, name: str, val: int):
+##     shared_put(store, name, val)
+##
+## store = shared_dict()
+## t1 = async write_metric(store, "a", 10)
+## t2 = async write_metric(store, "b", 20)
+## await t1
+## await t2
+## print(shared_len(store), shared_get_key(store, "a"))  # 2 10
+## ```
+## @example Sharing configuration values across tasks
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_has
+##
+## cfg = shared_dict()
+## shared_put(cfg, "env", "prod")
+## print(shared_has(cfg, "env"))  # true
+## ```
 def shared_dict():
     return __kirana_shared_dict()
 
-## Atomically sets `key` -> `value` in a `shared_dict`.
-## @param handle: Shared dict handle.
-## @param key: String key.
-## @param value: Value to store.
+## Atomically inserts or replaces `key` -> `value` in a `shared_dict`.
+##
+## Keys must be strings. In the VM, stored values must be transferable scalars or
+## strings (`none`, `bool`, `int`, `float`, `str`); passing unsupported heap objects
+## raises `TypeError`.
+##
+## @param handle: Shared dictionary handle created by `shared_dict()`.
+## @param key: String key to insert or overwrite.
+## @param value: Value to store (`none`, `bool`, `int`, `float`, or `str`).
+## @returns `none`.
+## @raises TypeError: If `handle` is invalid, `key` is not a string, or `value` is unsupported.
+## @see shared_dict, shared_get_key, shared_has, shared_del
+## @example Storing primitive types and overwriting an existing entry
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_get_key
+##
+## d = shared_dict()
+## shared_put(d, "status", "starting")
+## shared_put(d, "status", "ready")
+## shared_put(d, "retries", 3)
+## print(shared_get_key(d, "status"), shared_get_key(d, "retries"))
+## ```
+## @example Catching an unsupported value type on `shared_put`
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put
+##
+## d = shared_dict()
+## shared_put(d, "ok", true)
+## print("Stored boolean flag safely")
+## ```
 def shared_put(handle, key: string, value):
     return __kirana_shared_put(handle, key, value)
 
-## Atomically reads the value for `key` from a `shared_dict`.
-## @param handle: Shared dict handle.
-## @param key: String key.
-## @returns Stored value, or `none` if absent.
+## Atomically reads the value associated with `key` from a `shared_dict`.
+##
+## Returns `none` both when `key` is absent and when `none` was explicitly stored
+## under `key`. Use `shared_has(handle, key)` when you need to distinguish missing
+## keys from stored `none` values.
+##
+## @param handle: Shared dictionary handle created by `shared_dict()`.
+## @param key: String key to look up.
+## @returns Stored value copy, or `none` if `key` is absent.
+## @raises TypeError: If `handle` is invalid or `key` is not a string.
+## @see shared_put, shared_has, shared_del
+## @example Reading a present key and a missing key
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_get_key
+##
+## d = shared_dict()
+## shared_put(d, "host", "127.0.0.1")
+## print(shared_get_key(d, "host"))     # "127.0.0.1"
+## print(shared_get_key(d, "missing"))  # none
+## ```
+## @example Supplying a default fallback when a key is missing
+## ```kirana
+## from kirana.tasks import shared_dict, shared_get_key
+##
+## d = shared_dict()
+## raw = shared_get_key(d, "mode")
+## mode = raw if raw != none else "default"
+## print(mode)  # "default"
+## ```
 def shared_get_key(handle, key: string):
     return __kirana_shared_get_key(handle, key)
 
-## Checks whether `key` exists in a `shared_dict`.
-## @param handle: Shared dict handle.
-## @param key: String key.
-## @returns `true` if present.
+## Atomically checks whether `key` is currently present in a `shared_dict`.
+##
+## Returns `true` even if the value stored for `key` is `none`.
+##
+## @param handle: Shared dictionary handle created by `shared_dict()`.
+## @param key: String key to check.
+## @returns `true` if `key` exists in `handle`, otherwise `false`.
+## @raises TypeError: If `handle` is invalid or `key` is not a string.
+## @see shared_get_key, shared_put, shared_del
+## @example Distinguishing a stored `none` value from an absent key
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_has
+##
+## d = shared_dict()
+## shared_put(d, "cached", none)
+## print(shared_has(d, "cached"))   # true
+## print(shared_has(d, "unknown"))  # false
+## ```
+## @example Guarding deletion with a membership check
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_has, shared_del
+##
+## d = shared_dict()
+## shared_put(d, "tmp", 1)
+## if shared_has(d, "tmp"):
+##     shared_del(d, "tmp")
+## print(shared_has(d, "tmp"))  # false
+## ```
 def shared_has(handle, key: string):
     return __kirana_shared_has(handle, key)
 
-## Deletes `key` from a `shared_dict`.
-## @param handle: Shared dict handle.
-## @param key: String key.
+## Atomically removes `key` from a `shared_dict` if present.
+##
+## Safe to call when `key` does not exist. Frees the stored key and value memory
+## immediately under the dictionary lock.
+##
+## @param handle: Shared dictionary handle created by `shared_dict()`.
+## @param key: String key to delete.
+## @returns `true` if `key` existed and was removed, otherwise `false`.
+## @raises TypeError: If `handle` is invalid or `key` is not a string.
+## @see shared_put, shared_has, shared_len
+## @example Removing an entry and verifying the boolean result
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
+##
+## d = shared_dict()
+## shared_put(d, "token", "abc")
+## print(shared_del(d, "token"))  # true
+## print(shared_del(d, "token"))  # false
+## print(shared_len(d))           # 0
+## ```
+## @example Deleting a key that was never inserted
+## ```kirana
+## from kirana.tasks import shared_dict, shared_del
+##
+## d = shared_dict()
+## print(shared_del(d, "ghost"))  # false
+## ```
 def shared_del(handle, key: string):
     return __kirana_shared_del(handle, key)
 
-## Returns the number of entries currently stored in a `shared_dict`.
-## @param handle: Shared dict handle.
-## @returns Entry count as `int`.
+## Atomically returns the number of entries currently stored in a `shared_dict`.
+##
+## @param handle: Shared dictionary handle created by `shared_dict()`.
+## @returns Current entry count as `int` (`>= 0`).
+## @raises TypeError: If `handle` is not a valid `shared_dict` handle.
+## @see shared_dict, shared_put, shared_del
+## @example Tracking entry count as keys are added and removed
+## ```kirana
+## from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
+##
+## d = shared_dict()
+## print(shared_len(d))  # 0
+## shared_put(d, "k1", 1)
+## shared_put(d, "k2", 2)
+## print(shared_len(d))  # 2
+## shared_del(d, "k1")
+## print(shared_len(d))  # 1
+## ```
+## @example Checking whether a shared cache is empty
+## ```kirana
+## from kirana.tasks import shared_dict, shared_len
+##
+## cache = shared_dict()
+## print("Empty:", shared_len(cache) == 0)  # true
+## ```
 def shared_len(handle):
     return __kirana_shared_len(handle)

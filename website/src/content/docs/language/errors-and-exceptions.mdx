@@ -1,11 +1,15 @@
 ---
 title: Errors & Exceptions
-description: Complete guide to error handling in KiranaLang — try/except/finally, typed exception catching, raise, custom Exception subclasses, Python-style tracebacks, and built-in error types.
+description: Complete guide to error handling in KiranaLang — try/except/finally, multiple except clauses, typed exception matching, raise, custom Exception hierarchies, Python-style tracebacks, and built-in exception types.
 ---
 
-## Python-Style Diagnostics & Tracebacks
+KiranaLang handles recoverable runtime failures with structured `try` / `except` / `finally` blocks, typed `Exception` class hierarchies, guaranteed cleanup during stack unwinding, and Python-style tracebacks with caret highlights and fix hints.
 
-When an error occurs at compile time or runtime, KiranaLang prints a clear, Python-style diagnostic showing the file name, line and column, source snippet with caret highlight (`^~~~`), exception class, and an actionable fix hint:
+---
+
+## Diagnostics & Tracebacks
+
+When an unhandled error occurs at compile time or runtime, KiranaLang prints the call stack, source snippet, caret highlight (`^~~~`), exception name, and a targeted hint:
 
 ```text
 Traceback (most recent call last):
@@ -14,112 +18,188 @@ Traceback (most recent call last):
   File "app.krn", line 5, in divide
     return a / b
            ^~~~~
-ZeroDivisionError: integer or float division by zero
+ZeroDivisionError: division by zero; check the divisor before dividing
   hint: guard the divisor against 0 before dividing
 ```
 
-Pass `-v` / `--verbose` to `kirana run` to also include local variable snapshots in crash tracebacks.
+- Pass `-v` / `--verbose` to `kirana run` to include local variable snapshots in crash tracebacks.
+- Pass `--diagnostic-format json` or `--diagnostic-format compact` when integrating with CI pipelines or editors.
+- Deep recursive crashes automatically collapse repeated stack frames (`[previous line repeated N more times]`).
 
 ---
 
 ## `try` / `except` / `finally`
 
-Handle runtime errors gracefully with `try`, `except`, and `finally` (`nodu` / `tappu` / `kone` in `kn`, `ನೋಡು` / `ತಪ್ಪು` / `ಕೊನೆ` in `knu`):
+Handle errors with `try`, one or more `except` clauses, and an optional `finally` block (`nodu` / `tappu` / `kone` in `kn`, `ನೋಡು` / `ತಪ್ಪು` / `ಕೊನೆ` in `knu`):
 
 ```kirana
-def safe_divide(a: int, b: int) -> int:
+def parse_ratio(raw_num: str, raw_den: str) -> float:
     try:
-        return a / b
+        num = int(raw_num)
+        den = int(raw_den)
+        return float(num) / den
     except ZeroDivisionError:
-        print("Cannot divide by zero; returning 0")
-        return 0
+        print("Divisor was zero; falling back to 0.0")
+        return 0.0
+    except TypeError as err:
+        print(f"Invalid numeric input: {err}")
+        return 0.0
     finally:
-        print("safe_divide finished")
+        print("parse_ratio completed")
 
-print(safe_divide(10, 2))   # prints "safe_divide finished", then 5
-print(safe_divide(10, 0))   # prints warning, "safe_divide finished", then 0
+print(parse_ratio("10", "4"))     # 2.5
+print(parse_ratio("10", "0"))     # 0.0
+print(parse_ratio("ten", "2"))    # 0.0
 ```
 
-### Forms of `except`
+### All Supported `except` Forms
 
-| Syntax | Matches |
-| :--- | :--- |
-| `except ErrorType:` | Any exception whose type is `ErrorType` (or a subclass of `ErrorType`) |
-| `except ErrorType as err:` | Matches `ErrorType` and binds the exception value to `err` |
-| `except "expected_value":` | Matches a raised literal value equal to `"expected_value"` |
-| `except as err:` | Catches any exception and binds it to `err` |
-| `except:` | Catch-all handler |
+| Syntax | Matches | Binds Variable? |
+| :--- | :--- | :---: |
+| `except ErrorType:` | Exceptions of type `ErrorType` or any subclass of `ErrorType` | No |
+| `except ErrorType as err:` | Exceptions of type `ErrorType` (or subclass) | Yes (`err`) |
+| `except 404:` | Raised numeric literal equal to `404` | No |
+| `except as err:` | Any exception | Yes (`err`) |
+| `except err:` | Any exception (lowercase identifier binds directly) | Yes (`err`) |
+| `except:` | Catch-all handler (flagged by `KiranaLint` `E002` if silent) | No |
 
-### Guaranteed `finally` Execution
+> **Clause evaluation order:** `except` clauses are checked **top to bottom**, and only the first matching clause runs. Always place more specific exception types (such as `AuthError` or `ZeroDivisionError`) **before** broader parent types (`AppError`, `Exception`, or catch-all `except as err:`).
 
-A `finally` block **always** runs—whether `try` succeeds, raises a handled exception, raises an unhandled exception, or exits early via `return`, `break`, or `continue`.
+### Guaranteed `finally` & Unwind Semantics
+
+A `finally` block executes unconditionally on **every** exit from `try` or `except`:
+
+- Normal completion of `try`
+- After a matching `except` clause finishes
+- Before re-raising an **unmatched** exception out of `try`
+- Before an early `return`, `break`, or `continue` leaves the `try` block
+
+```kirana
+def acquire_and_compute(should_fail: bool) -> str:
+    state = "open"
+    try:
+        if should_fail:
+            raise "processing error"
+        return "ok"
+    finally:
+        state = "closed"
+        print(f"Resource state: {state}")
+
+print(acquire_and_compute(false))   # prints "Resource state: closed", then "ok"
+```
 
 ---
 
-## Raising Exceptions (`raise`)
+## Raising & Re-Raising Exceptions (`raise`)
 
-Throw an error explicitly with `raise` (`yese` in `kn`, `ಎಸೆ` in `knu`):
+Throw an error explicitly with `raise` (`yese` in `kn`, `ಎಸೆ` in `knu`). You can raise an instance of a custom `Exception` subclass, a descriptive string, or re-raise a caught exception:
 
 ```kirana
-def parse_port(port: int) -> int:
+def validate_port(port: int) -> int:
     if port < 1 or port > 65535:
-        raise "Port must be between 1 and 65535"
+        raise f"Port {port} out of valid TCP range (1..65535)"
     return port
 
-try:
-    parse_port(70000)
-except as err:
-    print(f"Invalid configuration: {err}")
+def load_server_port(raw: int) -> int:
+    try:
+        return validate_port(raw)
+    except as err:
+        print(f"[audit] invalid port rejected: {err}")
+        raise err   # re-raise to caller after logging
 ```
 
 ---
 
-## Custom Exception Classes
+## Custom Exception Hierarchies
 
-Define domain-specific exception hierarchies by inheriting from `Exception`:
+Inherit from `Exception` to build structured domain errors that callers can catch selectively by category:
 
 ```kirana
 class AppError(Exception):
-    def __init__(message: str):
+    def __init__(code: int, message: str):
+        self.code = code
         self.message = message
+
+    def __str__() -> str:
+        return f"[{self.code}] {self.message}"
 
 class AuthError(AppError):
     def __init__(message: str):
-        super.__init__(message)
+        super.__init__(401, message)
 
-def check_token(token: str):
-    if token != "secret":
-        raise AuthError("Unauthorized request")
+class NotFoundError(AppError):
+    def __init__(resource: str):
+        super.__init__(404, f"Resource not found: {resource}")
+
+def fetch_profile(token: str, user_id: int) -> dict:
+    if token != "valid-token":
+        raise AuthError("Missing or expired bearer token")
+    if user_id != 7:
+        raise NotFoundError(f"user/{user_id}")
+    return {"id": 7, "name": "Asha"}
 
 try:
-    check_token("bad-token")
+    fetch_profile("bad", 7)
 except AuthError as err:
-    print(f"Auth failed: {err.message}")
+    print(f"Redirect to login -> {err}")
+except AppError as err:
+    print(f"API error -> {err}")
 ```
 
-Because `AuthError` inherits from `AppError`, catching `except AppError:` also catches `AuthError`.
+Because `AuthError` and `NotFoundError` both inherit from `AppError`, a caller can catch `AuthError` specifically and handle all other application errors under `except AppError as err:`.
 
 ---
 
 ## Built-In Exception Types Reference
 
-| Exception Type | When It Is Raised |
-| :--- | :--- |
-| `SyntaxError` | Invalid syntax, missing `:`, or unclosed delimiter |
-| `IndentationError` | Misaligned block indentation or inconsistent dedent |
-| `NameError` | Reference to an undefined variable, function, or class |
-| `TypeError` | Type annotation mismatch, invalid conversion (`int("abc")`), or unsupported operand types |
-| `AttributeError` | Accessing a missing property or calling an undefined/private method |
-| `ZeroDivisionError` | Dividing or taking modulo by `0` / `0.0`, or `range` with step `0` |
-| `OverflowError` | Integer operation exceeds 48-bit signed bounds (`-2^47` to `2^47 - 1`) |
-| `IndexError` | Sequence (`list`, `tuple`, `str`, `buffer`) index out of range |
-| `KeyError` | Missing key in `dict.remove(k)` or `dict.pop(k)` |
-| `IoError` | File not found, permission denied, exclusive create conflict, HTTP/network failure, or OS process error |
-| `UnicodeError` | Invalid UTF-8 byte sequence read from file, process, or buffer |
-| `JsonError` | Malformed JSON input passed to `kirana.json.decode` |
-| `AssertionError` | Failed assertion in `kirana.testing` |
-| `RecursionError` | Call stack exceeded maximum recursion depth |
-| `TimeoutError` | Timeout expired on a task, channel, or process read |
-| `CancelledError` | Awaiting a cancelled task |
-| `StringTooLongError` | String operation exceeded the 16 MiB string limit |
-| `OutOfMemoryError` | Allocation could not be satisfied |
+All runtime errors in KiranaLang map to canonical exception names that can be matched in `except`:
+
+| Exception Type | Parent / Category | When It Is Raised |
+| :--- | :--- | :--- |
+| `BaseException` / `Exception` | Root | Base class for user-defined and runtime exceptions |
+| `SyntaxError` | Compile-time | Invalid syntax, missing `:`, or unclosed delimiter |
+| `IndentationError` | Compile-time | Misaligned block indentation or inconsistent dedent |
+| `NameError` | Lookup / Scope | Reference to an undefined variable, function, or class |
+| `UnboundLocalError` | Lookup / Scope | Local variable read before assignment |
+| `TypeError` | Value / Type | Type guard mismatch, invalid conversion (`int("abc")`), unsupported operands, or non-transferable value in `async`/channel |
+| `ValueError` | Value / Type | Operation received right type but invalid value |
+| `ValidationError` | Value / Type | Explicit validation failure |
+| `AttributeError` | Object | Missing field or undefined/private method access |
+| `ArithmeticError` | Math | Base class for arithmetic errors |
+| `ZeroDivisionError` | Math | Dividing (`/` or `//`) or modulo (`%`) by `0` / `0.0`, or `range` with step `0` |
+| `OverflowError` | Math | Integer exceeds 48-bit signed bounds (`-2^47` to `2^47 - 1`) |
+| `LookupError` | Collection | Base class for index and key lookup failures |
+| `IndexError` | Collection | Sequence (`list`, `tuple`, `str`, `buffer`) index out of range |
+| `KeyError` | Collection | Missing key in `dict` lookup, `remove(k)`, or `pop(k)` |
+| `IoError` | System / I/O | File not found, permission denied, `"x"` lockfile exists, HTTP/socket error, or OS subprocess failure |
+| `UnicodeError` | Encoding | Invalid UTF-8 byte sequence read from file, process, or buffer |
+| `JsonError` | Encoding | Malformed or unsupported JSON passed to `kirana.json.decode` / `encode` |
+| `AssertionError` | Testing / Invariants | Failed `assert` statement or `kirana.testing` assertion |
+| `CallStackOverflowError` | Stack | Call stack exceeded maximum recursion depth |
+| `StackOverflowError` / `StackUnderflowError` | Stack | VM evaluation stack limit exceeded |
+| `TimeoutError` | Concurrency | Deadline expired in `wait_for`, `send_for`, `receive_for`, or process read |
+| `CancelledError` | Concurrency | Task was cancelled before or during `await` |
+| `ChannelClosedError` | Concurrency | `send` on a closed channel, or `receive` on an empty closed channel |
+| `ResourceLimitError` | Concurrency / Limits | Channel capacity outside `1..4096`, live task limit (`4096`), or transfer packet over 8 MiB / 65,536 nodes |
+| `StringTooLongError` | Memory | String exceeded the 16 MiB length limit |
+| `OutOfMemoryError` | Memory | Host or WASM heap allocation could not be satisfied |
+| `RuntimeError` | General | General runtime failure (e.g. scheduler stopped or task queue full) |
+
+---
+
+## Common Pitfalls
+
+1. **Silent bare `except:` swallowing real bugs:** Writing `except: pass` hides typos (`NameError`), wrong types (`TypeError`), and logic bugs. Catch the narrowest expected exception type (`except IoError as err:`) and log or handle it deliberately. (`KiranaLint` flags empty/bare `except:` blocks with rule `E002`.)
+2. **Putting `except Exception:` above `except IoError:`:** Because clauses match top-down, the broader handler intercepts everything and makes the specific handler unreachable.
+3. **Expecting lowercase `except ioerror:` to match a type:** KiranaLang distinguishes type matching (starts with uppercase letter, e.g. `except IoError:`) from catch-all variable binding (starts with lowercase letter, e.g. `except err:`). Always capitalize exception class names per KEP-001 (`PascalCase`).
+4. **Assuming `try`/`except` works in `--embedded` mode:** Dynamic exception unwinding is forbidden in `--embedded` zero-GC firmware builds; return explicit status codes (`i32` or `bool`) in embedded code.
+5. **Forgetting `finally` or `with` for cleanup before raising:** If you acquire a handle before a block that might raise, wrap it in `with` (preferred) or `try`/`finally` so cleanup still runs during stack unwinding.
+
+---
+
+## See Also
+
+- [Context Managers & File Handling](../context-managers-and-files/) — Automatic cleanup with `with` and exception propagation
+- [Control Flow](../control-flow/) — `assert` statements and cleanup on `break`/`continue`
+- [Concurrency & Shared Memory](../concurrency/) — Handling `TimeoutError`, `CancelledError`, and `ChannelClosedError`
+- [CLI & Debugger](../../tooling/cli-and-debugger/) — `-v` crash variable snapshots and `--diagnostic-format`

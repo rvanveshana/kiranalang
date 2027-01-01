@@ -1,60 +1,203 @@
 ---
 title: kirana.inspect
-description: Complete API reference for kirana.inspect — runtime function reflection via fn_meta for routing, request validation, and dependency injection.
+description: Complete API reference for kirana.inspect — runtime function and closure signature reflection with fn_meta(), exact metadata schema, and routing/validation patterns.
 ---
 
 ## Overview
 
-`kirana.inspect` exposes function and closure signature metadata at runtime. Combined with expression decorators, it enables declarative HTTP routers, parameter validators, and dependency injection frameworks without code generation.
+`kirana.inspect` exposes runtime reflection for KiranaLang functions and closures through `fn_meta(func)`. It returns a structured dictionary describing the callable's name, arity, parameter names, type annotations, return type, and variadic flags (`*args` / `**kwargs`).
+
+Frameworks use `fn_meta` for HTTP route parameter binding, CLI flag generation, dependency injection, and runtime schema validation. It works identically across the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
+# kirana: language=en
 from kirana.inspect import fn_meta
+
+def create_user(name: str, age: int, *roles, **extra) -> dict:
+    return {"name": name, "age": age}
+
+meta = fn_meta(create_user)
+print(meta["name"])         # create_user
+print(meta["params"])       # ["name", "age", "roles", "extra"]
+print(meta["param_types"])  # {"name": "str", "age": "int", "roles": "dynamic", "extra": "dynamic"}
+print(meta["return_type"])  # dict
+print(meta["has_varargs"])  # true
+print(meta["has_kwargs"])   # true
 ```
 
-## API Reference
+## API Summary
 
-| Function | Parameters | Returns | Errors | Summary |
+| Function | Signature | Returns | Errors | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| `fn_meta(func)` | `func: function \| closure` | `dict` | `TypeError` | Returns a metadata dictionary describing `func`'s name, arity, parameters, and type annotations |
+| `fn_meta` | `fn_meta(func)` | `dict` | `TypeError`, `InvalidFunctionError` | Returns signature and annotation metadata for a function or closure |
 
-### Returned Dictionary Schema
+---
+
+## Function Reference
+
+### `fn_meta(func)`
+
+Inspects a function or closure object at runtime and returns a dictionary of its compiled signature metadata.
+
+- **Parameters**: `func` — a user-defined function, lambda, or closure.
+- **Returns**: A `dict` with the following exact keys:
 
 | Key | Type | Description |
 | :--- | :--- | :--- |
-| `"name"` | `string` | Original function name |
-| `"arity"` | `int` | Total number of parameters |
-| `"fixed_count"` | `int` | Number of required positional parameters |
-| `"params"` | `list[str]` | Parameter names in declaration order (up to 64) |
-| `"param_types"` | `dict[str, str]` | Mapping from parameter name to its declared type annotation string |
-| `"return_type"` | `string` | Declared return type annotation string (or `""` if omitted) |
-| `"has_varargs"` | `bool` | `true` if the function accepts variadic `*args` |
-| `"has_kwargs"` | `bool` | `true` if the function accepts keyword variadic `**kwargs` |
+| `name` | `str` | Unqualified function name (module prefix stripped; anonymous lambdas use their generated name) |
+| `arity` | `int` | Total number of declared parameters (including `*args` and `**kwargs`, up to 64) |
+| `fixed_count` | `int` | Number of non-variadic positional parameters |
+| `params` | `list[str]` | Ordered list of parameter names |
+| `param_types` | `dict` | Map from each parameter name (`str`) to its declared type string (e.g., `"str"`, `"int"`, or `"dynamic"` when unannotated) |
+| `return_type` | `str` | Declared return type annotation string (or `"dynamic"` when omitted) |
+| `has_varargs` | `bool` | `true` if the function declares a `*args` parameter |
+| `has_kwargs` | `bool` | `true` if the function declares a `**kwargs` parameter |
 
-## Runnable Example
+- **Errors**:
+  - `TypeError` if `func` is not a function or closure (e.g., passing an `int`, `str`, class instance, or built-in host function).
+  - `InvalidFunctionError` if the underlying function handle is invalid.
+- **Edge cases**:
+  - Closures that capture enclosing variables are supported and resolve to their underlying function signature.
+  - Functions with more than 64 parameters have `params` and `param_types` populated for the first 64 entries.
+  - Decorated functions report the metadata of the wrapper function returned by the decorator unless your decorator stores original metadata separately.
+- **Platform / WASM**: Full support across VM, Native AOT, and WASM.
+
+#### Example 1: Standard Function & Default Return Type
 
 ```kirana
+# kirana: language=en
 from kirana.inspect import fn_meta
 
-class UserDto:
-    def __init__(name: str):
-        self.name = name
+def add(a: int, b: int) -> int:
+    return a + b
 
-def create_user(payload: UserDto, retries: int = 3) -> dict[str, any] | none:
-    return {"name": payload.name, "retries": retries}
+def untyped(x, y):
+    return x
 
-meta = fn_meta(create_user)
-print(meta.get("name"))
-print(meta.get("arity"))
-print(meta.get("fixed_count"))
-print(meta.get("params")[0])
-print(meta.get("param_types").get("payload"))
-print(meta.get("param_types").get("retries"))
-print(meta.get("return_type"))
+print(fn_meta(add))
+# name: "add", arity: 2, fixed_count: 2, params: ["a", "b"],
+# param_types: {"a": "int", "b": "int"}, return_type: "int",
+# has_varargs: false, has_kwargs: false
+
+print(fn_meta(untyped)["return_type"])  # dynamic
 ```
 
-## Limits & Platform Support
+#### Example 2: Inspecting Closures & Lambdas
 
-- Passing a non-function/non-closure value (such as an `int`, `string`, or class instance) raises `TypeError`.
-- At most 64 parameters are recorded per function.
-- Type annotations in `param_types` and `return_type` are returned as canonical strings (e.g. `"UserDto"`, `"dict[str, any] | none"`), not reified type objects.
-- Supported on all native platforms (`kirana run`, `kirana serve`) and the browser WASM playground.
+```kirana
+# kirana: language=en
+from kirana.inspect import fn_meta
+
+def make_multiplier(factor: int):
+    def multiply(value: float) -> float:
+        return value * factor
+    return multiply
+
+double = make_multiplier(2)
+meta = fn_meta(double)
+print(meta["name"])                 # multiply
+print(meta["params"])               # ["value"]
+print(meta["param_types"]["value"]) # float
+
+sq = lambda n: n * n
+print(fn_meta(sq)["params"])        # ["n"]
+```
+
+#### Example 3: Handling Invalid Arguments
+
+```kirana
+# kirana: language=en
+from kirana.inspect import fn_meta
+
+try:
+    fn_meta(123)
+except err:
+    print("not a function:", err)
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Automatic Query Parameter Coercion for an HTTP Handler
+
+Pair `kirana.inspect` with [`kirana.http`](../http/) to parse and coerce query parameters automatically based on handler annotations:
+
+```kirana
+# kirana: language=en
+from kirana.inspect import fn_meta
+
+def coerce(raw: str, target_type: str):
+    if target_type == "int":
+        return int(raw)
+    if target_type == "float":
+        return float(raw)
+    if target_type == "bool":
+        return raw == "true" or raw == "1"
+    return raw
+
+def dispatch_query(handler, query: dict):
+    meta = fn_meta(handler)
+    args = []
+    for pname in meta["params"]:
+        raw = query.get(pname)
+        if raw is none:
+            raise "missing required parameter: " + pname
+        ptype = meta["param_types"].get(pname)
+        args.append(coerce(raw, ptype))
+    if args.length() == 2:
+        return handler(args[0], args[1])
+    raise "unsupported arity"
+
+def search_items(q: str, limit: int) -> dict:
+    return {"query": q, "limit": limit}
+
+result = dispatch_query(search_items, {"q": "coffee", "limit": "25"})
+print(result)  # {"query": "coffee", "limit": 25}
+```
+
+### 2. Verifying Plugin Hook Signatures Before Registration
+
+Validate that a callback registered into a plugin system has the exact arity your host expects before running it:
+
+```kirana
+# kirana: language=en
+from kirana.inspect import fn_meta
+
+hooks = []
+
+def register_hook(fn):
+    meta = fn_meta(fn)
+    if meta["fixed_count"] != 2 and not meta["has_varargs"]:
+        raise "hook '" + meta["name"] + "' must accept 2 arguments"
+    hooks.append(fn)
+
+def on_event(kind: str, payload: dict):
+    print(kind, payload)
+
+register_hook(on_event)
+print("registered hooks:", hooks.length())  # 1
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Passing non-function objects**: Calling `fn_meta` on a primitive, dict, or class instance raises `TypeError`. Pass the function object itself (without calling it).
+- **Decorators hide the inner signature**: When a decorator returns a wrapper `def wrapper(*args, **kwargs): ...`, `fn_meta(decorated)` inspects `wrapper`, so `params` will be `["args", "kwargs"]` and `has_varargs` / `has_kwargs` will be `true`. Capture `fn_meta(original)` inside the decorator at decoration time and store it in a registry dictionary if you need the original signature later.
+- **Unannotated parameters**: Parameters without type annotations appear in `param_types` as `"dynamic"`, not `none`.
+
+## Platform Support
+
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [Decorators & Reflection](../../language/decorators-and-reflection/)
+- [`kirana.http`](../http/) — Server `Request` / `Response` routing
+- [`kirana.testing`](../testing/) — Test runner and assertion helpers
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

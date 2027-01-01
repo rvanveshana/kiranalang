@@ -1,13 +1,45 @@
 # kirana: language=en
 ## kirana.collections — Functional Collection Aggregation & Predicate Utilities.
+##
+## Provides pure-KiranaLang aggregation and boolean predicate helpers (`sum`, `sum_from`,
+## `all`, and `any`) that operate over any iterable collection (`list`, `tuple`, `range`,
+## or `set`). Each helper follows short-circuit or single-pass linear traversal with zero
+## intermediate allocations.
 
 ## Computes the numeric sum of all items in `values` starting from `0`.
+##
+## Traverses `values` once from left to right and accumulates `total = total + item`.
+## Returns `0` when `values` is empty. Mixing `int` and `float` elements promotes the
+## running total to `float` under standard KiranaLang numeric promotion rules.
+##
 ## @param values: Iterable collection of numbers (`list`, `tuple`, `range`, or `set`).
-## @returns Sum of all elements.
-## @example
+## @returns Sum of all elements, or `0` if `values` is empty.
+## @raises TypeError: If `values` is not iterable or an element cannot be added to a number.
+## @note Use `sum_from(values, 0.0)` when you need a `float` result even for an empty iterable.
+## @see collections.sum_from, buffers.sum
+## @example Summing a list of integers
 ## ```kirana
 ## from kirana.collections import sum
-## print(sum([10, 20, 30]))  # 60
+##
+## total = sum([10, 20, 30])
+## print(total)  # 60
+## ```
+## @example Summing ranges, mixed numeric types, and empty collections
+## ```kirana
+## from kirana.collections import sum
+##
+## print(sum(range(1, 6)))      # 15
+## print(sum([1, 2.5, 3]))      # 6.5
+## print(sum([]))               # 0
+## ```
+## @example Handling non-numeric elements safely
+## ```kirana
+## from kirana.collections import sum
+##
+## try:
+##     sum([1, "two"])
+## except err:
+##     print("Sum failed: " + str(err))
 ## ```
 def sum(values):
     total = 0
@@ -15,28 +47,116 @@ def sum(values):
         total = total + item
     return total
 
-## Computes the numeric sum of `values` starting from an explicit initial accumulator `start`.
-## @param values: Iterable collection of numbers.
-## @param start: Initial accumulator value.
-## @returns Accumulated total.
+## Computes the accumulated sum of `values` starting from an explicit initial value `start`.
+##
+## Initializes `total = start` and folds each element left-to-right via `total = total + item`.
+## When `values` is empty, `start` is returned unchanged. This makes `sum_from` suitable for
+## running batch totals, forcing a `float` accumulator (`0.0`), or concatenating strings when
+## `start` is `""`.
+##
+## @param values: Iterable collection of values supporting `+` with `start`.
+## @param start: Initial accumulator value returned as-is when `values` is empty.
+## @returns Final accumulated value after adding every item in `values` to `start`.
+## @raises TypeError: If `values` is not iterable or `+` is unsupported between accumulator and item.
+## @see collections.sum
+## @example Carrying a running subtotal across batches
+## ```kirana
+## from kirana.collections import sum_from
+##
+## subtotal = sum_from([12, 18, 5], 100)
+## print(subtotal)  # 135
+## ```
+## @example Preserving a float return type on empty inputs
+## ```kirana
+## from kirana.collections import sum_from
+##
+## print(sum_from([], 0.0))          # 0.0
+## print(sum_from([1, 2, 3], 0.0))   # 6.0
+## ```
+## @example Concatenating string fragments with an initial prefix
+## ```kirana
+## from kirana.collections import sum_from
+##
+## label = sum_from(["a", "-", "b"], "id:")
+## print(label)  # id:a-b
+## ```
 def sum_from(values, start):
     total = start
     for item in values:
         total = total + item
     return total
 
-## Returns `true` if every element in `values` is truthy (short-circuits on the first falsy item).
-## @param values: Iterable collection.
-## @returns `true` if all elements are truthy.
+## Returns `true` if every element in `values` is truthy.
+##
+## Evaluates elements in iteration order and short-circuits immediately on the first falsy
+## value (`false`, `none`, `0`, `0.0`, `""`, or an empty collection). By vacuous truth,
+## `all([])` returns `true` because no falsy element exists.
+##
+## @param values: Iterable collection whose elements are tested for truthiness.
+## @returns `true` if no element is falsy (including when `values` is empty), otherwise `false`.
+## @raises TypeError: If `values` is not iterable.
+## @see collections.any
+## @example Checking that all validation checks passed
+## ```kirana
+## from kirana.collections import all
+##
+## checks = [true, 1, "ready"]
+## print(all(checks))  # true
+## ```
+## @example Boundary cases with falsy values and empty iterables
+## ```kirana
+## from kirana.collections import all
+##
+## print(all([1, 0, 3]))      # false
+## print(all([true, none]))   # false
+## print(all([]))             # true
+## ```
+## @example Validating that all fields in a record are non-empty
+## ```kirana
+## from kirana.collections import all
+##
+## fields = ["alice", "alice@example.com", "admin"]
+## valid = all(fields)
+## print(valid)  # true
+## ```
 def all(values):
     for item in values:
         if not item:
             return false
     return true
 
-## Returns `true` if at least one element in `values` is truthy (short-circuits on the first truthy item).
-## @param values: Iterable collection.
-## @returns `true` if any element is truthy.
+## Returns `true` if at least one element in `values` is truthy.
+##
+## Evaluates elements in iteration order and short-circuits as soon as a truthy element is
+## found. Returns `false` when `values` is empty or every element is falsy (`false`, `none`,
+## `0`, `0.0`, `""`, or empty collections).
+##
+## @param values: Iterable collection whose elements are tested for truthiness.
+## @returns `true` if any element is truthy, otherwise `false`.
+## @raises TypeError: If `values` is not iterable.
+## @see collections.all
+## @example Checking whether any flag is active
+## ```kirana
+## from kirana.collections import any
+##
+## flags = [false, 0, true, false]
+## print(any(flags))  # true
+## ```
+## @example Boundary cases with all-falsy and empty inputs
+## ```kirana
+## from kirana.collections import any
+##
+## print(any([false, 0, "", none]))  # false
+## print(any([]))                    # false
+## ```
+## @example Detecting whether any error message was collected
+## ```kirana
+## from kirana.collections import any
+##
+## errors = ["", "invalid port", ""]
+## if any(errors):
+##     print("At least one error occurred")
+## ```
 def any(values):
     for item in values:
         if item:

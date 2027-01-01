@@ -1,31 +1,77 @@
 ---
 title: Control Flow
-description: Complete guide to conditionals (if/elif/else), while loops, for loops over ranges and collections, break, continue, and pass in KiranaLang.
+description: Complete guide to conditionals (if/elif/else), pattern matching (match/case), enums, while loops, for loops with range() and unpacking, break, continue, pass, and assert in KiranaLang.
+---
+
+KiranaLang uses indentation-delimited blocks (4 spaces per KEP-001) with a concise, predictable control-flow vocabulary: `if`/`elif`/`else`, `match`/`case`, `enum`, `for` with sequence unpacking and zero-allocation `range()`, `while`, loop transfers (`break`, `continue`, `pass`), and runtime `assert`.
+
 ---
 
 ## Conditional Statements (`if` / `elif` / `else`)
 
-Branch execution based on any truthy or falsy condition:
+Branch execution on any truthy or falsy expression:
 
 ```kirana
-def letter_grade(score: int) -> str:
-    if score < 0 or score > 100:
+def classify_http_status(code: int) -> str:
+    if code < 100 or code > 599:
         return "invalid"
-    elif score >= 90:
-        return "A"
-    elif score >= 75:
-        return "B"
-    elif score >= 60:
-        return "C"
+    elif code < 200:
+        return "informational"
+    elif code < 300:
+        return "success"
+    elif code < 400:
+        return "redirect"
+    elif code < 500:
+        return "client_error"
     else:
-        return "F"
+        return "server_error"
 
-print(letter_grade(94))   # A
-print(letter_grade(80))   # B
-print(letter_grade(-5))   # invalid
+print(classify_http_status(201))   # success
+print(classify_http_status(404))   # client_error
+print(classify_http_status(503))   # server_error
 ```
 
-See [Booleans & None](../../types/booleans-and-none/) for the complete truthiness table across all data types.
+See [Booleans & None](../../types/booleans-and-none/) for the full truthiness rules across all types (`false`, `none`, `0`, `0.0`, `""`, `[]`, `()`, `{}`, and empty sets are falsy).
+
+---
+
+## Pattern Matching (`match` / `case`) & `enum`
+
+Use `enum` to define named integer constants and `match`/`case` to dispatch cleanly over discrete values, supporting OR-patterns (`|`) and a wildcard catch-all (`case _:`):
+
+```kirana
+enum OrderState:
+    PENDING          # 0 (auto-assigned)
+    PAID             # 1
+    SHIPPED = 10     # explicit value
+    DELIVERED        # 11 (auto-increments from previous integer)
+    CANCELLED = 99
+
+def next_action(state: int) -> str:
+    match state:
+        case OrderState.PENDING:
+            return "collect payment"
+        case OrderState.PAID | OrderState.SHIPPED:
+            return "track fulfillment"
+        case OrderState.DELIVERED:
+            return "request review"
+        case OrderState.CANCELLED:
+            return "archive order"
+        case _:
+            return "unknown state"
+
+print(next_action(OrderState.PAID))        # track fulfillment
+print(next_action(OrderState.DELIVERED))   # request review
+print(next_action(42))                     # unknown state
+```
+
+### How `match` Evaluates
+
+- The subject expression after `match` is evaluated **once** and stored in a hidden temporary variable before testing arms in order.
+- Each `case` arm checks equality against one or more values separated by `|`.
+- Execution does **not** fall through between `case` arms — only the first matching arm executes.
+- `case _:` acts as the default fallback if no earlier arm matched.
+- Both `enum` and `match`/`case` work identically on `kirana run` (VM) and `kirana build` (Native AOT).
 
 ---
 
@@ -33,57 +79,74 @@ See [Booleans & None](../../types/booleans-and-none/) for the complete truthines
 
 ### Iterating Over `range()` (Zero-Allocation Native Loop)
 
-When `range(...)` (`shreni` / `ಶ್ರೇಣಿ`) is used directly in a `for` loop header, KiranaLang runs a fast integer loop with zero heap allocation:
+When `range(...)` (`shreni` / `ಶ್ರೇಣಿ`) appears directly in a `for` header, both the VM and Native AOT compiler emit a tight integer counter loop with **zero heap allocation**:
 
 ```kirana
 # 0, 1, 2, 3, 4
 for i in range(5):
     print(i)
 
-# Start and stop: 2, 3, 4
+# Start and exclusive stop: 2, 3, 4
 for i in range(2, 5):
     print(i)
 
-# Custom step (including negative steps): 10, 8, 6, 4, 2
+# Custom step (positive or negative): 10, 8, 6, 4, 2
 for i in range(10, 0, -2):
     print(i)
 ```
 
-### Iterating Over Collections
+Passing a step of `0` (`range(0, 10, 0)`) raises `ZeroDivisionError`.
 
-`for` works seamlessly over lists, tuples, sets, and dictionary views:
+### Iterating Over Collections & Unpacking
+
+`for` iterates over lists, tuples, sets, strings (by UTF-8 character), and dictionary views. Multi-target `for` headers unpack each element automatically:
 
 ```kirana
 # List
 for city in ["Bengaluru", "Mysuru", "Hubballi"]:
     print(city)
 
-# Tuple
+# Tuple & Set
 for code in (200, 201, 204):
     print(code)
 
-# Set
 for tag in {"fast", "safe", "clean"}:
     print(tag)
 
-# Dictionary entries
-ages = {"Asha": 28, "Rohan": 31}
-for pair in ages.items():
-    print(f"{pair[0]} is {pair[1]}")
+# Unpacking dictionary entries directly in the loop header
+ports = {"http": 80, "https": 443, "ssh": 22}
+for service, port in ports.items():
+    print(f"{service} -> {port}")
+
+# Unpacking structured rows
+records = [("Asha", 94), ("Rohan", 82), ("Meera", 98)]
+for name, score in records:
+    if score >= 90:
+        print(f"Top scorer: {name} ({score})")
+```
+
+Sequence unpacking also works in standalone assignments:
+
+```kirana
+host, port = ("127.0.0.1", 8080)
+print(f"{host}:{port}")   # 127.0.0.1:8080
 ```
 
 ---
 
 ## `while` Loops
 
-Repeat a block while a condition remains truthy:
+Repeat a block while a condition stays truthy — ideal when the stop condition depends on dynamic state, user/network input, or convergence:
 
 ```kirana
-n = 1
-while n <= 32:
-    print(n)
-    n = n * 2
-# Prints: 1, 2, 4, 8, 16, 32
+# Exponential backoff simulation
+delay_ms = 50
+attempt = 1
+
+while attempt <= 4:
+    print(f"Attempt {attempt}: waiting {delay_ms} ms")
+    delay_ms *= 2
+    attempt += 1
 ```
 
 ---
@@ -92,28 +155,72 @@ while n <= 32:
 
 | Statement | English | Kanglish (`kn`) | Kannada (`knu`) | Behavior |
 | :--- | :--- | :--- | :--- | :--- |
-| Exit loop immediately | `break` | `nillu` | `ನಿಲ್ಲು` | Terminates the innermost `for` or `while` loop |
-| Next iteration | `continue` | `munde` | `ಮುಂದೆ` | Skips the remainder of the body and jumps to the next iteration |
-| Do nothing | `pass` | `bidu` | `ಬಿಡು` | Placeholder no-op for empty blocks, functions, or classes |
+| Exit loop immediately | `break` | `nillu` | `ನಿಲ್ಲು` | Exits the innermost enclosing `for` or `while` loop |
+| Next iteration | `continue` | `munde` | `ಮುಂದೆ` | Jumps immediately to the next iteration of the innermost loop |
+| No-op placeholder | `pass` | `bidu` | `ಬಿಡು` | Valid empty block body for stubs, classes, or branches |
+
+### Practical Search & Filter Scenario
 
 ```kirana
-# Skip even numbers and stop once sum exceeds 20
-total = 0
-for n in range(1, 20):
-    if n % 2 == 0:
-        continue
-    total = total + n
-    if total > 20:
-        break
+def find_first_over_budget(expenses: list[int], budget: int) -> int:
+    running = 0
+    for idx in range(expenses.length()):
+        cost = expenses[idx]
+        if cost <= 0:
+            continue   # skip refunds or zero entries
+        running += cost
+        if running > budget:
+            return idx
+    return -1
 
-print(f"Stopped at total={total}")   # Stopped at total=25
+print(find_first_over_budget([120, -20, 300, 250, 100], 500))   # 3
 ```
 
-> **Resource safety**: If `break` or `continue` exits a `try`/`finally` or `with` block inside a loop, all inner `finally` handlers and context manager `exit()` / `close()` methods run automatically before jumping out!
+### Guaranteed Cleanup on `break` and `continue`
+
+When `break`, `continue`, or `return` exits an inner `try`/`finally` or `with` block inside a loop, KiranaLang runs every active `finally` block and context manager `__exit__()` hook in reverse nesting order before jumping:
+
+```kirana
+from kirana.files import open
+
+paths = ["a.txt", "b.txt"]
+for p in paths:
+    try:
+        if p == "a.txt":
+            continue
+    finally:
+        print(f"Cleaned up iteration for {p}")
+# Prints cleanup for BOTH a.txt and b.txt!
+```
+
+---
+
+## Runtime Invariants (`assert`)
+
+Use `assert condition` or `assert condition, "message"` to verify internal invariants during development, scripts, and tests:
+
+```kirana
+def normalize_ratio(value: float) -> float:
+    assert value >= 0.0, "ratio cannot be negative"
+    if value > 1.0:
+        return 1.0
+    return value
+
+print(normalize_ratio(0.75))   # 0.75
+
+try:
+    normalize_ratio(-0.2)
+except as err:
+    print(f"Invariant failed: {err}")
+```
+
+When `assert cond` fails without a message, KiranaLang raises `AssertionError`. When a custom message is supplied, that message value is raised.
 
 ---
 
 ## Trilingual Control Flow Example
+
+Every control-flow keyword works identically in Kanglish (`kn`) and Kannada Unicode (`knu`) profiles:
 
 ```kirana
 # kirana: language=knu
@@ -121,6 +228,25 @@ print(f"Stopped at total={total}")   # Stopped at total=25
 ಪ್ರತಿ i ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 11):
     ಆದರೆ i % 2 == 0:
         ಮುಂದೆ
-    ಮೊತ್ತ = ಮೊತ್ತ + i
+    ಮೊತ್ತ += i
 ಮುದ್ರಿಸು(ಮೊತ್ತ)   # 25
 ```
+
+---
+
+## Common Pitfalls
+
+1. **Expecting `break` to exit outer nested loops:** `break` only exits the **innermost** `for` or `while` loop. To break out of nested loops cleanly, extract the search into a helper function and use `return`.
+2. **Mutating a list while iterating over it:** Removing elements from a list during `for item in items:` can skip items or invalidate iteration order. Build a new filtered list or iterate over a copy/index range instead.
+3. **Writing `range(1, 10, 0)`:** A zero step raises `ZeroDivisionError`.
+4. **Using `match` inside `--embedded` firmware:** `--embedded` mode rejects `match` and dynamic collection iterators; use `if`/`elif`/`else` and bounded `for i in range(N):` loops for bare-metal firmware.
+5. **Forgetting `:` or consistent 4-space indentation:** Every header (`if`, `elif`, `else`, `for`, `while`, `match`, `case`) must end with `:` followed by an indented suite on the next line. Single-line suites like `if x: return 1` are rejected by the parser with a clear hint.
+
+---
+
+## See Also
+
+- [Operators & Precedence](../operators/) — Ternary expressions, chained comparisons, and `??`
+- [Context Managers & File Handling](../context-managers-and-files/) — Deterministic cleanup with `with` across early exits
+- [Errors & Exceptions](../errors-and-exceptions/) — `try`/`except`/`finally` and `raise`
+- [Language Profiles (`en` / `kn` / `knu`)](../../getting-started/trilingual-profiles/) — Complete keyword tables across all three profiles

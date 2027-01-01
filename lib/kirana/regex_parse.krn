@@ -1,9 +1,25 @@
 # kirana: language=en
-## kirana.regex_parse — Thompson NFA Parser & Compiler for `kirana.regex`.
+## kirana.regex_parse — Thompson NFA Parser & Bytecode Compiler for `kirana.regex`.
 ##
-## Parses regular expression patterns into integer-opcode NFA programs with
-## pre-decoded character classes, repetition bounds validation, and literal
-## prefix metadata for linear-time PikeVM execution.
+## Parses regular expression strings into an AST, validates syntax and repetition
+## bounds (capped at `1000` to keep NFA program size bounded), and compiles the AST
+## into flat integer-opcode NFA instructions consumed by `kirana.regex_nfa.pike_search`.
+##
+## Bytecode opcodes emitted in `prog["code"]`:
+## - `0`: literal codepoint (`cp`, `cp_low`)
+## - `1`: wildcard `.` (any codepoint except `\n`)
+## - `2`: character class (`spec` with `negated`, `chars`, `ranges`, `shorthands`)
+## - `3`: beginning-of-line anchor `^`
+## - `4`: end-of-line anchor `$`
+## - `5`: ASCII word boundary `\b`
+## - `6`: unconditional jump (`x`)
+## - `7`: prioritized branch split (`x` preferred over `y`)
+## - `8`: capture slot save (`slot`)
+## - `9`: match accept
+##
+## @note Most callers should use `kirana.regex.compile` or `kirana.regex_nfa.Pattern`
+## instead of calling `compile_nfa` directly.
+## @see kirana.regex, kirana.regex_nfa.pike_search
 
 # Opcode table: 0=char, 1=any, 2=class, 3=bol, 4=eol, 5=wb, 6=jmp, 7=split, 8=save, 9=match
 def _ascii_lower_cp(cp: int) -> int:
@@ -327,8 +343,46 @@ def _extract_hints(code: list) -> dict:
     return {"bol": bol_anchored, "lead_cp": lead_cp, "lead_cp_low": lead_cp_low}
 
 ## Compiles a regular expression `pattern` string into a PikeVM NFA bytecode program.
+##
+## Wraps the compiled body with capture slot `0` (start) and slot `1` (end) save
+## instructions followed by the terminal `match` opcode (`9`), and extracts prefix
+## optimization hints (`bol` for leading `^`, `lead_cp` / `lead_cp_low` for a
+## guaranteed leading literal codepoint).
+##
+## Returned program dictionary keys:
+## - `"code"` (`list`): Sequence of NFA instruction dicts.
+## - `"groups"` (`int`): Total capture groups including group `0` (`>= 1`).
+## - `"bol"` (`bool`): `true` when the pattern begins unconditionally with `^`.
+## - `"lead_cp"` (`int`): Leading literal codepoint for fast scanning, or `-1`.
+## - `"lead_cp_low"` (`int`): ASCII-lowercased leading codepoint, or `-1`.
+##
 ## @param pattern: Regular expression pattern string.
-## @returns Dictionary containing `code`, `groups`, `bol`, `lead_cp`, and `lead_cp_low`.
+## @returns Compiled NFA program dictionary (`dict`).
+## @raises Exception: Raises a `"RegexError: ..."` string on invalid syntax (unclosed
+## `(` or `[`, trailing `\`, stray `)`, nothing to repeat, invalid `{m,n}` range, or
+## repetition bound > `1000`).
+## @see kirana.regex_nfa.pike_search, kirana.regex_nfa.Pattern
+## @example Inspecting compiled program metadata and prefix hints
+## ```kirana
+## from kirana.regex_parse import compile_nfa
+##
+## prog = compile_nfa(r"GET /(\w+)")
+## print(prog["groups"])   # 2 (group 0 + group 1)
+## print(prog["bol"])      # false
+## print(prog["lead_cp"])  # 71 ('G')
+## ```
+## @example Detecting a start-anchored pattern and catching invalid syntax
+## ```kirana
+## from kirana.regex_parse import compile_nfa
+##
+## anchored = compile_nfa(r"^hello")
+## print(anchored["bol"])  # true
+##
+## try:
+##     compile_nfa(r"a{5,2}")
+## except err:
+##     print("Rejected bad quantifier:", err)
+## ```
 def compile_nfa(pattern: str) -> dict:
     p = _RegexParser(pattern)
     parsed = p.parse()

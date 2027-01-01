@@ -1,75 +1,279 @@
 # kirana: language=en
 ## kirana.regex — Linear-Time Regular Expression Standard Library.
 ##
-## Implements a ReDoS-proof Thompson NFA / PikeVM regex engine that runs
-## identically in the Kirana VM, Native AOT binaries, and WebAssembly.
+## High-level convenience facade over `kirana.regex_nfa` (`Pattern`, `Match`) and
+## `kirana.regex_parse`. Uses a Thompson NFA / PikeVM execution engine that
+## guarantees `O(|pattern| * |text|)` worst-case runtime (immune to catastrophic
+## backtracking / ReDoS) and runs identically across the Kirana VM, Native AOT
+## binaries, and WebAssembly.
 ##
-## Supported syntax: `.`, `^`, `$`, `\b`, `*`, `+`, `?`, `{m,n}`, lazy `*?`/`+?`/`??`,
-## `[a-z0-9]`, `[^...]`, `\d \w \s \D \W \S`, `|`, `(...)` capture groups, `(?:...)`.
+## Supported regex syntax:
+## - Atoms & wildcards: literal UTF-8 codepoints, `.` (any codepoint except `\n`),
+##   escapes (`\n`, `\t`, `\r`, `\\`, `\.`, etc.).
+## - Anchors: `^` (start of text), `$` (end of text), `\b` (ASCII word boundary).
+## - Quantifiers: `*`, `+`, `?`, `{m}`, `{m,}`, `{m,n}` (bounds `<= 1000`), and lazy
+##   variants `*?`, `+?`, `??`, `{m,n}?`.
+## - Character classes: `[a-z0-9]`, negated `[^...]`, and ASCII shorthands
+##   `\d`, `\D`, `\w`, `\W`, `\s`, `\S`.
+## - Grouping & alternation: `|`, numbered capture groups `(...)`, and non-capturing
+##   groups `(?:...)`.
+##
+## @note Backreferences (such as `\1`) and lookarounds (`(?=...)`) are intentionally
+## omitted to preserve strict linear-time execution.
+## @see kirana.regex_nfa.Pattern, kirana.regex_nfa.Match, kirana.regex_parse.compile_nfa
 
 from kirana.regex_nfa import Match, Pattern  # kiranalint: ignore E005
 
 ## Compiles `pattern` into a reusable `Pattern` object.
-## @param pattern: Regular expression string (prefer raw strings `r"..."`).
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns Compiled `Pattern`.
+##
+## Parses `pattern` once into Thompson NFA bytecode so repeated `search`, `match`,
+## `full_match`, `find_all`, `replace`, or `split` calls skip reparsing overhead.
+## Prefer raw strings (`r"..."`) so backslashes reach the regex parser directly.
+##
+## @param pattern: Regular expression pattern string.
+## @param ignore_case: Enable ASCII case-insensitive matching (`A-Z` / `a-z`; default `false`).
+## @returns Compiled `Pattern` instance ready for repeated matching.
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` has invalid syntax
+## or repetition bounds exceeding `1000`.
+## @see search, match, full_match, kirana.regex_nfa.Pattern
+## @example Compiling once and reusing across many log lines
+## ```kirana
+## from kirana.regex import compile
+##
+## pat = compile(r"^(INFO|WARN|ERROR):\s+(.+)$")
+## lines = ["INFO: started", "ERROR: disk full", "debug ignored"]
+## for line in lines:
+##     m = pat.full_match(line)
+##     if m != none:
+##         print(m.group(1), "->", m.group(2))
+## ```
+## @example Case-insensitive compilation and syntax error handling
+## ```kirana
+## from kirana.regex import compile
+##
+## ci = compile(r"\bstatus\s*=\s*(\w+)", true)
+## m = ci.search("STATUS = OK")
+## print(m.group(1))  # "OK"
+##
+## try:
+##     compile(r"(unclosed")
+## except err:
+##     print("Invalid pattern:", err)
+## ```
 def compile(pattern: str, ignore_case: bool = false) -> Pattern:
     return Pattern(pattern, ignore_case)
 
-## Searches `text` for the first occurrence of `pattern`.
+## Searches `text` for the first occurrence of `pattern` starting at index `0`.
+##
+## Scans left-to-right for the leftmost match using leftmost-first PikeVM semantics
+## (respecting greedy vs. lazy quantifiers). Compiles `pattern` on each call; use
+## `compile()` when matching the same pattern inside a loop.
+##
 ## @param pattern: Regular expression pattern string.
 ## @param text: Input text to search.
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns A `Match` object, or `none` if not found.
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns First `Match` object found, or `none` if `pattern` does not occur in `text`.
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see match, full_match, find_all, compile
+## @example Extracting a key-value pair anywhere in a line
+## ```kirana
+## from kirana.regex import search
+##
+## m = search(r"port=(\d+)", "server host=localhost port=8080 mode=dev")
+## if m != none:
+##     print("Port:", m.group(1), "at", m.span(0))
+## ```
+## @example Handling a non-matching search and case-insensitive lookup
+## ```kirana
+## from kirana.regex import search
+##
+## miss = search(r"\d+", "no digits here")
+## print(miss == none)  # true
+##
+## hit = search(r"kirana", "Welcome to KIRANA", true)
+## print(hit.text())  # "KIRANA"
+## ```
 def search(pattern: str, text: str, ignore_case: bool = false):
     return Pattern(pattern, ignore_case).search(text, 0)
 
-## Matches `pattern` anchored at the start of `text`.
+## Attempts to match `pattern` anchored at index `0` of `text`.
+##
+## Unlike `search()`, does not scan forward if the pattern fails at the start of
+## `text`. Unlike `full_match()`, trailing unmatched characters after the match are
+## allowed.
+##
 ## @param pattern: Regular expression pattern string.
-## @param text: Input text to match.
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns A `Match` object, or `none`.
+## @param text: Input text whose prefix is matched.
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns A `Match` object starting at index `0`, or `none` if no prefix matches.
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see search, full_match, compile
+## @example Matching a prefix token at the start of input
+## ```kirana
+## from kirana.regex import match
+##
+## m = match(r"[a-z_][a-z0-9_]*", "user_id = 42")
+## if m != none:
+##     print("Identifier:", m.text(), "end:", m.end(0))  # "user_id", 7
+## ```
+## @example Rejecting a pattern that only occurs later in the string
+## ```kirana
+## from kirana.regex import match
+##
+## m = match(r"\d+", "id=42")
+## print(m == none)  # true (digits are not at index 0)
+## ```
 def match(pattern: str, text: str, ignore_case: bool = false):
     return Pattern(pattern, ignore_case).match(text, 0)
 
-## Checks whether the entire `text` matches `pattern`.
+## Checks whether the entire `text` matches `pattern` from index `0` to `text.length()`.
+##
+## Equivalent to requiring `match(pattern, text)` to consume every codepoint of
+## `text`. Ideal for validating identifiers, dates, codes, and structured fields
+## without manually adding `^` and `$`.
+##
 ## @param pattern: Regular expression pattern string.
-## @param text: Input text to match completely.
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns A `Match` object, or `none`.
+## @param text: Input text that must match in full.
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns A `Match` object spanning `[0, text.length()]`, or `none` on mismatch.
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see match, search, compile
+## @example Validating a semantic version string
+## ```kirana
+## from kirana.regex import full_match
+##
+## m = full_match(r"(\d+)\.(\d+)\.(\d+)", "1.4.2")
+## if m != none:
+##     print(m.groups())  # ["1", "4", "2"]
+## ```
+## @example Rejecting strings with trailing junk characters
+## ```kirana
+## from kirana.regex import full_match
+##
+## print(full_match(r"\d{4}-\d{2}-\d{2}", "2026-05-01") != none)      # true
+## print(full_match(r"\d{4}-\d{2}-\d{2}", "2026-05-01 extra") == none) # true
+## ```
 def full_match(pattern: str, text: str, ignore_case: bool = false):
     return Pattern(pattern, ignore_case).full_match(text)
 
-## Returns all non-overlapping `Match` objects of `pattern` in `text`.
+## Returns all non-overlapping `Match` objects of `pattern` across `text`.
+##
+## Scans left-to-right from index `0` to `text.length()`. After a zero-width match
+## (e.g., `r"\b"` or `r"a*"`), the scanner advances by one codepoint to guarantee
+## linear-time termination.
+##
 ## @param pattern: Regular expression pattern string.
 ## @param text: Input text to scan.
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns List of `Match` objects.
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns List of `Match` objects in left-to-right order (empty list `[]` if none match).
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see search, split, kirana.regex_nfa.Pattern.find_all
+## @example Extracting all backtick-quoted module names with lazy quantifiers
+## ```kirana
+## from kirana.regex import find_all
+##
+## ms = find_all(r"`([^`]+?)`", "Use `kirana.regex` and `kirana.path`.")
+## names = []
+## for m in ms:
+##     names.append(m.group(1))
+## print(names)  # ["kirana.regex", "kirana.path"]
+## ```
+## @example Handling zero matches cleanly
+## ```kirana
+## from kirana.regex import find_all
+##
+## hits = find_all(r"#[0-9a-f]{6}", "plain text", true)
+## print(hits.length())  # 0
+## ```
 def find_all(pattern: str, text: str, ignore_case: bool = false) -> list:
     return Pattern(pattern, ignore_case).find_all(text)
 
-## Replaces non-overlapping matches of `pattern` in `text` with `replacement`.
+## Replaces non-overlapping matches of `pattern` in `text` with literal `replacement`.
+##
+## When `count == 0` (the default), every non-overlapping match is replaced. When
+## `count > 0`, at most the first `count` matches are replaced. `replacement` is
+## inserted verbatim (no `\1` backreference expansion).
+##
 ## @param pattern: Regular expression pattern string.
-## @param text: Input string.
-## @param replacement: Replacement text.
-## @param count: Maximum replacements (`0` replaces all).
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns Updated string with replacements applied.
+## @param text: Input string to transform.
+## @param replacement: Literal string inserted in place of each match.
+## @param count: Maximum number of replacements (`0` replaces all; default `0`).
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns New string with replacements applied (original `text` if no match occurs).
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see split, find_all, compile
+## @example Collapsing runs of whitespace into a single space
+## ```kirana
+## from kirana.regex import replace
+##
+## clean = replace(r"\s+", "alpha   \t  beta\n gamma", " ")
+## print(clean)  # "alpha beta gamma"
+## ```
+## @example Limiting replacements with `count` and `ignore_case`
+## ```kirana
+## from kirana.regex import replace
+##
+## out = replace(r"todo", "TODO: a, todo: b, Todo: c", "DONE", 2, true)
+## print(out)  # "DONE: a, DONE: b, Todo: c"
+## ```
 def replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false) -> str:
     return Pattern(pattern, ignore_case).replace(text, replacement, count)
 
 ## Splits `text` on non-overlapping matches of `pattern`.
+##
+## Returns the substrings between matches. When `max_split == 0` (default), splits on
+## every match; when `max_split > 0`, performs at most `max_split` splits and keeps
+## the unsplit remainder as the final element. If `pattern` never matches, returns
+## `[text]`.
+##
 ## @param pattern: Regular expression delimiter pattern.
 ## @param text: Input string to split.
-## @param max_split: Maximum number of splits (`0` for unlimited).
-## @param ignore_case: Enable ASCII case-insensitive matching.
-## @returns List of string segments.
+## @param max_split: Maximum number of splits (`0` for unlimited; default `0`).
+## @param ignore_case: Enable ASCII case-insensitive matching (default `false`).
+## @returns List of string segments (`list`).
+## @raises Exception: Raises a `"RegexError: ..."` string if `pattern` is invalid.
+## @see replace, find_all, compile
+## @example Splitting on commas with optional surrounding whitespace
+## ```kirana
+## from kirana.regex import split
+##
+## cols = split(r"\s*,\s*", "red, green ,  blue")
+## print(cols)  # ["red", "green", "blue"]
+## ```
+## @example Limiting the number of splits with `max_split`
+## ```kirana
+## from kirana.regex import split
+##
+## parts = split(r":\s*", "key: val: extra: tail", 1)
+## print(parts)  # ["key", "val: extra: tail"]
+## ```
 def split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false) -> list:
     return Pattern(pattern, ignore_case).split(text, max_split)
 
-## Escapes regex metacharacters in `text` so it matches literally.
-## @param text: Arbitrary literal string.
-## @returns Escaped regex pattern string.
+## Escapes all regex metacharacters in `text` so it matches as a literal string.
+##
+## Prefixes each occurrence of `. ^ $ * + ? { } [ ] \ | ( )` with a backslash (`\`).
+## Safe to interpolate into larger patterns (for example, wrapping with `\b...\b`).
+##
+## @param text: Arbitrary literal string to escape.
+## @returns Escaped pattern string matching `text` verbatim.
+## @see compile, search
+## @example Matching a literal filename containing dots and brackets
+## ```kirana
+## from kirana.regex import escape, search
+##
+## needle = escape("report[2026].v1.json")
+## m = search(needle, "Saved report[2026].v1.json to disk")
+## print(m != none)  # true
+## ```
+## @example Building a dynamic word-bounded pattern safely from user input
+## ```kirana
+## from kirana.regex import escape, compile
+##
+## term = "c++"
+## pat = compile(escape(term), true)
+## print(pat.search("Migrating from C++ to Kirana") != none)  # true
+## ```
 def escape(text: str) -> str:
     meta = ".^$*+?{}[]\\|()"
     out = []

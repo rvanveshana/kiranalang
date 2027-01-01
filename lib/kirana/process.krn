@@ -1,102 +1,559 @@
 # kirana: language=en
-## kirana.process — Cross-Platform OS Process Execution & Interactive Console I/O with Timeouts.
+## kirana.process — Cross-Platform OS Process Execution & Interactive Console I/O.
 ##
-## Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes
-## (`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely.
+## Run one-shot commands with bounded execution timeouts (`run_cmd`, `exec`), or
+## manage long-lived interactive child processes (`start`, `write`, `write_line`,
+## `read_line`, `read_available`, `read_until`, `read_err_line`,
+## `read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
+##
+## Internally, each child process spawns dedicated background reader threads for
+## `stdout` and `stderr` backed by 4 MiB ring buffers and condition variables, so
+## pipe reads never deadlock and millisecond timeouts work reliably on Windows,
+## Linux, and macOS.
+##
+## @note Process execution is not supported on WebAssembly targets (raises `IoError`).
+## @warning Commands are executed directly via `argv` without a shell; pass shell
+## invocations explicitly (e.g., `["sh", "-c", "..."]` or `["cmd", "/c", "..."]`)
+## only when shell syntax is required.
+## @see kirana.sys, kirana.tasks
 
-## Runs an external command to completion and returns its exit code, stdout, and stderr.
-## @param argv: Command and arguments list (e.g., `["git", "status"]`).
-## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
-## @returns Result dictionary with `exit_code`, `ok`, `stdout`, and `stderr`.
-## @example
+## Runs an external command to completion and captures its exit status, stdout, and stderr.
+##
+## Spawns `argv[0]` directly with arguments `argv[1:]`, closes child `stdin`
+## immediately, and drains `stdout` and `stderr` concurrently (up to 4 MiB per
+## stream). If the child does not finish within `timeout_ms` milliseconds, it is
+## forcefully killed and `TimeoutError` is raised.
+##
+## Returned dictionary keys:
+## - `"exit_code"` (`int`): Process exit code (`0` on success; negative signal number
+##   if terminated by a POSIX signal).
+## - `"ok"` (`bool`): `true` when `exit_code == 0`, otherwise `false`.
+## - `"stdout"` (`str`): Captured standard output text.
+## - `"stderr"` (`str`): Captured standard error text.
+##
+## @param argv: Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.
+## @param timeout_ms: Positive execution timeout in milliseconds (default `5000`).
+## @returns Result dictionary with `"exit_code"`, `"ok"`, `"stdout"`, and `"stderr"`.
+## @raises TimeoutError: If the command exceeds `timeout_ms` milliseconds.
+## @raises IoError: If `argv` is empty/too long, executable cannot be spawned, or on WASM.
+## @raises TypeError: If `argv` is not a list/tuple of strings or `timeout_ms <= 0`.
+## @see exec, start
+## @example Checking a tool version and verifying success
 ## ```kirana
 ## from kirana.process import run_cmd
+##
 ## res = run_cmd(["kirana", "--version"], 3000)
-## print(res["stdout"])
+## if res["ok"]:
+##     print("Version:", res["stdout"].strip())
+## else:
+##     print("Failed:", res["exit_code"], res["stderr"])
+## ```
+## @example Handling a command timeout safely
+## ```kirana
+## from kirana.process import run_cmd
+##
+## try:
+##     res = run_cmd(["kirana", "run", "slow_job.krn"], 250)
+##     print(res["stdout"])
+## except err:
+##     print("Command aborted or timed out:", err)
 ## ```
 def run_cmd(argv, timeout_ms: int = 5000):
     return __kirana_proc_exec(argv, "", timeout_ms)
 
-## Runs an external command feeding `stdin_text` into its standard input.
-## @param argv: Command and arguments list.
-## @param stdin_text: Text written to child `stdin` before closing.
-## @param timeout_ms: Maximum execution time in milliseconds (default `5000`).
-## @returns Result dictionary with `exit_code`, `ok`, `stdout`, and `stderr`.
+## Runs an external command, feeding `stdin_text` into its standard input before closing it.
+##
+## Starts `stdout` and `stderr` drain threads before writing `stdin_text` so large
+## inputs and outputs cannot deadlock on OS pipe buffers. After closing child `stdin`,
+## waits up to `timeout_ms` milliseconds for completion and returns the same result
+## dictionary as `run_cmd` (`exit_code`, `ok`, `stdout`, `stderr`).
+##
+## @param argv: Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.
+## @param stdin_text: Text written to child `stdin` before EOF is signalled.
+## @param timeout_ms: Positive execution timeout in milliseconds (default `5000`).
+## @returns Result dictionary with `"exit_code"`, `"ok"`, `"stdout"`, and `"stderr"`.
+## @raises TimeoutError: If the child does not exit within `timeout_ms` milliseconds.
+## @raises IoError: If spawning fails, `argv` is invalid, or on WebAssembly.
+## @raises TypeError: If arguments have invalid types or `timeout_ms <= 0`.
+## @see run_cmd, start, write
+## @example Piping text into a filter command
+## ```kirana
+## from kirana.process import exec
+##
+## res = exec(["sort"], "cherry\napple\nbanana\n", 3000)
+## if res["ok"]:
+##     print(res["stdout"])
+## ```
+## @example Handling non-zero exit codes with stderr diagnostics
+## ```kirana
+## from kirana.process import exec
+##
+## res = exec(["kirana", "run", "stdin_validator.krn"], "bad-payload\n", 2000)
+## if not res["ok"]:
+##     print("Exit:", res["exit_code"], "stderr:", res["stderr"])
+## ```
 def exec(argv, stdin_text: string, timeout_ms: int = 5000):
     return __kirana_proc_exec(argv, stdin_text, timeout_ms)
 
-## Spawns an interactive background process with piped stdin, stdout, and stderr.
-## @param argv: Command and arguments list.
-## @returns Process handle (`int`).
+## Spawns an interactive background child process with piped `stdin`, `stdout`, and `stderr`.
+##
+## Returns an integer process handle used by `write`, `write_line`, `read_line`,
+## `read_available`, `read_until`, `read_err_line`, `read_err_available`,
+## `close_stdin`, `is_alive`, `kill`, and `join`. Background reader threads immediately
+## begin draining `stdout` and `stderr` into bounded 4 MiB buffers.
+##
+## @param argv: Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.
+## @returns Non-negative integer process handle (`int`).
+## @raises IoError: If spawning fails, `argv` is empty/invalid, or on WebAssembly.
+## @raises TypeError: If `argv` is not a list/tuple of strings.
+## @warning Always call `join(proc)` or `kill(proc)` when done so OS handles and
+## reader threads are released.
+## @see run_cmd, join, kill
+## @example Driving a short-lived interactive script
+## ```kirana
+## from kirana.process import start, write_line, read_line, close_stdin, join
+##
+## p = start(["kirana", "run", "echo_worker.krn"])
+## write_line(p, "ping")
+## print(read_line(p, 2000))
+## close_stdin(p)
+## code = join(p)
+## print("Worker exited with", code)
+## ```
+## @example Cleaning up a spawned process in a `finally` block
+## ```kirana
+## from kirana.process import start, read_line, kill, is_alive
+##
+## p = start(["kirana", "run", "service.krn"])
+## try:
+##     banner = read_line(p, 1000)
+##     print("Started:", banner)
+## finally:
+##     if is_alive(p):
+##         kill(p)
+## ```
 def start(argv):
     return __kirana_proc_spawn(argv)
 
-## Writes raw text to a running process's standard input.
-## @param proc: Process handle from `start()`.
-## @param text: Text to write.
+## Writes raw `text` to a running child process's standard input and flushes immediately.
+##
+## Does not append a newline. Use `write_line` when sending line-delimited commands.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param text: Raw text bytes to write to child `stdin`.
+## @returns `none`.
+## @raises IoError: If child `stdin` is closed, the pipe is broken, handle is invalid, or on WASM.
+## @raises IndexError: If `proc` is out of range for the process handle table.
+## @raises TypeError: If `proc` is not an `int` or `text` is not a string.
+## @see write_line, close_stdin
+## @example Sending framed payload bytes without an extra newline
+## ```kirana
+## from kirana.process import start, write, close_stdin, read_available, join
+##
+## p = start(["kirana", "run", "upper_filter.krn"])
+## write(p, "hello ")
+## write(p, "world")
+## close_stdin(p)
+## print(read_available(p, 2000))
+## join(p)
+## ```
+## @example Catching a broken-pipe write after closing stdin
+## ```kirana
+## from kirana.process import start, close_stdin, write, kill
+##
+## p = start(["kirana", "run", "worker.krn"])
+## close_stdin(p)
+## try:
+##     write(p, "too late")
+## except err:
+##     print("Write rejected:", err)
+## kill(p)
+## ```
 def write(proc: int, text: string):
     return __kirana_proc_write(proc, text)
 
-## Writes a line followed by newline to a running process's standard input.
-## @param proc: Process handle.
-## @param text: Line text.
+## Writes `text` followed by `"\n"` to a running child process's standard input and flushes.
+##
+## Equivalent to writing `text + "\n"` and flushing the pipe so line-buffered child
+## programs receive the command immediately.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param text: Line content to send (without trailing newline).
+## @returns `none`.
+## @raises IoError: If child `stdin` is closed, pipe write fails, handle is invalid, or on WASM.
+## @raises IndexError: If `proc` is out of range.
+## @raises TypeError: If `proc` is not an `int` or `text` is not a string.
+## @see write, read_line, close_stdin
+## @example Sending sequential commands to an interactive child
+## ```kirana
+## from kirana.process import start, write_line, read_line, close_stdin, join
+##
+## p = start(["kirana", "run", "calc_repl.krn"])
+## write_line(p, "add 2 3")
+## print(read_line(p, 2000))
+## write_line(p, "quit")
+## close_stdin(p)
+## join(p)
+## ```
+## @example Sending an empty line as a separator
+## ```kirana
+## from kirana.process import start, write_line, kill
+##
+## p = start(["kirana", "run", "header_parser.krn"])
+## write_line(p, "Content-Type: text/plain")
+## write_line(p, "")
+## kill(p)
+## ```
 def write_line(proc: int, text: string):
     return __kirana_proc_write_line(proc, text)
 
-## Reads a single line from child `stdout` within `timeout_ms` milliseconds.
-## @param proc: Process handle.
-## @param timeout_ms: Read timeout in milliseconds (default `5000`).
-## @returns Line string, or `none` on timeout/EOF.
+## Reads a single line from child `stdout`, waiting up to `timeout_ms` milliseconds.
+##
+## Strips the trailing `\n` (and preceding `\r` on CRLF output). If the child closes
+## `stdout` after writing a final unterminated fragment, that fragment is returned on
+## the next call, and subsequent calls return `none` to signal EOF. Raises
+## `TimeoutError` if no complete line (and no EOF) arrives before `timeout_ms`.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param timeout_ms: Non-negative read timeout in milliseconds (default `5000`).
+## @returns Line string without line endings, or `none` when `stdout` reaches EOF.
+## @raises TimeoutError: If no line or EOF arrives within `timeout_ms` milliseconds.
+## @raises IoError: If `proc` is closed/invalid or on WebAssembly.
+## @raises TypeError: If `proc` is not an `int` or `timeout_ms < 0`.
+## @see read_available, read_until, read_err_line
+## @example Reading all lines from a child process until EOF
+## ```kirana
+## from kirana.process import start, read_line, join
+##
+## p = start(["kirana", "--version"])
+## while true:
+##     line = read_line(p, 3000)
+##     if line == none:
+##         break
+##     print("OUT:", line)
+## join(p)
+## ```
+## @example Handling a read timeout on a slow child
+## ```kirana
+## from kirana.process import start, read_line, kill
+##
+## p = start(["kirana", "run", "slow_child.krn"])
+## try:
+##     line = read_line(p, 100)
+##     print("Got:", line)
+## except err:
+##     print("Timed out waiting for line:", err)
+##     kill(p)
+## ```
 def read_line(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_line(proc, timeout_ms)
 
-## Reads all currently buffered bytes from child `stdout`.
-## @param proc: Process handle.
-## @param timeout_ms: Wait timeout in milliseconds.
-## @returns Available output string.
+## Reads all currently buffered bytes from child `stdout`, waiting if the buffer is empty.
+##
+## If data is already buffered, returns it immediately without waiting for a newline.
+## Otherwise waits up to `timeout_ms` milliseconds for at least one byte or EOF.
+## Returns `none` once `stdout` reaches EOF with no remaining buffered bytes.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param timeout_ms: Non-negative wait timeout in milliseconds (default `5000`).
+## @returns Available `stdout` chunk as `str`, or `none` at EOF.
+## @raises TimeoutError: If no data or EOF arrives within `timeout_ms` milliseconds.
+## @raises IoError: If `proc` is closed/invalid or on WebAssembly.
+## @raises TypeError: If `proc` is not an `int` or `timeout_ms < 0`.
+## @see read_line, read_until, read_err_available
+## @example Streaming partial progress chunks that do not end with a newline
+## ```kirana
+## from kirana.process import start, read_available, join
+##
+## p = start(["kirana", "run", "progress_task.krn"])
+## chunks = []
+## while true:
+##     chunk = read_available(p, 2000)
+##     if chunk == none:
+##         break
+##     chunks.append(chunk)
+## join(p)
+## print("".join(chunks))
+## ```
+## @example Non-blocking poll with `timeout_ms = 0`
+## ```kirana
+## from kirana.process import start, read_available, kill
+##
+## p = start(["kirana", "run", "worker.krn"])
+## try:
+##     buf = read_available(p, 0)
+##     if buf != none:
+##         print("Immediate output:", buf)
+## except err:
+##     print("No output ready yet")
+## kill(p)
+## ```
 def read_available(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_available(proc, timeout_ms)
 
-## Reads from child `stdout` until `marker` is observed or `timeout_ms` elapses.
-## @param proc: Process handle.
-## @param marker: Substring marker to wait for (e.g., `">>> "`).
-## @param timeout_ms: Maximum wait in milliseconds.
-## @returns Captured text up to and including `marker`.
+## Reads from child `stdout` until `marker` is observed, EOF occurs, or `timeout_ms` elapses.
+##
+## Consumes and returns everything from the start of the buffer up to and including
+## the first occurrence of `marker`. If `stdout` reaches EOF before `marker` appears,
+## returns any remaining buffered text (or `none` if the buffer is empty).
+##
+## @param proc: Active process handle returned by `start()`.
+## @param marker: Non-empty substring marker to wait for (e.g., `">>> "` or `"READY\n"`).
+## @param timeout_ms: Non-negative maximum wait in milliseconds (default `5000`).
+## @returns Captured text up to and including `marker`, trailing text at EOF, or `none`.
+## @raises TimeoutError: If `marker` is not seen before `timeout_ms` expires.
+## @raises TypeError: If `marker` is empty or arguments have invalid types (`timeout_ms < 0`).
+## @raises IoError: If `proc` is closed/invalid or on WebAssembly.
+## @see read_line, read_available, write_line
+## @example Synchronizing on an interactive prompt marker
+## ```kirana
+## from kirana.process import start, read_until, write_line, join
+##
+## p = start(["kirana", "run", "interactive_cli.krn"])
+## banner = read_until(p, ">>> ", 3000)
+## write_line(p, "status")
+## reply = read_until(p, ">>> ", 3000)
+## write_line(p, "exit")
+## join(p)
+## ```
+## @example Handling a missing sentinel marker on timeout
+## ```kirana
+## from kirana.process import start, read_until, kill
+##
+## p = start(["kirana", "run", "server.krn"])
+## try:
+##     _ = read_until(p, "LISTENING", 500)
+## except err:
+##     print("Server failed to become ready:", err)
+##     kill(p)
+## ```
 def read_until(proc: int, marker: string, timeout_ms: int = 5000):
     return __kirana_proc_read_until(proc, marker, timeout_ms)
 
-## Reads a single line from child `stderr` within `timeout_ms` milliseconds.
-## @param proc: Process handle.
-## @param timeout_ms: Timeout in milliseconds.
-## @returns Error line string, or `none`.
+## Reads a single line from child `stderr`, waiting up to `timeout_ms` milliseconds.
+##
+## Mirrors `read_line` on the child's standard error stream: strips trailing `\r\n`
+## or `\n`, returns `none` at EOF when empty, and raises `TimeoutError` if no line
+## arrives before `timeout_ms`.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param timeout_ms: Non-negative read timeout in milliseconds (default `5000`).
+## @returns Error line string without line endings, or `none` at EOF.
+## @raises TimeoutError: If no line or EOF arrives within `timeout_ms` milliseconds.
+## @raises IoError: If `proc` is closed/invalid or on WebAssembly.
+## @raises TypeError: If `proc` is not an `int` or `timeout_ms < 0`.
+## @see read_err_available, read_line
+## @example Draining diagnostic lines from child stderr
+## ```kirana
+## from kirana.process import start, read_err_line, join
+##
+## p = start(["kirana", "run", "diag_tool.krn"])
+## while true:
+##     err_line = read_err_line(p, 1000)
+##     if err_line == none:
+##         break
+##     print("ERR:", err_line)
+## join(p)
+## ```
+## @example Peeking for immediate stderr warnings without hanging
+## ```kirana
+## from kirana.process import start, read_err_line, join
+##
+## p = start(["kirana", "--version"])
+## try:
+##     warn = read_err_line(p, 50)
+##     if warn != none:
+##         print("Warning:", warn)
+## except err:
+##     print("No stderr emitted within 50ms")
+## join(p)
+## ```
 def read_err_line(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_err_line(proc, timeout_ms)
 
-## Reads all currently buffered text from child `stderr`.
-## @param proc: Process handle.
-## @param timeout_ms: Timeout in milliseconds.
-## @returns Available stderr string.
+## Reads all currently buffered text from child `stderr`, waiting if empty.
+##
+## Mirrors `read_available` on the child's standard error stream: returns buffered
+## text immediately if present, otherwise waits up to `timeout_ms` milliseconds for
+## output or EOF. Returns `none` when `stderr` reaches EOF with no remaining data.
+##
+## @param proc: Active process handle returned by `start()`.
+## @param timeout_ms: Non-negative wait timeout in milliseconds (default `5000`).
+## @returns Available `stderr` text as `str`, or `none` at EOF.
+## @raises TimeoutError: If no stderr data or EOF arrives within `timeout_ms`.
+## @raises IoError: If `proc` is closed/invalid or on WebAssembly.
+## @raises TypeError: If `proc` is not an `int` or `timeout_ms < 0`.
+## @see read_err_line, read_available
+## @example Collecting all stderr output from a background process
+## ```kirana
+## from kirana.process import start, read_err_available, join
+##
+## p = start(["kirana", "run", "compiler_task.krn"])
+## logs = []
+## while true:
+##     part = read_err_available(p, 2000)
+##     if part == none:
+##         break
+##     logs.append(part)
+## code = join(p)
+## print("Exit:", code, "logs:", "".join(logs))
+## ```
+## @example Handling timeout when stderr stays silent
+## ```kirana
+## from kirana.process import start, read_err_available, kill
+##
+## p = start(["kirana", "run", "quiet_worker.krn"])
+## try:
+##     chunk = read_err_available(p, 50)
+##     print("Stderr:", chunk)
+## except err:
+##     print("Worker produced no stderr yet")
+## kill(p)
+## ```
 def read_err_available(proc: int, timeout_ms: int = 5000):
     return __kirana_proc_read_err_available(proc, timeout_ms)
 
-## Closes the child process's standard input stream (signals EOF).
-## @param proc: Process handle.
+## Closes the child process's standard input pipe to signal EOF.
+##
+## Idempotent: calling `close_stdin` on a process whose `stdin` is already closed
+## succeeds without error. Many line- or stream-processing tools wait for stdin EOF
+## before flushing final output and exiting.
+##
+## @param proc: Active process handle returned by `start()`.
+## @returns `none`.
+## @raises IoError: If `proc` is invalid/released or on WebAssembly.
+## @raises IndexError: If `proc` is out of range.
+## @raises TypeError: If `proc` is not an `int`.
+## @see write, write_line, join
+## @example Signaling EOF after writing batch records
+## ```kirana
+## from kirana.process import start, write_line, close_stdin, read_available, join
+##
+## p = start(["sort"])
+## write_line(p, "beta")
+## write_line(p, "alpha")
+## close_stdin(p)
+## print(read_available(p, 2000))
+## join(p)
+## ```
+## @example Calling `close_stdin` safely more than once
+## ```kirana
+## from kirana.process import start, close_stdin, join
+##
+## p = start(["kirana", "--version"])
+## close_stdin(p)
+## close_stdin(p)
+## join(p)
+## ```
 def close_stdin(proc: int):
     return __kirana_proc_close_stdin(proc)
 
-## Returns `true` if the child process is still running.
-## @param proc: Process handle.
-## @returns Alive boolean.
+## Checks whether the child process is still running.
+##
+## Returns `true` while the process has not yet been reaped and at least one output
+## pipe remains open (or the OS process is still active). Once `kill(proc)` or
+## `join(proc)` has released the handle, do not call `is_alive(proc)` on the freed
+## handle.
+##
+## @param proc: Active process handle returned by `start()`.
+## @returns `true` if the child appears still alive, otherwise `false`.
+## @raises IoError: If `proc` is already freed/invalid or on WebAssembly.
+## @raises IndexError: If `proc` is out of range.
+## @raises TypeError: If `proc` is not an `int`.
+## @see kill, join
+## @example Polling a background worker before reaping it
+## ```kirana
+## from kirana.process import start, is_alive, join
+## from kirana.time import sleep_ms
+##
+## p = start(["kirana", "--version"])
+## while is_alive(p):
+##     sleep_ms(10)
+## code = join(p)
+## print("Finished with code", code)
+## ```
+## @example Killing only if a worker outlived its budget
+## ```kirana
+## from kirana.process import start, is_alive, kill, join
+## from kirana.time import sleep_ms
+##
+## p = start(["kirana", "run", "task.krn"])
+## sleep_ms(200)
+## if is_alive(p):
+##     kill(p)
+## else:
+##     join(p)
+## ```
 def is_alive(proc: int):
     return __kirana_proc_is_alive(proc)
 
-## Forcefully terminates the child process.
-## @param proc: Process handle.
+## Forcefully terminates the child process and releases its handle.
+##
+## Kills the child process (and in Native AOT on Windows, its entire Job Object
+## process tree), closes `stdin`, joins the stdout/stderr reader threads, and frees
+## the process handle slot. Calling `kill` on an already-killed slot is a no-op.
+##
+## @param proc: Process handle returned by `start()`.
+## @returns `none`.
+## @raises IndexError: If `proc` is out of range for the handle table.
+## @raises IoError: On WebAssembly targets.
+## @raises TypeError: If `proc` is not an `int`.
+## @note Do not call `join(proc)` after `kill(proc)`, as `kill` already releases the handle.
+## @see start, join, is_alive
+## @example Terminating a hung child after a read timeout
+## ```kirana
+## from kirana.process import start, read_line, kill
+##
+## p = start(["kirana", "run", "infinite_loop.krn"])
+## try:
+##     _ = read_line(p, 100)
+## except err:
+##     print("Child hung, terminating:", err)
+##     kill(p)
+## ```
+## @example Idempotent double-kill cleanup
+## ```kirana
+## from kirana.process import start, kill
+##
+## p = start(["kirana", "run", "worker.krn"])
+## kill(p)
+## kill(p)  # Safe no-op on already-released handle
+## ```
 def kill(proc: int):
     return __kirana_proc_kill(proc)
 
-## Waits for the child process to exit and returns its numeric exit status code.
-## @param proc: Process handle.
-## @returns Exit status code (`int`).
+## Waits for the child process to exit, frees its handle, and returns its exit code.
+##
+## Closes child `stdin` if still open, waits for the stdout and stderr reader threads
+## to finish draining, reaps the OS child process, and frees the handle slot. On POSIX
+## platforms, processes terminated by a signal return the negative signal number
+## (e.g., `-9` for `SIGKILL`).
+##
+## @param proc: Active process handle returned by `start()`.
+## @returns Numeric exit status code (`int`; `0` typically indicates success).
+## @raises IoError: If `proc` was already freed/killed, waiting fails, or on WebAssembly.
+## @raises IndexError: If `proc` is out of range.
+## @raises TypeError: If `proc` is not an `int`.
+## @warning Because `join` waits without a timeout, pair it with `read_line`/`read_until`
+## timeouts or `kill(proc)` if the child might hang.
+## @see start, kill, close_stdin
+## @example Reading output and waiting for the final exit code
+## ```kirana
+## from kirana.process import start, read_available, join
+##
+## p = start(["kirana", "--version"])
+## out = read_available(p, 3000)
+## code = join(p)
+## print("Exit:", code, "Output:", out)
+## ```
+## @example Checking non-zero failure status after `join`
+## ```kirana
+## from kirana.process import start, join
+##
+## p = start(["kirana", "run", "failing_check.krn"])
+## code = join(p)
+## if code != 0:
+##     print("Check failed with status:", code)
+## ```
 def join(proc: int):
     return __kirana_proc_wait(proc)

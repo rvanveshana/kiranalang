@@ -1,24 +1,25 @@
 ---
 title: Sponsors & Contributing
-description: Support independent KiranaLang open-source R&D, get your organization or name credited across documentation and releases, or contribute code, fixes, and docs.
+description: Support independent KiranaLang open-source R&D, receive sponsor recognition across documentation and releases, or contribute code, bug fixes, tests, and documentation.
 ---
 
 import SponsorsShowcase from '../../../components/SponsorsShowcase.astro';
 
-KiranaLang and its official ecosystem (**KiranaUI**, **KiranaDB**, **KiranaIMG**, **KiranaONNX**, **KiranaVec**, **KiranaReport**, **KiranaLint**, **KiranaDoc**, **Kirana VS Code**, and **kproc**) are 100% open-source software built and maintained independently by **Ravikirana Byadarahalli** and founding sponsor **[RV Anveshana](https://rvanveshana.com)**.
+KiranaLang and its official ecosystem (**KiranaPkg**, **KiranaUI**, **KiranaEmbedded**, **KiranaDB**, **KiranaIMG**, **KiranaONNX**, **KiranaVec**, **KiranaReport**, **KiranaLint**, **KiranaDoc**, **Kirana VS Code**, and **kproc**) are 100% open-source software built and maintained independently by **Ravikirana Byadarahalli** and founding sponsor **[RV Anveshana](https://rvanveshana.com)**.
 
 <SponsorsShowcase />
 
 ## Why Sponsor KiranaLang?
 
-Sponsorship directly funds:
-- Continuous Integration, cross-platform Windows/Linux/macOS binary builds, and release infrastructure
-- Compiler, Native AOT, GPU UI (`KiranaUI`), async ORM (`KiranaDB`), and local AI (`KiranaONNX`) engineering
-- Documentation, interactive WASM Playground improvements, and long-term maintenance
+Sponsorship funds the day-to-day engineering and infrastructure that keep the language and its ecosystem reliable across every release:
+
+- **Cross-platform CI & release builds** across Windows, Linux, macOS, WebAssembly, and bare-metal microcontroller targets
+- **Core systems R&D:** bytecode VM, Native AOT backend, zero-GC `--embedded` compiler, GPU desktop UI (`KiranaUI`), async SQLite WAL ORM (`KiranaDB`), and local AI inference (`KiranaONNX`)
+- **Developer tooling & docs:** `kirana-lsp`, VS Code extension, `KiranaLint`, `KiranaDoc`, the browser WASM Playground, and long-term maintenance
 
 ## Sponsorship Tiers & Sponsor Credit
 
-Sponsors receive visible recognition across our documentation websites, GitHub `README.md` showcases, and release notes (with either a **remote HTTPS logo URL**, a **local SVG/PNG logo**, or a styled **wordmark/monogram** if no logo is provided):
+Sponsors are credited across our documentation websites, GitHub `README.md` showcases, and release notes (with a **remote HTTPS logo URL**, a **local SVG/PNG logo**, or a styled **wordmark/monogram** if no logo is supplied):
 
 | Tier | Ideal For | Recognition & Benefits | How to Sponsor |
 | :--- | :--- | :--- | :--- |
@@ -27,14 +28,33 @@ Sponsors receive visible recognition across our documentation websites, GitHub `
 | **Community Backer** | Individual Developers & Enthusiasts | Name & optional link/avatar credited in the Community Backers showcase | [Support via Razorpay (UPI / Card)](https://razorpay.me/@ravikiranabyadarahalli) |
 
 > **Need an invoice, GST billing, or enterprise support SLA?**
-> Reach out through **[RV Anveshana Contact](https://rvanveshana.com/contact/)** and we will set up corporate sponsorship and add your organization's logo & backlink across the ecosystem.
+> Reach out through **[RV Anveshana Contact](https://rvanveshana.com/contact/)** to set up corporate sponsorship and add your organization's logo and backlink across the ecosystem.
 
 ## Contributing (Code, Fixes, Tests & Docs)
 
-Every contribution—no matter how small—is warmly welcomed:
-- **Code & Bug Fixes**: Compiler, VM, Native AOT, stdlib modules, or any ecosystem library.
-- **Documentation & Examples**: Clearer explanations, real-world cookbooks, English/Kannada/Kanglish examples, or typo fixes.
-- **Tests & Benchmarks**: Regression tests, edge cases, and reproducible bug reports.
-- **Free Ways to Help**: Star the repositories on GitHub, share your KiranaLang projects, or report issues you encounter.
+Contributions of every size help move KiranaLang forward:
 
-Read our full [CONTRIBUTING.md](https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md) guide to get started in minutes.
+- **Compiler, VM, AOT & Stdlib:** Bug fixes, diagnostic improvements, AOT optimizations, embedded board maps, or standard library enhancements.
+- **Documentation & Examples:** Clearer explanations, real-world scenarios, English / Kanglish (`kn`) / Kannada Unicode (`knu`) examples, and typo fixes.
+- **Tests & Reproducible Reports:** Edge-case regression tests (`kirana.testing`), differential VM vs AOT checks, and minimal bug reproductions.
+- **Non-Code Support:** Starring the repositories on GitHub, sharing what you build with KiranaLang, and reporting sharp edges you hit in real projects.
+
+### Local Verification Before Opening a Pull Request
+
+```powershell
+# Unit tests for compiler, VM, lexer, parser, and embedded checker
+zig build test
+
+# CLI, example, and VM-vs-AOT differential test suites
+./tools/test_cli.ps1
+./tools/test_examples.ps1
+./tools/test_aot_differential.ps1
+```
+
+Read our full [CONTRIBUTING.md](https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md) guide to get set up quickly.
+
+## See Also
+
+- [Official Ecosystem Libraries](../ecosystem/) — All official KiranaLang repositories and documentation portals
+- [KEP Standards, KiranaLint & KiranaDoc](../kep-standards/) — Style (`KEP-001`), KDoc (`KEP-002`), and package layout (`KEP-003`) guidelines for contributors
+- [CLI & Debugger](../cli-and-debugger/) — Running `kirana test`, `kirana check`, and `kirana fmt-check` locally

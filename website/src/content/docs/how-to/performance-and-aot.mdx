@@ -1,0 +1,158 @@
+---
+title: Performance Tuning & Native AOT
+description: Choose between the VM and Native AOT, profile with --profile and monotonic timers, write type-specialized hot loops, and avoid unnecessary allocations.
+---
+
+KiranaLang runs the same `.krn` source code on both a 64-bit NaN-boxed bytecode VM (`kirana run`) and a Zig/LLVM Native AOT compiler (`kirana build`). Knowing when to stay on the VM, when to compile AOT, and how to write allocation-free hot paths gets the best results without making your code hard to read.
+
+---
+
+## 1. Choose the Right Execution Mode
+
+| Mode | Command | When to Use It |
+| :--- | :--- | :--- |
+| **Bytecode VM** | `kirana run app.krn` | Rapid iteration, one-off scripts, test runs (`kirana test`), and interactive debugging (`kirana debug`) |
+| **Native AOT** | `kirana build app.krn -o app` | Shipped CLIs, long-running services, CPU-heavy loops, JSON/dict processing, and native desktop apps |
+| **WebAssembly** | `kirana build --target wasm` | Browser tools and sandboxed compute plugins (no OS files/sockets) |
+| **Bare-Metal Embedded** | `kirana build --embedded --map board.map.json` | ARM Cortex-M and RISC-V microcontrollers requiring zero GC and sub-kilobyte flash footprint |
+
+Both the VM and Native AOT have full feature parity (`try`/`except`/`finally`, `with`, closures, `async`/`await`, `kirana.http`, `kirana.ffi`). Develop on the VM for instant feedback, then compile with `kirana build` for distribution or sustained workloads.
+
+---
+
+## 2. Measure Before Optimizing
+
+Always separate startup/compile overhead from in-process execution time.
+
+### Phase Breakdown with `--profile`
+
+```bash
+kirana run --profile src/app.krn
+```
+
+`--profile` reports exact timings for `load`, `lex`, `parse`, `link`, `compile`, and `execute`.
+
+### In-Process Timing with `kirana.time`
+
+Use `monotonic_ms()` and `elapsed_ms()` (never wall-clock time) to benchmark hot functions inside both `kirana run` and a compiled `kirana build` binary:
+
+```kirana
+# kirana: language=en
+from kirana.time import monotonic_ms, elapsed_ms
+
+def fib_iter(n: int) -> int:
+    a = 0
+    b = 1
+    i = 0
+    while i < n:
+        nxt = a + b
+        a = b
+        b = nxt
+        i = i + 1
+    return a
+
+t0 = monotonic_ms()
+acc = 0
+for _ in range(5000):
+    acc = acc + fib_iter(35)
+dt = elapsed_ms(t0)
+print(f"acc={acc} elapsed_ms={dt}")
+```
+
+---
+
+## 3. Write AOT-Friendly Hot Functions
+
+`kirana build` generates fast unboxed machine code automatically when it can prove types statically. Three simple habits unlock the biggest gains:
+
+1. **Annotate numeric parameters and return types explicitly**: Write `def score(x: int, y: int) -> int:` or `def kernel(a: float, b: float) -> float:`. Pure non-throwing functions with static `int` or `float` types lower directly to unboxed `i64`/`f64` registers with zero `RtVal` boxing.
+2. **Keep hot loops free of `try`/`except` and dynamic allocations**: Validate inputs once before entering a tight loop so the loop body stays on the non-throwing fast path.
+3. **Prefer integer-keyed dicts when keys are numeric IDs**: In Native AOT, integer-keyed dictionaries use a dedicated unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs `16 ms` on VM).
+
+```kirana
+# kirana: language=en
+# Pure unboxed int kernel — compiles to register-only machine code in Native AOT
+def checksum_range(limit: int) -> int:
+    total = 0
+    i = 1
+    while i <= limit:
+        total = total + ((i * 31) % 997)
+        i = i + 1
+    return total
+
+print("Checksum:", checksum_range(50000))
+```
+
+---
+
+## 4. Use `kirana.buffers` for Large Numeric Arrays
+
+A standard `list` stores boxed values, which is flexible for mixed records but expensive for hundreds of thousands of numbers. For vectors, audio frames, sensor streams, or image pixels, switch to contiguous unboxed arrays via [`kirana.buffers`](../../stdlib/buffers/) (`"u8"`, `"i32"`, `"i64"`, `"f32"`, `"f64"`):
+
+```kirana
+# kirana: language=en
+from kirana.buffers import alloc, fill, sum, dot
+
+n = 10000
+weights = alloc("f64", n)
+values = alloc("f64", n)
+fill(weights, 0.5)
+fill(values, 4.0)
+
+# Native SIMD-friendly reductions — runs at native speed even on the VM!
+print("Sum:", sum(values))
+print("Dot:", dot(weights, values))
+```
+
+Because `sum(buf)` and `dot(a, b)` execute in native Zig/LLVM code directly over contiguous memory, `buffers_dot` runs in ~3 ms for 2 million multiply-accumulates in **both** VM and Native AOT modes.
+
+---
+
+## 5. Avoid Hidden Allocations Inside Loops
+
+Three common sources of unnecessary work in tight loops:
+
+### Hoist Compiled Regular Expressions
+
+Compiling a pattern on every line wastes CPU even though `kirana.regex` runs a linear-time PikeVM. Compile once outside the loop:
+
+```kirana
+# kirana: language=en
+from kirana.regex import compile
+
+# Good: compile once, reuse across all inputs
+KV_PAT = compile(r"([a-z_]+)=([0-9]+)")
+
+lines = ["cpu=12 mem=400", "cpu=18 mem=420", "cpu=9 mem=390"]
+total_cpu = 0
+for line in lines:
+    m = KV_PAT.search(line, 0)
+    if m != none:
+        total_cpu = total_cpu + int(m.group(2))
+print("Total CPU:", total_cpu)
+```
+
+### Join Strings Instead of Repeated `+=`
+
+Repeated `out = out + part` inside a loop allocates a new string on every iteration. Append pieces into a list and join once at the end:
+
+```kirana
+# kirana: language=en
+parts = []
+for i in range(1, 6):
+    parts.append(f"row-{i}")
+csv_line = ",".join(parts)
+print(csv_line)
+```
+
+### Keep Imports Lean for Smaller AOT Binaries
+
+`kirana build` performs conditional runtime pruning: if your program never imports `kirana.http`, `kirana.net`, `kirana.process`, `kirana.tasks`, or `kirana.ffi`, those runtime subsystems are omitted from the compiled executable (`hello.krn` compiles to ~564 KB stripped on Windows x86_64). Avoid unused top-level stdlib imports in small CLI utilities.
+
+---
+
+## Related Reference
+
+- [Memory, Performance & Execution Modes](../../language/memory-and-performance/) — architectural overview of VM, AOT, WASM, and Embedded modes
+- [Native AOT & Benchmarks](../../tooling/aot-and-benchmarks/) — reproducible benchmark numbers against Python, Node.js V8, and Go
+- [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/) — cross-compilation targets and `--shared` builds

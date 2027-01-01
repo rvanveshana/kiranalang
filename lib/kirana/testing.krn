@@ -1,9 +1,19 @@
 # kirana: language=en
-## kirana.testing — First-Class Unit Testing Framework, Rich Assertions & Pluggable Reporters.
+## kirana.testing — First-Class Unit Testing Framework, Assertions & Pluggable Reporters.
 ##
-## Provides `assert_*` helpers, `TestSuite` with lifecycle hooks (`before_all`, `after_all`,
-## `before_each`, `after_each`), skipping, parameterized `subtest`, per-test logs, millisecond
-## timing, and `TestRunner` aggregation with structured JSON-compatible reports.
+## Provides:
+## - Assertion helpers (`fail`, `assert_eq`, `assert_ne`, `assert_true`,
+##   `assert_false`, `assert_none`, `assert_not_none`, `assert_almost_eq`,
+##   `assert_contains`, `assert_len`, `assert_gt`, `assert_lt`, `assert_raises`,
+##   `assert_raises_msg`) that return `true` on pass and raise `"AssertionError: ..."`
+##   on failure.
+## - `TestSuite` for grouping test cases with `before_all`, `after_all`,
+##   `before_each`, `after_each` lifecycle hooks, `skip`/`skip_if`, parameterized
+##   `subtest`, per-case diagnostic logs, and monotonic millisecond timing.
+## - `TestRunner` for aggregating multiple suites into a versioned (`"1.0"`)
+##   JSON-compatible report dictionary and notifying pluggable reporters.
+##
+## @see kirana.time, kirana.json
 
 def _fail_with(msg: str):
     raise "AssertionError: " + msg
@@ -11,16 +21,59 @@ def _fail_with(msg: str):
 def _make_subtest_fn(fn_case, val):
     return lambda: fn_case(val)
 
-## Unconditionally raises an `AssertionError` with message `msg`.
-## @param msg: Failure description (default `"explicit failure"`).
+## Unconditionally fails the current test by raising `"AssertionError: " + msg`.
+##
+## Useful in unreachable branches or custom assertion helpers when a precondition or
+## invariant is violated.
+##
+## @param msg: Human-readable failure description (default `"explicit failure"`).
+## @returns Never returns normally; always raises.
+## @raises AssertionError: Always raises `"AssertionError: " + msg`.
+## @see assert_true, assert_raises
+## @example Guarding an unreachable branch in a test
+## ```kirana
+## from kirana.testing import fail
+##
+## status = "ok"
+## if status != "ok":
+##     fail("unexpected status: " + status)
+## ```
+## @example Verifying `fail()` with `assert_raises_msg`
+## ```kirana
+## from kirana.testing import fail, assert_raises_msg
+##
+## assert_raises_msg(lambda: fail("boom"), "AssertionError: boom")
+## ```
 def fail(msg: str = "explicit failure"):
     _fail_with(msg)
 
 ## Asserts that `actual == expected`, raising `AssertionError` on mismatch.
-## @param actual: Value produced by code under test.
-## @param expected: Expected value.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+##
+## When `msg` is empty, formats a default diagnostic showing both `expected` and
+## `actual` via `str(...)`.
+##
+## @param actual: Value produced by the code under test.
+## @param expected: Expected value to compare against.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `actual == expected`.
+## @raises AssertionError: If `actual != expected`.
+## @see assert_ne, assert_almost_eq
+## @example Comparing scalar and collection values
+## ```kirana
+## from kirana.testing import assert_eq
+##
+## assert_eq(2 + 3, 5)
+## assert_eq(["a", "b"], ["a", "b"])
+## ```
+## @example Supplying a custom message on failure
+## ```kirana
+## from kirana.testing import assert_eq, assert_raises_msg
+##
+## assert_raises_msg(
+##     lambda: assert_eq(404, 200, "expected HTTP 200"),
+##     "expected HTTP 200"
+## )
+## ```
 def assert_eq(actual, expected, msg: str = ""):
     if actual != expected:
         detail = msg if msg != "" else ("expected " + str(expected) + ", got " + str(actual))
@@ -28,30 +81,82 @@ def assert_eq(actual, expected, msg: str = ""):
     return true
 
 ## Asserts that `actual != unexpected`, raising `AssertionError` if they are equal.
-## @param actual: Value produced by code under test.
-## @param unexpected: Disallowed value.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+##
+## @param actual: Value produced by the code under test.
+## @param unexpected: Disallowed value that `actual` must differ from.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `actual != unexpected`.
+## @raises AssertionError: If `actual == unexpected`.
+## @see assert_eq, assert_not_none
+## @example Checking that two generated tokens differ
+## ```kirana
+## from kirana.testing import assert_ne
+##
+## assert_ne("token_a", "token_b")
+## assert_ne(10, 0)
+## ```
+## @example Catching an unexpected equality failure
+## ```kirana
+## from kirana.testing import assert_ne, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_ne(5, 5), "expected value != 5")
+## ```
 def assert_ne(actual, unexpected, msg: str = ""):
     if actual == unexpected:
         detail = msg if msg != "" else ("expected value != " + str(unexpected))
         _fail_with(detail)
     return true
 
-## Asserts that `value` is truthy, raising `AssertionError` otherwise.
-## @param value: Value to check for truthiness.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## Asserts that `value` is truthy, raising `AssertionError` if falsy.
+##
+## Accepts booleans as well as any truthy Kirana value (non-zero numbers, non-empty
+## strings or collections).
+##
+## @param value: Value tested for truthiness.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `value` is truthy.
+## @raises AssertionError: If `value` is falsy (`false`, `none`, `0`, `""`, `[]`, `{}`).
+## @see assert_false, assert_eq
+## @example Checking a boolean predicate
+## ```kirana
+## from kirana.testing import assert_true
+##
+## items = [1, 2, 3]
+## assert_true(items.length() > 0)
+## assert_true(true, "flag must be enabled")
+## ```
+## @example Verifying falsy input triggers `AssertionError`
+## ```kirana
+## from kirana.testing import assert_true, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_true(false), "expected truthy value")
+## ```
 def assert_true(value, msg: str = ""):
     if not value:
         detail = msg if msg != "" else ("expected truthy value, got " + str(value))
         _fail_with(detail)
     return true
 
-## Asserts that `value` is falsy, raising `AssertionError` otherwise.
-## @param value: Value to check for falsiness.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## Asserts that `value` is falsy, raising `AssertionError` if truthy.
+##
+## @param value: Value tested for falsiness.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `value` is falsy.
+## @raises AssertionError: If `value` is truthy.
+## @see assert_true, assert_none
+## @example Asserting a predicate returns `false`
+## ```kirana
+## from kirana.testing import assert_false
+##
+## assert_false(10 < 5)
+## assert_false(false, "should not be active")
+## ```
+## @example Catching a truthy failure
+## ```kirana
+## from kirana.testing import assert_false, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_false(true), "expected falsy value")
+## ```
 def assert_false(value, msg: str = ""):
     if value:
         detail = msg if msg != "" else ("expected falsy value, got " + str(value))
@@ -59,19 +164,60 @@ def assert_false(value, msg: str = ""):
     return true
 
 ## Asserts that `value == none`, raising `AssertionError` otherwise.
-## @param value: Value expected to be `none`.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+##
+## Stricter than `assert_false`: rejects `false`, `0`, and `""` because only `none`
+## satisfies `value == none`.
+##
+## @param value: Value expected to equal `none`.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `value == none`.
+## @raises AssertionError: If `value != none`.
+## @see assert_not_none, assert_false
+## @example Verifying a lookup returns `none` on miss
+## ```kirana
+## from kirana.testing import assert_none
+## from kirana.regex import search
+##
+## assert_none(search(r"\d+", "letters only"))
+## ```
+## @example Failing when a non-`none` value is passed
+## ```kirana
+## from kirana.testing import assert_none, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_none(0), "expected none, got 0")
+## ```
 def assert_none(value, msg: str = ""):
     if value != none:
         detail = msg if msg != "" else ("expected none, got " + str(value))
         _fail_with(detail)
     return true
 
-## Asserts that `value != none`, raising `AssertionError` if it is `none`.
+## Asserts that `value != none`, raising `AssertionError` when `value == none`.
+##
+## Unlike `assert_true`, falsy values such as `0`, `""`, and `false` pass because
+## they are not `none`.
+##
 ## @param value: Value expected to be non-`none`.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `value != none`.
+## @raises AssertionError: If `value == none`.
+## @see assert_none, assert_true
+## @example Verifying a regex match succeeded before inspecting groups
+## ```kirana
+## from kirana.testing import assert_not_none, assert_eq
+## from kirana.regex import search
+##
+## m = search(r"\d+", "port=8080")
+## assert_not_none(m)
+## assert_eq(m.text(), "8080")
+## ```
+## @example Passing falsy non-`none` values and rejecting `none`
+## ```kirana
+## from kirana.testing import assert_not_none, assert_raises_msg
+##
+## assert_not_none(0)
+## assert_raises_msg(lambda: assert_not_none(none), "expected non-none value")
+## ```
 def assert_not_none(value, msg: str = ""):
     if value == none:
         detail = msg if msg != "" else "expected non-none value"
@@ -79,11 +225,33 @@ def assert_not_none(value, msg: str = ""):
     return true
 
 ## Asserts that `|float(actual) - float(expected)| <= eps`.
-## @param actual: Actual numeric value.
-## @param expected: Expected numeric value.
-## @param eps: Maximum allowed absolute tolerance (default `0.0001`).
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+##
+## Converts both `actual` and `expected` via `float(...)` so `int` and `float` inputs
+## can be compared safely against floating-point rounding tolerances.
+##
+## @param actual: Actual numeric value (`int` or `float`).
+## @param expected: Expected numeric value (`int` or `float`).
+## @param eps: Maximum allowed absolute difference (default `0.0001`).
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if the absolute difference is `<= eps`.
+## @raises AssertionError: If `|float(actual) - float(expected)| > eps`.
+## @see assert_eq
+## @example Comparing floating-point results with default and custom tolerances
+## ```kirana
+## from kirana.testing import assert_almost_eq
+##
+## assert_almost_eq(0.1 + 0.2, 0.3)
+## assert_almost_eq(3.14159, 3.14, 0.01)
+## ```
+## @example Failing when difference exceeds `eps`
+## ```kirana
+## from kirana.testing import assert_almost_eq, assert_raises_msg
+##
+## assert_raises_msg(
+##     lambda: assert_almost_eq(1.0, 1.05, 0.01),
+##     "expected 1.0 +/- 0.01"
+## )
+## ```
 def assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = ""):
     diff = float(actual) - float(expected)
     if diff < 0.0:
@@ -93,11 +261,34 @@ def assert_almost_eq(actual, expected, eps: float = 0.0001, msg: str = ""):
         _fail_with(detail)
     return true
 
-## Asserts that `container` contains `item` (substring lookup for `str`, `.contains()` for collections).
-## @param container: String or collection supporting `.contains()`.
-## @param item: Substring or element expected inside `container`.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## Asserts that `container` contains `item`.
+##
+## Uses substring search (`container.find(str(item)) >= 0`) when `type(container) == "str"`,
+## and `container.contains(item)` for collections such as `list`, `dict` (keys), or `set`.
+##
+## @param container: String or collection implementing `.contains()`.
+## @param item: Substring (for `str`) or element/key expected inside `container`.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `item` is found in `container`.
+## @raises AssertionError: If `container` does not contain `item`.
+## @see assert_len, assert_eq
+## @example Checking substrings, list elements, and dictionary keys
+## ```kirana
+## from kirana.testing import assert_contains
+##
+## assert_contains("KiranaLang stdlib", "stdlib")
+## assert_contains([10, 20, 30], 20)
+## assert_contains({"host": "localhost"}, "host")
+## ```
+## @example Failing when an item is missing
+## ```kirana
+## from kirana.testing import assert_contains, assert_raises_msg
+##
+## assert_raises_msg(
+##     lambda: assert_contains([1, 2], 99),
+##     "expected container to contain 99"
+## )
+## ```
 def assert_contains(container, item, msg: str = ""):
     ok = false
     if type(container) == "str":
@@ -110,10 +301,30 @@ def assert_contains(container, item, msg: str = ""):
     return true
 
 ## Asserts that `container.length() == expected_len`.
-## @param container: Object supporting `.length()`.
+##
+## Works on any Kirana value supporting `.length()` (`str`, `list`, `dict`, `set`,
+## or custom classes implementing `length()`).
+##
+## @param container: String, collection, or object supporting `.length()`.
 ## @param expected_len: Expected integer length.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `container.length() == expected_len`.
+## @raises AssertionError: If the actual length differs from `expected_len`.
+## @see assert_contains, assert_eq
+## @example Checking lengths of strings, lists, and dicts
+## ```kirana
+## from kirana.testing import assert_len
+##
+## assert_len("kirana", 6)
+## assert_len([1, 2, 3], 3)
+## assert_len({"a": 1}, 1)
+## ```
+## @example Catching a length mismatch
+## ```kirana
+## from kirana.testing import assert_len, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_len([], 2), "expected length 2, got 0")
+## ```
 def assert_len(container, expected_len: int, msg: str = ""):
     actual_len = container.length()
     if actual_len != expected_len:
@@ -121,32 +332,86 @@ def assert_len(container, expected_len: int, msg: str = ""):
         _fail_with(detail)
     return true
 
-## Asserts that `actual > limit`.
-## @param actual: Value expected to be strictly greater than `limit`.
-## @param limit: Lower bound threshold.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## Asserts that `actual > limit` (strictly greater).
+##
+## @param actual: Comparable value expected to exceed `limit`.
+## @param limit: Exclusive lower bound.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `actual > limit`.
+## @raises AssertionError: If `actual <= limit`.
+## @see assert_lt, assert_eq
+## @example Checking positive counts and timing bounds
+## ```kirana
+## from kirana.testing import assert_gt
+##
+## assert_gt(10, 5)
+## assert_gt(0.5, 0.0)
+## ```
+## @example Equal values fail the strict `>` check
+## ```kirana
+## from kirana.testing import assert_gt, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_gt(5, 5), "expected 5 > 5")
+## ```
 def assert_gt(actual, limit, msg: str = ""):
     if not (actual > limit):
         detail = msg if msg != "" else ("expected " + str(actual) + " > " + str(limit))
         _fail_with(detail)
     return true
 
-## Asserts that `actual < limit`.
-## @param actual: Value expected to be strictly less than `limit`.
-## @param limit: Upper bound threshold.
-## @param msg: Optional custom failure message.
-## @returns `true` if the assertion passes.
+## Asserts that `actual < limit` (strictly less).
+##
+## @param actual: Comparable value expected to be below `limit`.
+## @param limit: Exclusive upper bound.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `actual < limit`.
+## @raises AssertionError: If `actual >= limit`.
+## @see assert_gt, assert_eq
+## @example Checking a latency budget
+## ```kirana
+## from kirana.testing import assert_lt
+##
+## elapsed = 12
+## assert_lt(elapsed, 100)
+## ```
+## @example Equal values fail the strict `<` check
+## ```kirana
+## from kirana.testing import assert_lt, assert_raises_msg
+##
+## assert_raises_msg(lambda: assert_lt(3, 3), "expected 3 < 3")
+## ```
 def assert_lt(actual, limit, msg: str = ""):
     if not (actual < limit):
         detail = msg if msg != "" else ("expected " + str(actual) + " < " + str(limit))
         _fail_with(detail)
     return true
 
-## Asserts that calling zero-argument callable `fn_body()` raises an exception.
-## @param fn_body: Zero-argument callable expected to raise.
-## @param msg: Optional custom failure message.
-## @returns `true` if an exception was raised.
+## Asserts that invoking zero-argument callable `fn_body()` raises an exception.
+##
+## Any raised value or runtime error satisfies this check. Use `assert_raises_msg`
+## when you also want to verify the error text.
+##
+## @param fn_body: Zero-argument callable (function or `lambda: ...`) expected to raise.
+## @param msg: Optional custom failure message (default `""`).
+## @returns `true` if `fn_body()` raised an exception.
+## @raises AssertionError: If `fn_body()` returns normally without raising.
+## @see assert_raises_msg, fail
+## @example Verifying invalid input raises an error
+## ```kirana
+## from kirana.testing import assert_raises
+## from kirana.time import days_in_month
+##
+## assert_raises(lambda: days_in_month(2026, 13))
+## ```
+## @example Failing when the callable succeeds unexpectedly
+## ```kirana
+## from kirana.testing import assert_raises
+##
+## try:
+##     assert_raises(lambda: 1 + 1, "expected failure")
+## except err:
+##     print("Caught:", err)
+## ```
 def assert_raises(fn_body, msg: str = ""):
     raised = false
     try:
@@ -158,11 +423,34 @@ def assert_raises(fn_body, msg: str = ""):
         _fail_with(detail)
     return true
 
-## Asserts that calling `fn_body()` raises an exception whose string representation contains `expected_substr`.
+## Asserts that `fn_body()` raises an exception whose text contains `expected_substr`.
+##
+## Captures `str(e)` from the raised exception and verifies
+## `err_txt.find(expected_substr) >= 0`. Fails if no exception is raised or if the
+## error text does not include `expected_substr`.
+##
 ## @param fn_body: Zero-argument callable expected to raise.
-## @param expected_substr: Required substring in the raised error text.
-## @param msg: Optional custom failure message.
+## @param expected_substr: Substring required in `str(e)`.
+## @param msg: Optional custom failure message (default `""`).
 ## @returns `true` if a matching exception was raised.
+## @raises AssertionError: If `fn_body()` does not raise or its error lacks `expected_substr`.
+## @see assert_raises, fail
+## @example Checking a specific validation error message
+## ```kirana
+## from kirana.testing import assert_raises_msg
+## from kirana.regex import compile
+##
+## assert_raises_msg(lambda: compile(r"[abc"), "unclosed character class")
+## ```
+## @example Detecting a mismatched error message
+## ```kirana
+## from kirana.testing import assert_raises_msg
+##
+## def bad():
+##     raise "ValueError: bad port"
+##
+## assert_raises_msg(bad, "bad port")
+## ```
 def assert_raises_msg(fn_body, expected_substr: str, msg: str = ""):
     raised = false
     err_txt = ""
@@ -184,11 +472,57 @@ def _classify_err(err_txt: str) -> str:
         return "failed"
     return "error"
 
-## Named group of test cases with lifecycle hooks, logging, skipping, subtests, and timing metrics.
+## Named group of test cases with lifecycle hooks, skipping, subtests, logs, and timing.
+##
+## Distinguishes assertion failures (`status == "failed"`, when error text contains
+## `"AssertionError"`) from unexpected runtime exceptions (`status == "error"`).
+## Most configuration and execution methods return `self` so calls can be chained.
+## Set `suite.quiet = true` to suppress console output when capturing reports
+## programmatically.
+##
+## @see TestRunner, assert_eq, assert_raises
+## @example Defining and running a standalone test suite
+## ```kirana
+## from kirana.testing import TestSuite, assert_eq
+##
+## suite = TestSuite("MathBasics", "Arithmetic sanity checks")
+## suite.test("addition", lambda: assert_eq(2 + 2, 4))
+## suite.test("multiply", lambda: assert_eq(3 * 4, 12))
+## passed = suite.finish()
+## ```
+## @example Using hooks, conditional skipping, and parameterized subtests
+## ```kirana
+## from kirana.testing import TestSuite, assert_eq
+##
+## suite = TestSuite("ParserSuite")
+## suite.quiet = true
+## suite.subtest("squares", [1, 2, 3], lambda n: assert_eq(n * n, n * n))
+## suite.skip("pending", "waiting on fixture")
+## rep = suite.report()
+## print(rep["passed"], rep["skipped"])  # 3 1
+## ```
 class TestSuite:
-    ## Creates a new `TestSuite` with the given `name` and optional `description`.
-    ## @param name: Suite display name.
+    ## Creates a new `TestSuite` with display `name` and optional `description`.
+    ##
+    ## Initializes counters (`passed`, `failed`, `errored`, `skipped`, `duration_ms`)
+    ## to `0`, `cases` to `[]`, and `quiet` to `false`.
+    ##
+    ## @param name: Suite display name printed in output and stored in reports.
     ## @param description: Optional human-readable suite description (default `""`).
+    ## @example Initializing a suite with name and description
+    ## ```kirana
+    ## from kirana.testing import TestSuite
+    ##
+    ## suite = TestSuite("AuthTests", "Token validation and expiry")
+    ## print(suite.name, suite.passed)
+    ## ```
+    ## @example Creating a silent suite for programmatic inspection
+    ## ```kirana
+    ## from kirana.testing import TestSuite
+    ##
+    ## suite = TestSuite("SilentSuite")
+    ## suite.quiet = true
+    ## ```
     def __init__(name: str, description: str = ""):
         self.name = name
         self.description = description
@@ -207,37 +541,183 @@ class TestSuite:
         self.after_hook = none
         self.quiet = false
 
-    ## Registers a one-time setup `hook` executed before the first test in this suite.
+    ## Registers a one-time setup `hook` executed lazily before the first `test()` call.
+    ##
+    ## Runs at most once per suite. If no `test()` calls run (for example, all cases
+    ## are skipped), `hook` is never invoked.
+    ##
     ## @param hook: Zero-argument setup callable.
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see after_all, before_each
+    ## @example Initializing shared fixtures once before multiple cases
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## shared = []
+    ## suite = TestSuite("Fixtures")
+    ## suite.before_all(lambda: shared.append("db_ready"))
+    ## suite.test("first", lambda: assert_eq(shared.length(), 1))
+    ## suite.test("second", lambda: assert_eq(shared[0], "db_ready"))
+    ## suite.finish()
+    ## ```
+    ## @example Using a named setup function with `before_all`
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ##
+    ## ready = [false]
+    ## def setup_once():
+    ##     ready[0] = true
+    ##
+    ## suite = TestSuite("SetupOnce")
+    ## suite.before_all(setup_once)
+    ## suite.test("is ready", lambda: assert_true(ready[0]))
+    ## suite.finish()
+    ## ```
     def before_all(hook):
         self._before_all_hook = hook
         return self
 
     ## Registers a one-time teardown `hook` executed when `report()` or `finish()` runs.
+    ##
+    ## Guaranteed to execute at most once even if both `report()` and `finish()` are
+    ## called on the same suite.
+    ##
     ## @param hook: Zero-argument teardown callable.
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see before_all, after_each, report, finish
+    ## @example Cleaning up shared resources when the suite finishes
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ##
+    ## cleaned = [false]
+    ## def teardown():
+    ##     cleaned[0] = true
+    ##
+    ## suite = TestSuite("TeardownDemo")
+    ## suite.after_all(teardown)
+    ## suite.test("runs", lambda: assert_true(true))
+    ## suite.finish()
+    ## assert_true(cleaned[0])
+    ## ```
+    ## @example Chaining `before_all` and `after_all` together
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## events = []
+    ## suite = TestSuite("Lifecycle")
+    ## suite.before_all(lambda: events.append("start")).after_all(lambda: events.append("end"))
+    ## suite.test("mid", lambda: events.append("case"))
+    ## suite.report()
+    ## assert_eq(events, ["start", "case", "end"])
+    ## ```
     def after_all(hook):
         self._after_all_hook = hook
         return self
 
-    ## Registers a setup `hook` executed before every individual test case.
+    ## Registers a setup `hook` executed before every individual `test()` case.
+    ##
+    ## Runs inside the test case's `try` block, so an exception raised by `hook`
+    ## records that test case as `failed` or `error` while still executing `after_each`.
+    ##
     ## @param hook: Zero-argument setup callable.
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see after_each, before_all
+    ## @example Resetting mutable state before each test case
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## box = {"count": 0}
+    ## def reset():
+    ##     box["count"] = 0
+    ##
+    ## suite = TestSuite("PerCaseSetup")
+    ## suite.before_each(reset)
+    ## suite.test("first", lambda: assert_eq(box["count"], 0))
+    ## suite.finish()
+    ## ```
+    ## @example Counting setup invocations across multiple cases
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## calls = []
+    ## suite = TestSuite("HookCount")
+    ## suite.before_each(lambda: calls.append(1))
+    ## suite.test("a", lambda: assert_eq(calls.length(), 1))
+    ## suite.test("b", lambda: assert_eq(calls.length(), 2))
+    ## suite.finish()
+    ## ```
     def before_each(hook):
         self.before_hook = hook
         return self
 
-    ## Registers a teardown `hook` executed in a `finally` block after every individual test case.
+    ## Registers a teardown `hook` executed in a `finally` block after every `test()` case.
+    ##
+    ## Runs even when `before_each` or the test case raises. Any exception thrown by
+    ## `after_each` is caught and appended to the case's `"logs"` list as
+    ## `"after_each error: ..."` rather than masking the original test failure.
+    ##
     ## @param hook: Zero-argument teardown callable.
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see before_each, after_all, log
+    ## @example Recording cleanup after every test case
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## cleaned = []
+    ## suite = TestSuite("CleanupEach")
+    ## suite.after_each(lambda: cleaned.append("done"))
+    ## suite.test("t1", lambda: assert_eq(1, 1))
+    ## suite.test("t2", lambda: assert_eq(2, 2))
+    ## suite.finish()
+    ## assert_eq(cleaned.length(), 2)
+    ## ```
+    ## @example Capturing `after_each` errors in case logs without aborting the suite
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ##
+    ## def bad_cleanup():
+    ##     raise "cleanup failed"
+    ##
+    ## suite = TestSuite("SafeCleanup")
+    ## suite.quiet = true
+    ## suite.after_each(bad_cleanup)
+    ## suite.test("passes", lambda: assert_true(true))
+    ## rep = suite.report()
+    ## assert_true(rep["cases"][0]["logs"].length() == 1)
+    ## ```
     def after_each(hook):
         self.after_hook = hook
         return self
 
-    ## Appends a diagnostic log message to the currently executing test case's log buffer.
-    ## @param msg: Log message string.
-    ## @returns This `TestSuite` for method chaining.
+    ## Appends a diagnostic message to the currently running test case's log buffer.
+    ##
+    ## The buffer is cleared at the start of each `test()` call and attached to that
+    ## case's `"logs"` list in `self.cases` and `report()`.
+    ##
+    ## @param msg: Log message (converted via `str(msg)`).
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see test, report
+    ## @example Attaching debug context inside a test case
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## suite = TestSuite("LoggedSuite")
+    ## def check_user():
+    ##     suite.log("creating fixture user")
+    ##     suite.log("verifying role=admin")
+    ##     assert_eq(1, 1)
+    ##
+    ## suite.test("user role", check_user)
+    ## rep = suite.report()
+    ## print(rep["cases"][0]["logs"])
+    ## ```
+    ## @example Chaining multiple log entries
+    ## ```kirana
+    ## from kirana.testing import TestSuite
+    ##
+    ## suite = TestSuite("ChainLogs")
+    ## suite.test("steps", lambda: suite.log("step 1").log("step 2"))
+    ## ```
     def log(msg: str):
         self._active_logs.append(str(msg))
         return self
@@ -248,10 +728,32 @@ class TestSuite:
             if self._before_all_hook != none:
                 self._before_all_hook()
 
-    ## Records a skipped test case without executing it.
+    ## Records a skipped test case without executing any test body or hooks.
+    ##
+    ## Increments `self.skipped`, appends a `"skipped"` entry to `self.cases` with
+    ## `duration_ms: 0` and `error: reason`, and prints a `SKIP` line unless
+    ## `self.quiet` is `true`.
+    ##
     ## @param label: Test case name.
     ## @param reason: Explanation for skipping (default `"skipped"`).
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see skip_if, test
+    ## @example Skipping a known unimplemented feature test
+    ## ```kirana
+    ## from kirana.testing import TestSuite
+    ##
+    ## suite = TestSuite("Network")
+    ## suite.skip("ipv6 multicast", "not enabled in CI sandbox")
+    ## ```
+    ## @example Recording a skip with the default reason
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## suite = TestSuite("DefaultSkip")
+    ## suite.quiet = true
+    ## suite.skip("wip_case")
+    ## assert_eq(suite.skipped, 1)
+    ## ```
     def skip(label: str, reason: str = "skipped"):
         self.skipped = self.skipped + 1
         self.cases.append({
@@ -266,21 +768,81 @@ class TestSuite:
             print("  SKIP " + self.name + " :: " + label + " (" + reason + ")")
         return self
 
-    ## Conditionally skips `label` when `cond` is `true`, otherwise executes `fn_case`.
-    ## @param cond: Boolean condition; skips test if `true`.
+    ## Conditionally skips `label` when `cond` is `true`; otherwise executes `fn_case`.
+    ##
+    ## Delegates to `self.skip(label, reason)` when `cond` is `true`, and to
+    ## `self.test(label, fn_case)` when `cond` is `false`.
+    ##
+    ## @param cond: Boolean condition; skips the test when `true`.
     ## @param label: Test case name.
-    ## @param reason: Skip reason recorded when `cond` is `true`.
-    ## @param fn_case: Zero-argument test callable executed when `cond` is `false`.
-    ## @returns This `TestSuite` for method chaining.
+    ## @param reason: Skip explanation recorded when `cond` is `true`.
+    ## @param fn_case: Zero-argument test callable run when `cond` is `false`.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see skip, test
+    ## @example Skipping a POSIX-only test on Windows
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ## from kirana.sys import platform
+    ##
+    ## suite = TestSuite("PlatformTests")
+    ## suite.skip_if(
+    ##     platform() == "windows",
+    ##     "posix signals",
+    ##     "requires POSIX host",
+    ##     lambda: assert_true(true)
+    ## )
+    ## ```
+    ## @example Executing when `cond` is `false`
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## suite = TestSuite("Conditional")
+    ## suite.skip_if(false, "always runs", "unused", lambda: assert_eq(1 + 1, 2))
+    ## suite.finish()
+    ## ```
     def skip_if(cond: bool, label: str, reason: str, fn_case):
         if cond:
             return self.skip(label, reason)
         return self.test(label, fn_case)
 
-    ## Executes a single test case `fn_case`, recording its status (`passed`/`failed`/`error`), duration, and logs.
-    ## @param label: Test case name.
+    ## Executes one test case `fn_case`, recording status, timing, error text, and logs.
+    ##
+    ## Runs `before_all` lazily on the first invocation, clears active logs, executes
+    ## `before_each` and `fn_case()`, and runs `after_each` in `finally`. Exceptions
+    ## whose string contains `"AssertionError"` are classified as `"failed"`; all other
+    ## exceptions are classified as `"error"`. Does not re-raise immediately — call
+    ## `finish()` or `TestRunner.run()` to fail on aggregated errors.
+    ##
+    ## @param label: Test case name displayed in output and report entries.
     ## @param fn_case: Zero-argument test callable.
-    ## @returns This `TestSuite` for method chaining.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see subtest, skip, finish, report
+    ## @example Running a named function and a lambda test case
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## def test_len():
+    ##     assert_eq("abc".length(), 3)
+    ##
+    ## suite = TestSuite("Strings")
+    ## suite.test("length", test_len)
+    ## suite.test("upper", lambda: assert_eq("hi".upper(), "HI"))
+    ## suite.finish()
+    ## ```
+    ## @example Inspecting failed vs. errored classification in quiet mode
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## def crash():
+    ##     raise "RuntimeError: unexpected"
+    ##
+    ## suite = TestSuite("Classify")
+    ## suite.quiet = true
+    ## suite.test("assertion", lambda: assert_eq(1, 2))
+    ## suite.test("crash", crash)
+    ## rep = suite.report()
+    ## print(rep["failed"], rep["errored"])  # 1 1
+    ## ```
     def test(label: str, fn_case):
         self._ensure_before_all()
         self._active_logs = []
@@ -326,11 +888,35 @@ class TestSuite:
                 print("       -> " + err_txt)
         return self
 
-    ## Runs parameterized test cases by invoking `fn_case(val)` for each element in `params`.
-    ## @param label: Base test case label (suffixed with `[index=val]`).
-    ## @param params: List of parameter values to test.
-    ## @param fn_case: Single-argument test callable receiving each parameter value.
-    ## @returns This `TestSuite` for method chaining.
+    ## Runs parameterized test cases by calling `fn_case(val)` for each item in `params`.
+    ##
+    ## Each parameter value runs as its own isolated `test()` invocation labeled
+    ## `label + "[" + str(i) + "=" + str(val) + "]"`, with full `before_each` /
+    ## `after_each` hooks and independent failure reporting.
+    ##
+    ## @param label: Base test case name prefixed to each `[index=val]` suffix.
+    ## @param params: List of parameter values to iterate over.
+    ## @param fn_case: Single-argument test callable receiving each value from `params`.
+    ## @returns This `TestSuite` instance for method chaining.
+    ## @see test, skip_if
+    ## @example Testing multiple leap-year inputs with one callable
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ## from kirana.time import is_leap_year
+    ##
+    ## suite = TestSuite("Calendar")
+    ## suite.subtest("leap_years", [2000, 2024, 2400], lambda y: assert_true(is_leap_year(y)))
+    ## suite.finish()
+    ## ```
+    ## @example Passing dictionaries as structured input/expected test vectors
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## cases = [{"in": 2, "out": 4}, {"in": 5, "out": 25}]
+    ## suite = TestSuite("Squares")
+    ## suite.subtest("sq", cases, lambda c: assert_eq(c["in"] * c["in"], c["out"]))
+    ## suite.finish()
+    ## ```
     def subtest(label: str, params: list, fn_case):
         i = 0
         while i < params.length():
@@ -347,8 +933,35 @@ class TestSuite:
                 fn = self._after_all_hook
                 fn()
 
-    ## Finalizes `after_all` teardown and builds a structured summary dictionary for this suite.
-    ## @returns Suite report dict (`name`, `total`, `passed`, `failed`, `errored`, `skipped`, `duration_ms`, `cases`).
+    ## Finalizes `after_all` teardown and builds a JSON-compatible suite summary dict.
+    ##
+    ## Returned dictionary keys: `"name"`, `"description"`, `"total"`, `"passed"`,
+    ## `"failed"`, `"errored"`, `"skipped"`, `"duration_ms"`, and `"cases"` (list of
+    ## per-case dicts with `"name"`, `"suite"`, `"status"`, `"duration_ms"`, `"error"`,
+    ## and `"logs"`).
+    ##
+    ## @returns Suite report dictionary (`dict`).
+    ## @see finish, TestRunner.run
+    ## @example Inspecting structured suite metrics without raising on failure
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## suite = TestSuite("Metrics")
+    ## suite.quiet = true
+    ## suite.test("ok", lambda: assert_eq(1, 1))
+    ## rep = suite.report()
+    ## print(rep["total"], rep["passed"], rep["duration_ms"])
+    ## ```
+    ## @example Encoding a suite report as JSON
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_true
+    ## from kirana.json import encode
+    ##
+    ## suite = TestSuite("JsonSuite")
+    ## suite.quiet = true
+    ## suite.test("pass", lambda: assert_true(true))
+    ## payload = encode(suite.report())
+    ## ```
     def report() -> dict:
         self._run_after_all()
         total = self.passed + self.failed + self.errored + self.skipped
@@ -358,8 +971,34 @@ class TestSuite:
             "skipped": self.skipped, "duration_ms": self.duration_ms, "cases": self.cases
         }
 
-    ## Finalizes the suite, prints a summary (unless `self.quiet`), and raises if any test failed.
+    ## Finalizes the suite, prints a summary line (unless `self.quiet`), and fails if needed.
+    ##
+    ## Calls `report()` (running `after_all` if not yet run) and raises `AssertionError`
+    ## if `failed > 0` or `errored > 0`, making standalone test scripts exit non-zero
+    ## automatically on any failure.
+    ##
     ## @returns Number of passed test cases (`int`).
+    ## @raises AssertionError: If any test case in this suite failed or errored.
+    ## @see report, TestRunner.run
+    ## @example Finishing a passing suite and checking passed count
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq
+    ##
+    ## suite = TestSuite("Standalone")
+    ## suite.test("one", lambda: assert_eq(1, 1))
+    ## suite.test("two", lambda: assert_eq(2, 2))
+    ## count = suite.finish()
+    ## assert_eq(count, 2)
+    ## ```
+    ## @example Catching the failure summary exception from `finish()`
+    ## ```kirana
+    ## from kirana.testing import TestSuite, assert_eq, assert_raises_msg
+    ##
+    ## suite = TestSuite("Broken")
+    ## suite.quiet = true
+    ## suite.test("bad", lambda: assert_eq(1, 2))
+    ## assert_raises_msg(lambda: suite.finish(), "had failures")
+    ## ```
     def finish() -> int:
         rep = self.report()
         if not self.quiet:
@@ -370,12 +1009,59 @@ class TestSuite:
             _fail_with("Suite '" + self.name + "' had failures")
         return rep["passed"]
 
-## Aggregates multiple `TestSuite` instances into a unified test report and notifies pluggable reporters.
+## Aggregates multiple `TestSuite` instances into one report and notifies reporters.
+##
+## Produces a schema-versioned (`"1.0"`) report dictionary containing `"metadata"`,
+## `"summary"` (including `pass_rate_pct` and total `duration_ms`), and `"suites"`,
+## then invokes `.on_run_end(report)` on every registered reporter.
+##
+## @see TestSuite
+## @example Aggregating two test suites in one runner
+## ```kirana
+## from kirana.testing import TestSuite, TestRunner, assert_eq
+##
+## s1 = TestSuite("Strings")
+## s1.test("len", lambda: assert_eq("hi".length(), 2))
+## s2 = TestSuite("Math")
+## s2.test("add", lambda: assert_eq(1 + 2, 3))
+##
+## runner = TestRunner("Core Tests", "Smoke run", "CI")
+## rep = runner.add(s1).add(s2).run()
+## print("Pass rate:", rep["summary"]["pass_rate_pct"])
+## ```
+## @example Attaching a custom reporter to write a summary
+## ```kirana
+## from kirana.testing import TestSuite, TestRunner, assert_true
+##
+## class SummaryReporter:
+##     def on_run_end(report):
+##         s = report["summary"]
+##         print("Total:", s["total"], "Passed:", s["passed"])
+##
+## suite = TestSuite("Smoke")
+## suite.quiet = true
+## suite.test("ok", lambda: assert_true(true))
+## TestRunner("Nightly").add(suite).add_reporter(SummaryReporter()).run()
+## ```
 class TestRunner:
-    ## Initializes a `TestRunner` with report metadata.
-    ## @param title: Report title (default `"Kirana Test Report"`).
+    ## Initializes a `TestRunner` with report metadata fields.
+    ##
+    ## @param title: Report title stored in `report["metadata"]["title"]` (default `"Kirana Test Report"`).
     ## @param description: Optional report description (default `""`).
     ## @param tested_by: Attribution label stored in report metadata (default `"KiranaLang"`).
+    ## @example Creating a runner with default metadata
+    ## ```kirana
+    ## from kirana.testing import TestRunner
+    ##
+    ## runner = TestRunner()
+    ## print(runner.title, runner.tested_by)
+    ## ```
+    ## @example Customizing report metadata for CI artifacts
+    ## ```kirana
+    ## from kirana.testing import TestRunner
+    ##
+    ## runner = TestRunner("Release Gate", "Full stdlib check", "github-actions")
+    ## ```
     def __init__(title: str = "Kirana Test Report", description: str = "", tested_by: str = "KiranaLang"):
         self.title = title
         self.description = description
@@ -383,23 +1069,109 @@ class TestRunner:
         self.suites = []
         self.reporters = []
 
-    ## Adds a `TestSuite` to this runner.
-    ## @param suite: `TestSuite` instance to include in the aggregated report.
-    ## @returns This `TestRunner` for method chaining.
+    ## Adds a `TestSuite` instance to this runner's aggregation list.
+    ##
+    ## @param suite: `TestSuite` instance whose `report()` will be collected by `run()`.
+    ## @returns This `TestRunner` instance for method chaining.
+    ## @see add_reporter, run
+    ## @example Chaining multiple suites onto a runner
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner
+    ##
+    ## runner = TestRunner("All")
+    ## runner.add(TestSuite("Unit")).add(TestSuite("Integration"))
+    ## print(runner.suites.length())  # 2
+    ## ```
+    ## @example Adding suites dynamically from a list
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner
+    ##
+    ## runner = TestRunner("Batch")
+    ## for name in ["Lexer", "Parser"]:
+    ##     runner.add(TestSuite(name))
+    ## ```
     def add(suite):
         self.suites.append(suite)
         return self
 
-    ## Registers a reporter object whose `.on_run_end(report)` method is called after aggregation.
-    ## @param reporter: Reporter instance implementing `on_run_end(report)`.
-    ## @returns This `TestRunner` for method chaining.
+    ## Registers a pluggable reporter notified after all suite reports are aggregated.
+    ##
+    ## Reporters must implement an `on_run_end(report)` method accepting the final
+    ## aggregated report dictionary. Reporters run in registration order before any
+    ## `raise_on_fail` exception is raised.
+    ##
+    ## @param reporter: Object implementing `on_run_end(report)`.
+    ## @returns This `TestRunner` instance for method chaining.
+    ## @see add, run
+    ## @example Registering a custom in-memory collector reporter
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner, assert_true
+    ##
+    ## class CaptureReporter:
+    ##     def __init__():
+    ##         self.last = none
+    ##     def on_run_end(report):
+    ##         self.last = report
+    ##
+    ## cap = CaptureReporter()
+    ## s = TestSuite("Cap")
+    ## s.quiet = true
+    ## s.test("ok", lambda: assert_true(true))
+    ## TestRunner("CapRun").add(s).add_reporter(cap).run()
+    ## print(cap.last["summary"]["passed"])  # 1
+    ## ```
+    ## @example Registering multiple reporters in sequence
+    ## ```kirana
+    ## from kirana.testing import TestRunner
+    ##
+    ## class NoopReporter:
+    ##     def on_run_end(report):
+    ##         print(report["metadata"]["title"])
+    ##
+    ## runner = TestRunner("Multi").add_reporter(NoopReporter()).add_reporter(NoopReporter())
+    ## ```
     def add_reporter(reporter):
         self.reporters.append(reporter)
         return self
 
-    ## Collects reports from all added suites, invokes all reporters, and optionally fails on any errors/failures.
-    ## @param raise_on_fail: If `true` (default), raises `AssertionError` when total failed or errored > 0.
-    ## @returns Aggregated test report dictionary (`schema_version`, `metadata`, `summary`, `suites`).
+    ## Aggregates all added suites, invokes registered reporters, and returns the report.
+    ##
+    ## Calls `s.report()` on each suite (triggering any pending `after_all` hooks),
+    ## computes totals and `pass_rate_pct` (`100.0` when `total == 0`), notifies every
+    ## reporter via `on_run_end(report)`, and raises `AssertionError` when
+    ## `raise_on_fail` is `true` and `(failed > 0 or errored > 0)`.
+    ##
+    ## Returned report schema (`schema_version == "1.0"`):
+    ## - `"metadata"`: `title`, `description`, `tested_by`, `started_ms`, `finished_ms`.
+    ## - `"summary"`: `total`, `passed`, `failed`, `errored`, `skipped`,
+    ##   `pass_rate_pct`, `duration_ms`.
+    ## - `"suites"`: list of individual `TestSuite.report()` dictionaries.
+    ##
+    ## @param raise_on_fail: Raise `AssertionError` if any suite failed or errored (default `true`).
+    ## @returns Aggregated test report dictionary (`dict`).
+    ## @raises AssertionError: When `raise_on_fail` is `true` and total failed or errored > `0`.
+    ## @see add, add_reporter, TestSuite.report
+    ## @example Running a passing suite collection and checking summary fields
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner, assert_eq
+    ##
+    ## s = TestSuite("Basic")
+    ## s.quiet = true
+    ## s.test("a", lambda: assert_eq(1, 1))
+    ## rep = TestRunner("SuiteRun").add(s).run()
+    ## assert_eq(rep["schema_version"], "1.0")
+    ## assert_eq(rep["summary"]["passed"], 1)
+    ## ```
+    ## @example Collecting failures without raising via `raise_on_fail = false`
+    ## ```kirana
+    ## from kirana.testing import TestSuite, TestRunner, assert_eq
+    ##
+    ## s = TestSuite("Failing")
+    ## s.quiet = true
+    ## s.test("mismatch", lambda: assert_eq(1, 2))
+    ## rep = TestRunner("Inspect").add(s).run(false)
+    ## assert_eq(rep["summary"]["failed"], 1)
+    ## ```
     def run(raise_on_fail: bool = true) -> dict:
         started_ms = __kirana_wall_time()
         suite_reports = []

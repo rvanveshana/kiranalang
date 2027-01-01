@@ -1,0 +1,204 @@
+---
+title: C FFI Bindings & Native Buffers
+description: Compile a C shared library, load it safely with kirana.ffi, pass zero-copy kirana.buffers, manage opaque 64-bit pointers, and dispatch C callbacks.
+---
+
+`kirana.ffi` lets KiranaLang call exported C-ABI symbols in `.dll`, `.so`, and `.dylib` shared libraries identically under both `kirana run` (VM) and `kirana build` (Native AOT). Paired with [`kirana.buffers`](../../stdlib/buffers/), you can pass contiguous byte and numeric arrays into C, Zig, or Rust without copying memory.
+
+---
+
+## 1. Write and Compile a Small C Library
+
+Every KiranaLang distribution includes `include/kirana_abi.h`, which defines the buffer element dtype tags (`KIRANA_DTYPE_U8` = 0, `I32` = 1, `I64` = 2, `F32` = 3, `F64` = 4) and standard function pointer typedefs.
+
+Save the following C99 library as `dsp_ext.c`:
+
+```c
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#ifdef _WIN32
+#define EXPORT __declspec(dllexport)
+#else
+#define EXPORT
+#endif
+
+typedef struct {
+    double gain;
+} GainFilter;
+
+/* Scalar math: int64_t fn(int64_t, int64_t) */
+EXPORT int64_t clamp_i64(int64_t val, int64_t limit) {
+    if (val > limit) return limit;
+    if (val < -limit) return -limit;
+    return val;
+}
+
+/* Zero-copy in-place buffer transform: double fn(uint8_t* data, size_t len, uint8_t dtype) */
+EXPORT double scale_f64_sum(uint8_t *data, size_t len, uint8_t dtype) {
+    if (!data || dtype != 4) return 0.0; /* 4 == KIRANA_DTYPE_F64 */
+    double *vals = (double *)data;
+    double total = 0.0;
+    for (size_t i = 0; i < len; i++) {
+        vals[i] *= 2.0;
+        total += vals[i];
+    }
+    return total;
+}
+
+/* Opaque handle lifecycle */
+EXPORT void *filter_create(void) {
+    GainFilter *f = (GainFilter *)malloc(sizeof(GainFilter));
+    if (f) f->gain = 1.5;
+    return (void *)f;
+}
+
+EXPORT double filter_apply_one(void *handle, int64_t sample) {
+    if (!handle) return 0.0;
+    GainFilter *f = (GainFilter *)handle;
+    return ((double)sample) * f->gain;
+}
+
+EXPORT void filter_destroy(void *handle) {
+    free(handle);
+}
+```
+
+Compile it with `zig cc` (included with Zig, no CMake required):
+
+```bash
+# Windows
+zig cc -shared -O2 dsp_ext.c -o dsp_ext.dll
+
+# Linux
+zig cc -shared -O2 -fPIC dsp_ext.c -o libdsp_ext.so
+
+# macOS
+zig cc -shared -O2 dsp_ext.c -o libdsp_ext.dylib
+```
+
+Because `kirana.ffi.open("dsp_ext")` automatically resolves platform prefixes and extensions (`dsp_ext.dll`, `libdsp_ext.so`, `libdsp_ext.dylib`) across `./`, `./lib/`, executable directories, and `KIRANA_LIB_DIRS`, your KiranaLang code stays cross-platform.
+
+---
+
+## 2. Wrap Native Handles in a Context Manager
+
+Raw FFI handles and opaque C pointers should always be released deterministically. Wrapping them in a class with `__enter__` and `__exit__` guarantees that `filter_destroy`, `ptr_release`, and `close` run even if an exception occurs mid-flight.
+
+```kirana
+# kirana: language=en
+from kirana.ffi import (
+    open, close, has_symbol,
+    ptr_is_null, ptr_release,
+    call_i64_2, call_buf_f64,
+    call_ptr_0, call_ptr_i64_f64_ret, call_void_ptr
+)
+from kirana.buffers import alloc, fill, get
+
+class NativeDsp:
+    def __init__(lib_name: str):
+        self.lib = open(lib_name)
+        self.filter_ptr = 0
+        self.closed = false
+
+    def __enter__():
+        if not has_symbol(self.lib, "filter_create"):
+            close(self.lib)
+            self.closed = true
+            raise "dsp_ext is missing filter_create symbol"
+        self.filter_ptr = call_ptr_0(self.lib, "filter_create")
+        if ptr_is_null(self.filter_ptr):
+            close(self.lib)
+            self.closed = true
+            raise "filter_create returned NULL"
+        return self
+
+    def clamp(val: int, limit: int) -> int:
+        return call_i64_2(self.lib, "clamp_i64", val, limit)
+
+    def scale_and_sum(buf) -> float:
+        return call_buf_f64(self.lib, "scale_f64_sum", buf)
+
+    def apply_filter(sample: int) -> float:
+        return call_ptr_i64_f64_ret(self.lib, "filter_apply_one", self.filter_ptr, sample)
+
+    def __exit__():
+        if not self.closed:
+            if not ptr_is_null(self.filter_ptr):
+                call_void_ptr(self.lib, "filter_destroy", self.filter_ptr)
+                ptr_release(self.filter_ptr)
+                self.filter_ptr = 0
+            close(self.lib)
+            self.closed = true
+
+with NativeDsp("dsp_ext") as dsp:
+    print("Clamped:", dsp.clamp(250, 100))
+    print("Filtered:", dsp.apply_filter(20))
+
+    samples = alloc("f64", 4)
+    fill(samples, 3.0)
+    total = dsp.scale_and_sum(samples)
+    print("Scaled sum:", total, "first element:", get(samples, 0))
+```
+
+Key lifetime rules to remember:
+
+- **Buffer pointers are borrowed only for the duration of the FFI call**: C code may read or mutate `data[0 .. len * elem_size]` in place, but must never store the pointer past return or call `free()` on it.
+- **`ptr_release(handle)` does not call C `free()`**: always invoke the library's own destructor (`call_void_ptr(lib, "filter_destroy", ptr)`) first, then release the handle table slot with `ptr_release(ptr)`.
+- **48-bit integer range**: `call_i64_*` results must fit KiranaLang's 48-bit checked signed `int`; pass pointers strictly through `call_ptr_*` / `ptr_*` handles so 64-bit addresses are never truncated.
+
+---
+
+## 3. Receive C-to-Kirana Callbacks Safely
+
+When a C library pushes asynchronous events (UI clicks, audio frame callbacks, parser hooks), pass `callback_trampoline()` together with an integer callback ID registered in `CallbackRegistry`.
+
+The trampoline pushes `[cb_id, arg1, arg2]` onto a thread-safe event ring buffer, and your KiranaLang loop drains it cleanly on the owning thread via `dispatch_all()`:
+
+```kirana
+# kirana: language=en
+from kirana.ffi import (
+    open, close, callback_trampoline, call_ptr_cb, CallbackRegistry
+)
+
+def wire_events(lib_name: str, native_ctx: int):
+    reg = CallbackRegistry()
+    reg.set_error_handler(lambda msg: print("Callback error:", msg))
+
+    def on_tick(seq: int, payload: int):
+        print(f"Tick seq={seq} payload={payload}")
+
+    cb_id = reg.register(on_tick)
+    lib = open(lib_name)
+    try:
+        call_ptr_cb(lib, "ctx_set_callback", native_ctx, callback_trampoline(), cb_id)
+        # Inside your main loop, drain queued C events:
+        dispatched = reg.dispatch_all()
+        print("Dispatched events:", dispatched)
+    finally:
+        reg.unregister(cb_id)
+        close(lib)
+```
+
+If a callback handler raises an exception, `CallbackRegistry.dispatch_all()` routes it to `error_handler` instead of unwinding across C stack frames.
+
+---
+
+## 4. Shipping AOT Binaries with Native Libraries
+
+Native FFI calls work identically when compiled with `kirana build`. If you want to link libraries directly at build time, pass `-L` and `--link`:
+
+```bash
+kirana build app.krn -L ./lib --link dsp_ext -o dist/app
+```
+
+Note that Linux static `musl` targets disable `dlopen`; when cross-compiling for Linux with `kirana.ffi`, target glibc (`--target x86_64-linux-gnu.2.28` or `--target aarch64-linux-gnu.2.28`).
+
+---
+
+## Related Reference
+
+- [`kirana.ffi`](../../stdlib/ffi/) — complete table of all C-ABI call signatures
+- [`kirana.buffers`](../../stdlib/buffers/) — unboxed `u8`, `i32`, `i64`, `f32`, and `f64` arrays
+- [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/) — exporting Kirana functions as a `--shared` library

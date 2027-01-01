@@ -1,26 +1,108 @@
 # kirana: language=en
 ## kirana.json — Strict RFC 8259 JSON Serialization & Deserialization.
+##
+## Encodes and decodes native KiranaLang data structures using strict RFC 8259 rules and
+## bounded resource limits (8 MiB payload limit, 128-level nesting limit, 65,536-node cap).
+## Non-standard extensions such as comments, trailing commas, single-quoted strings,
+## duplicate object keys, and `NaN`/`Infinity` literals are rejected.
 
-## Serializes a KiranaLang value (`dict`, `list`, `str`, `int`, `float`, `bool`, `none`) into a JSON string.
-## @param value: Value to encode.
+## Serializes a KiranaLang value into a compact RFC 8259 UTF-8 JSON string.
+##
+## Value mapping:
+## - `none` -> `"null"`
+## - `bool` -> `"true"` / `"false"`
+## - `int` and finite `float` -> JSON numbers
+## - `str` -> RFC 8259 escaped double-quoted UTF-8 string
+## - `list` and `tuple` -> JSON arrays (`[...]`)
+## - `dict` (with `str` keys only) -> JSON objects (`{...}`)
+##
+## Output is compact with no insignificant whitespace. Circular container references are
+## detected via an active-object set and rejected before recursing infinitely.
+##
+## @param value: KiranaLang value (`dict`, `list`, `tuple`, `str`, `int`, `float`, `bool`, or `none`).
 ## @returns Compact RFC 8259 JSON string.
-## @example
+## @raises JsonError: If `value` contains non-finite floats (`NaN`/`Inf`), non-string dict keys,
+##   unsupported types (e.g., sets, functions, buffers, class instances), cyclic references,
+##   nesting deeper than 128 levels, or output exceeding 8 MiB.
+## @raises UnicodeError: If any string key or value contains invalid UTF-8 bytes.
+## @see json.decode
+## @example Encoding a nested dictionary and list payload
 ## ```kirana
 ## from kirana.json import encode
-## raw = encode({"lang": "KiranaLang", "version": 0.6})
+##
+## payload = {"lang": "KiranaLang", "version": 0.6, "tags": ["vm", "aot"], "ok": true}
+## raw = encode(payload)
+## print(raw)
+## ```
+## @example Encoding primitives, tuples, and `none`
+## ```kirana
+## from kirana.json import encode
+##
+## print(encode(none))        # null
+## print(encode(false))       # false
+## print(encode((1, 2, 3)))   # [1,2,3]
+## ```
+## @example Catching unsupported values such as cyclic lists or `NaN`
+## ```kirana
+## from kirana.json import encode
+##
+## cycle = []
+## cycle.append(cycle)
+## try:
+##     encode(cycle)
+## except err:
+##     print("Cannot encode cycle: " + str(err))
 ## ```
 def encode(value):
     return __kirana_json_encode(value)
 
-## Parses a strict RFC 8259 JSON string into native KiranaLang dicts, lists, strings, numbers, and booleans.
-## @param text: JSON document string.
-## @returns Decoded KiranaLang value.
-## @raises ValueError: If `text` is malformed JSON.
-## @example
+## Parses a strict RFC 8259 UTF-8 JSON string into native KiranaLang values.
+##
+## JSON value mapping:
+## - objects -> `dict` (duplicate keys are rejected)
+## - arrays -> `list`
+## - strings -> `str`
+## - integers -> `int` (must fit in KiranaLang's 48-bit inline integer range)
+## - fractional or exponent numbers -> finite `float`
+## - `true` / `false` -> `bool`
+## - `null` -> `none`
+##
+## Runs a preflight depth and separator scan and executes inside a transactional heap
+## snapshot so malformed documents leave no partially allocated objects behind.
+##
+## @param text: Strict RFC 8259 JSON document string (maximum 8 MiB).
+## @returns Decoded KiranaLang value (`dict`, `list`, `str`, `int`, `float`, `bool`, or `none`).
+## @raises JsonError: If `text` is malformed, exceeds 8 MiB, nests deeper than 128 levels,
+##   exceeds 65,536 nodes/separators, contains duplicate keys, or encodes a non-finite float.
+## @raises UnicodeError: If `text` is not valid UTF-8.
+## @raises OverflowError: If a JSON integer falls outside KiranaLang's inline integer range.
+## @note Trailing commas, `//` comments, and single-quoted strings are invalid under RFC 8259.
+## @see json.encode
+## @example Decoding an API JSON response object
 ## ```kirana
 ## from kirana.json import decode
-## data = decode('{"ok": true, "count": 42}')
+##
+## data = decode('{"ok": true, "count": 42, "items": ["a", "b"]}')
+## print(data["ok"])
 ## print(data["count"])
+## print(data["items"].length())
+## ```
+## @example Round-tripping data with `encode` and `decode`
+## ```kirana
+## from kirana.json import decode, encode
+##
+## original = {"user": "asha", "roles": ["editor", "reviewer"], "active": true}
+## restored = decode(encode(original))
+## print(restored["user"])  # asha
+## ```
+## @example Handling malformed JSON and duplicate object keys
+## ```kirana
+## from kirana.json import decode
+##
+## try:
+##     decode('{"a": 1, "a": 2}')
+## except err:
+##     print("Invalid JSON: " + str(err))
 ## ```
 def decode(text: string):
     return __kirana_json_decode(text)

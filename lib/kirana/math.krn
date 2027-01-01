@@ -1,52 +1,198 @@
 # kirana: language=en
-## kirana.math — Numeric, Floating-Point, Trigonometric & Random Math Utilities.
+## kirana.math — Numeric, Floating-Point, Trigonometric & Pseudo-Random Math Utilities.
 ##
-## Exports constants `PI`, `E`, `TAU` and deterministic math helpers working identically
-## across the Kirana VM, Native AOT binaries, and WebAssembly.
+## Exports standard IEEE-754 mathematical constants (`PI`, `E`, `TAU`), exact integer helpers
+## (`gcd`, `pow_int`), trigonometric and logarithmic intrinsics, rounding/predicate checks
+## (`floor`, `ceil`, `round`, `isnan`, `isinf`), and non-cryptographic pseudo-random utilities
+## (`random`, `randint`). All functions work identically across the Kirana VM, Native AOT
+## binaries, and WebAssembly targets.
 
 ## Ratio of a circle's circumference to its diameter ($\pi \approx 3.141592653589793$).
+##
+## Stored as an IEEE-754 64-bit `float`. Half of `TAU`.
+##
+## @see math.TAU, math.sin, math.cos
+## @example Computing circle area using `PI`
+## ```kirana
+## from kirana.math import PI
+##
+## r = 5.0
+## area = PI * r * r
+## print(area)
+## ```
+## @example Converting degrees to radians
+## ```kirana
+## from kirana.math import PI, sin
+##
+## rad = 90.0 * PI / 180.0
+## print(sin(rad))  # 1.0
+## ```
 PI = 3.141592653589793
-## Euler's number, base of the natural logarithm ($e \approx 2.718281828459045$).
+
+## Euler's number, the base of the natural logarithm ($e \approx 2.718281828459045$).
+##
+## Stored as an IEEE-754 64-bit `float`. Satisfies `log(E) == 1.0` and `exp(1.0) == E`.
+##
+## @see math.exp, math.log
+## @example Verifying the identity `log(E) == 1.0`
+## ```kirana
+## from kirana.math import E, log
+##
+## print(log(E))  # 1.0
+## ```
+## @example Modeling continuous exponential growth
+## ```kirana
+## from kirana.math import E, pow
+##
+## growth = 100.0 * pow(E, 0.05 * 10)
+## print(growth)
+## ```
 E = 2.718281828459045
-## Full circle constant ($2\pi \approx 6.283185307179586$).
+
+## Full circle constant equal to $2\pi$ ($\tau \approx 6.283185307179586$).
+##
+## Stored as an IEEE-754 64-bit `float`. Represents one complete turn in radians.
+##
+## @see math.PI, math.sin, math.cos
+## @example Sampling 4 evenly spaced points around a unit circle
+## ```kirana
+## from kirana.math import TAU, cos, sin
+##
+## angle = TAU / 4.0
+## print(cos(angle))
+## print(sin(angle))  # 1.0
+## ```
+## @example Wrapping an arbitrary angle into `[0, TAU)`
+## ```kirana
+## from kirana.math import TAU, floor
+##
+## angle = 10.0
+## wrapped = angle - floor(angle / TAU) * TAU
+## print(wrapped)
+## ```
 TAU = 6.283185307179586
 
 ## Returns the absolute magnitude of `value`.
-## @param value: Integer or float value.
-## @returns Non-negative magnitude of the same numeric type.
+##
+## Preserves the input numeric type: `int` inputs return `int`, and `float` inputs return
+## `float`. Negates values strictly less than zero via `0 - value`.
+##
+## @param value: Integer or floating-point number.
+## @returns Non-negative magnitude of the same numeric type as `value`.
+## @raises TypeError: If `value` does not support `< 0` comparison or subtraction from `0`.
+## @see math.clamp, math.minimum, math.maximum
+## @example Computing magnitudes of negative and positive numbers
+## ```kirana
+## from kirana.math import abs
+##
+## print(abs(-42))    # 42
+## print(abs(-3.25))  # 3.25
+## print(abs(0))      # 0
+## ```
+## @example Checking floating-point equality within a tolerance
+## ```kirana
+## from kirana.math import abs
+##
+## close = abs(0.1 + 0.2 - 0.3) < 0.000001
+## print(close)  # true
+## ```
 def abs(value):
     if value < 0:
         return 0 - value
     return value
 
 ## Returns the smaller of `left` and `right`.
-## @param left: First value.
-## @param right: Second value.
-## @returns Minimum value.
+##
+## Evaluates `left < right`; when both values compare equal, returns `right`. Works on any
+## ordered KiranaLang values that support `<` (numbers and strings).
+##
+## @param left: First comparable value.
+## @param right: Second comparable value.
+## @returns Smaller of `left` and `right`.
+## @raises TypeError: If `left` and `right` cannot be ordered with `<`.
+## @see math.maximum, math.clamp
+## @example Selecting the smaller of two numbers
+## ```kirana
+## from kirana.math import minimum
+##
+## print(minimum(12, 7))      # 7
+## print(minimum(-3.5, -1.0)) # -3.5
+## ```
+## @example Capping a batch size against remaining items
+## ```kirana
+## from kirana.math import minimum
+##
+## remaining = 18
+## batch_size = minimum(remaining, 50)
+## print(batch_size)  # 18
+## ```
 def minimum(left, right):
     if left < right:
         return left
     return right
 
 ## Returns the larger of `left` and `right`.
-## @param left: First value.
-## @param right: Second value.
-## @returns Maximum value.
+##
+## Evaluates `left > right`; when both values compare equal, returns `right`. Works on any
+## ordered KiranaLang values that support `>` (numbers and strings).
+##
+## @param left: First comparable value.
+## @param right: Second comparable value.
+## @returns Larger of `left` and `right`.
+## @raises TypeError: If `left` and `right` cannot be ordered with `>`.
+## @see math.minimum, math.clamp
+## @example Selecting the larger of two values
+## ```kirana
+## from kirana.math import maximum
+##
+## print(maximum(12, 7))      # 12
+## print(maximum(-3.5, -1.0)) # -1.0
+## ```
+## @example Enforcing a floor of zero on a computed delta
+## ```kirana
+## from kirana.math import maximum
+##
+## stock_after = maximum(0, 3 - 5)
+## print(stock_after)  # 0
+## ```
 def maximum(left, right):
     if left > right:
         return left
     return right
 
 ## Clamps `value` into the closed interval `[lower, upper]`.
-## @param value: Input number.
+##
+## Returns `lower` when `value < lower`, `upper` when `value > upper`, and `value` when it
+## already lies within `[lower, upper]`. Validates that `lower <= upper` before clamping.
+##
+## @param value: Input number to constrain.
 ## @param lower: Inclusive lower bound.
-## @param upper: Inclusive upper bound.
-## @returns Clamped value.
+## @param upper: Inclusive upper bound (must satisfy `lower <= upper`).
+## @returns Constrained value within `[lower, upper]`.
 ## @raises ValueError: If `lower > upper`.
-## @example
+## @see math.minimum, math.maximum
+## @example Constraining a percentage into `[0, 100]`
 ## ```kirana
 ## from kirana.math import clamp
-## print(clamp(150, 0, 100))  # 100
+##
+## print(clamp(150, 0, 100))   # 100
+## print(clamp(-10, 0, 100))   # 0
+## print(clamp(45, 0, 100))    # 45
+## ```
+## @example Degenerate interval where `lower == upper`
+## ```kirana
+## from kirana.math import clamp
+##
+## print(clamp(99.5, 1.0, 1.0))  # 1.0
+## ```
+## @example Handling inverted bounds (`lower > upper`)
+## ```kirana
+## from kirana.math import clamp
+##
+## try:
+##     clamp(5, 10, 2)
+## except err:
+##     print("Invalid bounds: " + str(err))
 ## ```
 def clamp(value, lower, upper):
     if lower > upper:
@@ -54,9 +200,34 @@ def clamp(value, lower, upper):
     return minimum(maximum(value, lower), upper)
 
 ## Computes the greatest common divisor of two integers using Euclid's algorithm.
-## @param left: First integer.
-## @param right: Second integer.
-## @returns Non-negative GCD integer.
+##
+## Normalizes both operands with `abs()` so the result is always non-negative regardless of
+## input signs. Follows the standard boundary identities `gcd(0, n) == abs(n)` and
+## `gcd(0, 0) == 0`.
+##
+## @param left: First integer (positive, negative, or zero).
+## @param right: Second integer (positive, negative, or zero).
+## @returns Non-negative greatest common divisor as `int`.
+## @raises TypeError: If `left` or `right` is not an `int`.
+## @example Computing GCD for positive and negative integers
+## ```kirana
+## from kirana.math import gcd
+##
+## print(gcd(48, 18))    # 6
+## print(gcd(-48, 18))   # 6
+## ```
+## @example Zero boundary cases and simplifying a fraction
+## ```kirana
+## from kirana.math import gcd
+##
+## print(gcd(0, 9))   # 9
+## print(gcd(0, 0))   # 0
+##
+## num = 24
+## den = 36
+## d = gcd(num, den)
+## print(str(num // d) + "/" + str(den // d))  # 2/3
+## ```
 def gcd(left: int, right: int):
     a = abs(left)
     b = abs(right)
@@ -66,11 +237,40 @@ def gcd(left: int, right: int):
         b = remainder
     return a
 
-## Raises integer `base` to non-negative integer power `exp` using exact integer arithmetic.
+## Raises integer `base` to non-negative integer power `exp` using exact integer multiplication.
+##
+## Always returns an exact `int` without switching to floating-point approximation. Follows
+## `pow_int(base, 0) == 1` for all integers including `0`. Rejects negative exponents.
+##
 ## @param base: Integer base.
-## @param exp: Non-negative integer exponent.
-## @returns Exact integer power.
+## @param exp: Non-negative integer exponent (`exp >= 0`).
+## @returns Exact integer power `base ** exp`.
 ## @raises ValueError: If `exp < 0`.
+## @raises OverflowError: If the product exceeds KiranaLang's 48-bit inline integer range.
+## @see math.pow
+## @example Computing exact powers of 2 and 10
+## ```kirana
+## from kirana.math import pow_int
+##
+## print(pow_int(2, 10))  # 1024
+## print(pow_int(10, 6))  # 1000000
+## ```
+## @example Zero exponent and negative base edge cases
+## ```kirana
+## from kirana.math import pow_int
+##
+## print(pow_int(0, 0))    # 1
+## print(pow_int(-3, 3))   # -27
+## ```
+## @example Rejecting negative exponents
+## ```kirana
+## from kirana.math import pow_int
+##
+## try:
+##     pow_int(2, -1)
+## except err:
+##     print("Rejected exponent: " + str(err))
+## ```
 def pow_int(base: int, exp: int):
     if exp < 0:
         raise "pow_int: negative exponent"
@@ -82,95 +282,440 @@ def pow_int(base: int, exp: int):
     return result
 
 ## Raises `base` to the power `exp` (`base ** exp`).
-## @param base: Base number.
-## @param exp: Exponent.
-## @returns Power result.
+##
+## When both operands are `int` and `exp >= 0`, uses exact binary exponentiation and returns
+## `int`, automatically promoting to IEEE-754 `float` if the result overflows KiranaLang's
+## inline integer range. Negative or floating-point exponents always return `float`.
+##
+## @param base: Numeric base (`int` or `float`).
+## @param exp: Numeric exponent (`int` or `float`).
+## @returns Power result as `int` (non-overflowing integer powers) or `float`.
+## @raises TypeError: If `base` or `exp` is not numeric.
+## @see math.pow_int, math.sqrt, math.exp
+## @example Computing integer, negative, and fractional powers
+## ```kirana
+## from kirana.math import pow
+##
+## print(pow(2, 8))      # 256
+## print(pow(2, -2))     # 0.25
+## print(pow(9.0, 0.5))  # 3.0
+## ```
+## @example Automatic float promotion on large integer powers
+## ```kirana
+## from kirana.math import pow
+##
+## big = pow(2, 60)
+## print(big)
+## ```
 def pow(base, exp):
     return base ** exp
 
-## Returns the square root of `x`.
-## @param x: Non-negative numeric value.
-## @returns Square root as `float`.
+## Returns the non-negative square root of `x`.
+##
+## Accepts `int` or `float` and always returns an IEEE-754 `float`. Following IEEE-754 rules,
+## negative inputs produce `NaN` rather than raising an exception (testable via `isnan()`).
+##
+## @param x: Numeric value (`int` or `float`).
+## @returns Square root as `float` (or `NaN` when `x < 0`).
+## @raises TypeError: If `x` is not numeric.
+## @see math.pow, math.isnan
+## @example Computing Euclidean distance between two points
+## ```kirana
+## from kirana.math import sqrt
+##
+## dx = 3.0
+## dy = 4.0
+## print(sqrt(dx * dx + dy * dy))  # 5.0
+## ```
+## @example Handling negative inputs with `isnan`
+## ```kirana
+## from kirana.math import isnan, sqrt
+##
+## res = sqrt(-1.0)
+## print(isnan(res))  # true
+## ```
 def sqrt(x) -> float:
     return __kirana_math_sqrt(x)
 
-## Returns the sine of angle `x` (in radians).
-## @param x: Angle in radians.
-## @returns Sine value in `[-1.0, 1.0]`.
+## Returns the sine of angle `x` in radians.
+##
+## Accepts `int` or `float` and computes the IEEE-754 double-precision sine in `[-1.0, 1.0]`.
+##
+## @param x: Angle in radians (`int` or `float`).
+## @returns Sine value in `[-1.0, 1.0]` as `float`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.cos, math.tan, math.PI, math.TAU
+## @example Evaluating sine at standard radian angles
+## ```kirana
+## from kirana.math import PI, sin
+##
+## print(sin(0))         # 0.0
+## print(sin(PI / 2.0))  # 1.0
+## ```
+## @example Generating a simple sine wave sample
+## ```kirana
+## from kirana.math import TAU, sin
+##
+## phase = 0.25
+## sample = sin(TAU * phase)
+## print(sample)  # 1.0
+## ```
 def sin(x) -> float:
     return __kirana_math_sin(x)
 
-## Returns the cosine of angle `x` (in radians).
-## @param x: Angle in radians.
-## @returns Cosine value in `[-1.0, 1.0]`.
+## Returns the cosine of angle `x` in radians.
+##
+## Accepts `int` or `float` and computes the IEEE-754 double-precision cosine in `[-1.0, 1.0]`.
+##
+## @param x: Angle in radians (`int` or `float`).
+## @returns Cosine value in `[-1.0, 1.0]` as `float`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.sin, math.tan, math.PI, math.TAU
+## @example Evaluating cosine at standard radian angles
+## ```kirana
+## from kirana.math import PI, cos
+##
+## print(cos(0))   # 1.0
+## print(cos(PI))  # -1.0
+## ```
+## @example Rotating a 2D vector by an angle in radians
+## ```kirana
+## from kirana.math import PI, cos, sin
+##
+## x = 1.0
+## y = 0.0
+## a = PI / 2.0
+## rx = x * cos(a) - y * sin(a)
+## ry = x * sin(a) + y * cos(a)
+## print(ry)  # 1.0
+## ```
 def cos(x) -> float:
     return __kirana_math_cos(x)
 
-## Returns the tangent of angle `x` (in radians).
-## @param x: Angle in radians.
-## @returns Tangent as `float`.
+## Returns the tangent of angle `x` in radians.
+##
+## Computes `sin(x) / cos(x)` in IEEE-754 `float` precision. Values near odd multiples of
+## `PI / 2` have very large magnitudes due to floating-point approximation of $\pi / 2$.
+##
+## @param x: Angle in radians (`int` or `float`).
+## @returns Tangent of `x` as `float`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.sin, math.cos, math.atan2
+## @example Evaluating tangent at 0 and 45 degrees (`PI / 4`)
+## ```kirana
+## from kirana.math import PI, tan
+##
+## print(tan(0))         # 0.0
+## print(tan(PI / 4.0))  # ~1.0
+## ```
+## @example Computing slope from an inclination angle
+## ```kirana
+## from kirana.math import PI, tan
+##
+## deg = 30.0
+## slope = tan(deg * PI / 180.0)
+## print(slope)
+## ```
 def tan(x) -> float:
     return __kirana_math_tan(x)
 
-## Returns the two-argument arctangent `atan2(y, x)` in radians within `[-PI, PI]`.
-## @param y: Vertical component.
-## @param x: Horizontal component.
-## @returns Angle in radians.
+## Returns the quadrant-aware two-argument arctangent `atan2(y, x)` in radians.
+##
+## Uses the signs of both `y` and `x` to place the resulting angle in the exact quadrant
+## within `[-PI, PI]`, avoiding division-by-zero errors when `x == 0`. Note the standard
+## mathematical argument order: vertical component `y` comes first, horizontal `x` second.
+##
+## @param y: Vertical (`y`) coordinate (`int` or `float`).
+## @param x: Horizontal (`x`) coordinate (`int` or `float`).
+## @returns Angle in radians in the closed interval `[-PI, PI]`.
+## @raises TypeError: If `y` or `x` is not numeric.
+## @see math.sin, math.cos, math.tan, math.PI
+## @example Computing heading angles across quadrants
+## ```kirana
+## from kirana.math import PI, atan2
+##
+## print(atan2(1.0, 0.0) == PI / 2.0)   # true
+## print(atan2(0.0, -1.0) == PI)        # true
+## print(atan2(-1.0, 0.0) == -PI / 2.0) # true
+## ```
+## @example Converting Cartesian vector `(x, y)` to degrees
+## ```kirana
+## from kirana.math import PI, atan2
+##
+## deg = atan2(1.0, 1.0) * 180.0 / PI
+## print(deg)  # 45.0
+## ```
 def atan2(y, x) -> float:
     return __kirana_math_atan2(y, x)
 
-## Returns the natural logarithm (`ln(x)`) of `x`.
-## @param x: Positive number.
-## @returns Natural log as `float`.
+## Returns the natural logarithm (`ln(x)`, base `E`) of `x`.
+##
+## Accepts `int` or `float` and returns an IEEE-754 `float`. Following IEEE-754 semantics,
+## `log(0)` returns `-inf` and negative inputs return `NaN` rather than raising.
+##
+## @param x: Positive numeric value (`int` or `float`).
+## @returns Natural logarithm of `x` as `float`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.exp, math.E, math.isnan, math.isinf
+## @example Computing natural and base-10 logarithms
+## ```kirana
+## from kirana.math import E, log
+##
+## print(log(1))                 # 0.0
+## print(log(E))                 # 1.0
+## log10_1000 = log(1000) / log(10)
+## print(log10_1000)             # ~3.0
+## ```
+## @example Inspecting IEEE-754 boundary results for zero and negative inputs
+## ```kirana
+## from kirana.math import isinf, isnan, log
+##
+## print(isinf(log(0)))    # true (-inf)
+## print(isnan(log(-5)))   # true (NaN)
+## ```
 def log(x) -> float:
     return __kirana_math_log(x)
 
-## Returns `e ** x` (exponential function).
-## @param x: Exponent value.
-## @returns Exponential result as `float`.
+## Returns the exponential function $e^x$ (`E ** x`).
+##
+## Accepts `int` or `float` and returns an IEEE-754 `float`. Very large positive exponents
+## overflow to `+inf` (checkable with `isinf()`), while large negative exponents underflow
+## smoothly toward `0.0`.
+##
+## @param x: Exponent (`int` or `float`).
+## @returns Value of $e^x$ as `float`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.log, math.E, math.pow, math.isinf
+## @example Evaluating exponential growth and logistic sigmoid
+## ```kirana
+## from kirana.math import exp
+##
+## print(exp(0))  # 1.0
+## z = 2.0
+## sigmoid = 1.0 / (1.0 + exp(0.0 - z))
+## print(sigmoid)
+## ```
+## @example Detecting overflow to infinity on very large exponents
+## ```kirana
+## from kirana.math import exp, isinf
+##
+## print(isinf(exp(1000.0)))  # true
+## print(exp(-1000.0))        # 0.0
+## ```
 def exp(x) -> float:
     return __kirana_math_exp(x)
 
-## Returns the largest integer less than or equal to `x`.
-## @param x: Numeric value.
-## @returns Floored `int`.
+## Returns the largest integer less than or equal to `x` (floor toward $-\infty$).
+##
+## Accepts `int` or `float` and converts the floored result to KiranaLang `int`. For negative
+## fractional numbers, rounds away from zero (e.g., `floor(-2.1) == -3`).
+##
+## @param x: Finite numeric value (`int` or `float`).
+## @returns Largest `int` less than or equal to `x`.
+## @raises TypeError: If `x` is not numeric.
+## @raises OverflowError: If `x` is `NaN`, infinite, or outside KiranaLang's inline integer range.
+## @see math.ceil, math.round
+## @example Flooring positive, negative, and whole numbers
+## ```kirana
+## from kirana.math import floor
+##
+## print(floor(3.9))   # 3
+## print(floor(-3.1))  # -4
+## print(floor(5))     # 5
+## ```
+## @example Handling non-finite inputs safely
+## ```kirana
+## from kirana.math import exp, floor
+##
+## try:
+##     floor(exp(1000.0))
+## except err:
+##     print("Cannot floor infinity: " + str(err))
+## ```
 def floor(x) -> int:
     return __kirana_math_floor(x)
 
-## Returns the smallest integer greater than or equal to `x`.
-## @param x: Numeric value.
-## @returns Ceiling `int`.
+## Returns the smallest integer greater than or equal to `x` (ceiling toward $+\infty$).
+##
+## Accepts `int` or `float` and converts the result to KiranaLang `int`. For negative
+## fractional numbers, rounds toward zero (e.g., `ceil(-2.9) == -2`).
+##
+## @param x: Finite numeric value (`int` or `float`).
+## @returns Smallest `int` greater than or equal to `x`.
+## @raises TypeError: If `x` is not numeric.
+## @raises OverflowError: If `x` is `NaN`, infinite, or outside KiranaLang's inline integer range.
+## @see math.floor, math.round
+## @example Computing page count with `ceil`
+## ```kirana
+## from kirana.math import ceil
+##
+## total_items = 53
+## per_page = 10
+## pages = ceil(total_items / per_page)
+## print(pages)  # 6
+## ```
+## @example Ceiling behavior on negative values and exact integers
+## ```kirana
+## from kirana.math import ceil
+##
+## print(ceil(-2.9))  # -2
+## print(ceil(4.0))   # 4
+## ```
 def ceil(x) -> int:
     return __kirana_math_ceil(x)
 
-## Rounds `x` to the nearest integer.
-## @param x: Numeric value.
-## @returns Rounded `int`.
+## Rounds `x` to the nearest integer, rounding halfway cases away from zero.
+##
+## Accepts `int` or `float` and returns KiranaLang `int`. Halfway values such as `2.5` and
+## `-2.5` round away from zero to `3` and `-3`, respectively.
+##
+## @param x: Finite numeric value (`int` or `float`).
+## @returns Nearest `int` to `x`.
+## @raises TypeError: If `x` is not numeric.
+## @raises OverflowError: If `x` is `NaN`, infinite, or outside KiranaLang's inline integer range.
+## @see math.floor, math.ceil
+## @example Rounding positive, negative, and halfway values
+## ```kirana
+## from kirana.math import round
+##
+## print(round(2.4))   # 2
+## print(round(2.5))   # 3
+## print(round(-2.5))  # -3
+## ```
+## @example Rounding a currency amount to integer cents
+## ```kirana
+## from kirana.math import round
+##
+## dollars = 19.995
+## cents = round(dollars * 100.0)
+## print(cents)  # 2000
+## ```
 def round(x) -> int:
     return __kirana_math_round(x)
 
 ## Reports whether `x` is IEEE-754 `NaN` (Not a Number).
-## @param x: Float value.
-## @returns `true` if `x` is `NaN`.
+##
+## Accepts `int` or `float` (always returns `false` for `int`). Because `NaN != NaN` under
+## IEEE-754 equality rules, use `isnan()` instead of direct comparison to detect invalid
+## floating-point results.
+##
+## @param x: Numeric value (`int` or `float`).
+## @returns `true` if `x` is IEEE-754 `NaN`, otherwise `false`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.isinf, math.sqrt, math.log
+## @example Detecting `NaN` produced by domain errors
+## ```kirana
+## from kirana.math import isnan, sqrt
+##
+## bad = sqrt(-4.0)
+## print(isnan(bad))   # true
+## print(isnan(4.0))   # false
+## ```
+## @example Filtering out `NaN` measurements before aggregation
+## ```kirana
+## from kirana.math import isnan, log
+##
+## samples = [1.0, log(-1.0), 3.5]
+## clean = []
+## for v in samples:
+##     if not isnan(v):
+##         clean.append(v)
+## print(clean.length())  # 2
+## ```
 def isnan(x) -> bool:
     return __kirana_math_isnan(x)
 
-## Reports whether `x` is positive or negative infinity.
-## @param x: Float value.
-## @returns `true` if `x` is infinite.
+## Reports whether `x` is positive or negative IEEE-754 infinity.
+##
+## Accepts `int` or `float` (always returns `false` for `int` and for `NaN`).
+##
+## @param x: Numeric value (`int` or `float`).
+## @returns `true` if `x` is `+inf` or `-inf`, otherwise `false`.
+## @raises TypeError: If `x` is not numeric.
+## @see math.isnan, math.exp, math.log
+## @example Detecting positive and negative infinities
+## ```kirana
+## from kirana.math import exp, isinf, log
+##
+## print(isinf(exp(1000.0)))  # true (+inf)
+## print(isinf(log(0)))       # true (-inf)
+## print(isinf(42.0))         # false
+## ```
+## @example Guarding against non-finite values before JSON encoding
+## ```kirana
+## from kirana.math import isinf, isnan
+##
+## def is_finite(v) -> bool:
+##     return not isnan(v) and not isinf(v)
+##
+## print(is_finite(3.14))  # true
+## ```
 def isinf(x) -> bool:
     return __kirana_math_isinf(x)
 
 ## Generates a pseudo-random floating-point number uniformly distributed in `[0.0, 1.0)`.
-## @returns Random `float`.
+##
+## Backed by a thread-safe atomic SplitMix64 generator producing 53 bits of uniform mantissa
+## precision. On native hosts, the state is lazily mixed with wall-clock nanoseconds on first
+## call; on freestanding WebAssembly targets, it starts from a fixed deterministic seed.
+##
+## @returns Pseudo-random `float` satisfying `0.0 <= value < 1.0`.
+## @warning Not cryptographically secure. Do not use for tokens, keys, or security nonces.
+## @see math.randint
+## @example Sampling a unit-interval float and scaling to `[min_v, max_v)`
+## ```kirana
+## from kirana.math import random
+##
+## u = random()
+## scaled = 10.0 + u * 5.0
+## print(scaled >= 10.0 and scaled < 15.0)  # true
+## ```
+## @example Simulating a biased coin flip (30% probability)
+## ```kirana
+## from kirana.math import random
+##
+## triggered = random() < 0.3
+## print(triggered)
+## ```
 def random() -> float:
     return __kirana_math_random()
 
-## Generates a random integer in the inclusive range `[low, high]`.
-## @param low: Inclusive lower bound.
-## @param high: Inclusive upper bound.
-## @returns Random integer between `low` and `high`.
+## Generates a pseudo-random integer in the closed inclusive interval `[low, high]`.
+##
+## Both endpoints `low` and `high` are inclusive. When `low == high`, always returns `low`.
+## Derived from `random()` (SplitMix64 PRNG).
+##
+## @param low: Inclusive lower integer bound.
+## @param high: Inclusive upper integer bound (must satisfy `low <= high`).
+## @returns Random `int` satisfying `low <= result <= high`.
 ## @raises ValueError: If `low > high`.
+## @raises TypeError: If `low` or `high` is not an `int`.
+## @warning Not cryptographically secure. Do not use for passwords, session IDs, or cryptographic nonces.
+## @see math.random
+## @example Rolling a standard six-sided die
+## ```kirana
+## from kirana.math import randint
+##
+## roll = randint(1, 6)
+## print(roll >= 1 and roll <= 6)  # true
+## ```
+## @example Single-value range and negative bounds
+## ```kirana
+## from kirana.math import randint
+##
+## print(randint(7, 7))     # 7
+## offset = randint(-5, 5)
+## print(offset >= -5 and offset <= 5)  # true
+## ```
+## @example Handling inverted bounds (`low > high`)
+## ```kirana
+## from kirana.math import randint
+##
+## try:
+##     randint(10, 1)
+## except err:
+##     print("Invalid range: " + str(err))
+## ```
 def randint(low: int, high: int) -> int:
     if low > high:
         raise "randint: low exceeds high"

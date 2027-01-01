@@ -1,37 +1,35 @@
 ---
 title: VS Code Extension
-description: Complete guide to the official KiranaLang VS Code extension — custom .krn file icon, syntax highlighting, profile-isolated autocomplete, smart formatting, one-click Run/Test, native line-by-line DAP debugger, LocalData version manager, and VS Code for the Web.
+description: Complete guide to the official KiranaLang VS Code extension — syntax highlighting, type-aware kirana-lsp IntelliSense, live KiranaLint diagnostics, Visual Pin-Mux editor, one-click Run/Test, native DAP debugger, LocalData version manager, and VS Code for the Web.
 ---
 
 ## Overview
 
-The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`, maintained in its dedicated repository **[rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode)** with its own **[Dedicated Documentation Portal & Visual Pin-Mux Screenshots](https://rvanveshana.github.io/kirana-vscode/latest/)**) turns Visual Studio Code—both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`)—into a complete KiranaLang IDE.
+The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`, maintained at **[rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode)** with its own **[Dedicated Documentation Portal & Visual Pin-Mux Screenshots](https://rvanveshana.github.io/kirana-vscode/latest/)**) turns Visual Studio Code — both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`) — into a complete KiranaLang IDE.
 
 ### Key Capabilities
 
-- **Live `KiranaLint` Diagnostics**: Runs **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** automatically on open and save to highlight KEP-001 style warnings, builtin shadowing (`E001`), silent `except:` blocks (`E002`), and missing `##` KDoc comments (`D001`) directly in the Problems panel.
-- **Custom `.krn` File Icon & Marketplace Branding**: Distinct KiranaLang sun-burst file icon in Explorer tabs and language status bar.
-- **Full Trilingual & Embedded Syntax Highlighting**: English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`), plus `--embedded` sized types (`u8`..`usize`, `f32`, `f64`, `void`, `array`) and hardware handles (`Pin`, `Uart`, `I2c`, `Spi`, `Pwm`, `Adc`, `Delay`).
-- **Embedded `board.map.json` Visual Pin-Mux Custom Editor & Offline JSON Schema**: Open any `*.map.json` file to configure pins, UART/I2C/SPI/PWM/ADC buses, RTOS, USB, Wi-Fi/BLE, and Flash settings visually (with automatic `board.catalog.json` pin-conflict detection), toggle to raw schema-validated JSON anytime, and build `.bin`/`.hex`/`.elf`/`.a` firmware in one click.
-- **Type-Aware Module, Stdlib, Class & Protocol IntelliSense**: Powered by `kirana-lsp`—automatically infers receiver types before `.` (`a = Account()` suggests only `Account`'s public methods and fields, hiding `_private` members outside the class and never mixing unrelated `str`/`list`/`dict` built-in methods), suggests `__dunder__` hooks (`__init__`, `__str__`, `__enter__`, `__exit__`) inside classes, resolves `from kirana.` and project modules, publishes `KIRANA-W001` built-in shadowing warnings, and provides hover docs, signature help (`(`), and Go-to-Definition (`F12`).
-- **Native Syntax-Aware Formatter (`Shift+Alt+F`)**: Formats indentation (4 spaces), operator spacing, colon spacing, and brackets directly via `kirana fmt` while preserving comments and string literals.
-- **Direct ProcessExecution Runner (Zero Python `.venv` Interference)**: Executes `kirana run` and `kirana test` directly as clean VS Code tasks without spawning an interactive shell that triggers unrelated Python virtual environments.
-- **Inline CodeLens Actions**: One-click **▶ Run | 🐞 Debug | ✨ Format** (and **🧪 Test** on test files) directly above line 1 of every `.krn` file, plus editor title bar buttons.
-- **Full Visual Line-by-Line Debugger (DAP)**: Native VS Code Debugging (`F5`) with red gutter breakpoints, Step Over (`F10`), Step Into (`F11`), Step Out (`Shift+F11`), Continue (`F5`), Stop, Call Stack navigation, and real named **Locals** in the Variables pane.
-- **Per-Project Toolchain & Version Manager**: Installs and manages multiple KiranaLang versions cleanly in your user LocalData folder (`%LOCALAPPDATA%\kirana` on Windows, `~/.local/kirana` on Linux/macOS) without polluting project directories.
-- **VS Code for the Web (`vscode.dev`)**: Zero-install browser execution powered by KiranaLang's WebAssembly runtime.
+- **Live `KiranaLint` Diagnostics:** Runs **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** on open and save to surface KEP-001 style warnings, built-in shadowing (`E001`), silent `except:` blocks (`E002`), and missing `##` KDoc comments (`D001`) directly in the Problems panel.
+- **Custom `.krn` File Icon & Trilingual + Embedded Grammar:** Highlights English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) profiles, plus `--embedded` sized types (`u8`..`usize`, `f32`, `f64`, `void`, `array`) and hardware handles (`Pin`, `Uart`, `I2c`, `Spi`, `Pwm`, `Adc`, `Delay`).
+- **Embedded `board.map.json` Visual Pin-Mux Editor & Offline JSON Schema:** Open any `*.map.json` file to configure pins, UART/I2C/SPI/PWM/ADC buses, RTOS, USB, Wi-Fi/BLE, and Flash settings visually with automatic `board.catalog.json` pin-conflict detection, switch to raw schema-validated JSON anytime, and build `.bin`/`.hex`/`.elf`/`.a` firmware in one click.
+- **Type-Aware `kirana-lsp` IntelliSense:** Infers receiver types before `.` (`acct = BankAccount(...)` suggests only `BankAccount`'s public methods and fields, hides `_private` members outside the class, and never mixes unrelated `str`/`list`/`dict` methods), suggests `__dunder__` hooks inside classes, resolves `from kirana.` and `kirana.json` project modules, reports `KIRANA-W001` shadowing warnings, and provides hover docs, signature help (`(`), and Go-to-Definition (`F12`).
+- **Native Syntax-Aware Formatter (`Shift+Alt+F`):** Formats 4-space indentation, operator spacing, colons, and brackets via `kirana fmt` while preserving comments and string literals.
+- **Direct `ProcessExecution` Runner (No Python `.venv` Interference):** Executes `kirana run` and `kirana test` directly without spawning an interactive shell that triggers unrelated Python virtual environments or shell profiles.
+- **Inline CodeLens Actions:** One-click **▶ Run | 🐞 Debug | ✨ Format** (and **🧪 Test** on test files) above line 1 of every `.krn` file, plus editor toolbar buttons.
+- **Full Visual Line-by-Line Debugger (DAP):** Native VS Code debugging (`F5`) connected to `kirana dap`, with gutter breakpoints, Step Over (`F10`), Step Into (`F11`), Step Out (`Shift+F11`), Continue (`F5`), Call Stack navigation, and named **Locals** inspection.
+- **Per-Project LocalData Toolchain Manager:** Installs and switches between KiranaLang release tags cleanly in `%LOCALAPPDATA%\kirana` (Windows) or `~/.local/kirana` (Linux/macOS) without copying binaries into your repository.
+- **VS Code for the Web (`vscode.dev`):** Zero-install browser execution powered by KiranaLang's WebAssembly runtime.
 
 ---
 
-## Installing the Extension
+## Installing & Configuring the Extension
 
 ### Option 1: VS Code Marketplace (Recommended)
 
-1. Open Visual Studio Code.
-2. Open the **Extensions** view (`Ctrl+Shift+X` / `Cmd+Shift+X`).
-3. Search for **`KiranaLang`** (`rvanveshana.kiranalang`) and click **Install**.
+1. Open Visual Studio Code and go to **Extensions** (`Ctrl+Shift+X` / `Cmd+Shift+X`).
+2. Search for **`KiranaLang`** (`rvanveshana.kiranalang`) and click **Install**.
 
-### Option 2: Install `.vsix` from GitHub Releases
+### Option 2: Install `.vsix` Offline from GitHub Releases
 
 Every [Kirana VS Code GitHub Release](https://github.com/rvanveshana/kirana-vscode/releases) attaches `kiranalang-vscode.vsix`:
 
@@ -39,52 +37,48 @@ Every [Kirana VS Code GitHub Release](https://github.com/rvanveshana/kirana-vsco
 code --install-extension kiranalang-vscode.vsix
 ```
 
-### Enabling Live `KiranaLint` Diagnostics
+### Recommended Workspace Settings (`.vscode/settings.json`)
 
 ```json
 {
   "kirana.lint.enabled": true,
   "kirana.lint.executablePath": "",
-  "kirana.lint.requireKdoc": true
+  "kirana.lint.requireKdoc": true,
+  "kirana.enableCodeLens": true,
+  "[kirana]": {
+    "editor.formatOnSave": true,
+    "editor.tabSize": 4,
+    "editor.insertSpaces": true
+  }
 }
 ```
 
 ---
 
-## Running, Formatting & Testing Files
+## Daily Workflows
 
-Every open `.krn` file gives you three convenient ways to run, format, or test:
+### Running, Formatting & Testing
+
+Every open `.krn` file supports three fast triggers:
 
 1. **Inline CodeLens** above line 1: click **▶ Run**, **🐞 Debug**, **✨ Format**, or **🧪 Test**.
-2. **Editor Toolbar** (top-right icons): Play, Test, Format, and Debug icons.
-3. **Keyboard Shortcuts**:
-   - **Run Current File**: `Ctrl+Alt+R` (`Cmd+Alt+R` on macOS)
-   - **Format Current File**: `Shift+Alt+F` (`Shift+Option+F` on macOS)
+2. **Editor Title Bar** (top-right icons): Play, Test, Format, and Debug buttons.
+3. **Keyboard Shortcuts:**
+   - **Run Current File:** `Ctrl+Alt+R` (`Cmd+Alt+R` on macOS)
+   - **Format Current File:** `Shift+Alt+F` (`Shift+Option+F` on macOS)
 
-> **No shell or Python venv conflicts**: The extension launches `kirana` directly via VS Code's `ProcessExecution` API, so opening a `.krn` file inside a mixed Python/Node workspace will never accidentally activate `.venv` or run Python.
+### Visual Line-by-Line Debugging (`F5`)
 
----
-
-## Visual Line-by-Line Debugging (`F5`)
-
-The extension connects VS Code's built-in **Run and Debug** UI to KiranaLang's native Debug Adapter Protocol server (`kirana dap`).
-
-### Quick Start Debugging
-
-1. Open any `.krn` file.
-2. Click in the left gutter next to any executable line to set a **red breakpoint dot**.
-3. Click **🐞 Debug** in the CodeLens / toolbar (or press **`F5`**).
-4. Use VS Code's standard debug controls:
-   - **Continue (`F5`)** — run until the next breakpoint or program exit
-   - **Step Over (`F10`)** — execute the current line, stepping over function calls
+1. Open any `.krn` file and click the left gutter next to an executable line to set a red breakpoint.
+2. Click **🐞 Debug** or press **`F5`** (launches `kirana dap` over stdio).
+3. Step through execution using standard VS Code controls:
+   - **Continue (`F5`)** — run to the next breakpoint or exit
+   - **Step Over (`F10`)** — advance one source line without stepping into calls
    - **Step Into (`F11`)** — step into a called function or method
-   - **Step Out (`Shift+F11`)** — finish the current function and pause in its caller
-   - **Restart (`Ctrl+Shift+F5`)** / **Stop (`Shift+F5`)**
-5. Inspect real named local variables (e.g., `i`, `total`, `user`) in the **Variables → Locals** panel and click frames in the **Call Stack** panel to jump to caller locations.
+   - **Step Out (`Shift+F11`)** — finish the active function and pause in its caller
+4. Inspect live named locals in **Variables → Locals** and click frames in **Call Stack** to inspect caller state.
 
-### Optional `.vscode/launch.json` Configuration
-
-You can customize launch behavior in `.vscode/launch.json`:
+For multi-file projects, add `.vscode/launch.json` so pressing `F5` from any module launches your project's entrypoint:
 
 ```json
 {
@@ -100,7 +94,7 @@ You can customize launch behavior in `.vscode/launch.json`:
     {
       "type": "kirana",
       "request": "launch",
-      "name": "Debug App Entry (Run to Breakpoints)",
+      "name": "Debug Project Entry (Run to Breakpoints)",
       "program": "${workspaceFolder}/src/main.krn",
       "stopOnEntry": false
     }
@@ -108,19 +102,14 @@ You can customize launch behavior in `.vscode/launch.json`:
 }
 ```
 
----
-
-## Managing KiranaLang Versions per Project
+### Pinning Toolchain Versions per Project
 
 Click the **KiranaLang version status bar item** (bottom-right) or run **`KiranaLang: Select / Manage Version for Project`** from the Command Palette (`Ctrl+Shift+P`):
 
-- **Use default `kirana` from `PATH`** (auto-detected)
-- **Pin a specific version** in `kirana.json` (`"kiranaVersion": "v0.5.0"`) — the extension resolves it from `%LOCALAPPDATA%\kirana\versions\<tag>\` (Windows) or `~/.local/kirana/versions/<tag>/` (Linux/macOS)
-- **Install a specific version** directly from GitHub Releases (`KiranaLang: Install Specific Version`)
-- **Update to the latest version** (`KiranaLang: Update to Latest Version`)
-- **Configure a custom binary path** via `kirana.cliPath` and `kirana.lspPath`
-
-KiranaLang toolchains are always stored in your user LocalData folder—never copied into your project repository—while project libraries stay isolated inside `.kirana/deps` and `.kirana/dev_deps`.
+- Use the default `kirana` binary from `PATH`
+- Pin a release tag in `kirana.json` (`"kiranaVersion": "v0.5.0"`), resolved automatically from `%LOCALAPPDATA%\kirana\versions\<tag>\` (Windows) or `~/.local/kirana/versions/<tag>/` (Linux/macOS)
+- Install a specific release tag (`KiranaLang: Install Specific Version`) or upgrade (`KiranaLang: Update to Latest Version`)
+- Point to a local dev build via `kirana.cliPath` and `kirana.lspPath`
 
 ---
 
@@ -132,40 +121,61 @@ KiranaLang toolchains are always stored in your user LocalData folder—never co
 | :--- | :---: | :--- |
 | `KiranaLang: Run Current File` | `Ctrl+Alt+R` | Runs the active `.krn` file via `kirana run` |
 | `KiranaLang: Run Project Entry (kirana.json)` | — | Runs the `entry` file declared in `kirana.json` |
-| `KiranaLang: Run Test File` | — | Runs the active test suite via `kirana test` |
-| `KiranaLang: Check Current File` | — | Type-checks and validates via `kirana check` |
+| `KiranaLang: Run Test File` | — | Runs the active test file via `kirana test` |
+| `KiranaLang: Check Current File` | — | Type-checks and verifies via `kirana check` |
 | `KiranaLang: Debug Current File` | `F5` | Launches the visual DAP line-by-line debugger |
 | `KiranaLang: Format Current File` | `Shift+Alt+F` | Formats the active file via `kirana fmt` |
 | `KiranaLang: Build Native Binary` | — | Compiles the active `.krn` file AOT via `kirana build` |
-| `KiranaLang: Build Embedded Firmware (.bin / .hex / .elf / .a)` | — | Builds embedded firmware using the selected `board.map.json` |
+| `KiranaLang: Build Embedded Firmware (.bin / .hex / .elf / .a)` | — | Builds embedded firmware using the active `board.map.json` |
 | `KiranaLang: Select Embedded Board Map` | — | Picks the active `board.map.json` shown in the status bar |
-| `KiranaLang: Open Visual Board Map Editor` | — | Opens `*.map.json` in the interactive Visual Pin-Mux Configurator |
-| `KiranaLang: Switch Language Profile (en / kn / knu)` | — | Updates or inserts the `# kirana: language=...` header |
-| `KiranaLang: Select / Manage Version for Project` | — | Picks active toolchain or pins `kiranaVersion` in `kirana.json` |
-| `KiranaLang: Install Specific Version` | — | Downloads & installs a release tag into LocalData |
+| `KiranaLang: Open Visual Board Map Editor` | — | Opens `*.map.json` in the interactive Visual Pin-Mux editor |
+| `KiranaLang: Switch Language Profile (en / kn / knu)` | — | Updates or inserts the `# kirana: language=...` line-1 header |
+| `KiranaLang: Select / Manage Version for Project` | — | Switches active toolchain or pins `kiranaVersion` in `kirana.json` |
+| `KiranaLang: Install Specific Version` | — | Downloads & installs a GitHub release tag into LocalData |
 | `KiranaLang: Update to Latest Version` | — | Installs the latest KiranaLang release |
-| `KiranaLang: Restart Language Server` | — | Restarts `kirana-lsp` |
+| `KiranaLang: Restart Language Server` | — | Restarts `kirana-lsp` after updating `kirana.json` or dependencies |
 
 ### Extension Settings
 
 | Setting | Default | Description |
 | :--- | :--- | :--- |
-| `kirana.cliPath` | `"kirana"` | Path to the `kirana` CLI executable (or full path to a custom install) |
+| `kirana.cliPath` | `"kirana"` | Path to the `kirana` CLI executable |
 | `kirana.lspPath` | `"kirana-lsp"` | Path to the `kirana-lsp` Language Server executable |
-| `kirana.enableCodeLens` | `true` | Show inline Run / Debug / Format / Test actions at the top of `.krn` files |
-| `kirana.wasmUrl` | Official release URL | WebAssembly runtime URL used in VS Code for the Web (`vscode.dev` / `github.dev`) |
+| `kirana.enableCodeLens` | `true` | Show inline Run / Debug / Format / Test actions above line 1 |
+| `kirana.lint.enabled` | `true` | Run `KiranaLint` diagnostics on open and save |
+| `kirana.lint.executablePath` | `""` | Custom path to `kiranalint` (empty uses `PATH`) |
+| `kirana.lint.requireKdoc` | `true` | Pass `--kdoc` to `KiranaLint` to enforce KEP-002 comments |
+| `kirana.wasmUrl` | Official release URL | WebAssembly runtime URL used in VS Code for the Web |
 
 ---
 
-## Other Editors (Neovim, Helix, Emacs, Zed)
+## Using `kirana-lsp` in Other Editors (Neovim, Helix, Emacs, Zed)
 
-Any editor supporting the **Language Server Protocol (LSP)** can connect directly to the standalone `kirana-lsp` binary bundled with every KiranaLang installation (communicating over `stdin`/`stdout`):
+Every KiranaLang installation bundles the standalone `kirana-lsp` binary speaking standard JSON-RPC LSP over `stdin`/`stdout`:
 
 ```lua
--- Example Neovim lspconfig snippet
+-- Neovim native LSP configuration
 vim.lsp.start({
   name = "kirana-lsp",
   cmd = { "kirana-lsp" },
   root_dir = vim.fs.root(0, { "kirana.json", ".git" }),
 })
 ```
+
+---
+
+## Common Pitfalls
+
+1. **IntelliSense not finding a newly installed `kpkg` package:** Run **`KiranaLang: Restart Language Server`** from the Command Palette so `kirana-lsp` reloads the updated `.kirana/deps` tree.
+2. **Breakpoint skipped on a blank line or comment:** Set breakpoints on executable statements; `kirana dap` binds breakpoints to bytecode source locations.
+3. **`kirana-lsp` or `kirana` not found after installation:** Verify both binaries are on `PATH`, or set absolute paths in `kirana.cliPath` and `kirana.lspPath`.
+4. **Live `KiranaLint` not showing KDoc diagnostics:** Ensure `kiranalint` is installed on `PATH` (or set `kirana.lint.executablePath`) and `kirana.lint.requireKdoc` is `true`.
+
+---
+
+## See Also
+
+- [CLI & Debugger](../cli-and-debugger/) — Terminal `kirana debug`, `kirana dap`, and CLI flags
+- [Embedded & Microcontroller Builds](../embedded-and-board-maps/) — Using `board.map.json` with the Visual Pin-Mux editor
+- [KEP Standards, KiranaLint & KiranaDoc](../kep-standards/) — Style and KDoc rules surfaced in VS Code
+- [WASM Playground](../wasm-playground/) — Zero-install browser execution

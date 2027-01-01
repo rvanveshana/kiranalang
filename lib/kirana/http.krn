@@ -1,9 +1,14 @@
 # kirana: language=en
-## kirana.http — Pythonic HTTP/1.1 & HTTPS/TLS Client and Server Request/Response Helpers.
+## kirana.http — HTTP/1.1 & HTTPS/TLS Client and Server Request/Response Utilities.
 ##
-## Provides top-level HTTP verbs (`request`, `get`, `post`, `put`, `patch`, `delete`, `head`, `options`),
-## reusable keep-alive `Session` / `HttpSession`, streaming `download_file`, and structured server
-## `Request` / `Response` helpers for `kirana serve` and `kirana cgi`.
+## Provides one-shot HTTP verbs (`request`, `get`, `post`, `put`, `patch`, `delete`, `head`,
+## `options`), keep-alive `HttpSession` / `Session` clients with `with` cleanup, constant-RAM
+## streaming `download_file`, and structured server `Request` / `Response` helpers
+## (`current_request`, `text_response`, `json_response`) for `kirana serve` and `kirana cgi`.
+##
+## Client requests automatically decompress `gzip` and `deflate` response bodies, normalize
+## incoming response header names to lowercase, enforce an 8 MiB response body cap on
+## in-memory requests, and support up to 64 concurrent open `HttpSession` instances.
 
 def _encode_query_part(val) -> str:
     s = str(val)
@@ -48,13 +53,54 @@ def _merge_headers(base_headers, extra_headers, has_json: bool, bearer):
         out["Authorization"] = "Bearer " + str(bearer)
     return out
 
-## Represents an HTTP response returned by client requests or sent from server handlers.
+## Represents an HTTP response returned by client calls or emitted from server handlers.
+##
+## Exposes `status` (`int`), `ok` (`bool`, `true` for 2xx status codes), `text` (`str`),
+## `headers` (`dict` or `none`), and `url` (`str`), plus convenience methods for JSON decoding,
+## case-insensitive header lookup, error checking, and sending server responses.
+##
+## @see http.get, http.text_response, http.json_response
+## @example Inspecting a client response and decoding JSON
+## ```kirana
+## from kirana.http import get
+##
+## resp = get("https://api.example.com/status")
+## if resp.ok:
+##     data = resp.json()
+##     print(data)
+## ```
+## @example Constructing and sending a custom server response
+## ```kirana
+## from kirana.http import Response
+##
+## resp = Response(201, "created", {"X-Request-Id": "abc123"}, "")
+## resp.send()
+## ```
 class Response:
     ## Constructs an HTTP `Response` object.
-    ## @param status: HTTP status code (e.g., `200`, `404`). Sets `ok` to `true` for 2xx codes.
-    ## @param text: Response body text.
-    ## @param headers: Dictionary of response headers (or `none`).
-    ## @param url: Final request URL associated with the response.
+    ##
+    ## Automatically computes `self.ok = (status >= 200 and status < 300)`.
+    ##
+    ## @param status: HTTP numeric status code (e.g., `200`, `201`, `404`, `500`).
+    ## @param text: Response body string.
+    ## @param headers: Dictionary of response headers, or `none`.
+    ## @param url: Request URL associated with the response (or `""` for server responses).
+    ## @see http.text_response, http.json_response
+    ## @example Creating a `Response` directly for unit tests
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## r = Response(200, '{"alive":true}', {"content-type": "application/json"}, "/health")
+    ## print(r.ok)                  # true
+    ## print(r.json()["alive"])     # true
+    ## ```
+    ## @example Non-2xx status sets `ok` to `false`
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## r = Response(404, "not found", none, "/missing")
+    ## print(r.ok)  # false
+    ## ```
     def __init__(status: int, text: str, headers, url: str):
         self.status = status
         self.ok = status >= 200 and status < 300
@@ -62,14 +108,56 @@ class Response:
         self.headers = headers
         self.url = url
 
-    ## Parses `self.text` as JSON and returns the decoded Kirana value.
-    ## @returns Decoded JSON value (`dict`, `list`, primitive, or `none`).
+    ## Parses `self.text` as strict RFC 8259 JSON and returns the decoded KiranaLang value.
+    ##
+    ## @returns Decoded JSON value (`dict`, `list`, `str`, `int`, `float`, `bool`, or `none`).
+    ## @raises JsonError: If `self.text` is empty or malformed JSON.
+    ## @raises UnicodeError: If `self.text` contains invalid UTF-8 bytes.
+    ## @see json.decode
+    ## @example Decoding a JSON API body
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## resp = Response(200, '{"items":[1,2,3]}', none, "/items")
+    ## payload = resp.json()
+    ## print(payload["items"].length())  # 3
+    ## ```
+    ## @example Guarding against non-JSON error responses
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## resp = Response(502, "Bad Gateway", none, "/api")
+    ## try:
+    ##     resp.json()
+    ## except err:
+    ##     print("Expected JSON body: " + str(err))
+    ## ```
     def json():
         return __kirana_json_decode(self.text)
 
-    ## Looks up a response header by name (checking lowercase first, then exact case).
-    ## @param name: Header name (e.g., `"Content-Type"`).
-    ## @returns Header value string, or `none` if absent.
+    ## Looks up a response header by `name`, checking lowercase first and then exact case.
+    ##
+    ## Client responses store header keys in lowercase, while manually constructed `Response`
+    ## objects may preserve mixed case. Returns `none` when `self.headers` is `none` or the
+    ## header is absent.
+    ##
+    ## @param name: Header name to look up (e.g., `"Content-Type"`, `"ETag"`).
+    ## @returns Header value string, or `none` if not present.
+    ## @example Reading headers case-insensitively
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## r = Response(200, "ok", {"content-type": "text/plain"}, "/")
+    ## print(r.header("Content-Type"))  # text/plain
+    ## print(r.header("X-Missing"))     # none
+    ## ```
+    ## @example Handling `none` headers safely
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## r = Response(204, "", none, "/")
+    ## print(r.header("Content-Type") == none)  # true
+    ## ```
     def header(name: str):
         if self.headers is none:
             return none
@@ -78,15 +166,55 @@ class Response:
             return val
         return self.headers.get(name)
 
-    ## Raises an error if `self.status >= 400`, otherwise returns `self` for chaining.
-    ## @returns This `Response` instance when status is below `400`.
+    ## Raises an error if `self.status >= 400`, otherwise returns `self` for method chaining.
+    ##
+    ## Status codes in `100..399` pass without raising. Codes `>= 400` raise the message
+    ## `"HTTP <status> error for <url>"`.
+    ##
+    ## @returns This `Response` instance when `self.status < 400`.
+    ## @raises RuntimeError: If `self.status >= 400`.
+    ## @example Chaining `raise_for_status()` directly into `.json()`
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## resp = Response(200, '{"ok":true}', none, "https://example.com/api")
+    ## data = resp.raise_for_status().json()
+    ## print(data["ok"])  # true
+    ## ```
+    ## @example Catching HTTP 4xx and 5xx errors
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## resp = Response(404, "Not Found", none, "https://example.com/missing")
+    ## try:
+    ##     resp.raise_for_status()
+    ## except err:
+    ##     print(str(err))  # HTTP 404 error for https://example.com/missing
+    ## ```
     def raise_for_status():
         if self.status >= 400:
             raise f"HTTP {self.status} error for {self.url}"
         return self
 
     ## Writes this response's headers, status code, and body in a `kirana serve` or `kirana cgi` handler.
+    ##
+    ## Iterates over `self.headers` (if non-`none`), registers each header with the active
+    ## server runtime, and sets the final HTTP status code and body string.
+    ##
     ## @returns Native HTTP respond result.
+    ## @see http.text_response, http.json_response, http.current_request
+    ## @example Sending a JSON response inside a `kirana serve` handler
+    ## ```kirana
+    ## from kirana.http import json_response
+    ##
+    ## json_response(200, {"status": "ok"}).send()
+    ## ```
+    ## @example Sending a redirect with a `Location` header
+    ## ```kirana
+    ## from kirana.http import Response
+    ##
+    ## Response(302, "", {"Location": "/login"}, "").send()
+    ## ```
     def send():
         if self.headers != none:
             for item in self.headers.items():
@@ -94,13 +222,59 @@ class Response:
         return __kirana_http_respond(self.status, self.text)
 
 ## Represents an incoming HTTP request inside `kirana serve` or `kirana cgi`.
+##
+## Exposes `method`, `raw_path` (including any `?query` suffix), `path` (route path with
+## query stripped), `headers` (lowercase-keyed dict), `query` (URL-decoded query dict), and
+## `text` (raw request body string).
+##
+## @see http.current_request, http.Response
+## @example Routing an incoming server request
+## ```kirana
+## from kirana.http import current_request, json_response, text_response
+##
+## req = current_request()
+## if req.method == "GET" and req.path == "/health":
+##     json_response(200, {"ok": true}).send()
+## else:
+##     text_response(404, "Not Found").send()
+## ```
+## @example Constructing a `Request` manually in handler tests
+## ```kirana
+## from kirana.http import Request
+##
+## req = Request("GET", "/users?role=admin", {"accept": "application/json"}, {"role": "admin"}, "")
+## print(req.path)            # /users
+## print(req.param("role"))   # admin
+## ```
 class Request:
     ## Constructs a `Request` from raw server metadata, splitting `raw_path` into `path`.
+    ##
+    ## If `raw_path` contains `"?"`, `self.path` is set to the substring before `"?"`;
+    ## otherwise `self.path == raw_path`.
+    ##
     ## @param method: HTTP method string (e.g., `"GET"`, `"POST"`).
-    ## @param raw_path: Full request target including optional query string.
-    ## @param headers: Lowercase-keyed dictionary of request headers (or `none`).
-    ## @param query: Dictionary of parsed query parameters (or `none`).
-    ## @param text: Raw request body text.
+    ## @param raw_path: Full request target including any query string (e.g., `"/search?q=hi"`).
+    ## @param headers: Lowercase-keyed dictionary of request headers, or `none`.
+    ## @param query: Dictionary of parsed query string parameters, or `none`.
+    ## @param text: Raw request body string.
+    ## @see http.current_request
+    ## @example Splitting `raw_path` with and without a query string
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## r1 = Request("GET", "/items?page=2", none, {"page": "2"}, "")
+    ## r2 = Request("POST", "/items", none, none, '{"name":"pen"}')
+    ## print(r1.path)  # /items
+    ## print(r2.path)  # /items
+    ## ```
+    ## @example Inspecting raw path and headers on a constructed request
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("DELETE", "/sessions/7?all=1", {"x-user": "42"}, {"all": "1"}, "")
+    ## print(req.raw_path)          # /sessions/7?all=1
+    ## print(req.header("X-User"))  # 42
+    ## ```
     def __init__(method: str, raw_path: str, headers, query, text: str):
         self.method = method
         self.raw_path = raw_path
@@ -113,29 +287,114 @@ class Request:
         self.query = query
         self.text = text
 
-    ## Parses the request body (`self.text`) as JSON.
-    ## @returns Decoded JSON value.
+    ## Parses the request body (`self.text`) as strict RFC 8259 JSON.
+    ##
+    ## @returns Decoded KiranaLang value (`dict`, `list`, primitive, or `none`).
+    ## @raises JsonError: If `self.text` is empty or invalid JSON.
+    ## @raises UnicodeError: If `self.text` is not valid UTF-8.
+    ## @see json.decode
+    ## @example Parsing a JSON POST payload
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("POST", "/users", {"content-type": "application/json"}, none, '{"name":"Asha"}')
+    ## body = req.json()
+    ## print(body["name"])  # Asha
+    ## ```
+    ## @example Handling invalid JSON request bodies gracefully
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("POST", "/users", none, none, "{bad")
+    ## try:
+    ##     req.json()
+    ## except err:
+    ##     print("Bad JSON payload: " + str(err))
+    ## ```
     def json():
         return __kirana_json_decode(self.text)
 
     ## Looks up a request header case-insensitively by `name`.
-    ## @param name: Header name.
+    ##
+    ## Normalizes `name` to lowercase before looking it up in `self.headers`. Returns `none`
+    ## if `self.headers` is `none` or the header was not sent.
+    ##
+    ## @param name: Header name (any casing, e.g., `"Authorization"`, `"x-api-key"`).
     ## @returns Header value string, or `none` if absent.
+    ## @example Reading an authorization header regardless of case
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("GET", "/me", {"authorization": "Bearer tok123"}, none, "")
+    ## print(req.header("Authorization"))  # Bearer tok123
+    ## print(req.header("X-Missing"))      # none
+    ## ```
+    ## @example Safe lookup when `headers` is `none`
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("GET", "/", none, none, "")
+    ## print(req.header("Host") == none)  # true
+    ## ```
     def header(name: str):
         if self.headers is none:
             return none
         return self.headers.get(name.lower())
 
     ## Looks up a parsed URL query parameter by `name`.
-    ## @param name: Query parameter key.
-    ## @returns Query parameter value, or `none` if absent.
+    ##
+    ## Returns `none` if `self.query` is `none` or `name` is not present in the query string.
+    ##
+    ## @param name: Query parameter key name.
+    ## @returns Decoded query value string, or `none` if absent.
+    ## @example Reading optional pagination parameters with defaults
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("GET", "/posts?page=3", none, {"page": "3"}, "")
+    ## page = req.param("page")
+    ## limit = req.param("limit")
+    ## print(page)           # 3
+    ## print(limit == none)  # true
+    ## ```
+    ## @example Safe lookup on a request without query parameters
+    ## ```kirana
+    ## from kirana.http import Request
+    ##
+    ## req = Request("GET", "/posts", none, none, "")
+    ## print(req.param("page") == none)  # true
+    ## ```
     def param(name: str):
         if self.query is none:
             return none
         return self.query.get(name)
 
-## Builds a `Request` object for the currently active server request (`kirana serve` / `kirana cgi`).
-## @returns Populated `Request` instance.
+## Builds a `Request` object for the currently active `kirana serve` or `kirana cgi` request.
+##
+## Captures the incoming HTTP method, raw path, lowercase-normalized headers dict, URL-decoded
+## query dict, and request body text from the active VM request context.
+##
+## @returns Populated `Request` instance for the current HTTP request.
+## @see http.Request, http.text_response, http.json_response
+## @example Echoing a query parameter from a `kirana serve` endpoint
+## ```kirana
+## from kirana.http import current_request, text_response
+##
+## req = current_request()
+## name = req.param("name")
+## if name == none:
+##     name = "world"
+## text_response(200, "Hello, " + name).send()
+## ```
+## @example Handling a JSON webhook POST request
+## ```kirana
+## from kirana.http import current_request, json_response
+##
+## req = current_request()
+## if req.method == "POST":
+##     payload = req.json()
+##     json_response(200, {"received": true, "event": payload.get("event")}).send()
+## ```
 def current_request() -> Request:
     return Request(
         __kirana_http_method(),
@@ -145,11 +404,31 @@ def current_request() -> Request:
         __kirana_http_body()
     )
 
-## Creates a UTF-8 `text/plain` `Response` with status code `status` and body `text`.
-## @param status: HTTP status code.
+## Creates a UTF-8 `text/plain` `Response` with HTTP status `status` and body `text`.
+##
+## Sets `"Content-Type"` to `"text/plain; charset=utf-8"` on the response headers dictionary.
+## Pass optional extra headers via the `headers` keyword argument.
+##
+## @param status: HTTP status code (e.g., `200`, `400`, `404`).
 ## @param text: Plain-text response body.
-## @param opts: Optional keyword arguments (`headers` dict).
-## @returns Configured `Response` ready for `.send()`.
+## @param opts: Optional keyword arguments; supports `headers` (`dict`) for extra response headers.
+## @returns Configured `Response` ready to inspect or transmit via `.send()`.
+## @note If a `headers` dict is supplied, `"Content-Type"` is set directly on that dictionary.
+## @see http.json_response, http.Response.send
+## @example Returning a plain-text health check
+## ```kirana
+## from kirana.http import text_response
+##
+## resp = text_response(200, "OK")
+## print(resp.header("Content-Type"))  # text/plain; charset=utf-8
+## ```
+## @example Adding custom response headers via `headers=`
+## ```kirana
+## from kirana.http import text_response
+##
+## resp = text_response(429, "Rate limited", headers={"Retry-After": "60"})
+## print(resp.header("Retry-After"))  # 60
+## ```
 def text_response(status: int, text: str, **opts) -> Response:
     hdrs = opts.get("headers")
     if hdrs is none:
@@ -157,11 +436,31 @@ def text_response(status: int, text: str, **opts) -> Response:
     hdrs["Content-Type"] = "text/plain; charset=utf-8"
     return Response(status, text, hdrs, "")
 
-## Creates a UTF-8 `application/json` `Response` by encoding `data` as JSON.
-## @param status: HTTP status code.
-## @param data: JSON-serializable Kirana value.
-## @param opts: Optional keyword arguments (`headers` dict).
-## @returns Configured `Response` ready for `.send()`.
+## Creates a UTF-8 `application/json` `Response` by encoding `data` as RFC 8259 JSON.
+##
+## Serializes `data` with the strict JSON encoder and sets `"Content-Type"` to
+## `"application/json; charset=utf-8"`. Extra headers may be supplied via `headers=`.
+##
+## @param status: HTTP status code (e.g., `200`, `201`, `422`).
+## @param data: JSON-serializable KiranaLang value (`dict`, `list`, primitive, or `none`).
+## @param opts: Optional keyword arguments; supports `headers` (`dict`) for extra response headers.
+## @returns Configured `Response` ready to inspect or transmit via `.send()`.
+## @raises JsonError: If `data` cannot be serialized as strict RFC 8259 JSON.
+## @see http.text_response, http.Response.send, json.encode
+## @example Returning a JSON success response
+## ```kirana
+## from kirana.http import json_response
+##
+## resp = json_response(200, {"users": ["asha", "ravi"], "count": 2})
+## print(resp.text)
+## ```
+## @example Returning a 201 Created response with a `Location` header
+## ```kirana
+## from kirana.http import json_response
+##
+## resp = json_response(201, {"id": 42}, headers={"Location": "/items/42"})
+## print(resp.status)  # 201
+## ```
 def json_response(status: int, data, **opts) -> Response:
     hdrs = opts.get("headers")
     if hdrs is none:
@@ -185,77 +484,352 @@ def _dispatch(session_id: int, method: str, url: str, base_headers, default_time
     raw = __kirana_http_send(session_id, method, full_url, payload, hdrs, timeout)
     return Response(raw["status"], raw["text"], raw["headers"], raw["url"])
 
-## Sends an HTTP/HTTPS request with the given `method` to `url`.
-## @param method: HTTP verb (e.g., `"GET"`, `"POST"`, `"PUT"`).
-## @param url: Target URL.
-## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP/1.1 or HTTPS/TLS request using `method` to `url`.
+##
+## Opens a fresh non-keep-alive client connection per call. Supported keyword options in `opts`:
+## - `params` (`dict`): Query parameters percent-encoded and appended to `url`.
+## - `headers` (`dict`): Extra request headers (CR/LF characters in names or values are rejected).
+## - `json` (any): Encoded as RFC 8259 JSON body; adds `Content-Type: application/json` unless already set.
+## - `body` (`str`): Raw request body string (ignored if `json` is provided and non-`none`).
+## - `bearer` (`str`): Sets `Authorization: Bearer <token>`.
+## - `timeout` (`int`): Request timeout in milliseconds in `1..300000` (default `5000`).
+##
+## Response bodies up to 8 MiB are automatically decompressed when encoded with `gzip` or `deflate`.
+##
+## @param method: HTTP verb (`"GET"`, `"POST"`, `"PUT"`, `"PATCH"`, `"DELETE"`, `"HEAD"`, `"OPTIONS"`).
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `method` is unsupported or `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid, headers contain CR/LF, the network fails, or body exceeds 8 MiB.
+## @raises JsonError: If `json=` cannot be serialized as RFC 8259 JSON.
+## @see http.get, http.post, http.Session
+## @example Sending a custom request with query params and bearer authentication
+## ```kirana
+## from kirana.http import request
+##
+## resp = request(
+##     "GET",
+##     "https://api.example.com/v1/orders",
+##     params={"status": "open", "limit": 20},
+##     bearer="secret-token",
+##     timeout=10000
+## )
+## print(resp.status)
+## ```
+## @example Sending a JSON payload and checking status
+## ```kirana
+## from kirana.http import request
+##
+## resp = request("POST", "https://api.example.com/v1/events", json={"type": "ping"})
+## resp.raise_for_status()
+## ```
 def request(method: str, url: str, **opts) -> Response:
     return _dispatch(0, method, url, none, 5000, opts)
 
-## Sends an HTTP `GET` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `GET` request to `url`.
+##
+## Shorthand for `request("GET", url, **opts)`. Automatically appends percent-encoded `params`
+## and decompresses `gzip`/`deflate` response bodies up to 8 MiB.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the HTTP exchange fails.
+## @see http.request, http.Session, http.download_file
+## @example Fetching a JSON resource with query parameters
+## ```kirana
+## from kirana.http import get
+##
+## resp = get("https://api.example.com/search", params={"q": "kirana lang", "page": 1})
+## if resp.ok:
+##     print(resp.json())
+## ```
+## @example Handling connection failures with `try / except`
+## ```kirana
+## from kirana.http import get
+##
+## try:
+##     resp = get("http://127.0.0.1:1/health", timeout=1000)
+##     print(resp.status)
+## except err:
+##     print("Request failed: " + str(err))
+## ```
 def get(url: str, **opts) -> Response:
     return _dispatch(0, "GET", url, none, 5000, opts)
 
-## Sends an HTTP `POST` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `POST` request to `url`.
+##
+## Shorthand for `request("POST", url, **opts)`. Pass `json=` for automatic JSON encoding and
+## `Content-Type: application/json`, or `body=` for raw string payloads (such as form data).
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @raises JsonError: If `json=` is not JSON-serializable.
+## @see http.request, http.put, http.patch
+## @example Creating a resource with a JSON body and bearer token
+## ```kirana
+## from kirana.http import post
+##
+## resp = post(
+##     "https://api.example.com/items",
+##     json={"name": "Notebook", "qty": 3},
+##     bearer="my-token"
+## )
+## resp.raise_for_status()
+## ```
+## @example Posting a raw plain-text or form-encoded payload
+## ```kirana
+## from kirana.http import post
+##
+## resp = post(
+##     "https://api.example.com/form",
+##     body="a=1&b=2",
+##     headers={"Content-Type": "application/x-www-form-urlencoded"}
+## )
+## print(resp.status)
+## ```
 def post(url: str, **opts) -> Response:
     return _dispatch(0, "POST", url, none, 5000, opts)
 
-## Sends an HTTP `PUT` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `PUT` request to `url`.
+##
+## Shorthand for `request("PUT", url, **opts)`. Typically used for idempotent full-resource
+## replacement with `json=` or `body=`.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @see http.patch, http.post, http.request
+## @example Replacing a user profile with JSON
+## ```kirana
+## from kirana.http import put
+##
+## resp = put("https://api.example.com/users/7", json={"name": "Asha", "role": "admin"})
+## print(resp.ok)
+## ```
+## @example Uploading raw text content with custom headers
+## ```kirana
+## from kirana.http import put
+##
+## resp = put(
+##     "https://storage.example.com/notes/1.txt",
+##     body="updated text",
+##     headers={"Content-Type": "text/plain"}
+## )
+## print(resp.status)
+## ```
 def put(url: str, **opts) -> Response:
     return _dispatch(0, "PUT", url, none, 5000, opts)
 
-## Sends an HTTP `PATCH` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `PATCH` request to `url`.
+##
+## Shorthand for `request("PATCH", url, **opts)`. Typically used for partial resource updates.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @see http.put, http.post, http.request
+## @example Partially updating a record with JSON
+## ```kirana
+## from kirana.http import patch
+##
+## resp = patch("https://api.example.com/tasks/12", json={"done": true}, bearer="tok")
+## resp.raise_for_status()
+## ```
+## @example Sending a JSON Merge Patch with explicit `Content-Type`
+## ```kirana
+## from kirana.http import patch
+##
+## resp = patch(
+##     "https://api.example.com/tasks/12",
+##     json={"title": "Renamed"},
+##     headers={"Content-Type": "application/merge-patch+json"}
+## )
+## print(resp.status)
+## ```
 def patch(url: str, **opts) -> Response:
     return _dispatch(0, "PATCH", url, none, 5000, opts)
 
-## Sends an HTTP `DELETE` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional kwargs: `params`, `headers`, `json`, `body`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `DELETE` request to `url`.
+##
+## Shorthand for `request("DELETE", url, **opts)`. Supports optional `params`, `headers`,
+## `json`, `body`, `bearer`, and `timeout`.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @see http.request, http.Session
+## @example Deleting a resource by ID
+## ```kirana
+## from kirana.http import delete
+##
+## resp = delete("https://api.example.com/items/42", bearer="tok")
+## print(resp.status)
+## ```
+## @example Deleting with query flags such as `force=true`
+## ```kirana
+## from kirana.http import delete
+##
+## resp = delete("https://api.example.com/items/42", params={"force": "true"})
+## resp.raise_for_status()
+## ```
 def delete(url: str, **opts) -> Response:
     return _dispatch(0, "DELETE", url, none, 5000, opts)
 
-## Sends an HTTP `HEAD` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `HEAD` request to `url`.
+##
+## Fetches only the status code and response headers without reading a response body
+## (`resp.text` is always `""`). Useful for checking existence, `Content-Length`, or `ETag`.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `bearer`, `timeout`).
+## @returns HTTP `Response` object with empty `text` and populated `status` and `headers`.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @see http.get, http.download_file
+## @example Checking a remote artifact's size and `ETag` before downloading
+## ```kirana
+## from kirana.http import head
+##
+## resp = head("https://downloads.example.com/archive.tar.gz")
+## if resp.ok:
+##     print(resp.header("Content-Length"))
+##     print(resp.header("ETag"))
+## ```
+## @example Probing endpoint availability with a short timeout
+## ```kirana
+## from kirana.http import head
+##
+## resp = head("https://example.com/", timeout=2000)
+## print(resp.ok)
+## ```
 def head(url: str, **opts) -> Response:
     return _dispatch(0, "HEAD", url, none, 5000, opts)
 
-## Sends an HTTP `OPTIONS` request to `url`.
-## @param url: Target URL.
-## @param opts: Optional keyword arguments: `params`, `headers`, `bearer`, `timeout` (ms, default `5000`).
-## @returns HTTP `Response`.
+## Sends a one-shot HTTP `OPTIONS` request to `url`.
+##
+## Commonly used to inspect server-advertised `Allow` methods or CORS preflight headers.
+##
+## @param url: Target `http://` or `https://` URL.
+## @param opts: Optional keyword arguments (`params`, `headers`, `bearer`, `timeout`).
+## @returns HTTP `Response` object.
+## @raises TypeError: If `timeout` is outside `1..300000`.
+## @raises IoError: If `url` is invalid or the network exchange fails.
+## @see http.request, http.head
+## @example Querying supported HTTP verbs via the `Allow` header
+## ```kirana
+## from kirana.http import options
+##
+## resp = options("https://api.example.com/items")
+## print(resp.header("Allow"))
+## ```
+## @example Testing a CORS preflight request
+## ```kirana
+## from kirana.http import options
+##
+## resp = options(
+##     "https://api.example.com/items",
+##     headers={"Origin": "https://app.example.com", "Access-Control-Request-Method": "POST"}
+## )
+## print(resp.header("Access-Control-Allow-Origin"))
+## ```
 def options(url: str, **opts) -> Response:
     return _dispatch(0, "OPTIONS", url, none, 5000, opts)
 
-## Streams the response body from `url` directly to the local file at `dest_path`.
-## @param url: Source HTTP/HTTPS URL.
-## @param dest_path: Local filesystem destination path.
-## @param timeout: Maximum download time in milliseconds (default `120000`).
-## @returns Number of bytes written (`int`).
+## Streams the HTTP/HTTPS response body from `url` directly to `dest_path` in constant RAM.
+##
+## Writes incoming bytes to disk in 32 KiB chunks (decompressing `gzip`/`deflate` on the fly)
+## without buffering the entire file in memory, bypassing the 8 MiB limit of `get()`. Requires
+## a 2xx HTTP status code; non-2xx statuses raise `IoError`. If an error interrupts streaming
+## mid-transfer, the partial destination file is deleted automatically.
+##
+## @param url: Source `http://` or `https://` URL.
+## @param dest_path: Local filesystem destination path (created or overwritten).
+## @param timeout: Maximum transfer timeout in milliseconds in `1..3600000` (default `120000`).
+## @returns Total number of bytes written to `dest_path` (`int`).
+## @raises TypeError: If `url` or `dest_path` is not `str`, or `timeout` is outside `1..3600000`.
+## @raises IoError: If the URL or destination path is invalid, status is not 2xx, or transfer fails.
+## @see http.get, http.head
+## @example Downloading a release archive with the default 2-minute timeout
+## ```kirana
+## from kirana.http import download_file
+##
+## size = download_file("https://example.com/model.bin", "model.bin")
+## print("Downloaded " + str(size) + " bytes")
+## ```
+## @example Specifying a longer timeout and handling download failures
+## ```kirana
+## from kirana.http import download_file
+##
+## try:
+##     download_file("https://example.com/large.tar.gz", "large.tar.gz", 600000)
+## except err:
+##     print("Download failed: " + str(err))
+## ```
 def download_file(url: str, dest_path: str, timeout: int = 120000) -> int:
     return __kirana_http_download(url, dest_path, timeout)
 
-## Reusable HTTP/HTTPS client session supporting base URLs, default headers, timeouts, and `with` cleanup.
+## Reusable keep-alive HTTP/HTTPS client session with shared defaults and `with` cleanup.
+##
+## Maintains a persistent underlying HTTP client connection pool (`keep_alive = true`),
+## prepends `base_url` to relative request paths, merges default `headers` with per-request
+## headers (per-request headers win), and applies a default `timeout`. Up to 64 sessions may
+## be open concurrently; requests on the same session are serialized safely.
+##
+## @see http.Session, http.Response
+## @example Reusing a keep-alive session across multiple API calls
+## ```kirana
+## from kirana.http import Session
+##
+## with Session(base_url="https://api.example.com", headers={"Accept": "application/json"}) as s:
+##     me = s.get("/v1/me", bearer="tok").raise_for_status().json()
+##     items = s.get("/v1/items", bearer="tok").raise_for_status().json()
+## ```
+## @example Calling an absolute URL from a session without losing `base_url`
+## ```kirana
+## from kirana.http import Session
+##
+## with Session(base_url="https://api.example.com") as s:
+##     r1 = s.get("/v1/ping")
+##     r2 = s.get("https://other.example.com/health")
+## ```
 class HttpSession:
-    ## Opens a new persistent HTTP session handle.
-    ## @param base_url: Base URL prepended to relative request paths.
-    ## @param headers: Default headers dictionary applied to all requests (or `none`).
-    ## @param timeout: Default per-request timeout in milliseconds.
+    ## Opens a new persistent keep-alive HTTP client session handle.
+    ##
+    ## Most callers should prefer the `Session(**opts)` factory function, which provides
+    ## sensible defaults (`base_url=""`, `headers=none`, `timeout=5000`).
+    ##
+    ## @param base_url: Base URL prepended to relative paths (e.g., `"https://api.example.com"`).
+    ## @param headers: Default headers dictionary merged into every request, or `none`.
+    ## @param timeout: Default per-request timeout in milliseconds (`1..300000`).
+    ## @raises IoError: If all 64 concurrent session slots are already occupied.
+    ## @raises OutOfMemoryError: If the underlying HTTP client cannot be allocated.
+    ## @see http.Session, http.HttpSession.close
+    ## @example Constructing `HttpSession` directly
+    ## ```kirana
+    ## from kirana.http import HttpSession
+    ##
+    ## with HttpSession("https://api.example.com", {"X-App": "cli"}, 8000) as s:
+    ##     print(s.timeout)  # 8000
+    ## ```
+    ## @example Opening an `HttpSession` with no base URL or default headers
+    ## ```kirana
+    ## from kirana.http import HttpSession
+    ##
+    ## with HttpSession("", none, 5000) as s:
+    ##     print(s.closed)  # false
+    ## ```
     def __init__(base_url: str, headers, timeout: int):
         self.handle = __kirana_http_session_open()
         self.closed = false
@@ -264,11 +838,48 @@ class HttpSession:
         self.timeout = timeout
 
     ## Enters a `with` context block and returns this `HttpSession`.
-    ## @returns This `HttpSession` instance.
+    ##
+    ## Ensures `__exit__()` closes the session and frees its connection pool when leaving the block.
+    ##
+    ## @returns This open `HttpSession` instance.
+    ## @see http.HttpSession.__exit__, http.HttpSession.close
+    ## @example Scoped keep-alive session lifetime
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     print(s.closed)  # false
+    ## ```
+    ## @example Issuing sequential requests inside a `with` session block
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     s.get("/v1/status")
+    ##     s.get("/v1/version")
+    ## ```
     def __enter__():
         return self
 
     ## Exits a `with` context block and closes the underlying session handle.
+    ##
+    ## @see http.HttpSession.__enter__, http.HttpSession.close
+    ## @example Session automatically closes on block exit
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## sess = Session(base_url="https://api.example.com")
+    ## with sess as s:
+    ##     print(s.closed)  # false
+    ## print(sess.closed)  # true
+    ## ```
+    ## @example Closing early inside `with` without double-close errors
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     s.close()
+    ## ```
     def __exit__():
         self.close()
 
@@ -277,65 +888,258 @@ class HttpSession:
             return path_or_url
         return self.base_url + path_or_url
 
-    ## Sends an HTTP request with `method` to `path_or_url` using this session's defaults.
-    ## @param method: HTTP verb (e.g., `"GET"`, `"POST"`).
-    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ## Sends an HTTP request with `method` to `path_or_url` over this keep-alive session.
+    ##
+    ## Paths starting with `"http://"` or `"https://"` are used verbatim; all other strings are
+    ## concatenated onto `self.base_url`. Per-request `headers` override matching session
+    ## default headers, and per-request `timeout` overrides `self.timeout`.
+    ##
+    ## @param method: HTTP verb (`"GET"`, `"POST"`, `"PUT"`, `"PATCH"`, `"DELETE"`, `"HEAD"`, `"OPTIONS"`).
+    ## @param path_or_url: Relative path (appended to `self.base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises TypeError: If `method` is unsupported or effective `timeout` is outside `1..300000`.
+    ## @raises IoError: If the session is closed, the URL is invalid, or the network exchange fails.
+    ## @see http.request, http.HttpSession.get, http.HttpSession.post
+    ## @example Sending an `OPTIONS` call through a session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.request("OPTIONS", "/v1/items")
+    ##     print(resp.header("Allow"))
+    ## ```
+    ## @example Overriding default session headers and timeout for one request
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com", headers={"X-Mode": "fast"}, timeout=3000) as s:
+    ##     resp = s.request("GET", "/v1/report", headers={"X-Mode": "full"}, timeout=15000)
+    ##     print(resp.status)
+    ## ```
     def request(method: str, path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, method, self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `GET` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.get
+    ## @example Fetching paginated endpoints over a persistent session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     p1 = s.get("/items", params={"page": 1})
+    ##     p2 = s.get("/items", params={"page": 2})
+    ## ```
+    ## @example Passing per-request bearer auth on a session `GET`
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.get("/profile", bearer="token-123")
+    ##     print(resp.status)
+    ## ```
     def get(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "GET", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `POST` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.post
+    ## @example Posting JSON records over a keep-alive session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.post("/records", json={"sku": "BK-01", "qty": 2})
+    ##     resp.raise_for_status()
+    ## ```
+    ## @example Posting raw body content over a session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.post("/ingest", body="raw-line", headers={"Content-Type": "text/plain"})
+    ##     print(resp.status)
+    ## ```
     def post(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "POST", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `PUT` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.put
+    ## @example Replacing a resource using a session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.put("/items/10", json={"name": "Updated"})
+    ##     print(resp.ok)
+    ## ```
+    ## @example Updating a resource with an `If-Match` precondition header
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.put("/items/10", json={"v": 2}, headers={"If-Match": '"etag-1"'})
+    ##     print(resp.status)
+    ## ```
     def put(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "PUT", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `PATCH` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.patch
+    ## @example Applying a partial JSON update via session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.patch("/users/3", json={"active": false})
+    ##     resp.raise_for_status()
+    ## ```
+    ## @example Overriding timeout on a slow patch endpoint
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.patch("/jobs/9", json={"priority": 1}, timeout=15000)
+    ##     print(resp.status)
+    ## ```
     def patch(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "PATCH", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `DELETE` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `json`, `body`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `json`, `body`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.delete
+    ## @example Removing a resource through a session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.delete("/items/10")
+    ##     print(resp.status)
+    ## ```
+    ## @example Passing query parameters on a session `DELETE`
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.delete("/cache", params={"scope": "all"})
+    ##     print(resp.ok)
+    ## ```
     def delete(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "DELETE", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
     ## Sends a session `HEAD` request to `path_or_url`.
-    ## @param path_or_url: Relative path or absolute HTTP/HTTPS URL.
-    ## @param opts: Optional keyword arguments: `params`, `headers`, `bearer`, `timeout`.
-    ## @returns HTTP `Response`.
+    ##
+    ## Retrieves status and headers without reading a response body (`resp.text == ""`).
+    ##
+    ## @param path_or_url: Relative path (resolved against `base_url`) or absolute HTTP/HTTPS URL.
+    ## @param opts: Optional keyword arguments (`params`, `headers`, `bearer`, `timeout`).
+    ## @returns HTTP `Response` object with empty `text`.
+    ## @raises IoError: If the session is closed or the request fails.
+    ## @see http.HttpSession.request, http.head
+    ## @example Checking resource existence over a keep-alive session
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.head("/files/report.pdf")
+    ##     print(resp.ok)
+    ## ```
+    ## @example Inspecting cache validators (`ETag` / `Last-Modified`)
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## with Session(base_url="https://api.example.com") as s:
+    ##     resp = s.head("/catalog")
+    ##     print(resp.header("ETag"))
+    ## ```
     def head(path_or_url: str, **opts) -> Response:
         return _dispatch(self.handle, "HEAD", self._resolve(path_or_url), self.headers, self.timeout, opts)
 
-    ## Closes the underlying HTTP session handle if still open (safe to call multiple times).
+    ## Closes the underlying keep-alive HTTP client and frees its session slot.
+    ##
+    ## Safe to call multiple times: once `self.closed` is `true`, subsequent calls are no-ops.
+    ## If a request is still in flight on another task, the native client defers destruction
+    ## until that request finishes.
+    ##
+    ## @see http.HttpSession.__exit__
+    ## @example Explicit session close with idempotent second call
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## s = Session(base_url="https://api.example.com")
+    ## s.close()
+    ## s.close()
+    ## print(s.closed)  # true
+    ## ```
+    ## @example Issuing a request on a closed session raises `IoError`
+    ## ```kirana
+    ## from kirana.http import Session
+    ##
+    ## s = Session(base_url="https://api.example.com")
+    ## s.close()
+    ## try:
+    ##     s.get("/health")
+    ## except err:
+    ##     print("Session closed: " + str(err))
+    ## ```
     def close():
         if not self.closed:
             __kirana_http_session_close(self.handle)
             self.closed = true
 
-## Factory function creating a configured `HttpSession`.
-## @param opts: Optional keyword arguments: `base_url` (default `""`), `headers` (dict), `timeout` (ms, default `5000`).
-## @returns Newly opened `HttpSession`.
+## Factory function creating a configured keep-alive `HttpSession`.
+##
+## Supported keyword options in `opts`:
+## - `base_url` (`str`): Base URL prefix for relative paths (default `""`).
+## - `headers` (`dict`): Default request headers merged into all session calls (default `none`).
+## - `timeout` (`int`): Default timeout in milliseconds in `1..300000` (default `5000`).
+##
+## @param opts: Optional keyword arguments (`base_url`, `headers`, `timeout`).
+## @returns Newly opened `HttpSession` supporting `with` context management.
+## @raises IoError: If all 64 concurrent session slots are already occupied.
+## @see http.HttpSession
+## @example Creating a default session with no options
+## ```kirana
+## from kirana.http import Session
+##
+## with Session() as s:
+##     resp = s.get("https://example.com/")
+##     print(resp.status)
+## ```
+## @example Creating an API client session with `base_url`, default headers, and timeout
+## ```kirana
+## from kirana.http import Session
+##
+## with Session(
+##     base_url="https://api.example.com",
+##     headers={"User-Agent": "kirana-client/1.0"},
+##     timeout=10000
+## ) as api:
+##     print(api.base_url)
+## ```
 def Session(**opts) -> HttpSession:  # kiranalint: ignore W005
     base = opts.get("base_url")
     if base is none:

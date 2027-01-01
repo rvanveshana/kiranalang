@@ -1,0 +1,185 @@
+---
+title: Testing, Linting & CI Automation
+description: Structure kirana.testing suites, build custom reporters and JSON test reports, and automate kirana test, fmt-check, kiranalint, and kiranadoc in GitHub Actions.
+---
+
+KiranaLang ships with a built-in test runner (`kirana test`), formatter (`kirana fmt-check`), and standard testing library ([`kirana.testing`](../../stdlib/testing/)). Combined with **KiranaLint**, **KiranaDoc**, and **KiranaReport**, you can run a fast, zero-boilerplate CI pipeline.
+
+---
+
+## 1. Test Layout & Auto-Discovery
+
+Place unit tests in `tests/` named `*_test.krn` or `test_*.krn` alongside a root `kirana.json` declaring `"libDirs": ["lib"]`:
+
+```text
+my-project/
+├── kirana.json
+├── kiranadoc.json
+├── lib/
+│   └── pricing.krn
+└── tests/
+    ├── pricing_test.krn
+    └── checkout_test.krn
+```
+
+Run all discovered tests or filter by filename substring:
+
+```bash
+kirana test                                        # Runs all tests/*_test.krn & test_*.krn
+kirana test pricing                                # Runs matching test files only
+kirana test tests/pricing_test.krn                 # Runs a single test file
+kirana test --json .kirana/artifacts/results.json  # Writes canonical JSON report
+```
+
+---
+
+## 2. Lifecycle Hooks, Parameterized Subtests & Custom Reporters
+
+`TestSuite` supports `before_all`, `after_all`, `before_each`, `after_each`, `skip`, `skip_if`, `subtest`, and `log`. Attach multiple suites to a `TestRunner` and register any reporter class implementing `on_run_end(report)`.
+
+```kirana
+# kirana: language=en
+from kirana.testing import (
+    TestSuite, TestRunner,
+    assert_eq, assert_almost_eq, assert_raises_msg
+)
+
+def apply_discount(price: float, pct: int) -> float:
+    if pct < 0 or pct > 100:
+        raise "discount must be in 0..100"
+    return price * (100.0 - float(pct)) / 100.0
+
+class CompactReporter:
+    def on_run_end(report: dict):
+        s = report["summary"]
+        print(
+            f"[REPORT] {report['metadata']['title']}: "
+            + f"{s['passed']}/{s['total']} passed "
+            + f"({s['pass_rate_pct']}%) in {s['duration_ms']}ms"
+        )
+
+suite = TestSuite("PricingSuite", "Discount calculation tests")
+suite.quiet = true
+
+state = {"setup_runs": 0}
+
+def init_suite():
+    state["setup_runs"] = state["setup_runs"] + 1
+
+suite.before_all(init_suite)
+
+def test_valid_case(pair):
+    pct = pair[0]
+    expected = pair[1]
+    assert_almost_eq(apply_discount(200.0, pct), expected, 0.001)
+
+def test_invalid_discount():
+    def bad():
+        apply_discount(100.0, 120)
+    assert_raises_msg(bad, "0..100")
+
+def test_hook_ran_once():
+    assert_eq(state["setup_runs"], 1)
+
+suite.subtest("valid discount", [[0, 200.0], [10, 180.0], [50, 100.0]], test_valid_case)
+suite.test("rejects discount above 100", test_invalid_discount)
+suite.test("before_all ran exactly once", test_hook_ran_once)
+
+runner = TestRunner("Pricing CI", "Unit tests", "ci-bot")
+runner.add(suite)
+runner.add_reporter(CompactReporter())
+runner.run()
+```
+
+The dictionary passed to `on_run_end(report)` follows the `schema_version: "1.0"` format expected by **[KiranaReport](https://github.com/rvanveshana/kiranareport)** (`HtmlReporter`, `JsonReporter`, `JUnitReporter`, `MultiReporter`), so you can publish single-file HTML dashboards and JUnit XML artifacts directly from CI.
+
+---
+
+## 3. Linting & Documentation Checks Locally
+
+Run formatting, KEP-001/KEP-002 linting, and API doc generation locally before pushing:
+
+```bash
+# 1. Verify formatting without modifying files
+kirana fmt-check lib/pricing.krn
+kirana fmt-check tests/pricing_test.krn
+
+# 2. Static analysis + KDoc parameter validation
+kiranalint lib/ --strict --kdoc
+
+# 3. Build API + Markdown docs site
+kiranadoc --config kiranadoc.json --version v0.1 --out site_api
+```
+
+If you need to inspect `kiranalint` diagnostics in CI scripts, or want machine-readable compiler diagnostics from `kirana check`, pass `--diagnostic-format json` to `kirana check`:
+
+```bash
+kirana check --diagnostic-format json lib/pricing.krn
+```
+
+---
+
+## 4. GitHub Actions CI Workflow
+
+Drop this workflow into `.github/workflows/ci.yml` to run formatting checks, unit tests with JSON output, `kiranalint --kdoc --strict`, a Native AOT smoke build, and `kiranadoc` on every push and pull request:
+
+```yaml
+name: Kirana CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install KiranaLang CLI
+        run: |
+          curl -fsSL https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-linux-x86_64.tar.gz -o /tmp/kirana.tar.gz
+          mkdir -p "$HOME/.kirana"
+          tar -xzf /tmp/kirana.tar.gz -C "$HOME/.kirana"
+          echo "$HOME/.kirana/bin" >> "$GITHUB_PATH"
+
+      - name: Check formatting
+        run: |
+          for f in lib/*.krn tests/*.krn; do
+            kirana fmt-check "$f"
+          done
+
+      - name: Run test suites and emit JSON report
+        run: |
+          mkdir -p .kirana/artifacts
+          kirana test --json .kirana/artifacts/results.json
+
+      - name: Run KiranaLint (KEP-001 & KEP-002 strict)
+        run: |
+          git clone --depth 1 https://github.com/rvanveshana/kiranalint.git /tmp/kiranalint
+          kirana run /tmp/kiranalint/src/main.krn -- --kdoc --strict lib
+
+      - name: Build KDoc API site
+        run: |
+          curl -fsSL https://github.com/rvanveshana/kiranadoc/releases/latest/download/kiranadoc-linux-x86_64.tar.gz -o /tmp/kiranadoc.tar.gz
+          tar -xzf /tmp/kiranadoc.tar.gz -C /tmp
+          chmod +x /tmp/kiranadoc
+          /tmp/kiranadoc --config kiranadoc.json --version latest --out site_api
+
+      - name: Upload test report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirana-test-results
+          path: .kirana/artifacts/results.json
+```
+
+---
+
+## Related Reference
+
+- [`kirana.testing`](../../stdlib/testing/) — complete assertion and `TestSuite` reference
+- [KEP Standards, KiranaLint & KiranaDoc](../../tooling/kep-standards/) — KEP-001, KEP-002, and KEP-003 details
+- [CLI & Debugger](../../tooling/cli-and-debugger/) — exit codes and `--diagnostic-format` options

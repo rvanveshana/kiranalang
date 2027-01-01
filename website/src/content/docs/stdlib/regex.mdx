@@ -1,110 +1,306 @@
 ---
 title: kirana.regex
-description: Complete API reference for kirana.regex — linear-time, ReDoS-proof Thompson NFA / PikeVM regular expression engine with full VM, Native AOT, and WebAssembly parity.
+description: Complete API reference for kirana.regex — linear-time Thompson NFA / PikeVM regex engine, compile(), search(), match(), full_match(), find_all(), replace(), split(), escape(), Pattern, and Match.
 ---
 
 ## Overview
 
-`kirana.regex` is KiranaLang's built-in **linear-time regular expression engine** implemented using a **Thompson NFA / PikeVM** algorithm. Unlike backtracking regex engines that can hang exponentially on adversarial inputs (ReDoS), `kirana.regex` guarantees **`O(n)` matching time** on every pattern and runs identically across the **Kirana VM, Native AOT binaries, and WebAssembly**.
+`kirana.regex` is a pure-KiranaLang regular expression engine backed by a Thompson NFA / PikeVM bytecode interpreter (`kirana.regex_parse` and `kirana.regex_nfa`). Execution time is bounded by `O(|pattern| * |text|)` in the worst case—patterns like `(a+)+b` against long strings will never trigger catastrophic backtracking (ReDoS).
+
+Because it has zero native C dependencies, `kirana.regex` runs identically in the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
-from kirana.regex import (
-    compile, search, match, full_match,
-    find_all, replace, split, escape
-)
+# kirana: language=en
+from kirana.regex import compile, search, find_all, replace
+
+pat = compile(r"(\d{4})-(\d{2})-(\d{2})")
+m = pat.search("Release date: 2026-07-04")
+if m != none:
+    print(m.text())    # 2026-07-04
+    print(m.groups())  # ["2026", "07", "04"]
+
+print(replace(r"\s+", "a   b\t\nc", " "))  # a b c
 ```
 
 ## Supported Regular Expression Syntax
 
-| Syntax | Meaning | Example |
+| Category | Syntax | Semantics |
 | :--- | :--- | :--- |
-| `.` | Any character except `\n` | `a.c` matches `"abc"` |
-| `^` / `$` | Start / end of string | `^def ` matches start |
-| `\b` | Word boundary | `\bcat\b` matches `"cat"` not `"scatter"` |
-| `*`, `+`, `?` | Greedy quantifiers (0+, 1+, 0 or 1) | `[0-9]+` |
-| `*?`, `+?`, `??` | Lazy (non-greedy) quantifiers | `a+?` matches shortest run |
-| `{m}`, `{m,}`, `{m,n}` | Exact / bounded repetition | `[0-9]{4}-[0-9]{2}-[0-9]{2}` |
-| `[abc]`, `[a-z0-9]`, `[^...]` | Positive & negated character classes | `[A-Za-z_]\w*` |
-| `\d`, `\w`, `\s` | Digit, word char, whitespace | `\w+\s*=\s*\d+` |
-| `\D`, `\W`, `\S` | Negated digit, word char, whitespace | `\S+` |
-| `a\|b` | Alternation | `jpg\|png\|cr3` |
-| `(...)` | Numbered capture group (`1`, `2`, ...) | `(\w+)=(\d+)` |
-| `(?:...)` | Non-capturing group | `(?:https?://)?\S+` |
+| Wildcard | `.` | Matches any Unicode codepoint **except** `"\n"` |
+| Anchors | `^`, `$`, `\b` | Start of string (`0`), end of string (`text.length()`), ASCII word boundary |
+| Quantifiers (greedy) | `*`, `+`, `?`, `{m}`, `{m,}`, `{m,n}` | Standard repetition (`m` and `n` capped at `1000`) |
+| Quantifiers (lazy) | `*?`, `+?`, `??`, `{m,n}?` | Minimal / non-greedy repetition |
+| Character classes | `[abc]`, `[a-z0-9]`, `[^0-9]` | Literal chars, codepoint ranges, shorthands, negation |
+| Shorthands | `\d`, `\D`, `\w`, `\W`, `\s`, `\S` | ASCII digit (`0-9`), word (`A-Za-z0-9_`), whitespace (` `, `\t`, `\n`, `\r`) and their negations |
+| Escapes | `\n`, `\t`, `\r`, `\.`, `\\`, etc. | Control escapes and literal metacharacter escapes |
+| Groups & alternation | `(...)`, `(?:...)`, `a\|b` | Numbered capture groups (`1..N`), non-capturing groups, leftmost alternation |
 
-## Top-Level Functions
+**Intentionally unsupported (to preserve linear-time guarantees):** backreferences (`\1`), lookahead/lookbehind (`(?=...)`, `(?!...)`), and possessive quantifiers.
 
-| Function | Signature | Returns | Description |
+## API Summary
+
+### Top-Level Functions
+
+| Function | Signature | Returns | Summary |
 | :--- | :--- | :--- | :--- |
-| `compile` | `compile(pattern: str, ignore_case: bool = false)` | `Pattern` | Compiles a regex once for fast repeated matching |
-| `search` | `search(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Finds the first match anywhere in `text` |
-| `match` | `match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Matches anchored at index `0` of `text` |
-| `full_match` | `full_match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Succeeds only if the entire `text` matches `pattern` |
-| `find_all` | `find_all(pattern: str, text: str, ignore_case: bool = false)` | `list[Match]` | Returns all non-overlapping `Match` objects |
-| `replace` | `replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false)` | `str` | Replaces matches (`count = 0` replaces all) |
-| `split` | `split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false)` | `list[str]` | Splits `text` on regex delimiters |
-| `escape` | `escape(text: str)` | `str` | Escapes all regex metacharacters in `text` |
+| `compile` | `compile(pattern: str, ignore_case: bool = false) -> Pattern` | `Pattern` | Compiles `pattern` once for repeated use |
+| `search` | `search(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | First match anywhere in `text` |
+| `match` | `match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Match anchored at index `0` of `text` |
+| `full_match` | `full_match(pattern: str, text: str, ignore_case: bool = false)` | `Match \| none` | Match covering the entire `text` |
+| `find_all` | `find_all(pattern: str, text: str, ignore_case: bool = false) -> list` | `list[Match]` | All non-overlapping `Match` objects |
+| `replace` | `replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false) -> str` | `str` | Replaces up to `count` (`0` = all) matches with literal `replacement` |
+| `split` | `split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false) -> list` | `list[str]` | Splits `text` on up to `max_split` (`0` = unlimited) matches |
+| `escape` | `escape(text: str) -> str` | `str` | Escapes all regex metacharacters so `text` matches literally |
 
-## `Pattern` & `Match` Methods
+### Exported Classes
 
-### `Pattern`
-- `pat.search(text: str, start_pos: int = 0)` → `Match | none`
-- `pat.match(text: str, start_pos: int = 0)` → `Match | none`
-- `pat.full_match(text: str)` → `Match | none`
-- `pat.find_all(text: str)` → `list[Match]`
-- `pat.replace(text: str, replacement: str, count: int = 0)` → `str`
-- `pat.split(text: str, max_split: int = 0)` → `list[str]`
+| Class | Methods & Fields | Summary |
+| :--- | :--- | :--- |
+| `Pattern` | `.pattern`, `.ignore_case`, `.search(text, start=0)`, `.match(text, start=0)`, `.full_match(text)`, `.find_all(text, limit=0)`, `.replace(text, replacement, count=0)`, `.split(text, max_split=0)` | Compiled reusable NFA pattern |
+| `Match` | `.text()`, `.start(idx=0)`, `.end(idx=0)`, `.span(idx=0)`, `.group(idx=0)`, `.groups()` | Single match result with codepoint spans and capture groups |
 
-### `Match`
-- `m.group(index: int = 0)` → `str` (`0` is the full match; `1..N` are capture groups)
-- `m.start(index: int = 0)` → `int` (inclusive start codepoint index — matches `text[m.start():m.end()]`)
-- `m.end(index: int = 0)` → `int` (exclusive end codepoint index)
+---
 
-## Practical Examples
+## Top-Level Function Reference
 
-### Extracting Structured Key-Value Pairs
+### `compile(pattern: str, ignore_case: bool = false) -> Pattern`
+
+Parses and compiles `pattern` into a reusable `Pattern`. Prefer `compile` when running the same pattern inside a loop or across multiple strings.
+
+- **Parameters**:
+  - `pattern: str` — regex string (prefer raw strings `r"..."` to avoid double-escaping backslashes).
+  - `ignore_case: bool = false` — enables ASCII case-insensitive matching (`A-Z` folded to `a-z`).
+- **Returns**: `Pattern`.
+- **Errors**: Raises a string exception prefixed with `"RegexError: ..."` on invalid syntax:
+  - `"RegexError: unexpected token at index ..."` (e.g., unmatched `)`)
+  - `"RegexError: unclosed group '('"`
+  - `"RegexError: unclosed character class '['"`
+  - `"RegexError: nothing to repeat at index ..."` (e.g., leading `*`, `+`, or `?`)
+  - `"RegexError: trailing backslash"`
+  - `"RegexError: invalid repetition range {lo,hi}"` (when `hi < lo`)
+  - `"RegexError: repetition count exceeds limit 1000"`
 
 ```kirana
 from kirana.regex import compile
 
-pat = compile(r"([a-z_]+)=([0-9]+)")
-hits = pat.find_all("iso=400 shutter=250 focal=35")
+word = compile(r"\b[a-z]+\b", true)
+print(word.search("123 Hello!").text())  # Hello
 
-for m in hits:
-    print(m.group(1), "->", m.group(2))
-# iso -> 400
-# shutter -> 250
-# focal -> 35
+try:
+    compile(r"(unclosed")
+except err:
+    print("compile error:", err)
 ```
 
-### Validating & Normalizing Input
+### `search(pattern: str, text: str, ignore_case: bool = false)`
+
+Scans `text` from index `0` for the first match of `pattern`. Returns a `Match` or `none`.
+
+### `match(pattern: str, text: str, ignore_case: bool = false)`
+
+Attempts to match `pattern` anchored at index `0` of `text`. Succeeds even if trailing characters follow the match. Returns a `Match` or `none`.
+
+### `full_match(pattern: str, text: str, ignore_case: bool = false)`
+
+Succeeds only if `pattern` matches the entire string from index `0` to `text.length()`. Returns a `Match` or `none`.
 
 ```kirana
-from kirana.regex import full_match, replace, split
+from kirana.regex import search, match, full_match
 
-email_ok = full_match(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", "dev@rvanveshana.com")
-print("Valid email:", email_ok != none)
-
-clean = replace(r"\s+", "Kirana   Lang\t0.6", " ")
-print(clean)  # Kirana Lang 0.6
-
-parts = split(r"[,;\s]+", "en, kn; knu")
-print(parts)  # ["en", "kn", "knu"]
+print(search(r"\d+", "id=42 ok").text())     # 42
+print(match(r"\d+", "id=42 ok"))             # none
+print(match(r"\d+", "42 ok").text())         # 42
+print(full_match(r"\d+", "42 ok"))           # none
+print(full_match(r"\d+", "42").text())       # 42
 ```
 
-### ReDoS Immunity Guarantee
+### `find_all(pattern: str, text: str, ignore_case: bool = false) -> list`
 
-Even classically catastrophic patterns like `(a+)+b` against long non-matching strings execute in milliseconds instead of hanging:
+Returns a list of all non-overlapping `Match` objects across `text`. Zero-length matches advance by 1 codepoint so iteration always terminates.
 
 ```kirana
-from kirana.regex import search
+from kirana.regex import find_all
 
-# Finishes in linear O(n) time — zero exponential backtracking!
-res = search(r"(a+)+b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaac")
-print(res)  # none
+matches = find_all(r"[A-Z]{2}-\d+", "Tickets: KR-101, US-42, and IN-7")
+codes = []
+for m in matches:
+    codes.append(m.text())
+print(codes)  # ["KR-101", "US-42", "IN-7"]
 ```
+
+### `replace(pattern: str, text: str, replacement: str, count: int = 0, ignore_case: bool = false) -> str`
+
+Replaces non-overlapping matches of `pattern` in `text` with literal string `replacement`.
+
+- **Parameters**: `count: int = 0` — maximum replacements to perform (`0` replaces all matches).
+- **Edge cases**: `replacement` is inserted verbatim (no `\1` or `$1` group substitution). For dynamic replacements based on captured groups, iterate over `find_all()` and assemble parts.
+
+```kirana
+from kirana.regex import replace
+
+print(replace(r"\d+", "v1.2.3", "X"))      # vX.X.X
+print(replace(r"\d+", "v1.2.3", "X", 2))   # vX.X.3
+```
+
+### `split(pattern: str, text: str, max_split: int = 0, ignore_case: bool = false) -> list`
+
+Splits `text` wherever `pattern` matches, returning a `list[str]`.
+
+- **Parameters**: `max_split: int = 0` — maximum number of splits (`0` splits on all matches).
+- **Edge cases**: Leading or trailing matches produce empty string `""` elements at the start or end of the returned list.
+
+```kirana
+from kirana.regex import split
+
+print(split(r"[,;\s]+", "red, green; blue  yellow"))     # ["red", "green", "blue", "yellow"]
+print(split(r":", "a:b:c:d", 2))                         # ["a", "b", "c:d"]
+```
+
+### `escape(text: str) -> str`
+
+Prefixes every regex metacharacter in `.^$*+?{}[]\|()` with a backslash so `text` matches literally inside a larger pattern.
+
+```kirana
+from kirana.regex import escape, search
+
+literal = escape("price ($9.99)?")
+print(literal)  # price \(\$9\.99\)\?
+print(search(literal, "Total: price ($9.99)? ok").text())  # price ($9.99)?
+```
+
+---
+
+## Class `Pattern`
+
+Constructed via `compile(pattern, ignore_case)` or directly via `Pattern(pattern, ignore_case)`.
+
+### Attributes
+- `pat.pattern` (`str`): original pattern string.
+- `pat.ignore_case` (`bool`): whether ASCII case-insensitive mode is enabled.
+
+### Methods
+
+- **`search(text: str, start: int = 0)`**: Searches `text` starting at codepoint offset `start` (clamped to `>= 0`). Returns `Match` or `none`.
+- **`match(text: str, start: int = 0)`**: Anchored match starting at offset `start`. Returns `Match` or `none`.
+- **`full_match(text: str)`**: Matches the entire string `0..text.length()`. Returns `Match` or `none`.
+- **`find_all(text: str, limit: int = 0) -> list`**: Returns up to `limit` (`0` = all) non-overlapping `Match` objects.
+- **`replace(text: str, replacement: str, count: int = 0) -> str`**: Replaces up to `count` (`0` = all) matches with literal `replacement`.
+- **`split(text: str, max_split: int = 0) -> list`**: Splits `text` on up to `max_split` (`0` = unlimited) matches.
+
+---
+
+## Class `Match`
+
+Returned by `search`, `match`, `full_match`, and each element of `find_all`. All offsets are zero-based **Unicode codepoint indices** matching KiranaLang string slicing (`text[start:end]`).
+
+### Methods
+
+- **`text() -> str`**: Full matched substring (equivalent to `group(0)`).
+- **`start(idx: int = 0) -> int`**: Inclusive start index of capture group `idx` (`0` = entire match), or `-1` if group `idx` did not match or is out of range.
+- **`end(idx: int = 0) -> int`**: Exclusive end index of capture group `idx`, or `-1` if unmatched or out of range.
+- **`span(idx: int = 0) -> list`**: Two-element list `[start(idx), end(idx)]`.
+- **`group(idx: int = 0)`**: Captured substring `str` for group `idx`, or `none` if the optional group did not participate in the match or `idx` is out of range.
+- **`groups() -> list`**: List of all numbered subgroups `[group(1), group(2), ...]` (excluding group `0`). Unmatched optional groups appear as `none`.
+
+```kirana
+from kirana.regex import compile
+
+pat = compile(r"([a-z]+)(?::(\d+))?")
+
+m1 = pat.full_match("localhost:8080")
+print(m1.text())    # localhost:8080
+print(m1.span(1))   # [0, 9]
+print(m1.groups())  # ["localhost", "8080"]
+
+m2 = pat.full_match("localhost")
+print(m2.group(1))  # localhost
+print(m2.group(2))  # none
+print(m2.start(2))  # -1
+```
+
+---
+
+## Common Recipes & Real-World Scenarios
+
+### 1. Parsing Structured Log Lines
+
+```kirana
+# kirana: language=en
+from kirana.regex import compile
+
+log_pat = compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] (INFO|WARN|ERROR) (.*)$")
+
+def parse_log_line(line: str):
+    m = log_pat.full_match(line)
+    if m is none:
+        return none
+    return {
+        "timestamp": m.group(1),
+        "level": m.group(2),
+        "message": m.group(3)
+    }
+
+entry = parse_log_line("[2026-07-04 12:00:01] ERROR disk full")
+print(entry["level"], "->", entry["message"])
+```
+
+### 2. Dynamic Template Expansion Using `find_all`
+
+Because `replace()` inserts literal strings, use `find_all()` when computing a custom replacement per match:
+
+```kirana
+# kirana: language=en
+from kirana.regex import compile
+
+var_pat = compile(r"\{\{(\w+)\}\}")
+
+def render(template: str, ctx: dict) -> str:
+    matches = var_pat.find_all(template)
+    parts = []
+    last = 0
+    for m in matches:
+        parts.append(template[last:m.start(0)])
+        key = m.group(1)
+        val = ctx.get(key)
+        parts.append(str(val) if val != none else m.text())
+        last = m.end(0)
+    parts.append(template[last:template.length()])
+    return "".join(parts)
+
+print(render("Hello {{user}}, role={{role}}!", {"user": "Ravi", "role": "admin"}))
+```
+
+### 3. Safe Validation Against ReDoS Inputs
+
+```kirana
+# kirana: language=en
+from kirana.regex import compile
+
+# Pathological pattern for backtracking engines; linear-time in kirana.regex
+pat = compile(r"^(a+)+b$")
+print(pat.full_match("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaac"))  # none (instant)
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **Forgetting raw strings `r"..."`**: In normal strings, `"\d+"` is parsed as a string literal escape before reaching the regex parser. Always write `r"\d+"`, `r"\bword\b"`, and `r"\\"` for regex patterns.
+- **`.` does not match newlines**: `.` skips `"\n"`. To match across line breaks, use a character class like `[\s\S]` or `(?:.|\n)`.
+- **No `\1` replacement interpolation**: `replace(r"(\w+)", "hi", r"[\1]")` outputs literal `"[\1]"`, not `"[hi]"`. Iterate over `find_all()` for capture-based rewrites.
+- **Large `{m,n}` repetition bounds**: Repetition counts above `1000` raise `"RegexError: repetition count exceeds limit 1000"` to prevent NFA state explosion.
+- **Recompiling in tight loops**: Top-level `search`/`match`/`replace` compile a fresh NFA on every call. Hoist `pat = compile(...)` outside loops.
 
 ## Platform Support
 
-- **Native VM (`kirana run`)**: Full support.
-- **Native AOT (`kirana build`)**: Full support (100% pure KiranaLang).
-- **WASM Playground**: Full support.
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [Strings (`str`)](../../types/strings/) — Built-in string methods (`find`, `replace`, `split`, `strip`)
+- [`kirana.json`](../json/) — Structured JSON parsing
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

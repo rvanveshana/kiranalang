@@ -1,40 +1,57 @@
 ---
 title: Standard Library Overview
-description: Complete directory of all 16 KiranaLang standard library modules, import patterns, and VM / Native AOT / WASM support matrix.
+description: Complete directory of all 16 KiranaLang standard library modules, import syntax across language profiles, task-based module selection, and VM / Native AOT / WASM compatibility.
 ---
 
 ## Overview
 
-KiranaLang ships **16 standard library modules** under the `kirana.*` namespace. Every module has a dedicated guide below with signatures, parameter types, return values, and runnable examples, plus an auto-generated **[KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)**.
+KiranaLang ships **16 standard library modules** under the `kirana.*` namespace. Every module is implemented in `lib/kirana/*.krn` and compiles cleanly under both the bytecode VM (`kirana run`, `kirana serve`, `kirana test`) and Native AOT compilation (`kirana build`).
+
+Use this directory to jump to a module's full reference guide, or browse the auto-generated **[KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)**.
 
 ## Module Directory
 
-| Module | Category | Summary | VM | Native AOT | WASM |
+| Module | Category | Key Exports | VM | Native AOT | WASM |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`kirana.path`](../path/) | Paths & I/O | Cross-platform `exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`, `path_join`, `basename`, `dirname`, `extension`, `stem`, `env_get`, `read_text`, `write_text` | Yes | Yes | Partial |
-| [`kirana.files`](../files/) | Files | Pythonic `open()` & `File` context manager, streaming reads/writes, `rename`, `remove`, `read_bytes`, `write_bytes` | Yes | Yes | No |
-| [`kirana.regex`](../regex/) | Text & Regex | Linear-time ReDoS-proof Thompson NFA / PikeVM regex (`compile`, `search`, `match`, `full_match`, `find_all`, `replace`, `split`, `escape`) | Yes | Yes | Yes |
-| [`kirana.sys`](../sys/) | System & CLI | Command-line arguments (`argv`), OS `platform()`, CPU `arch()`, `stdin_read_line()`, `exit()` | Yes | Yes | Partial |
-| [`kirana.time`](../time/) | Time | Monotonic & wall clocks, `sleep_ms`/`sleep_s`, deadlines, UTC calendar math, ISO-8601 format/parse, `format_duration` | Yes | Yes | Yes |
-| [`kirana.math`](../math/) | Math | `abs`, `minimum`, `maximum`, `clamp`, `gcd`, `pow_int`, `sqrt`, `sin`/`cos`/`tan`, `log`/`exp`, `floor`/`ceil`/`round`, `is_nan`/`is_inf`, `random`, `PI`/`E`/`TAU` | Yes | Yes | Yes |
-| [`kirana.collections`](../collections/) | Collections | Functional helpers: `sum`, `sum_from`, `all`, `any` | Yes | Yes | Yes |
+| [`kirana.path`](../path/) | Paths & Text I/O | `exists`, `is_file`, `is_dir`, `mkdir`, `list_dir`, `path_join`, `basename`, `dirname`, `extension`, `stem`, `env_get`, `read_text`, `write_text` | Yes | Yes | Partial* |
+| [`kirana.files`](../files/) | Files | `File`, `open`, `read_text`, `write_text`, `read_bytes`, `write_bytes`, `append_text`, `read_lines`, `write_lines`, `copy_file`, `stat`, `file_size`, `remove`, `rename`, `rmdir`, `cwd`, `abs_path` | Yes | Yes | No |
+| [`kirana.regex`](../regex/) | Text & Regex | Linear-time Thompson NFA / PikeVM (`compile`, `search`, `match`, `full_match`, `find_all`, `replace`, `split`, `escape`, `Pattern`, `Match`) | Yes | Yes | Yes |
+| [`kirana.sys`](../sys/) | System & CLI | `argv`, `platform`, `arch`, `exit`, `stdin_read_line` | Yes | Yes | Partial* |
+| [`kirana.time`](../time/) | Time & Calendar | `MS_PER_*`, `monotonic_ms`/`s`, `wall_ms`, `now_ms`, `now`, `unix`, `sleep_ms`/`s`, `elapsed_ms`/`s`, `deadline_ms`, `is_expired`, `remaining_ms`, `diff_ms`, `add_*`, `utc_from_ms`, `utc_now`, `date_to_ms`, `datetime_to_ms`, `format_*`, `iso_now`, `parse_iso`, `format_duration` | Yes | Yes | Yes |
+| [`kirana.math`](../math/) | Math | `PI`, `E`, `TAU`, `abs`, `minimum`, `maximum`, `clamp`, `gcd`, `pow_int`, `pow`, `sqrt`, `sin`, `cos`, `tan`, `atan2`, `log`, `exp`, `floor`, `ceil`, `round`, `isnan`, `isinf`, `random`, `randint` | Yes | Yes | Yes |
+| [`kirana.collections`](../collections/) | Collections | `sum`, `sum_from`, `all`, `any` | Yes | Yes | Yes |
 | [`kirana.json`](../json/) | Data | Strict RFC 8259 JSON `encode` and `decode` | Yes | Yes | Yes |
-| [`kirana.tasks`](../tasks/) | Concurrency | Multi-core `cpu_count`, cancellation, `channel`, `shared_int`, `shared_dict` | Yes | Yes | Partial* |
-| [`kirana.testing`](../testing/) | Testing | Assertions (`assert_eq`, `assert_raises`, `assert_true`, ...) and `TestSuite` runner with `kirana test --json` | Yes | Yes | Yes |
-| [`kirana.http`](../http/) | Web & Network | Python `requests`-style HTTP/1.1 & HTTPS/TLS client (`get`, `post`, `request`, `Session`, `Response`) and `current_request()` server API | Yes | Yes | No |
-| [`kirana.net`](../net/) | Sockets | Thin TCP (`tcp_connect`, `tcp_listen`) & UDP (`udp_bind`) sockets with `with` cleanup | Yes | Yes | No |
-| [`kirana.process`](../process/) | OS Processes | `run_cmd`, `exec`, interactive `start`/`write_line`/`read_line` with timeouts | Yes | Yes | No |
-| [`kirana.buffers`](../buffers/) | Binary & Math | Contiguous unboxed buffers (`u8`, `i32`, `i64`, `f32`, `f64`), `sum`, `dot`, 64-bit ints | Yes | Yes | Yes |
-| [`kirana.ffi`](../ffi/) | Native Interop | Refcounted dynamic C-ABI shared library loader (`.so`, `.dylib`, `.dll`), lossless 64-bit pointers & error-safe callbacks | Yes | Yes | No |
-| [`kirana.inspect`](../inspect/) | Reflection | Runtime function signature inspection (`fn_meta`) | Yes | Yes | Yes |
+| [`kirana.tasks`](../tasks/) | Concurrency | `cpu_count`, `is_cancelled`, `cancel`, `done`, `wait_for`, `release`, `channel`, `send`, `receive`, `close`, `send_for`, `receive_for`, `try_receive`, `shared_int`, `shared_get`/`set`/`add`/`cas`, `shared_dict`, `shared_put`/`get_key`/`has`/`del`/`len` | Yes | Yes | Partial* |
+| [`kirana.testing`](../testing/) | Testing | `fail`, 13 `assert_*` helpers, `TestSuite`, `TestRunner` | Yes | Yes | Yes |
+| [`kirana.http`](../http/) | HTTP Client & Server | `request`, `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `download_file`, `Session`, `HttpSession`, `Response`, `Request`, `current_request`, `text_response`, `json_response` | Yes | Yes | No |
+| [`kirana.net`](../net/) | Sockets | `TcpSocket`, `TcpListener`, `UdpSocket`, `tcp_connect`, `tcp_listen`, `udp_bind` | Yes | Yes | No |
+| [`kirana.process`](../process/) | OS Processes | `run_cmd`, `exec`, `start`, `write`, `write_line`, `read_line`, `read_available`, `read_until`, `read_err_line`, `read_err_available`, `close_stdin`, `is_alive`, `kill`, `join` | Yes | Yes | No |
+| [`kirana.buffers`](../buffers/) | Binary & Numeric | Contiguous unboxed `u8`/`i32`/`i64`/`f32`/`f64` buffers: `alloc`, `bytes_alloc`, `from_string`, `to_string`, `length`, `dtype`, `get`, `set`, `fill`, `slice`, `concat`, `sum`, `dot`, `set_i64_str`, `get_i64_str` | Yes | Yes | Yes |
+| [`kirana.ffi`](../ffi/) | Native C-ABI | Dynamic library loader (`open`, `close`, `has_symbol`), 64-bit opaque pointers (`ptr_null`, `ptr_is_null`, `ptr_release`, `buf_ptr`), 26 `call_*` C-ABI bridges, `callback_trampoline`, `poll_event`, `CallbackRegistry` | Yes | Yes | No |
+| [`kirana.inspect`](../inspect/) | Reflection | Runtime callable signature metadata via `fn_meta` | Yes | Yes | Yes |
 
-*\*In the browser WASM playground, `shared_int` and `shared_dict` work single-threaded and `cpu_count()` returns `1`; multi-threaded `async` scheduling is available on native runtimes.*
+*\*Partial WASM notes:*
+- `kirana.path`: pure path string helpers (`path_join`, `basename`, `dirname`, `extension`, `stem`) work in WASM; filesystem and environment calls raise `IoError`.
+- `kirana.sys`: `platform()` returns `"wasm"`, `arch()` returns `"wasm32"`, and `argv()` returns the provided argument list; `exit()` and `stdin_read_line()` raise `IoError`.
+- `kirana.tasks`: `cpu_count()` returns `1`, `is_cancelled()` returns `false`, and `shared_int` / `shared_dict` work single-threaded; multi-threaded `async` scheduling and bounded channels require a native runtime.
+
+## Which Module Should I Use?
+
+- **Read or write a small config file**: start with [`kirana.path`](../path/) (`read_text`, `write_text`, `path_join`) or [`kirana.files`](../files/) when you also need streaming `open()`, `stat()`, binary `read_bytes()`, `rename()`, or `remove()`.
+- **Parse structured data**: use [`kirana.json`](../json/) for strict RFC 8259 JSON, or [`kirana.regex`](../regex/) for linear-time text extraction and validation.
+- **Measure elapsed time, set timeouts, or format UTC timestamps**: use [`kirana.time`](../time/) (`monotonic_ms` for durations and deadlines, `wall_ms` / `iso_now` for wall-clock timestamps).
+- **Talk over HTTP or raw sockets**: use [`kirana.http`](../http/) for HTTP/1.1 & HTTPS/TLS requests and `kirana serve` handlers, or [`kirana.net`](../net/) for custom TCP/UDP protocols.
+- **Run external CLI tools**: use [`kirana.process`](../process/) (`run_cmd` / `exec` for one-shot commands, `start` + `write_line` + `read_until` for interactive tools).
+- **Coordinate work across CPU cores**: use [`kirana.tasks`](../tasks/) channels and shared memory primitives alongside `async` / `await`.
+- **Work with raw bytes, numeric vectors, or C libraries**: pair [`kirana.buffers`](../buffers/) with [`kirana.ffi`](../ffi/).
+- **Write unit and integration tests**: use [`kirana.testing`](../testing/) with `kirana test`.
 
 ## Importing Standard Library Modules
 
-Import specific functions or classes using `from kirana.<module> import ...`:
+Import specific symbols with `from kirana.<module> import ...`:
 
 ```kirana
+# kirana: language=en
 from kirana.path import exists, path_join, read_text
 from kirana.regex import compile, find_all
 from kirana.sys import argv, platform
@@ -42,16 +59,32 @@ from kirana.time import iso_now, format_duration
 from kirana.json import encode, decode
 ```
 
-Because every standard library module works across all language profiles, you can import them seamlessly from English (`en`), Kanglish (`kn`), or Kannada Unicode (`knu`) files:
+Standard library modules work identically across English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`) source files. Exported symbol names remain in English while keywords follow your chosen profile:
 
 ```kirana
 # kirana: language=kn
-inda kirana.math tago gcd, pow_int
+inda kirana.math tago gcd, pow_int, PI
 
 mudrisu(gcd(48, 18))
 mudrisu(pow_int(2, 10))
+mudrisu(PI)
 ```
 
-## Built-In Data Types & Methods
+```kirana
+# kirana: language=knu
+ಇಂದ kirana.collections ತಗೋ sum, all
 
-Core built-in functions (`print`, `type`, `sleep`, `range`, `int`, `float`, `str`, `bool`, `list`, `tuple`, `set`) and all methods on strings, lists, tuples, sets, and dictionaries require no imports—see [Types, Variables & Conversions](../../types/overview/).
+ಮುದ್ರಿಸು(sum([10, 20, 30]))
+ಮುದ್ರಿಸು(all([ಸರಿ, 1, "ok"]))
+```
+
+## Built-In Functions & Core Types
+
+Core built-in functions (`print`, `type`, `sleep`, `range`, `int`, `float`, `str`, `bool`, `list`, `tuple`, `set`) and built-in container methods (`.length()`, `.append()`, `.get()`, `.contains()`, `.split()`, `.join()`, etc.) require no imports. See [Types, Variables & Conversions](../../types/overview/).
+
+## Related Documentation
+
+- [Generated Stdlib API (KDoc)](https://rvanveshana.github.io/kiranalang/api/latest/)
+- [Modules, Projects & Testing](../../language/modules-and-projects/)
+- [Errors & Exceptions](../../language/errors-and-exceptions/)
+- [Memory, Performance & Execution Modes](../../language/memory-and-performance/)

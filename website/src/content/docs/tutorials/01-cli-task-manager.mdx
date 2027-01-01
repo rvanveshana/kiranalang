@@ -1,0 +1,328 @@
+---
+title: "Part 1: Build a CLI Task Tracker"
+description: Build a persistent JSON command-line task manager from scratch in KiranaLang using kirana.sys, kirana.files, kirana.json, and structured error handling.
+---
+
+This four-part tutorial walks through building a real application in KiranaLang, starting from a single-file CLI tool and growing it into an HTTP API, a tested and linted Native AOT binary, and a bare-metal microcontroller program.
+
+In **Part 1**, you will build `tasks.krn`, a command-line task tracker that stores tasks in a local `tasks.json` file. By the end of this guide you will know how to:
+
+- Read command-line arguments with [`kirana.sys`](../../stdlib/sys/)
+- Persist structured data with [`kirana.files`](../../stdlib/files/) and [`kirana.json`](../../stdlib/json/)
+- Timestamp records with [`kirana.time`](../../stdlib/time/)
+- Handle missing files, invalid IDs, and corrupted JSON cleanly without crashing
+
+---
+
+## Project Setup
+
+Create a working directory for the tutorial:
+
+```bash
+mkdir kirana-tasks
+cd kirana-tasks
+```
+
+Verify that the `kirana` CLI is available on your `PATH`:
+
+```bash
+kirana --version
+```
+
+We will write everything into `tasks.krn` first, then run it directly on the Kirana VM with `kirana run`.
+
+---
+
+## Step 1: Load and Save the JSON Store
+
+Each task is stored as a dictionary inside a JSON array:
+
+```json
+[
+  {
+    "id": 1,
+    "title": "Write CLI parser",
+    "done": false,
+    "created_at": "2027-01-01T09:30:00.000Z"
+  }
+]
+```
+
+Two small helper functions handle disk persistence. If `tasks.json` does not exist yet, `load_tasks()` returns an empty list. If the file exists but contains broken JSON, we catch `JsonError` and report a clear message instead of an unhandled traceback.
+
+```kirana
+# kirana: language=en
+from kirana.files import exists, read_text, write_text
+from kirana.json import decode, encode
+
+STORE_PATH = "tasks.json"
+
+def load_tasks(path: str) -> list:
+    if not exists(path):
+        return []
+    raw = read_text(path).strip()
+    if raw.length() == 0:
+        return []
+    data = decode(raw)
+    if type(data) != "list":
+        raise "tasks store must be a JSON array"
+    return data
+
+def save_tasks(path: str, tasks: list):
+    write_text(path, encode(tasks) + "\n")
+```
+
+Notice `.length()` on strings and lists, lowercase booleans (`true` / `false`), and `type(data) != "list"` to guard against a manually edited JSON file that holds an object or string instead of a list.
+
+---
+
+## Step 2: Implement Task Operations
+
+Next, add pure functions for generating the next numeric ID, adding a task, marking one done, and deleting by ID. Keeping the state transitions separate from printing makes them easy to reuse in Part 2 (HTTP API) and Part 3 (unit tests).
+
+```kirana
+# kirana: language=en
+from kirana.time import iso_now
+
+def next_id(tasks: list) -> int:
+    highest = 0
+    for item in tasks:
+        if item["id"] > highest:
+            highest = item["id"]
+    return highest + 1
+
+def add_task(tasks: list, title: str) -> dict:
+    clean = title.strip()
+    if clean.length() == 0:
+        raise "task title cannot be empty"
+    record = {
+        "id": next_id(tasks),
+        "title": clean,
+        "done": false,
+        "created_at": iso_now()
+    }
+    tasks.append(record)
+    return record
+
+def mark_done(tasks: list, task_id: int) -> dict:
+    for item in tasks:
+        if item["id"] == task_id:
+            item["done"] = true
+            return item
+    raise f"task #{task_id} not found"
+
+def delete_task(tasks: list, task_id: int) -> list:
+    kept = []
+    found = false
+    for item in tasks:
+        if item["id"] == task_id:
+            found = true
+        else:
+            kept.append(item)
+    if not found:
+        raise f"task #{task_id} not found"
+    return kept
+
+# Quick smoke check
+demo = []
+t = add_task(demo, "Ship Part 1")
+mark_done(demo, t["id"])
+print(f"Created and completed task #{t['id']}: {t['title']}")
+```
+
+---
+
+## Step 3: Parse CLI Arguments and Handle Errors
+
+`kirana.sys.argv()` returns a `list[str]` where `args[0]` is the script path (or compiled binary name) and `args[1]` onward are the user-supplied arguments.
+
+When converting a CLI argument like `"abc"` to an integer with `int(raw_id)`, KiranaLang raises `TypeError`. Wrap `int(...)` in a small parser helper so users see a concise usage message and a non-zero exit code (`exit(1)`) rather than a stack trace.
+
+---
+
+## Complete `tasks.krn`
+
+Save the complete program as `tasks.krn`:
+
+```kirana
+# kirana: language=en
+from kirana.sys import argv, exit
+from kirana.files import exists, read_text, write_text
+from kirana.json import decode, encode
+from kirana.time import iso_now
+
+STORE_PATH = "tasks.json"
+
+def print_usage():
+    print("Usage:")
+    print("  kirana run tasks.krn -- add <title>")
+    print("  kirana run tasks.krn -- list [--pending]")
+    print("  kirana run tasks.krn -- done <id>")
+    print("  kirana run tasks.krn -- delete <id>")
+
+def load_tasks(path: str) -> list:
+    if not exists(path):
+        return []
+    raw = read_text(path).strip()
+    if raw.length() == 0:
+        return []
+    data = decode(raw)
+    if type(data) != "list":
+        raise "tasks store must contain a JSON array"
+    return data
+
+def save_tasks(path: str, tasks: list):
+    write_text(path, encode(tasks) + "\n")
+
+def next_id(tasks: list) -> int:
+    highest = 0
+    for item in tasks:
+        if item["id"] > highest:
+            highest = item["id"]
+    return highest + 1
+
+def parse_id(raw: str) -> int:
+    try:
+        value = int(raw)
+    except TypeError:
+        raise f"invalid task id '{raw}' (expected a positive integer)"
+    if value <= 0:
+        raise f"invalid task id '{raw}' (must be > 0)"
+    return value
+
+def cmd_add(args: list, tasks: list):
+    if args.length() < 3:
+        raise "missing task title: use 'add <title>'"
+    title = " ".join(args[2 : args.length()]).strip()
+    if title.length() == 0:
+        raise "task title cannot be empty"
+    record = {
+        "id": next_id(tasks),
+        "title": title,
+        "done": false,
+        "created_at": iso_now()
+    }
+    tasks.append(record)
+    save_tasks(STORE_PATH, tasks)
+    print(f"Added #{record['id']}: {record['title']}")
+
+def cmd_list(args: list, tasks: list):
+    only_pending = args.length() >= 3 and args[2] == "--pending"
+    shown = 0
+    for item in tasks:
+        if only_pending and item["done"]:
+            continue
+        mark = "[x]" if item["done"] else "[ ]"
+        print(f"  {mark} #{item['id']}  {item['title']}")
+        shown = shown + 1
+    if shown == 0:
+        print("No matching tasks.")
+
+def cmd_done(args: list, tasks: list):
+    if args.length() < 3:
+        raise "missing task id: use 'done <id>'"
+    task_id = parse_id(args[2])
+    for item in tasks:
+        if item["id"] == task_id:
+            item["done"] = true
+            save_tasks(STORE_PATH, tasks)
+            print(f"Completed #{task_id}: {item['title']}")
+            return
+    raise f"task #{task_id} not found"
+
+def cmd_delete(args: list, tasks: list):
+    if args.length() < 3:
+        raise "missing task id: use 'delete <id>'"
+    task_id = parse_id(args[2])
+    kept = []
+    found = false
+    for item in tasks:
+        if item["id"] == task_id:
+            found = true
+        else:
+            kept.append(item)
+    if not found:
+        raise f"task #{task_id} not found"
+    save_tasks(STORE_PATH, kept)
+    print(f"Deleted #{task_id}")
+
+def main():
+    args = argv()
+    if args.length() < 2:
+        print_usage()
+        return
+
+    cmd = args[1]
+    try:
+        tasks = load_tasks(STORE_PATH)
+        if cmd == "add":
+            cmd_add(args, tasks)
+        elif cmd == "list":
+            cmd_list(args, tasks)
+        elif cmd == "done":
+            cmd_done(args, tasks)
+        elif cmd == "delete":
+            cmd_delete(args, tasks)
+        else:
+            print(f"Error: unknown command '{cmd}'")
+            print_usage()
+            exit(2)
+    except JsonError as err:
+        print(f"Error: corrupted {STORE_PATH}: {err}")
+        exit(1)
+    except IoError as err:
+        print(f"Error: filesystem failure: {err}")
+        exit(1)
+    except err:
+        print(f"Error: {err}")
+        exit(1)
+
+main()
+```
+
+---
+
+## Step 4: Run and Verify
+
+Pass script arguments after `--` when invoking `kirana run` so the Kirana CLI forwards them directly to `argv()`:
+
+```bash
+kirana run tasks.krn -- add "Draft API endpoints"
+kirana run tasks.krn -- add "Write unit tests"
+kirana run tasks.krn -- list
+kirana run tasks.krn -- done 1
+kirana run tasks.krn -- list --pending
+kirana run tasks.krn -- done abc
+```
+
+Expected terminal output:
+
+```text
+Added #1: Draft API endpoints
+Added #2: Write unit tests
+  [ ] #1  Draft API endpoints
+  [ ] #2  Write unit tests
+Completed #1: Draft API endpoints
+  [ ] #2  Write unit tests
+Error: invalid task id 'abc' (expected a positive integer)
+```
+
+Verify that `tasks.json` was written cleanly to disk:
+
+```bash
+kirana run tasks.krn -- delete 2
+kirana run tasks.krn -- list
+```
+
+Expected output:
+
+```text
+Deleted #2
+  [x] #1  Draft API endpoints
+```
+
+---
+
+## Next Step
+
+Your CLI tool works and stores state in `tasks.json`. In [Part 2: Build an HTTP JSON API Service](../02-http-json-service/), you will expose these exact tasks over HTTP using `kirana serve` and test every endpoint with `kirana.http`.

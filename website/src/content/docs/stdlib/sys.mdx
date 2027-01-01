@@ -1,84 +1,234 @@
 ---
 title: kirana.sys
-description: Complete API reference for kirana.sys — CLI argument parsing (argv), OS platform and CPU architecture detection, stdin reading, and process exit codes.
+description: Complete API reference for kirana.sys — CLI arguments (argv), OS platform(), CPU arch(), stdin_read_line(), and process exit() across native and WASM targets.
 ---
 
 ## Overview
 
-`kirana.sys` exposes runtime process arguments, operating system and CPU architecture introspection, interactive standard input reading, and explicit exit-code termination for KiranaLang CLI tools and applications.
+`kirana.sys` exposes process-level runtime information and standard I/O controls: command-line arguments (`argv`), operating system identification (`platform`), CPU architecture (`arch`), interactive line input (`stdin_read_line`), and process termination (`exit`).
 
 ```kirana
-from kirana.sys import argv, platform, arch, exit, stdin_read_line
+# kirana: language=en
+from kirana.sys import argv, platform, arch, exit
+
+print("OS:", platform())
+print("Arch:", arch())
+print("Args:", argv())
 ```
+
+## API Summary
+
+| Function | Signature | Returns | Errors | WASM | Summary |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| `argv` | `argv() -> list[str]` | `list[str]` | — | Yes | Process command-line arguments |
+| `platform` | `platform() -> str` | `str` | — | Yes | Operating system identifier (`"windows"`, `"linux"`, `"macos"`, `"wasm"`) |
+| `arch` | `arch() -> str` | `str` | — | Yes | CPU architecture (`"x86_64"`, `"aarch64"`, `"wasm32"`, etc.) |
+| `exit` | `exit(code: int = 0)` | never returns | `TypeError`, `IoError` (WASM) | No | Immediately exits the process with status `code` |
+| `stdin_read_line` | `stdin_read_line() -> str` | `str` | `IoError`, `UnicodeError` | No | Reads a single line of UTF-8 text from standard input |
+
+---
 
 ## Function Reference
 
-| Function | Signature | Returns | Description |
-| :--- | :--- | :--- | :--- |
-| `argv` | `argv()` | `list[str]` | Command-line arguments (`argv()[0]` is the script/binary path, `argv()[1..]` are user arguments) |
-| `platform` | `platform()` | `str` | Operating system identifier (`"windows"`, `"linux"`, `"macos"`, or `"wasm"`) |
-| `arch` | `arch()` | `str` | CPU architecture identifier (`"x86_64"`, `"aarch64"`, `"wasm32"`, etc.) |
-| `exit` | `exit(code: int = 0)` | `none` | Terminates the current process immediately with numeric exit status `code` |
-| `stdin_read_line` | `stdin_read_line()` | `str` | Reads a single line from standard input |
+### `argv() -> list[str]`
 
-## Practical Example: Building a CLI Tool
+Returns the command-line arguments passed to the running KiranaLang script or compiled Native AOT executable.
+
+- **Parameters**: None.
+- **Returns**: `list[str]`.
+  - Under `kirana run script.krn -- --flag value` (or `kirana run script.krn arg1 arg2`), `argv()[0]` is the script path or executable path, followed by user arguments.
+  - Under a compiled Native AOT binary (`./mytool arg1 arg2`), `argv()[0]` is the executable path and `argv()[1:]` are the CLI arguments.
+- **Errors**: None.
+- **Edge cases**: In the browser WASM runtime, `argv()` returns any arguments configured by the host (typically `[]`).
+- **Platform / WASM**: Supported on VM, Native AOT, and WASM.
 
 ```kirana
-from kirana.sys import argv, platform, arch, exit
+# kirana: language=en
+from kirana.sys import argv
 
-def main():
-    args = argv()
-    print("Running on", platform(), "(" + arch() + ")")
-
-    verbose = false
-    target = "."
-    i = 1
-    while i < args.length():
-        if args[i] == "--verbose":
-            verbose = true
-        elif args[i] == "--help":
-            print("Usage: mytool [--verbose] <path>")
-            exit(0)
-        else:
-            target = args[i]
-        i = i + 1
-
-    print("Target:", target, "| Verbose:", verbose)
-
-main()
+args = argv()
+print("count:", args.length())
+if args.length() > 1:
+    print("first user arg:", args[1])
 ```
 
-## Interactive Stdin & Piping Example
+### `platform() -> str`
 
-`stdin_read_line()` works both interactively in a terminal and when piping data (`echo "Kirana" | kirana run greet.krn`):
+Returns a lowercase string identifying the host operating system.
+
+- **Parameters**: None.
+- **Returns**: `"windows"`, `"linux"`, `"macos"`, `"wasm"`, or the Zig target OS tag name on other targets.
+- **Errors**: None.
+- **Platform / WASM**: Returns `"wasm"` on freestanding WebAssembly.
 
 ```kirana
-from kirana.sys import stdin_read_line, exit
+# kirana: language=en
+from kirana.sys import platform
+
+os_name = platform()
+if os_name == "windows":
+    print("Using Windows path conventions")
+elif os_name == "wasm":
+    print("Running inside WebAssembly sandbox")
+else:
+    print("Running on POSIX:", os_name)
+```
+
+### `arch() -> str`
+
+Returns the CPU architecture identifier of the running binary or VM.
+
+- **Parameters**: None.
+- **Returns**: Architecture string such as `"x86_64"`, `"aarch64"`, `"wasm32"`, `"riscv64"`, or `"arm"`.
+- **Errors**: None.
+- **Platform / WASM**: Returns `"wasm32"` in the browser WASM runtime.
+
+```kirana
+# kirana: language=en
+from kirana.sys import platform, arch
+
+print(platform() + "-" + arch())  # e.g. windows-x86_64, linux-aarch64
+```
+
+### `exit(code: int = 0)`
+
+Immediately terminates the current process with numeric exit status `code`.
+
+- **Parameters**: `code: int = 0` — process exit code (`0` signals success; non-zero `1..255` signals failure).
+- **Returns**: Does not return on native targets.
+- **Errors**:
+  - `TypeError` if `code` is not an `int`.
+  - `IoError` in the browser WASM sandbox (which cannot terminate a host browser process).
+- **Edge cases**:
+  - `exit()` terminates the OS process immediately without unwinding `try ... finally` or `with` blocks. Flush open files and close handles before calling `exit()`.
+  - POSIX shells truncate exit codes to 8 bits (`code % 256`), so keep custom error codes in `1..125`.
+
+```kirana
+# kirana: language=en
+from kirana.sys import argv, exit
+
+def validate_cli(args: list, strict: bool = false):
+    if args.length() < 2:
+        print("Usage: tool <input-file>")
+        if strict:
+            exit(2)
+        return false
+    return true
+
+validate_cli(argv())
+```
+
+### `stdin_read_line() -> str`
+
+Reads a single line of text from standard input (`stdin`).
+
+- **Parameters**: None.
+- **Returns**: Line string read from `stdin` (with trailing line endings stripped or empty string `""` at EOF).
+- **Errors**:
+  - `IoError` on read failure or when invoked in WebAssembly.
+  - `UnicodeError` if the input contains invalid UTF-8 bytes.
+- **Edge cases**: Blocks until a newline or EOF is received on `stdin`. In piped/non-interactive execution, check for an empty string to detect EOF.
+
+```kirana
+# kirana: language=en
+from kirana.sys import stdin_read_line
 
 print("Enter your name:")
 name = stdin_read_line().strip()
-if name == "":
-    print("Error: name cannot be empty")
-    exit(1)
-
-print(f"Welcome, {name}!")
+if name.length() == 0:
+    name = "guest"
+print("Hello, " + name + "!")
 ```
 
-## Passing Arguments with `kirana run` vs. Native AOT
+---
 
-When running under the VM, put `--` before flags meant for your script so `kirana` does not interpret them as compiler flags:
+## Common Recipes & Real-World Scenarios
 
-```bash
-# VM mode (use -- to forward script flags)
-kirana run tool.krn -- --verbose src/
+### 1. Minimal CLI Argument Parser
 
-# Native AOT binary (flags go straight to your app)
-kirana build tool.krn -o mytool
-./mytool --verbose src/
+```kirana
+# kirana: language=en
+from kirana.sys import argv, exit
+
+def parse_args(args: list) -> dict:
+    opts = {"verbose": false, "output": "out.txt", "files": []}
+    i = 1
+    while i < args.length():
+        tok = args[i]
+        if tok == "--verbose" or tok == "-v":
+            opts["verbose"] = true
+        elif tok == "-o" or tok == "--output":
+            if i + 1 >= args.length():
+                print("Error: --output requires a value")
+                exit(2)
+            i = i + 1
+            opts["output"] = args[i]
+        elif tok == "--help" or tok == "-h":
+            print("Usage: mytool [-v] [-o FILE] <files...>")
+            exit(0)
+        else:
+            opts["files"].append(tok)
+        i = i + 1
+    return opts
+
+cfg = parse_args(argv())
+print(cfg)
 ```
+
+### 2. Platform-Aware Dynamic Library Name Selection
+
+Pair `platform()` with [`kirana.ffi`](../ffi/) or [`kirana.process`](../process/) when targeting Windows, Linux, and macOS:
+
+```kirana
+# kirana: language=en
+from kirana.sys import platform, arch
+
+def native_lib_filename(base: str) -> str:
+    p = platform()
+    if p == "windows":
+        return base + ".dll"
+    if p == "macos":
+        return "lib" + base + ".dylib"
+    return "lib" + base + ".so"
+
+print("Target:", platform(), arch(), "->", native_lib_filename("sqlite3"))
+```
+
+### 3. Reading Piped Lines Until EOF
+
+```kirana
+# kirana: language=en
+from kirana.sys import stdin_read_line
+
+count = 0
+while true:
+    line = stdin_read_line()
+    if line.length() == 0:
+        break
+    count = count + 1
+print("Read lines:", count)
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **`exit()` skips cleanup blocks**: Calling `exit(1)` inside a `with open(...) as f:` block terminates the process immediately without invoking `__exit__` or `finally`. Return or raise an exception from inner functions, and call `exit()` only at the top level after resources are closed.
+- **Calling `exit()` or `stdin_read_line()` in WASM**: Both raise `IoError` in WebAssembly. Guard interactive CLI code with `if platform() != "wasm":` if your script also runs in the playground.
+- **Confusing `argv()[0]` with the first flag**: `argv()[0]` is the script or binary name. Start parsing user arguments at index `1` (`i = 1`).
+- **Reading environment variables**: Environment variables live in [`kirana.path`](../path/) and [`kirana.files`](../files/) via `env_get(name)`, not in `kirana.sys`.
 
 ## Platform Support
 
-- **Native VM (`kirana run`)**: Full support on Windows, Linux, and macOS.
-- **Native AOT (`kirana build`)**: `argv()`, `platform()`, `arch()` supported natively across all targets.
-- **WASM Playground**: `platform()` returns `"wasm"`, `arch()` returns `"wasm32"`, `argv()` returns `[]`.
+| Target | `argv`, `platform`, `arch` | `exit`, `stdin_read_line` |
+| :--- | :---: | :---: |
+| Kirana VM | Full | Full |
+| Native AOT | Full | Full |
+| WebAssembly | Full (`"wasm"`, `"wasm32"`) | Raises `IoError` |
+
+## Related Modules
+
+- [`kirana.path`](../path/) — `env_get(name)` and cross-platform path helpers
+- [`kirana.process`](../process/) — Spawning and controlling child OS processes
+- [CLI & Debugger](../../tooling/cli-and-debugger/)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

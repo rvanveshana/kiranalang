@@ -1,33 +1,164 @@
 # kirana: language=en
-## kirana.sys — OS Platform, CPU Architecture, CLI Arguments, Standard Input & Exit Codes.
+## kirana.sys — OS Platform, CPU Architecture, CLI Arguments, Standard Input & Process Exit.
+##
+## Exposes runtime environment metadata (`platform`, `arch`), command-line arguments
+## passed to the Kirana program (`argv`), interactive line input (`stdin_read_line`),
+## and immediate process termination (`exit`).
+##
+## @note `platform()` and `arch()` work across VM, Native AOT, and WebAssembly targets.
+## `exit()` is a no-op on WebAssembly.
+## @see kirana.path.env_get, kirana.process
 
-## Returns the process command-line arguments (`argv()[0]` is the script or executable path).
-## @returns List of argument strings.
-## @example
+## Returns the command-line arguments passed to the running Kirana program.
+##
+## In the VM (`kirana run app.krn foo bar` or `kirana run app.krn -- --flag`), returns
+## the arguments forwarded to the script (`["foo", "bar"]` or `["--flag"]`). In Native
+## AOT binaries, returns process arguments after the executable name to match VM
+## behavior. Returns a fresh list on each call, so mutating the returned list does not
+## affect subsequent calls.
+##
+## @returns List of argument strings (`list[str]`).
+## @see exit, kirana.path.env_get
+## @example Inspecting positional arguments and flags
 ## ```kirana
 ## from kirana.sys import argv
+##
 ## args = argv()
-## print("CLI args:", args)
+## if args.length() == 0:
+##     print("No arguments supplied")
+## else:
+##     print("First arg:", args[0])
+## ```
+## @example Parsing a simple `--verbose` flag and target path
+## ```kirana
+## from kirana.sys import argv
+##
+## verbose = false
+## target = "."
+## for arg in argv():
+##     if arg == "--verbose":
+##         verbose = true
+##     else:
+##         target = arg
+## print("Target:", target, "verbose:", verbose)
 ## ```
 def argv() -> list[str]:
     return __kirana_sys_argv()
 
-## Returns the current operating system identifier (`"windows"`, `"linux"`, `"macos"`, or `"wasm"`).
-## @returns Platform identifier string.
+## Returns the current operating system identifier string.
+##
+## Common return values are `"windows"`, `"linux"`, `"macos"`, and `"wasm"` (for
+## freestanding WebAssembly builds). Other OS targets return their lowercase target
+## tag name (for example `"freebsd"`).
+##
+## @returns Platform identifier string (`str`).
+## @see arch
+## @example Choosing an executable suffix by platform
+## ```kirana
+## from kirana.sys import platform
+##
+## ext = ".exe" if platform() == "windows" else ""
+## binary = "kirana" + ext
+## print("Expected binary:", binary)
+## ```
+## @example Guarding OS-specific behavior
+## ```kirana
+## from kirana.sys import platform
+##
+## os_name = platform()
+## if os_name == "wasm":
+##     print("Running in WebAssembly sandbox")
+## else:
+##     print("Running natively on", os_name)
+## ```
 def platform() -> str:
     return __kirana_sys_platform()
 
-## Returns the current CPU architecture (`"x86_64"`, `"aarch64"`, `"wasm32"`, etc.).
-## @returns Architecture identifier string.
+## Returns the current CPU architecture identifier string.
+##
+## Reports the compiled target architecture such as `"x86_64"`, `"aarch64"`,
+## `"wasm32"`, or `"riscv64"`.
+##
+## @returns Architecture identifier string (`str`).
+## @see platform
+## @example Printing a platform and architecture triplet banner
+## ```kirana
+## from kirana.sys import platform, arch
+##
+## print("Host:", platform() + "-" + arch())
+## ```
+## @example Selecting a native shared library by architecture
+## ```kirana
+## from kirana.sys import platform, arch
+##
+## key = platform() + "_" + arch()
+## if key == "linux_x86_64" or key == "macos_aarch64":
+##     print("Using optimized native path for", key)
+## ```
 def arch() -> str:
     return __kirana_sys_arch()
 
-## Immediately terminates the current process with numeric exit status `code`.
-## @param code: Process exit status (`0` indicates success; non-zero indicates failure).
+## Immediately terminates the current process with exit status `code`.
+##
+## Clamps `code` to the OS exit-code range `0..255` (`< 0` becomes `0`, `> 255`
+## becomes `255`). Does not unwind `finally` blocks or return to the caller on
+## native platforms. On WebAssembly targets, this function is a no-op.
+##
+## @param code: Numeric exit status (`0` for success; non-zero for error; default `0`).
+## @returns Does not return on native targets; returns `none` on WebAssembly.
+## @raises TypeError: If `code` is not an integer.
+## @warning Flush open files or close child processes before calling `exit`, because
+## termination skips pending `finally` blocks.
+## @see argv
+## @example Exiting with status `2` on invalid CLI arguments
+## ```kirana
+## from kirana.sys import argv, exit
+##
+## args = argv()
+## if args.length() < 1:
+##     print("Usage: tool <input-file>")
+##     exit(2)
+## ```
+## @example Explicit clean exit after completing a subcommand
+## ```kirana
+## from kirana.sys import exit
+##
+## print("v1.0.0")
+## exit(0)
+## ```
 def exit(code: int = 0):
     return __kirana_sys_exit(code)
 
 ## Reads a single line of text from standard input (`stdin`).
-## @returns Line string read from stdin.
+##
+## Blocks until a newline (`\n`) or EOF is encountered, stripping trailing `\r` and
+## `\n` bytes from the returned string. Reads at most 65,536 bytes per call. Returns
+## `""` immediately at EOF.
+##
+## @returns Line string without line-ending characters (`str`).
+## @raises IoError: If standard input cannot be read in the current host environment.
+## @note For reading lines from a spawned child process instead of this process's
+## stdin, use `kirana.process.read_line`.
+## @see kirana.process.read_line
+## @example Prompting for a user's name interactively
+## ```kirana
+## from kirana.sys import stdin_read_line
+##
+## print("Enter project name:")
+## name = stdin_read_line().strip()
+## if name == "":
+##     name = "untitled"
+## print("Creating:", name)
+## ```
+## @example Reading a simple REPL loop until empty line or `quit`
+## ```kirana
+## from kirana.sys import stdin_read_line
+##
+## while true:
+##     line = stdin_read_line().strip()
+##     if line == "" or line == "quit":
+##         break
+##     print("Echo:", line)
+## ```
 def stdin_read_line() -> str:
     return __kirana_sys_stdin_line()

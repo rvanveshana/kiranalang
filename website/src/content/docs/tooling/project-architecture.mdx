@@ -1,23 +1,29 @@
 ---
 title: Project Architecture & Guidelines
-description: Non-restrictive project structure guidelines, kirana.json build manifest reference, dist/ and .kirana/ build conventions, and Django + Angular layered patterns for KiranaLang and KiranaUI applications.
+description: Progressive project structure guidelines, kirana.json manifest reference, dist/ and .kirana/ conventions, and Kirana layered architecture (Model-Service-Store-View) for CLI and KiranaUI applications.
 ---
 
-KiranaLang is **progressive and non-restrictive by design**. You can write a single-file `.krn` script, a compact CLI utility, or a full enterprise desktop studio—the compiler never forces a rigid directory tree.
+KiranaLang is **progressive and non-restrictive by design**. A quick utility can stay a single `.krn` file with no config at all; a multi-module desktop app or backend service can grow into a clean layered layout backed by `kirana.json`. The compiler never locks you into one rigid directory tree.
 
-These guidelines define the recommended conventions used across official templates, ecosystem libraries, and the **KiranaUI Scaffolder**.
+These guidelines capture the conventions used across official Kirana templates, ecosystem libraries, and the **KiranaUI Scaffolder**.
+
+---
 
 ## 1. Progressive Project Tiers
 
+Start at the smallest tier that fits your program and promote only when complexity warrants it:
+
 | Tier | Layout | Best For |
 | :--- | :--- | :--- |
-| **Tier 1 — Single File / Tool** | `app.krn` (optional `kirana.json`) | Scripts, benchmarks, quick prototypes |
-| **Tier 2 — Standard App** *(Default)* | `src/{main.krn, config/, models/, services/, stores/, components/, views/}` + `assets/`, `tests/`, `dist/` | Most desktop apps, dashboards, and media tools |
-| **Tier 3 — Feature-Sliced Suite** | `src/{core/, shared/components/, features/<domain>/...}` + `dist/` | Large multi-team desktop applications |
+| **Tier 1 — Single File / Script** | `app.krn` (optional `kirana.json`) | Automation scripts, benchmarks, CGI handlers, quick prototypes |
+| **Tier 2 — Standard App** *(Default)* | `src/{main.krn, config/, models/, services/, stores/, components/, views/}` + `assets/`, `tests/`, `dist/` | Desktop apps (`KiranaUI`), local AI tools, CLI suites, HTTP services |
+| **Tier 3 — Feature-Sliced Workspace** | `src/{core/, shared/components/, features/<domain>/...}` + `tests/`, `dist/` | Large multi-team applications with independent domain slices |
+
+---
 
 ## 2. Standard `kirana.json` Build Manifest
 
-Place `kirana.json` at your project root so `kirana run` and `kirana build` work with **zero extra CLI flags or manual environment variables**:
+Placing `kirana.json` at the project root lets `kirana run`, `kirana check`, `kirana test`, and `kirana build` find your entrypoint, source root, dependency folders, and output directory with **zero manual flags or environment variables**:
 
 ```json
 {
@@ -34,41 +40,93 @@ Place `kirana.json` at your project root so `kirana run` and `kirana build` work
   },
   "build": {
     "binName": "MyStudio",
-    "libDirs": [
-      "../kiranaui/bindings/kirana",
-      "../kiranadb/bindings/kirana"
-    ]
+    "subsystem": "gui",
+    "libDirs": ["vendor/shared_utils"]
+  },
+  "dependencies": {
+    "kiranaui": "^0.3.0",
+    "kiranadb": "^0.2.0"
+  },
+  "devDependencies": {
+    "kiranareport": "^0.1.0"
   }
 }
 ```
 
 ### Build Output & Cache Conventions
 
-- **`dist/`** (default `paths.out`): Clean compiled executables, shared libraries, and distributable bundles emitted by `kirana build`. Automatically created if missing.
-- **`.kirana/`**: Internal compiler cache, local dependencies (`.kirana/deps/`), and headless test artifacts (`.kirana/artifacts/`). Both `dist/` and `.kirana/` belong in `.gitignore`.
-- **No `zig-out/` in Kirana Apps**: `zig-out/` is strictly an internal detail of Zig-authored native extensions—Kirana applications always build cleanly into `dist/`.
+- **`dist/`** (default `paths.out`): Compiled native binaries, shared libraries, firmware images, and distributable bundles emitted by `kirana build`. Created automatically if missing.
+- **`.kirana/`**: Project-isolated dependencies installed by `kpkg` (`.kirana/deps/`, `.kirana/dev_deps/`) and headless test artifacts (`.kirana/artifacts/`). Add both `dist/` and `.kirana/` to `.gitignore`, while committing `kirana.json` and `kirana.lock`.
+- **Keep `zig-out/` out of Kirana apps:** `zig-out/` is only an internal build directory for Zig-authored native extensions; KiranaLang applications always emit cleanly into `dist/`.
 
-## 3. Recommended Layered App Architecture (Django + Angular Pattern)
+---
 
-For KiranaUI desktop apps and full-stack tools, separate concerns cleanly with unidirectional dependencies:
+## 3. Kirana Layered Architecture (Model-Service-Store-View)
+
+For `KiranaUI` desktop applications and medium-to-large services, keep dependencies strictly unidirectional so business logic stays headless, fast to test, and free of circular imports:
 
 ```text
 views/ ──▶ components/ ──▶ stores/ ──▶ services/ ──▶ models/
 ```
 
-- **`src/main.krn`** — Thin bootstrap only: open resources, mount root shell, release resources cleanly on exit.
-- **`src/config/`** — Settings constants and i18n translation tables.
-- **`src/models/`** — Declarative `KiranaDB` ORM schemas. Zero UI imports.
-- **`src/services/`** — Pure async business logic (DB queries, image/RAW pipelines, AI inference, file export). Zero UI imports—100% unit-testable headless.
-- **`src/stores/`** — Reactive `Signals` state containers (`signal`, `computed`, actions, undo stack) bridging services to views.
-- **`src/components/`** — Reusable, stateless visual widgets receiving props and callbacks.
-- **`src/views/`** — Route-level screens mounted by `PageRouter`.
-- **`assets/`** — Static icons, fonts, and local ONNX weights (`assets/models/`).
-- **`tests/`** — Unit tests for services/models + headless `TestDriver` UI verification.
+| Layer | Directory | Responsibility | Import Rules |
+| :--- | :--- | :--- | :--- |
+| **Bootstrap** | `src/main.krn` | Open top-level handles (`Database`, `App`), wire stores/services, mount root shell, release resources via `with` | Imports top-level wiring only; keep under ~80 lines |
+| **Config** | `src/config/` | Typed constants, default settings, i18n string tables | Leaf module (no app imports) |
+| **Models** | `src/models/` | Declarative `KiranaDB` schemas and plain domain classes | Zero UI imports |
+| **Services** | `src/services/` | Pure async business logic: DB queries, image/RAW decoding, ONNX inference, HTTP calls, file export | Imports `models/` and `config/` only — **zero UI imports**, 100% unit-testable headless |
+| **Stores** | `src/stores/` | Reactive state containers (`signal`, `computed`, user actions, undo stack) bridging services to UI | Imports `services/` and `models/` |
+| **Components** | `src/components/` | Reusable stateless UI widgets taking props and callback closures | Imports `config/` and UI primitives; no direct DB/file I/O |
+| **Views** | `src/views/` | Route-level screens mounted by `PageRouter` | Composes `components/` and binds `stores/` |
+| **Assets & Tests** | `assets/`, `tests/` | Icons, fonts, ONNX weights (`assets/models/`); `test_*.krn` unit suites and headless UI `TestDriver` checks | Tests mirror `src/` modules |
 
-## 4. Engineering Best Practices
+### Example Thin `src/main.krn` Bootstrap
 
-1. **Modular Files**: Keep individual `.krn` modules focused and readable (`<= 450` lines recommended).
-2. **Zero Hardcoded Paths**: Resolve modules via `kirana.json` (`build.libDirs`, `paths.src`) and load assets relative to the project/executable directory.
-3. **Deterministic Cleanup**: Always pair native handles (`App`, `Database`, `BlobCache`, `ImageContext`, `OnnxRuntime`) with `with` blocks or explicit `.close()` calls.
-4. **Scaffold Fast**: Use the [KiranaUI CLI Scaffolder](https://github.com/rvanveshana/kiranaui/blob/main/docs/cli-scaffolder.md) (`new` and `generate view|component|service|store|model`) to bootstrap new projects and modules while honoring any custom paths in your `kirana.json`.
+```kirana
+# kirana: language=en
+## Application entrypoint — opens resources with deterministic cleanup.
+
+from kiranadb import Database
+from kiranaui import App
+from services.catalog import CatalogService
+from stores.workspace import WorkspaceStore
+from views.shell import build_shell
+
+def main():
+    with Database("workspace.db") as db:
+        catalog = CatalogService(db)
+        store = WorkspaceStore(catalog)
+        with App("Studio", 1280, 800, "dark") as app:
+            app.mount(build_shell(app, store))
+            app.run()
+
+main()
+```
+
+---
+
+## 4. Engineering Checklist for Maintainable Projects
+
+1. **Keep modules focused (`<= 450` lines):** Split large services or views before they become god-modules. Use `_private` helpers to keep each module's public surface small and intentional.
+2. **Never hardcode machine-specific absolute paths:** Resolve modules via `kirana.json` (`paths.src`, `build.libDirs`) and `kpkg`, and compute asset paths relative to the executable or project root using `kirana.path`.
+3. **Pair every external handle with `with`:** Files (`kirana.files.open`), databases (`Database`), windows (`App`), imaging contexts (`ImageContext`), and AI runtimes (`OnnxSession`) should always be scoped with `with`.
+4. **Separate runtime vs dev dependencies:** Put test reporters (`kiranareport`) and fixtures in `devDependencies` so `kirana build` excludes them from release binaries.
+5. **Scaffold consistently:** For `KiranaUI` projects, use the [KiranaUI CLI Scaffolder](https://github.com/rvanveshana/kiranaui/blob/main/docs/cli-scaffolder.md) (`new` and `generate view|component|service|store|model`), which reads and respects custom `paths` in your `kirana.json`.
+
+---
+
+## Common Pitfalls
+
+1. **Importing `views/` or `stores/` from inside `services/`:** This creates circular imports (rejected by KiranaLang's acyclic module linker) and makes unit testing business logic impossible without spinning up a UI.
+2. **Committing `.kirana/deps/` or `dist/` into Git:** Commit `kirana.json` and `kirana.lock` instead so builds stay reproducible without bloating repository history.
+3. **Putting business logic inside `main.krn`:** Keep `main.krn` as a thin resource-lifecycle wrapper so every domain function can be imported and tested directly in `tests/`.
+4. **Forgetting `"subsystem": "gui"` on Windows desktop apps:** Leaving the default `"console"` subsystem spawns a black command prompt behind your `KiranaUI` window on Windows. Set `"subsystem": "gui"` in `kirana.json` (or pass `--gui` to `kirana build`).
+
+---
+
+## See Also
+
+- [Modules, Projects & Testing](../../language/modules-and-projects/) — Exact `kirana.json` field reference and module resolution priority
+- [KEP Standards, KiranaLint & KiranaDoc](../kep-standards/) — KEP-001/002/003 rules enforced in CI
+- [Official Ecosystem Libraries](../ecosystem/) — `KiranaPkg (kpkg)`, `KiranaUI`, `KiranaDB`, `KiranaReport`
+- [Building Binaries, Shared Libs & FFI](../building-and-targets/) — Cross-platform release builds into `dist/`

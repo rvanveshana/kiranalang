@@ -1,15 +1,13 @@
 ---
 title: Tuples (tuple)
-description: Complete guide to KiranaLang tuples — creating immutable fixed sequences, single-element syntax, indexing, slicing, conversions, and built-in tuple methods.
+description: Complete guide to KiranaLang tuples — fixed-shape ordered records, single-element trailing-comma syntax, indexing, slicing, tuple unpacking, multi-value returns, JSON behavior, and built-in methods.
 ---
 
-## Overview
+A `tuple` is an **ordered, fixed-shape sequence** designed for grouping heterogeneous fields into a lightweight record—such as `(x, y)` coordinates, `(r, g, b)` colors, `(status, body)` pairs, or multi-value function results. Unlike lists, tuples expose **no growing, shrinking, or reordering methods** (`.append()`, `.insert()`, `.remove()`, `.pop()`, `.sort()`, `.reverse()`, `.clear()` are list operations, not tuple operations).
 
-A `tuple` is an **ordered, immutable** sequence of values. Use tuples when a group of values belongs together as a fixed record—such as coordinates `(x, y)`, RGB colors `(255, 165, 0)`, or multi-value function return records.
-
-- **Type name**: `tuple` / `tuple[...]`
+- **Type names**: `tuple` / `tuple[T1, T2, ...]` (same name across `en`, `kn`, and `knu`)
 - **Runtime type**: `type((1, 2))` returns `"tuple"`
-- **Mutability**: Immutable (elements cannot be appended, removed, or reassigned)
+- **Storage**: Contiguous array of 64-bit NaN-boxed `Value` slots (`O(1)` indexing, `O(1)` `.length()`)
 
 ---
 
@@ -20,55 +18,128 @@ A `tuple` is an **ordered, immutable** sequence of values. Use tuples when a gro
 empty = ()
 empty2 = tuple()
 
-# Multi-element tuple
+# Multi-element tuples (heterogeneous types are common)
 point = (10, 20)
 rgb = (255, 158, 11)
 record = ("Asha", 28, true)
 
-# Single-element tuple MUST include a trailing comma!
+# Single-element tuple REQUIRES a trailing comma!
 single = (42,)
-not_a_tuple = (42)      # This is just the integer 42 in parentheses
+grouped_int = (42)       # Plain parenthesized int, NOT a tuple
 
 print(type(single))       # tuple
-print(type(not_a_tuple))  # int
+print(type(grouped_int))  # int
 
 # Converting other iterables to a tuple
 from_list = tuple([1, 2, 3])     # (1, 2, 3)
 from_range = tuple(range(4))     # (0, 1, 2, 3)
-from_str = tuple("hi")           # (h, i)
+from_str = tuple("ಕಿರಣ")         # (ಕ, ಿ, ರ, ಣ)
 from_set = tuple({10, 20})       # (10, 20)
+from_dict = tuple({"a": 1})      # (a)  (dictionary keys)
+```
+
+---
+
+## Tuple Unpacking
+
+Tuple unpacking lets you assign each position of a tuple to a named variable in one clean statement—the idiomatic way to consume multi-value return records:
+
+```kirana
+coords = (12.97, 77.59, 920)
+lat, lon, elevation = coords
+print(f"Bengaluru: {lat}N, {lon}E at {elevation}m")
+
+# Swapping two variables using a tuple
+a = "first"
+b = "second"
+a, b = (b, a)
+print(a, b)   # second first
 ```
 
 ---
 
 ## Indexing, Slicing & Iteration
 
-Tuples support 0-based indexing, slicing, and `for` iteration just like lists:
+Tuples support 0-based indexing (including negative indices from the end), slicing, `for` loops, and membership checks:
 
 ```kirana
 coords = (12.97, 77.59, 920)
 
+# Positive and negative indexing (O(1))
 print(coords[0])          # 12.97
-print(coords[1])          # 77.59
-print(coords[2])          # 920
+print(coords[-1])         # 920
 
-# Slicing returns a new list containing the sliced range
+# Slicing returns a new LIST containing the sliced range
 lat_lon = coords[0:2]
 print(lat_lon)            # [12.97, 77.59]
+print(type(lat_lon))      # list  (convert with tuple(coords[0:2]) if you need a tuple)
 
-# Iterating over tuple items
+# Negative and clamped slices
+print(coords[-2:])        # [77.59, 920]
+print(coords[0:50])       # [12.97, 77.59, 920]
+
+# Iterating over tuple elements
 for value in coords:
     print(value)
 ```
 
+### Error Case: Out-of-Bounds Index
+
+```kirana
+pair = ("host", 8080)
+try:
+    print(pair[2])
+except IndexError as err:
+    print("Out of bounds:", err)
+```
+
 ---
 
-## Returning Multiple Values from a Function
+## Complete Built-In Tuple Methods Reference
 
-Tuples are ideal for returning structured multi-part results from functions:
+Tuples provide read-only inspection methods:
+
+| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Args | Returns | Complexity | Description |
+| :--- | :--- | :--- | :--- | :--- | :---: | :--- |
+| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | `O(1)` | Number of elements in the tuple |
+| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | `O(1)` | Alias for `.length()` |
+| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | `O(n)` | Returns `true` if `value` is present in the tuple |
+
+Membership operators `in` and `not in` work identically to `.contains(value)`:
+
+```kirana
+ok_statuses = (200, 201, 204)
+
+print(ok_statuses.length())         # 3
+print(ok_statuses.count())          # 3
+print(ok_statuses.contains(200))    # true
+print(201 in ok_statuses)           # true
+print(404 not in ok_statuses)       # true
+```
+
+---
+
+## Structural Equality
+
+Two tuples are equal (`==`) when they have the same length and equal elements at every position. A tuple is **never** equal to a list with the same elements:
+
+```kirana
+print((1, 2) == (1, 2))          # true
+print((1, 2) == (1, 2.0))        # true (1 == 1.0 and 2 == 2.0)
+print((1, 2) == (2, 1))          # false (order matters)
+print((1, 2) == [1, 2])          # false (different types)
+```
+
+---
+
+## Practical Scenarios
+
+### 1. Returning Multiple Values from a Function
 
 ```kirana
 def min_max(items: list[int]):
+    if items.length() == 0:
+        return none
     low = items[0]
     high = items[0]
     for x in items:
@@ -78,40 +149,31 @@ def min_max(items: list[int]):
             high = x
     return (low, high)
 
-bounds = min_max([14, 3, 29, 8, 21])
-print(f"min={bounds[0]}, max={bounds[1]}")
-# Output: min=3, max=29
+result = min_max([14, 3, 29, 8, 21])
+if result is not none:
+    lo, hi = result
+    print(f"min={lo}, max={hi}")   # min=3, max=29
 ```
 
----
-
-## Complete Built-In Tuple Methods Reference
-
-Because tuples are immutable, they provide read-only inspection methods:
-
-| English (`en`) | Kanglish (`kn`) | Kannada (`knu`) | Arguments | Returns | Description |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `.length()` | `.gatra()` | `.ಗಾತ್ರ()` | none | `int` | Number of elements in the tuple |
-| `.count()` | `.enisu()` | `.ಎಣಿಸು()` | none | `int` | Alias for `.length()` (number of elements) |
-| `.contains(value)` | `.olagide(value)` | `.ಒಳಗಿದೆ(value)` | `value` | `bool` | Returns `true` if `value` is present in the tuple |
-
-### Method Examples
+### 2. Representing Structured Lookup Tables
 
 ```kirana
-status_codes = (200, 201, 204)
+# Fixed table of (code, label, retryable) tuples
+error_table = [
+    (400, "Bad Request", false),
+    (429, "Too Many Requests", true),
+    (503, "Service Unavailable", true),
+]
 
-print(status_codes.length())         # 3
-print(status_codes.count())          # 3
-print(status_codes.contains(200))    # true
-print(status_codes.contains(404))    # false
-print(201 in status_codes)           # true
+for entry in error_table:
+    code, label, retryable = entry
+    if retryable:
+        print(f"Retry {code}: {label}")
 ```
 
----
+### 3. Producing an Updated Tuple via `list()` -> `tuple()`
 
-## Converting Between Tuples and Lists
-
-When you need to modify a tuple's data, convert it to a `list`, apply your edits, and convert it back to a `tuple`:
+When you need a modified version of a tuple, convert it to a `list`, edit the copy, and wrap it back as a `tuple`:
 
 ```kirana
 frozen = (1, 2, 3)
@@ -122,3 +184,44 @@ updated = tuple(editable)
 print(frozen)      # (1, 2, 3)    — untouched
 print(updated)     # (1, 2, 3, 4) — new tuple
 ```
+
+### 4. JSON Serialization
+
+[`kirana.json.encode()`](../../stdlib/json/) serializes tuples as RFC 8259 JSON arrays (`[...]`). Because JSON has only one array type, `decode()` returns a `list`:
+
+```kirana
+from kirana.json import encode, decode
+
+raw = encode((10, 20, 30))
+print(raw)               # [10,20,30]
+print(type(decode(raw))) # list
+```
+
+---
+
+## When to Choose `tuple` vs `list` vs `class`
+
+| Use Case | Best Choice | Why |
+| :--- | :--- | :--- |
+| Growing or shrinking sequence of uniform items | `list` | Supports `.append()`, `.pop()`, `.sort()`, `.reverse()` |
+| Small 2–4 field fixed positional result (`(min, max)`, `(r, g, b)`) | `tuple` | Lightweight syntax, clean unpacking, communicates fixed shape |
+| Complex record with 5+ named fields or methods | `class` or `dict` | Named attributes prevent positional mix-ups |
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Forgetting the trailing comma on a 1-element tuple**: `(42)` is an `int`, not a `tuple`. Always write `(42,)` (or `tuple([42])`).
+- **Assuming `t[0:2]` returns a `tuple`**: Slicing a tuple returns a **`list`**. Wrap it in `tuple(t[0:2])` if you need a tuple back.
+- **Unpacking the wrong number of variables**: Writing `a, b = (1, 2, 3)` when lengths do not match will miss elements or fail. Match variable count to tuple length.
+- **Treating tuples like mutable arrays**: Tuples are designed as fixed-shape records—do not index-assign into tuples; convert to a `list` if you need mutation.
+- **Using tuples as dictionary keys expecting structural key matching**: Dictionary keys hash by handle for container types (`list`, `tuple`, `set`), so a fresh `(1, 2)` literal does not match a previously inserted `(1, 2)` key. Use a string key such as `f"{x},{y}"` for composite dictionary keys.
+
+---
+
+## See Also
+
+- [Types, Variables & Conversions](../overview/) — `tuple()` conversions and unpacking assignment.
+- [Lists (list)](../lists/) — Mutable sequences and sorting.
+- [Dictionaries (dict)](../dictionaries/) — Keyed records and composite-key patterns.
+- [Functions & Closures](../../language/functions-and-closures/) — Returning structured tuples from functions.

@@ -1,79 +1,392 @@
 ---
 title: kirana.buffers
-description: Complete API reference for kirana.buffers — contiguous raw bytes and typed numeric buffers (u8, i32, i64, f32, f64) for binary I/O, FFI, 64-bit integers, and vector math.
+description: Complete API reference for kirana.buffers — contiguous unboxed typed buffers (u8, i32, i64, f32, f64), UTF-8 byte conversion, slicing, native sum/dot, and full 64-bit integer helpers.
 ---
 
 ## Overview
 
-`kirana.buffers` provides garbage-collected, contiguous, little-endian typed memory buffers. Buffers store elements densely without per-element boxing overhead, provide fast native `sum` and `dot` operations, support full signed 64-bit integers (`i64`) beyond KiranaLang's 48-bit inline `int` range, and can be passed zero-copy to native libraries via [`kirana.ffi`](../ffi/).
+`kirana.buffers` provides contiguous, unboxed raw byte and numeric arrays (`TypedBuffer`) in five element types: `u8`, `i32`, `i64`, `f32`, and `f64`. Unlike KiranaLang `list` values—which store NaN-boxed dynamic values—`TypedBuffer` stores packed little-endian native elements directly in memory.
+
+Use `kirana.buffers` for binary file I/O (with [`kirana.files`](../files/) `read_bytes`/`write_bytes`), numeric vector reductions (`sum`, `dot`), lossless 64-bit signed integers (`set_i64_str`/`get_i64_str`), network/database wire frames, and zero-copy native interop via [`kirana.ffi`](../ffi/).
+
+All 15 functions work identically across the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
-from kirana.buffers import alloc, bytes_alloc, from_string, to_string, length, dtype, get, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
+# kirana: language=en
+from kirana.buffers import alloc, fill, set, get, sum, dot, length, dtype
+
+a = alloc("f64", 4)
+b = alloc("f64", 4)
+fill(a, 2.0)
+set(b, 0, 1.0)
+set(b, 1, 2.0)
+set(b, 2, 3.0)
+set(b, 3, 4.0)
+
+print(dtype(a), length(a))  # f64 4
+print(sum(b))               # 10.0
+print(dot(a, b))            # 20.0
 ```
 
-## Supported Data Types (`dtype`)
+## Supported Element Types (`dtype`)
 
-| `dtype` String | Element Size | Range / Representation |
-| :--- | :---: | :--- |
-| `"u8"` | 1 byte | Unsigned byte `0..255` (raw bytes / UTF-8) |
-| `"i32"` | 4 bytes | Signed 32-bit little-endian integer |
-| `"i64"` | 8 bytes | Signed 64-bit little-endian integer |
-| `"f32"` | 4 bytes | IEEE-754 single-precision float |
-| `"f64"` | 8 bytes | IEEE-754 double-precision float |
+| `dtype` | Bytes / Element | Endianness | Value Range | C-ABI Tag (`KiranaDType`) |
+| :--- | :---: | :---: | :--- | :---: |
+| `"u8"` | 1 | — | `0` to `255` | `0` (`KIRANA_DTYPE_U8`) |
+| `"i32"` | 4 | Little-endian | `-2147483648` to `2147483647` | `1` (`KIRANA_DTYPE_I32`) |
+| `"i64"` | 8 | Little-endian | Full signed 64-bit (`-2^63` to `2^63 - 1` via `*_i64_str`) | `2` (`KIRANA_DTYPE_I64`) |
+| `"f32"` | 4 | Little-endian | IEEE-754 single-precision float | `3` (`KIRANA_DTYPE_F32`) |
+| `"f64"` | 8 | Little-endian | IEEE-754 double-precision float | `4` (`KIRANA_DTYPE_F64`) |
 
-## API Reference
+## API Summary
 
-| Function | Parameters | Returns | Errors | Summary |
+| Function | Signature | Returns | Errors | Summary |
 | :--- | :--- | :--- | :--- | :--- |
-| `alloc(dtype: string, count: int)` | `dtype: string`, `count: int` | `buffer` | `TypeError`, `IndexError`, `OutOfMemoryError` | Allocates a zero-initialized buffer of `count` elements (`count >= 0`) |
-| `bytes_alloc(count: int)` | `count: int` | `buffer` | `IndexError`, `OutOfMemoryError` | Shorthand for `alloc("u8", count)` |
-| `from_string(text: string)` | `text: string` | `buffer` | `TypeError`, `OutOfMemoryError` | Copies UTF-8 bytes of `text` into a new `"u8"` buffer |
-| `to_string(buf)` | `buf: buffer` | `string` | `TypeError`, `UnicodeError` | Converts a `"u8"` buffer to a string after validating UTF-8 |
-| `length(buf)` | `buf: buffer` | `int` | `TypeError` | Returns element count (not byte length) |
-| `dtype(buf)` | `buf: buffer` | `string` | `TypeError` | Returns `"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"` |
-| `get(buf, index: int)` | `buf: buffer`, `index: int` | `int \| float` | `TypeError`, `IndexError`, `OverflowError` | Reads element at `index`; `i64` values outside 48-bit range raise `OverflowError` |
-| `set(buf, index: int, value)` | `buf: buffer`, `index: int`, `value: int \| float` | `none` | `TypeError`, `IndexError`, `OverflowError` | Writes `value` at `index`; validates bounds for `"u8"` (`0..255`) and `"i32"` |
-| `fill(buf, value)` | `buf: buffer`, `value: int \| float` | `none` | `TypeError`, `OverflowError` | Writes `value` into every element |
-| `slice(buf, start: int, end: int)` | `buf: buffer`, `start: int`, `end: int` | `buffer` | `TypeError`, `OutOfMemoryError` | Returns a new copied buffer of elements `[start, end)` (clamped to `[0, length]`) |
-| `concat(left, right)` | `left: buffer`, `right: buffer` | `buffer` | `TypeError`, `OutOfMemoryError` | Concatenates two buffers of the same `dtype` into a new buffer |
-| `sum(buf)` | `buf: buffer` | `int \| float` | `TypeError`, `OverflowError` | Returns `float` sum for `"f32"`/`"f64"`, or checked `int` sum for integer dtypes |
-| `dot(a, b)` | `a: buffer`, `b: buffer` | `float` | `TypeError` | Dot product of two buffers with matching `dtype` and `length` |
-| `set_i64_str(buf, index: int, decimal: string)` | `buf: buffer`, `index: int`, `decimal: string` | `none` | `TypeError`, `IndexError`, `OverflowError` | Parses a base-10 signed 64-bit integer string and stores it in an `"i64"` buffer |
-| `get_i64_str(buf, index: int)` | `buf: buffer`, `index: int` | `string` | `TypeError`, `IndexError` | Reads a full signed 64-bit integer from an `"i64"` buffer as a decimal string |
+| `alloc` | `alloc(dtype: string, count: int)` | `TypedBuffer` | `TypeError`, `IndexError`, `OutOfMemoryError` | Allocates a zero-initialized buffer of `count` elements |
+| `bytes_alloc` | `bytes_alloc(count: int)` | `TypedBuffer` | `TypeError`, `IndexError`, `OutOfMemoryError` | Shorthand for `alloc("u8", count)` |
+| `from_string` | `from_string(text: string)` | `TypedBuffer` | `TypeError`, `OutOfMemoryError` | Copies UTF-8 bytes of `text` into a `u8` buffer |
+| `to_string` | `to_string(buf)` | `str` | `TypeError`, `UnicodeError` | Decodes a `u8` buffer as a UTF-8 string |
+| `length` | `length(buf)` | `int` | `TypeError`, `OverflowError` | Number of elements (not bytes) in `buf` |
+| `dtype` | `dtype(buf)` | `str` | `TypeError` | Element type string (`"u8"`, `"i32"`, `"i64"`, `"f32"`, `"f64"`) |
+| `get` | `get(buf, index: int)` | `int \| float` | `TypeError`, `IndexError`, `OverflowError` | Reads the element at zero-based `index` |
+| `set` | `set(buf, index: int, value)` | `none` | `TypeError`, `IndexError`, `OverflowError` | Writes `value` at zero-based `index` |
+| `fill` | `fill(buf, value)` | `none` | `TypeError`, `OverflowError` | Sets every element of `buf` to `value` |
+| `slice` | `slice(buf, start: int, end: int)` | `TypedBuffer` | `TypeError`, `OutOfMemoryError` | Copies elements in `[start, end)` into a new buffer |
+| `concat` | `concat(left, right)` | `TypedBuffer` | `TypeError`, `OutOfMemoryError` | Joins two same-`dtype` buffers into a new buffer |
+| `sum` | `sum(buf)` | `int \| float` | `TypeError`, `OverflowError` | Fast native sum of all elements |
+| `dot` | `dot(a, b)` | `float` | `TypeError` | Fast native dot product `sum(a[i] * b[i])` as `float` |
+| `set_i64_str` | `set_i64_str(buf, index: int, decimal: string)` | `none` | `TypeError`, `IndexError`, `OverflowError` | Stores a full 64-bit integer parsed from a decimal string |
+| `get_i64_str` | `get_i64_str(buf, index: int)` | `str` | `TypeError`, `IndexError` | Formats an `i64` element as a full-precision decimal string |
 
-## Runnable Example
+---
+
+## Allocation & String Conversion
+
+### `alloc(dtype: string, count: int)`
+
+Allocates a zero-initialized contiguous `TypedBuffer` holding `count` elements of type `dtype`.
+
+- **Parameters**:
+  - `dtype: string` — must be one of `"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`.
+  - `count: int` — number of elements (`>= 0`).
+- **Returns**: `TypedBuffer`.
+- **Errors**: `TypeError` for an unknown `dtype` or non-integer `count`; `IndexError` if `count < 0`; `OutOfMemoryError` if allocation fails.
+- **Edge cases**: `alloc("f64", 0)` is valid and produces an empty buffer of length `0`.
 
 ```kirana
-from kirana.buffers import alloc, from_string, to_string, length, dtype, set, fill, slice, concat, sum, dot, set_i64_str, get_i64_str
+from kirana.buffers import alloc, length, dtype
 
-# UTF-8 raw bytes
-raw = from_string("Hello Kirana")
-print(dtype(raw))
-print(to_string(concat(slice(raw, 0, 5), from_string("!"))))
+zeros = alloc("i32", 8)
+print(dtype(zeros), length(zeros))  # i32 8
 
-# Typed float32 vectors
-a = alloc("f32", 4)
-b = alloc("f32", 4)
-set(a, 0, 1.0)
-set(a, 1, 2.0)
-set(a, 2, 3.0)
-set(a, 3, 4.0)
-fill(b, 2.0)
-print(length(a))
-print(sum(a))
-print(dot(a, b))
+try:
+    alloc("u16", 4)
+except err:
+    print("unsupported dtype:", err)
+```
 
-# Full 64-bit signed integers (beyond 48-bit inline int)
+### `bytes_alloc(count: int)`
+
+Convenience wrapper around `alloc("u8", count)` that allocates `count` zeroed bytes.
+
+- **Parameters**: `count: int` (`>= 0`).
+- **Returns**: `u8` `TypedBuffer`.
+- **Errors**: Same as `alloc`.
+
+```kirana
+from kirana.buffers import bytes_alloc, set, get
+
+hdr = bytes_alloc(4)
+set(hdr, 0, 137)
+set(hdr, 1, 80)
+set(hdr, 2, 78)
+set(hdr, 3, 71)
+print(get(hdr, 0), get(hdr, 1))  # 137 80
+```
+
+### `from_string(text: string)`
+
+Encodes a KiranaLang `str` into a new `u8` `TypedBuffer` containing its raw UTF-8 bytes.
+
+- **Parameters**: `text: string`.
+- **Returns**: `u8` `TypedBuffer` whose `length` equals the UTF-8 byte count (not Unicode codepoint count).
+- **Errors**: `TypeError` if `text` is not a string.
+
+### `to_string(buf)`
+
+Validates that a `u8` buffer contains valid UTF-8 and decodes it back into a KiranaLang `str`.
+
+- **Parameters**: `buf` — must have `dtype(buf) == "u8"`.
+- **Returns**: `str`.
+- **Errors**: `TypeError` if `buf` is not a `u8` `TypedBuffer`; `UnicodeError` if the bytes are not valid UTF-8.
+
+```kirana
+from kirana.buffers import from_string, to_string, bytes_alloc, set, length
+
+b = from_string("KiranaLang")
+print(length(b))     # 10
+print(to_string(b))  # KiranaLang
+
+# Invalid UTF-8 bytes raise UnicodeError
+bad = bytes_alloc(2)
+set(bad, 0, 255)
+set(bad, 1, 254)
+try:
+    to_string(bad)
+except err:
+    print("invalid utf8:", err)
+```
+
+---
+
+## Inspection & Element Access
+
+### `length(buf)`
+
+Returns the element count of `buf` as an `int`. For `f64`, a buffer with `length(buf) == 10` occupies `80` bytes.
+
+- **Errors**: `TypeError` if `buf` is not a `TypedBuffer`.
+
+### `dtype(buf)`
+
+Returns the element type name of `buf` (`"u8"`, `"i32"`, `"i64"`, `"f32"`, or `"f64"`).
+
+- **Errors**: `TypeError` if `buf` is not a `TypedBuffer`.
+
+### `get(buf, index: int)`
+
+Reads the element at zero-based `index`.
+
+- **Returns**: `int` for `u8`/`i32`/`i64`, `float` for `f32`/`f64`.
+- **Errors**:
+  - `IndexError` if `index < 0` or `index >= length(buf)` (negative Python-style indexing is not used).
+  - `TypeError` if `buf` is not a buffer or `index` is not an `int`.
+  - `OverflowError` if `buf` is `"i64"` and the stored 64-bit integer lies outside KiranaLang's 48-bit inline signed integer range (`[-140737488355328, 140737488355327]`). Use `get_i64_str` to read full 64-bit values losslessly.
+
+### `set(buf, index: int, value)`
+
+Writes `value` into `buf` at zero-based `index`.
+
+- **Parameters**:
+  - `buf` — target `TypedBuffer`.
+  - `index: int` — zero-based index (`0 <= index < length(buf)`).
+  - `value` — `int` for `u8`/`i32`/`i64`; `int` or `float` for `f32`/`f64`.
+- **Returns**: `none`.
+- **Errors**:
+  - `IndexError` if `index` is out of range.
+  - `TypeError` if `value` is not an `int` (for integer buffers) or not numeric (for float buffers).
+  - `OverflowError` if `value` is outside `0..255` for `u8` or outside `-2147483648..2147483647` for `i32`.
+
+```kirana
+from kirana.buffers import alloc, set, get
+
+b = alloc("u8", 3)
+set(b, 0, 10)
+set(b, 2, 255)
+print(get(b, 0), get(b, 1), get(b, 2))  # 10 0 255
+
+try:
+    set(b, 0, 300)
+except err:
+    print("u8 out of range:", err)
+```
+
+### `fill(buf, value)`
+
+Writes scalar `value` into every slot of `buf`.
+
+- **Parameters**: `buf`, `value` (same type and range rules as `set`).
+- **Returns**: `none`.
+- **Errors**: Same type/range errors as `set`. On an empty buffer (`length(buf) == 0`), returns `none` immediately.
+
+---
+
+## Slicing, Concatenation & Native Reductions
+
+### `slice(buf, start: int, end: int)`
+
+Allocates a new `TypedBuffer` of the same `dtype` containing a copy of elements in the half-open interval `[start, end)`.
+
+- **Parameters**: `buf`, `start: int`, `end: int`.
+- **Returns**: New `TypedBuffer` copy (modifying the slice does not mutate `buf`).
+- **Errors**: `TypeError` if arguments have invalid types; `OutOfMemoryError` if allocation fails.
+- **Edge cases**: Out-of-bounds indices are clamped to `[0, length(buf)]`, and if `end <= start` an empty buffer of the same `dtype` is returned (never raises `IndexError`).
+
+```kirana
+from kirana.buffers import from_string, slice, to_string
+
+raw = from_string("hello world")
+print(to_string(slice(raw, 0, 5)))    # hello
+print(to_string(slice(raw, 6, 999)))  # world (clamped)
+print(to_string(slice(raw, 8, 3)))    # "" (empty)
+```
+
+### `concat(left, right)`
+
+Allocates a new `TypedBuffer` containing all elements of `left` followed by all elements of `right`.
+
+- **Parameters**: `left`, `right` — two `TypedBuffer` objects with the **same** `dtype`.
+- **Returns**: Combined `TypedBuffer`.
+- **Errors**: `TypeError` if `dtype(left) != dtype(right)` or either argument is not a buffer.
+
+```kirana
+from kirana.buffers import from_string, concat, to_string
+
+full = concat(from_string("Kirana"), from_string("Lang"))
+print(to_string(full))  # KiranaLang
+```
+
+### `sum(buf)`
+
+Computes the native sum of all elements in `buf`.
+
+- **Returns**:
+  - `float` (`f64` accumulator) for `"f32"` and `"f64"` buffers.
+  - `int` (checked 48-bit signed integer) for `"u8"`, `"i32"`, and `"i64"` buffers.
+- **Errors**: `TypeError` if `buf` is not a buffer; `OverflowError` if an integer buffer sum exceeds 48-bit signed range (or contains an `i64` element outside 48-bit range).
+- **Edge cases**: For an empty buffer, returns `0.0` (float dtypes) or `0` (integer dtypes).
+
+### `dot(a, b)`
+
+Computes the inner product `sum(a[i] * b[i])` across two buffers of matching `dtype` and equal `length`.
+
+- **Parameters**: `a`, `b` — `TypedBuffer` objects with `dtype(a) == dtype(b)` and `length(a) == length(b)`.
+- **Returns**: Always `float` (`f64` accumulation for all five dtypes).
+- **Errors**: `TypeError` if either argument is not a buffer, `dtype(a) != dtype(b)`, or `length(a) != length(b)`.
+
+```kirana
+from kirana.buffers import alloc, set, dot
+
+v1 = alloc("f32", 3)
+v2 = alloc("f32", 3)
+set(v1, 0, 1.0)
+set(v1, 1, 2.0)
+set(v1, 2, 3.0)
+set(v2, 0, 4.0)
+set(v2, 1, 5.0)
+set(v2, 2, 6.0)
+print(dot(v1, v2))  # 32.0
+```
+
+---
+
+## Full-Precision 64-Bit Integer Helpers
+
+KiranaLang's inline `int` type is 48-bit signed (`[-140737488355328, 140737488355327]`). When exchanging 64-bit database primary keys, snowflake IDs, nanosecond timestamps, or C `int64_t` values, store them in an `"i64"` buffer and read/write them via decimal strings.
+
+### `set_i64_str(buf, index: int, decimal: string)`
+
+Parses a base-10 signed 64-bit integer string and stores all 64 bits into `buf[index]`.
+
+- **Parameters**: `buf` (`dtype == "i64"`), `index: int`, `decimal: string` (e.g. `"9223372036854775807"` or `"-9223372036854775808"`).
+- **Returns**: `none`.
+- **Errors**: `TypeError` if `buf` is not `"i64"`; `IndexError` if `index` is out of bounds; `OverflowError` if `decimal` is not a valid base-10 `i64` (including leading/trailing whitespace or out-of-range digits).
+
+### `get_i64_str(buf, index: int)`
+
+Reads the full 64-bit signed integer from `buf[index]` and formats it as a decimal `str`.
+
+- **Parameters**: `buf` (`dtype == "i64"`), `index: int`.
+- **Returns**: Decimal `str`.
+- **Errors**: `TypeError` if `buf` is not `"i64"`; `IndexError` if `index` is out of bounds.
+
+```kirana
+from kirana.buffers import alloc, set_i64_str, get_i64_str
+
 ids = alloc("i64", 2)
 set_i64_str(ids, 0, "9223372036854775807")
 set_i64_str(ids, 1, "-9223372036854775808")
-print(get_i64_str(ids, 0))
-print(get_i64_str(ids, 1))
+print(get_i64_str(ids, 0))  # 9223372036854775807
+print(get_i64_str(ids, 1))  # -9223372036854775808
 ```
 
-## Limits & Platform Support
+---
 
-- `slice` allocates a new copied buffer rather than a shared view.
-- Calling `get(buf, i)` on an `"i64"` buffer whose value is outside `[-2^47, 2^47 - 1]` raises `OverflowError`; use `get_i64_str` when full 64-bit precision is needed in KiranaLang, or pass the buffer directly to native code via `kirana.ffi`.
-- `concat` requires `dtype(left) == dtype(right)`, and `dot` requires both matching `dtype` and matching `length`.
-- Supported on all native platforms (`kirana run`, `kirana serve`, `kirana build`) and the browser WASM playground.
+## Common Recipes & Real-World Scenarios
+
+### 1. Cosine Similarity on Float Vectors
+
+```kirana
+# kirana: language=en
+from kirana.buffers import alloc, set, dot
+from kirana.math import sqrt
+
+def cosine_similarity(a, b) -> float:
+    denom = sqrt(dot(a, a)) * sqrt(dot(b, b))
+    if denom == 0.0:
+        return 0.0
+    return dot(a, b) / denom
+
+x = alloc("f64", 3)
+y = alloc("f64", 3)
+set(x, 0, 1.0)
+set(x, 1, 2.0)
+set(x, 2, 3.0)
+set(y, 0, 2.0)
+set(y, 1, 4.0)
+set(y, 2, 6.0)
+print(cosine_similarity(x, y))  # 1.0
+```
+
+### 2. Inspecting a Binary File Header (PNG Magic Bytes)
+
+```kirana
+# kirana: language=en
+from kirana.files import read_bytes
+from kirana.buffers import length, get
+
+def is_png(file_path: str) -> bool:
+    buf = read_bytes(file_path)
+    if length(buf) < 8:
+        return false
+    magic = [137, 80, 78, 71, 13, 10, 26, 10]
+    i = 0
+    while i < 8:
+        if get(buf, i) != magic[i]:
+            return false
+        i = i + 1
+    return true
+```
+
+### 3. Building a Framed Binary Packet with `concat`
+
+```kirana
+# kirana: language=en
+from kirana.buffers import bytes_alloc, from_string, set, concat, length
+
+def make_packet(msg_type: int, payload_text: str):
+    body = from_string(payload_text)
+    n = length(body)
+    header = bytes_alloc(3)
+    set(header, 0, msg_type)
+    set(header, 1, (n >> 8) & 255)
+    set(header, 2, n & 255)
+    return concat(header, body)
+
+pkt = make_packet(1, "PING")
+print("Packet bytes:", length(pkt))  # 7
+```
+
+---
+
+## Common Pitfalls & Troubleshooting
+
+- **`length(buf)` returns elements, not bytes**: An `"f64"` buffer of length `100` takes `800` bytes. When passing buffers to C via [`kirana.ffi`](../ffi/), `call_buf_i64` passes the element count and dtype tag, while `call_ptr_buf_i64` passes the raw byte length.
+- **Reading large `i64` values with `get()`**: Calling `get(buf, i)` on an `"i64"` element larger than `2^47 - 1` raises `OverflowError`. Always use `get_i64_str(buf, i)` for full 64-bit integers.
+- **Negative indices are rejected**: Unlike KiranaLang lists and strings, `get(buf, -1)` raises `IndexError`. Compute `length(buf) - 1` explicitly.
+- **Mismatched dtypes in `concat` or `dot`**: Both operands must have the exact same `dtype` (`"f32"` and `"f64"` cannot be mixed directly).
+
+## Platform Support
+
+| Target | Status |
+| :--- | :---: |
+| Kirana VM | Full |
+| Native AOT | Full |
+| WebAssembly | Full |
+
+## Related Modules
+
+- [`kirana.files`](../files/) — `read_bytes` and `write_bytes` for binary file I/O
+- [`kirana.ffi`](../ffi/) — Zero-copy buffer marshaling (`buf_ptr`, `call_buf_i64`, `call_buf_f64`, `call_buf2_i64`)
+- [`kirana.math`](../math/) — Scalar math utilities (`sqrt`, `clamp`, `round`)
+- [Generated KDoc API Reference](https://rvanveshana.github.io/kiranalang/api/latest/)

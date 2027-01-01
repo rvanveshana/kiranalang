@@ -1,0 +1,170 @@
+---
+title: File & Binary I/O
+description: Practical recipes for streaming text files, binary TypedBuffer I/O, atomic file replacement, recursive directory walks, and cross-platform path helpers.
+---
+
+KiranaLang splits file and path operations cleanly between [`kirana.files`](../../stdlib/files/), [`kirana.path`](../../stdlib/path/), and [`kirana.buffers`](../../stdlib/buffers/). This guide covers the patterns you will reach for most often.
+
+---
+
+## 1. Whole-File Helpers vs. Streaming Large Files
+
+For configuration files and small JSON documents, the one-liners `read_text`, `write_text`, `append_text`, `read_lines`, and `write_lines` keep code short. For large logs or line-oriented data, open a `File` inside a `with` block and read line by line with `readline()` or in fixed byte chunks with `read_n(max_bytes)`.
+
+```kirana
+# kirana: language=en
+from kirana.files import open, read_text, write_text, append_text
+
+# Short whole-file helpers
+write_text("notes.txt", "line 1\nline 2\n")
+append_text("notes.txt", "line 3\n")
+full = read_text("notes.txt")
+print("Total chars:", full.length())
+
+# Streaming line-by-line (constant memory regardless of file size)
+matched = 0
+with open("notes.txt", "r") as f:
+    while true:
+        line = f.readline()
+        if line.length() == 0:
+            break
+        if line.find("line") >= 0:
+            matched = matched + 1
+print("Matched lines:", matched)
+```
+
+Use `f.tell()` and `f.seek(offset)` inside `with open(...)` when you need random access within a file.
+
+---
+
+## 2. Binary I/O with `TypedBuffer` (`u8`)
+
+`read_bytes(path)` returns a contiguous `u8` buffer from `kirana.buffers`, and `write_bytes(path, buf)` writes raw bytes directly to disk with zero UTF-8 validation overhead.
+
+This example writes a small binary header (`"KRN1"` + 2-byte big-endian version) and verifies it back:
+
+```kirana
+# kirana: language=en
+from kirana.files import read_bytes, write_bytes
+from kirana.buffers import bytes_alloc, from_string, to_string, concat, slice, get, set, length
+
+def write_binary_header(path: str, major: int, minor: int):
+    magic = from_string("KRN1")
+    meta = bytes_alloc(2)
+    set(meta, 0, major)
+    set(meta, 1, minor)
+    payload = concat(magic, meta)
+    write_bytes(path, payload)
+
+def inspect_binary_header(path: str):
+    raw = read_bytes(path)
+    if length(raw) < 6:
+        raise "file too short for header"
+    magic = to_string(slice(raw, 0, 4))
+    major = get(raw, 4)
+    minor = get(raw, 5)
+    print(f"Magic={magic} version={major}.{minor} bytes={length(raw)}")
+
+write_binary_header("sample.bin", 1, 4)
+inspect_binary_header("sample.bin")
+```
+
+For copying binary files directly without manual buffer slicing, use `copy_file(src, dst)` from `kirana.files`.
+
+---
+
+## 3. Atomic File Writes (Crash-Safe Updates)
+
+Overwriting a file in place risks leaving a truncated file if the process crashes or loses power mid-write. Instead, write to a sibling temporary file in the same directory, flush it inside `with`, and atomically swap it into place with `rename()`. Clean up the temporary file if an error occurs before `rename()`.
+
+```kirana
+# kirana: language=en
+from kirana.files import open, rename, remove, exists
+
+def atomic_write_text(target_path: str, content: str):
+    tmp_path = target_path + ".tmp"
+    try:
+        with open(tmp_path, "w") as f:
+            f.write(content)
+            f.flush()
+        rename(tmp_path, target_path)
+    except err:
+        if exists(tmp_path):
+            remove(tmp_path)
+        raise err
+
+atomic_write_text("state.json", '{"version": 2}\n')
+```
+
+Always place `tmp_path` in the **same directory** as `target_path` so `rename()` stays on the same filesystem mount.
+
+---
+
+## 4. Recursive Directory Walk with Metadata
+
+Combine `list_dir`, `path_join`, `is_dir`, `is_file`, `stat`, and `extension` to walk a directory tree safely without hardcoding `/` or `\` path separators.
+
+```kirana
+# kirana: language=en
+from kirana.files import list_dir, path_join, is_dir, is_file, stat, extension
+
+def collect_files_by_ext(root: str, target_ext: str, out: list):
+    entries = list_dir(root)
+    for name in entries:
+        full = path_join(root, name)
+        if is_dir(full):
+            collect_files_by_ext(full, target_ext, out)
+        elif is_file(full) and extension(full) == target_ext:
+            info = stat(full)
+            out.append({"path": full, "size": info["size"]})
+
+found = []
+collect_files_by_ext("lib", ".krn", found)
+for entry in found:
+    print(f"{entry['path']} ({entry['size']} bytes)")
+```
+
+`stat(path)` returns a dictionary with `size` (`int`), `is_file` (`bool`), and `is_dir` (`bool`).
+
+---
+
+## 5. Cross-Platform Paths & Environment Lookup
+
+Avoid manual string concatenation like `dir + "/" + file`. Use `path_join`, `dirname`, `basename`, `stem`, `extension`, `cwd`, `abs_path`, and `env_get` (available in both `kirana.files` and `kirana.path`):
+
+```kirana
+# kirana: language=en
+from kirana.files import (
+    path_join, dirname, basename, stem, extension,
+    cwd, abs_path, env_get, exists, mkdir
+)
+from kirana.sys import platform
+
+def resolve_data_dir(app_name: str) -> str:
+    override = env_get("APP_DATA_DIR")
+    if override != none and override.strip().length() > 0:
+        base = override
+    elif platform() == "windows":
+        local_app = env_get("LOCALAPPDATA")
+        base = path_join(local_app if local_app != none else cwd(), app_name)
+    else:
+        home = env_get("HOME")
+        base = path_join(home if home != none else cwd(), "." + app_name)
+    if not exists(base):
+        mkdir(base)
+    return abs_path(base)
+
+sample = path_join("reports", "archive.tar.gz")
+print("dirname:", dirname(sample))
+print("basename:", basename(sample))
+print("stem:", stem(sample))
+print("extension:", extension(sample))
+```
+
+---
+
+## Related Reference
+
+- [`kirana.files`](../../stdlib/files/) — `File` methods, modes, and filesystem helpers
+- [`kirana.path`](../../stdlib/path/) — lightweight path & environment utilities
+- [`kirana.buffers`](../../stdlib/buffers/) — raw byte and typed numeric buffers

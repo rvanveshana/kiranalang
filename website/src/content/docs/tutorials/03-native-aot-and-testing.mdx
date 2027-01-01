@@ -1,0 +1,251 @@
+---
+title: "Part 3: Testing, Linting & Native AOT Compilation"
+description: Structure kirana.testing suites, enforce KEP-001 and KEP-002 with kiranalint, compile a standalone Native AOT binary with kirana build, and compare VM vs AOT performance.
+---
+
+In Parts 1 and 2, you ran `.krn` scripts directly on the Kirana bytecode VM. In **Part 3**, you will turn the core logic into a clean, documented project that follows KEP-001/KEP-002/KEP-003, verify it with `kirana.testing` and `kiranalint`, compile it ahead of time with `kirana build`, and measure the speedup.
+
+---
+
+## Step 1: Organize Under KEP-003 Layout
+
+Create a standard project layout with `kirana.json` so test files and entrypoints can import modules from `lib/`:
+
+```text
+task-engine/
+├── kirana.json
+├── lib/
+│   └── task_core.krn
+├── src/
+│   └── bench.krn
+└── tests/
+    └── task_core_test.krn
+```
+
+Create `kirana.json`:
+
+```json
+{
+  "name": "task-engine",
+  "version": "0.1.0",
+  "libDirs": ["lib"]
+}
+```
+
+---
+
+## Step 2: Documented Core Module (`lib/task_core.krn`)
+
+Write `lib/task_core.krn` with `##` KDoc comments (KEP-002) and explicit type annotations on numeric helpers so the AOT compiler can lower them to unboxed machine code.
+
+```kirana
+# kirana: language=en
+## Pure task-scoring and state transition helpers.
+
+## Computes a weighted urgency score for a task.
+##
+## Higher priority values and tighter deadlines produce higher scores.
+##
+## @param priority: Priority level in `1..5`.
+## @param days_left: Days remaining before due date (negative if overdue).
+## @returns Integer urgency score.
+## @raises ValueError: When `priority` is outside `1..5`.
+def urgency_score(priority: int, days_left: int) -> int:
+    if priority < 1 or priority > 5:
+        raise "ValueError: priority must be between 1 and 5"
+    if days_left <= 0:
+        return priority * 100 + (0 - days_left) * 20
+    return priority * 25 + (30 - days_left)
+
+## Creates a normalized task record dictionary.
+## @param task_id: Positive integer task identifier.
+## @param title: Task summary text.
+## @param priority: Priority level in `1..5`.
+## @returns Newly created task dictionary.
+def make_task(task_id: int, title: str, priority: int) -> dict:
+    clean = title.strip()
+    if clean.length() == 0:
+        raise "ValueError: title cannot be empty"
+    if priority < 1 or priority > 5:
+        raise "ValueError: priority must be between 1 and 5"
+    return {
+        "id": task_id,
+        "title": clean,
+        "priority": priority,
+        "done": false
+    }
+
+## Counts how many tasks in `tasks` remain unfinished.
+## @param tasks: List of task dictionaries.
+## @returns Number of tasks where `done` is `false`.
+def count_pending(tasks: list) -> int:
+    pending = 0
+    for item in tasks:
+        if not item["done"]:
+            pending = pending + 1
+    return pending
+```
+
+---
+
+## Step 3: Write a `kirana.testing` Suite (`tests/task_core_test.krn`)
+
+`kirana.testing` provides `TestSuite` lifecycle hooks (`before_all`, `after_all`, `before_each`, `after_each`), parameterized `subtest()`, conditional `skip_if()`, per-case `log()`, and `TestRunner` for multi-suite aggregation.
+
+```kirana
+# kirana: language=en
+from kirana.testing import (
+    TestSuite, TestRunner,
+    assert_eq, assert_gt, assert_raises_msg
+)
+from kirana.sys import platform
+from task_core import urgency_score, make_task, count_pending
+
+suite = TestSuite("TaskCore", "Unit tests for task creation and urgency scoring")
+fixture_tasks = []
+
+def reset_fixture():
+    fixture_tasks.clear()
+    fixture_tasks.append(make_task(1, "Write docs", 3))
+    fixture_tasks.append(make_task(2, "Fix bug", 5))
+
+suite.before_each(reset_fixture)
+
+def test_pending_count():
+    assert_eq(count_pending(fixture_tasks), 2)
+    fixture_tasks[0]["done"] = true
+    assert_eq(count_pending(fixture_tasks), 1)
+
+def test_overdue_beats_future():
+    overdue = urgency_score(3, -2)
+    future = urgency_score(3, 10)
+    suite.log(f"overdue={overdue}, future={future}")
+    assert_gt(overdue, future)
+
+def test_priority_validation(bad_priority):
+    def run_bad():
+        urgency_score(bad_priority, 5)
+    assert_raises_msg(run_bad, "priority must be between 1 and 5")
+
+def test_empty_title_rejected():
+    def run_bad():
+        make_task(1, "   ", 3)
+    assert_raises_msg(run_bad, "title cannot be empty")
+
+def test_posix_only_placeholder():
+    assert_eq(platform() != "windows", true)
+
+suite.test("count_pending tracks completion", test_pending_count)
+suite.test("overdue task scores higher than future task", test_overdue_beats_future)
+suite.subtest("rejects out-of-range priority", [0, -1, 6, 99], test_priority_validation)
+suite.test("rejects blank titles", test_empty_title_rejected)
+suite.skip_if(platform() == "windows", "non-windows check", "skipped on Windows", test_posix_only_placeholder)
+
+runner = TestRunner("TaskEngine Tests", "Core domain verification", "local-dev")
+runner.add(suite)
+report = runner.run()
+print(f"Summary: {report['summary']['passed']}/{report['summary']['total']} passed")
+```
+
+Run tests with auto-discovery and write a canonical JSON report:
+
+```bash
+kirana test
+kirana test --json .kirana/artifacts/results.json
+```
+
+Expected output:
+
+```text
+  PASS TaskCore :: count_pending tracks completion (0ms)
+  PASS TaskCore :: overdue task scores higher than future task (0ms)
+  PASS TaskCore :: rejects out-of-range priority[0=0] (0ms)
+  PASS TaskCore :: rejects out-of-range priority[1=-1] (0ms)
+  PASS TaskCore :: rejects out-of-range priority[2=6] (0ms)
+  PASS TaskCore :: rejects out-of-range priority[3=99] (0ms)
+  PASS TaskCore :: rejects blank titles (0ms)
+Summary: 7/8 passed
+```
+
+---
+
+## Step 4: Format and Lint with `kirana fmt` and `kiranalint`
+
+Before compiling or opening a pull request, check formatting and run KEP-001/KEP-002 static checks:
+
+```bash
+# Check canonical formatting (exits 1 if changes are needed)
+kirana fmt-check lib/task_core.krn
+kirana fmt-check tests/task_core_test.krn
+
+# Or reformat in place
+kirana fmt lib/task_core.krn
+
+# Run KiranaLint with KDoc parameter/signature validation
+kiranalint lib/ --strict --kdoc
+```
+
+`kiranalint --kdoc` verifies that every public symbol has `##` documentation and that every `@param` tag matches the actual function signature.
+
+---
+
+## Step 5: Compile to Native AOT and Benchmark
+
+Write a small compute workload in `src/bench.krn` that runs 2,000,000 urgency-score calculations and times itself using `kirana.time.monotonic_ms` and `elapsed_ms`.
+
+```kirana
+# kirana: language=en
+from kirana.time import monotonic_ms, elapsed_ms
+
+def compute_urgency(priority: int, days_left: int) -> int:
+    if days_left <= 0:
+        return priority * 100 + (0 - days_left) * 20
+    return priority * 25 + (30 - days_left)
+
+def run_benchmark(iterations: int) -> int:
+    total = 0
+    i = 0
+    while i < iterations:
+        prio = (i % 5) + 1
+        days = (i % 40) - 10
+        total = total + compute_urgency(prio, days)
+        i = i + 1
+    return total
+
+t0 = monotonic_ms()
+checksum = run_benchmark(200000)
+dt = elapsed_ms(t0)
+print(f"checksum={checksum} elapsed_ms={dt}")
+```
+
+### 1. Run on the Bytecode VM (with `--profile`)
+
+```bash
+kirana run --profile src/bench.krn
+```
+
+`--profile` prints phase-by-phase timings (`load`, `lex`, `parse`, `link`, `compile`, `execute`) alongside your script's output so you can separate startup cost from compute time.
+
+### 2. Compile to a Standalone Native AOT Binary
+
+```bash
+kirana build src/bench.krn -o dist/task_bench
+```
+
+On Windows this emits `dist/task_bench.exe`; on Linux and macOS it emits `dist/task_bench`. Run the compiled binary directly:
+
+```bash
+./dist/task_bench
+```
+
+### 3. What Speedup to Expect
+
+Because `compute_urgency` and `run_benchmark` have explicit `int` annotations and never allocate heap objects inside the loop, `kirana build` lowers them to unboxed 64-bit integer machine code via Zig/LLVM (`-OReleaseFast`). On larger iteration counts (e.g., 2M–10M iterations), sustained numeric loops typically run **20× to 100× faster** under Native AOT than under the bytecode VM, while cold startup drops to single-digit milliseconds with zero runtime dependencies.
+
+See [Native AOT & Benchmarks](../../tooling/aot-and-benchmarks/) for full verified measurements against Python, Node.js V8, and Go.
+
+---
+
+## Next Step
+
+In [Part 4: Bare-Metal Embedded Firmware](../04-embedded-firmware/), you will use the same `kirana build` toolchain in `--embedded` mode to compile zero-GC firmware directly into flashable `.bin` and `.hex` microcontroller images.

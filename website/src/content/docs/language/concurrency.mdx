@@ -1,144 +1,242 @@
 ---
 title: Concurrency & Shared Memory
-description: Complete guide to multi-core concurrency in KiranaLang — colorless async/await, isolated per-task heaps, bounded channels, cancellation, timeouts, shared_int atomics, and shared_dict.
+description: Complete guide to multi-core concurrency in KiranaLang — colorless async/await, isolated per-task heaps, transfer packet limits, bounded channels, deadlock avoidance, cancellation, timeouts, shared_int atomics, and shared_dict.
 ---
 
-## Safe Multi-Core Concurrency Model
+KiranaLang's concurrency model is built for real multi-core parallelism **without data races and without function coloring**. You do not maintain separate sync and async versions of every library function, and worker tasks cannot silently corrupt each other's lists, dictionaries, or objects.
 
-KiranaLang is designed to make parallel programming both simple and race-free:
+---
 
-- **Colorless `async` / `await`**: Any normal function can be spawned concurrently with `async func(...)` and joined with `await handle` (`asama` / `kaayu` in `kn`, `ಅಸಮ` / `ಕಾಯು` in `knu`). You never have to duplicate functions into separate sync/async versions.
-- **Isolated per-task heaps**: Each spawned task runs with its own isolated heap, eliminating accidental unsynchronized mutation of lists, dicts, and objects across threads.
-- **Structured communication**: Tasks communicate explicitly through:
-  - **Bounded channels** (`kirana.tasks.channel(capacity)`) for message passing and backpressure
-  - **Atomic integers** (`kirana.tasks.shared_int(initial)`) for lock-free counters and flags
-  - **Thread-safe dictionaries** (`kirana.tasks.shared_dict()`) for concurrent shared caches
+## Core Design: Isolated Heaps + Explicit Communication
+
+1. **Colorless `async` / `await`:** Any normal `def` function or closure can be launched on the multi-core task scheduler with `async func(args...)` and joined with `await task` (`asama` / `kaayu` in `kn`, `ಅಸಮ` / `ಕಾಯು` in `knu`).
+2. **Isolated per-task heaps:** Every spawned task runs on its own isolated VM heap. Arguments passed to `async` and return values received from `await` are serialized across task boundaries as **immutable copy-graph packets** (preserving internal aliases and object cycles within the packet). Mutating a `list`, `dict`, or class instance in a worker task never races with the parent task.
+3. **Structured communication primitives** (from [`kirana.tasks`](../../stdlib/tasks/)):
+   - **Bounded FIFO channels** (`channel(capacity)`) for message passing and backpressure
+   - **Hardware-atomic integers** (`shared_int(initial)`) for lock-free counters, flags, and CAS loops
+   - **Thread-safe dictionaries** (`shared_dict()`) for concurrent shared caches and status registries
+
+### Runtime Safety Limits
+
+| Resource | Limit | Error Raised When Exceeded |
+| :--- | :--- | :--- |
+| Live tasks / futures per VM | `4,096` | `ResourceLimitError` |
+| Channel capacity | `1` to `4,096` | `ResourceLimitError` |
+| Open channels attached per VM | `4,096` | `ResourceLimitError` |
+| Transfer packet size (task arg, return, or channel message) | `8 MiB`, max `65,536` nodes, max depth `256` | `ResourceLimitError` |
+| Sending a `channel` handle *inside* a channel message | Disallowed (pass channels directly to `async fn(ch)`) | `TypeError` |
 
 ---
 
 ## Spawning & Awaiting Tasks (`async` / `await`)
 
+### Fan-Out / Fan-In Parallel Compute
+
 ```kirana
-def compute_square(n: int) -> int:
-    sleep(20)
-    return n * n
+from kirana.tasks import cpu_count, release
 
-# Launch tasks concurrently
-t1 = async compute_square(7)
-t2 = async compute_square(9)
-t3 = async compute_square(12)
+def sum_range(start: int, stop: int) -> int:
+    total = 0
+    for i in range(start, stop):
+        total += i
+    return total
 
-# Collect results
-r1 = await t1
-r2 = await t2
-r3 = await t3
+print(f"Logical CPU cores: {cpu_count()}")
 
-print(f"Results: {r1}, {r2}, {r3}")   # Results: 49, 81, 144
+# Fan out work across concurrent tasks
+t1 = async sum_range(0, 250000)
+t2 = async sum_range(250000, 500000)
+t3 = async sum_range(500000, 750000)
+t4 = async sum_range(750000, 1000000)
+
+# Fan in results
+grand_total = (await t1) + (await t2) + (await t3) + (await t4)
+
+# Release completed future slots promptly when spawning many tasks
+release(t1)
+release(t2)
+release(t3)
+release(t4)
+
+print(f"Parallel sum: {grand_total}")
 ```
 
-### Non-Blocking Sleep & I/O
+### Non-Blocking I/O & Sleep
 
-Inside concurrent tasks, `sleep(ms)`, `kirana.files.read_text`, `kirana.files.write_text`, `kirana.http.get`/`post`, and `kirana.process` calls yield cleanly to other tasks instead of blocking the entire runtime.
+Inside spawned tasks, `sleep(ms)`, `kirana.files` calls, `kirana.http` requests, `kirana.net` sockets, and `kirana.process` operations yield cleanly to other tasks instead of stalling the scheduler.
+
+### Exception Propagation Across `await`
+
+If a spawned task raises an unhandled exception, the exception is captured inside its future and **re-raised at `await`**:
+
+```kirana
+def risky_job(x: int) -> int:
+    if x < 0:
+        raise "negative input not allowed"
+    return x * 2
+
+t = async risky_job(-5)
+try:
+    res = await t
+except as err:
+    print(f"Worker failed cleanly: {err}")
+```
+
+If a parent scope exits without awaiting a spawned task that failed, the scheduler's scope join waits for live tasks and surfaces unobserved failures rather than dropping errors silently.
 
 ---
 
 ## Message Passing with Bounded Channels
 
-Use `channel(capacity)` from [`kirana.tasks`](../../stdlib/tasks/) to send values safely between producer and consumer tasks:
+Use `channel(capacity)` to stream work between producers and consumers with built-in backpressure:
 
 ```kirana
 from kirana.tasks import channel, send, receive, close
 
-ch = channel(4)
+jobs = channel(8)
+results = channel(8)
 
-def producer(out_ch):
-    for i in range(1, 6):
-        send(out_ch, i * 10)
-    close(out_ch)
+def worker(in_ch, out_ch):
+    while true:
+        try:
+            n = receive(in_ch)
+            send(out_ch, n * n)
+        except ChannelClosedError:
+            break
 
-worker = async producer(ch)
+# Launch 2 parallel workers sharing the same channels
+w1 = async worker(jobs, results)
+w2 = async worker(jobs, results)
+
+for i in range(1, 7):
+    send(jobs, i)
+close(jobs)   # signals workers to drain remaining items and exit
 
 total = 0
-while true:
-    try:
-        item = receive(ch)
-        total = total + item
-    except:
-        break
+for _ in range(6):
+    total += receive(results)
 
-await worker
-print(f"Channel total: {total}")   # Channel total: 150
+await w1
+await w2
+close(results)
+print(f"Sum of squares 1..6 = {total}")   # 91
 ```
+
+### Channel Lifecycle & Timeout Operations
+
+| Operation | Behavior When Channel Is Full / Empty | Behavior When Channel Is Closed |
+| :--- | :--- | :--- |
+| `send(ch, val)` | Blocks until space opens | Raises `ChannelClosedError` |
+| `receive(ch)` | Blocks until an item arrives | Drains buffered items first, then raises `ChannelClosedError` |
+| `try_receive(ch)` | Non-blocking; returns `none` if empty | Returns buffered item if any, otherwise `none` |
+| `send_for(ch, val, ms)` | Waits up to `ms` ms, then raises `TimeoutError` | Raises `ChannelClosedError` |
+| `receive_for(ch, ms)` | Waits up to `ms` ms, then raises `TimeoutError` | Drains buffered items, then raises `ChannelClosedError` |
+| `close(ch)` | Wakes all waiting senders and receivers | Idempotent |
 
 ---
 
 ## Thread-Safe Shared Primitives
 
-### Atomic Counters (`shared_int`)
+### Atomic Integers (`shared_int`)
 
 `shared_int` provides hardware-atomic `shared_get`, `shared_set`, `shared_add`, and compare-and-swap (`shared_cas`) across all CPU cores:
 
 ```kirana
-from kirana.tasks import shared_int, shared_add, shared_get
+from kirana.tasks import shared_int, shared_add, shared_get, shared_cas
 
 counter = shared_int(0)
+peak = shared_int(0)
 
-def bump(c, times: int):
-    for i in range(times):
-        shared_add(c, 1)
+def record_sample(c, p, value: int):
+    shared_add(c, 1)
+    # Lock-free atomic maximum update using CAS
+    while true:
+        current = shared_get(p)
+        if value <= current:
+            break
+        if shared_cas(p, current, value):
+            break
 
-a = async bump(counter, 1000)
-b = async bump(counter, 1000)
-await a
-await b
+t1 = async record_sample(counter, peak, 42)
+t2 = async record_sample(counter, peak, 95)
+t3 = async record_sample(counter, peak, 71)
+await t1
+await t2
+await t3
 
-print(shared_get(counter))   # 2000 (guaranteed exact, zero lost updates)
+print(f"Samples={shared_get(counter)}, Peak={shared_get(peak)}")
+# Samples=3, Peak=95
 ```
 
 ### Concurrent Shared Dictionary (`shared_dict`)
 
-`shared_dict` allows multiple concurrent tasks to store and look up keys safely:
+Use `shared_dict` for thread-safe shared key-value lookups (`shared_put`, `shared_get_key`, `shared_has`, `shared_del`, `shared_len`):
 
 ```kirana
-from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_len
+from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_has, shared_len
 
 cache = shared_dict()
 
-def store_item(d, key: str, value: int):
+def populate(d, key: str, value: int):
     shared_put(d, key, value)
 
-t1 = async store_item(cache, "alpha", 100)
-t2 = async store_item(cache, "beta", 200)
+t1 = async populate(cache, "alpha", 100)
+t2 = async populate(cache, "beta", 200)
 await t1
 await t2
 
 print(shared_len(cache))                # 2
-print(shared_get_key(cache, "alpha"))   # 100
+print(shared_has(cache, "alpha"))       # true
+print(shared_get_key(cache, "beta"))    # 200
 ```
 
 ---
 
-## Timeouts, Cancellation & CPU Count
+## Cooperative Cancellation & Timeouts
+
+Tasks check cancellation cooperatively via `is_cancelled()` so they can flush state and release resources before exiting:
 
 ```kirana
-from kirana.tasks import cpu_count, wait_for, cancel, is_cancelled
+from kirana.tasks import cancel, is_cancelled, done, wait_for
 
-print(f"Available CPU cores: {cpu_count()}")
+def poll_loop():
+    ticks = 0
+    while not is_cancelled():
+        sleep(15)
+        ticks += 1
+        if ticks >= 100:
+            break
+    return ticks
 
-def long_worker():
-    for i in range(50):
-        if is_cancelled():
-            return "cancelled-cleanly"
-        sleep(10)
-    return "completed"
-
-task = async long_worker()
-sleep(35)
+task = async poll_loop()
+sleep(50)
 cancel(task)
+
 try:
-    print(await task)
-except:
-    print("Task cancelled cleanly")
+    completed_ticks = await task
+    print(f"Exited gracefully after {completed_ticks} ticks")
+except CancelledError:
+    print("Task stopped via CancelledError")
 ```
 
-For the full function reference (`wait_for`, `send_for`, `receive_for`, `try_receive`, `done`, `release`, `shared_cas`, `shared_has`, `shared_del`), see [`kirana.tasks`](../../stdlib/tasks/).
+For bounding total wait time without cancelling immediately, use `wait_for(task, timeout_ms)` and handle `TimeoutError` if the deadline elapses.
+
+---
+
+## Common Pitfalls & Deadlock Avoidance
+
+1. **Channel deadlock on a single-capacity channel in the same task:** Calling `send(ch, 1)` twice on `ch = channel(1)` from the same task before any consumer calls `receive(ch)` blocks forever. Always spawn consumers before filling bounded channels, size capacities for burst depth, or use `send_for` / `receive_for` with timeouts.
+2. **Forgetting to `close(ch)` on producer completion:** If consumers loop on `receive(ch)` waiting for `ChannelClosedError`, failing to call `close(ch)` (for example when a producer raises an exception early) hangs all consumers. Put `close(ch)` in a `finally` block inside the producer.
+3. **Mutating a regular `list` or `dict` passed into `async` and expecting the parent to see it:** Regular collections are deep-copied into the worker's isolated heap. Return the new value from the task, send it on a `channel`, or use `shared_dict` / `shared_int`.
+4. **Hitting the 4,096 future-slot limit in long-running server loops:** Call `release(task)` after `await task` when spawning thousands of short-lived tasks over a program's lifetime so future slots are recycled immediately.
+5. **Passing huge objects (over 8 MiB) or nested channels through `send()`:** Transfer packets are capped at `8 MiB` (`ResourceLimitError`), and sending a `channel` handle inside a channel message raises `TypeError`. Pass shared handles directly as `async worker(ch, shared)` arguments instead.
+6. **Expecting multi-threaded `async` in browser WASM or `--embedded`:** Browser WASM is single-threaded (`cpu_count() == 1`, `shared_int`/`shared_dict` work, multi-threaded task spawning is disabled), and `--embedded` mode forbids OS threads entirely.
+
+---
+
+## See Also
+
+- [`kirana.tasks`](../../stdlib/tasks/) — Complete API reference for channels, tasks, and shared primitives
+- [Errors & Exceptions](../errors-and-exceptions/) — `ChannelClosedError`, `TimeoutError`, `CancelledError`, `ResourceLimitError`
+- [Memory, Performance & Execution Modes](../memory-and-performance/) — VM vs AOT vs WASM vs Embedded execution models
+- [`kirana.http`](../../stdlib/http/) — Share-nothing concurrent HTTP serving with `kirana serve`

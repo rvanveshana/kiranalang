@@ -1,31 +1,38 @@
 ---
 title: Types, Variables & Conversions
-description: Complete guide to KiranaLang's type system — variables, gradual type annotations, built-in types, runtime type inspection, and data type conversions.
+description: Complete guide to KiranaLang's type system — NaN-boxed value representation, variables, gradual type annotations, value vs reference semantics, structural equality, runtime type inspection, and every built-in conversion rule.
 ---
 
-## Overview of Built-In Data Types
+Every value in KiranaLang carries a concrete runtime type. Under the hood, the VM represents every value as a single **64-bit NaN-boxed word**:
 
-Every value in KiranaLang has a concrete runtime type. Each major data type has its own dedicated reference page with every property, method, and edge case:
+- **Inline scalars** (`int`, `float`, `bool`, `none`) fit directly inside those 64 bits with **zero heap allocation**.
+- **Heap-allocated objects** (`str`, `list`, `tuple`, `set`, `dict`, functions, closures, class instances, buffers, tasks, channels) store a compact typed handle (object kind + slot index) pointing into managed storage.
 
-| Category | Type | Literal Syntax | Mutability | Dedicated Guide |
-| :--- | :--- | :--- | :---: | :--- |
-| Numeric | `int` | `42`, `-7`, `0` | Immutable | [Numbers](../numbers/) |
-| Numeric | `float` | `3.14`, `-0.5`, `1e6` | Immutable | [Numbers](../numbers/) |
-| Logical | `bool` | `true`, `false` | Immutable | [Booleans & None](../booleans-and-none/) |
-| Absence | `none` | `none` | Immutable | [Booleans & None](../booleans-and-none/) |
-| Text | `str` | `"hello"`, `'hi'`, `f"{x}"`, `r"\n"` | Immutable | [Strings](../strings/) |
-| Sequence | `list` | `[1, 2, 3]` | Mutable | [Lists](../lists/) |
-| Sequence | `tuple` | `(1, 2, 3)`, `(1,)` | Immutable | [Tuples](../tuples/) |
-| Unique set | `set` | `{1, 2, 3}`, `set()` | Mutable | [Sets](../sets/) |
-| Mapping | `dict` | `{"a": 1}`, `{}` | Mutable | [Dictionaries](../dictionaries/) |
-| Callable | `function` | `def f(): ...`, `lambda x: x` | Immutable | [Functions & Closures](../../language/functions-and-closures/) |
-| User object | `class` / instance | `class Point: ...` | Mutable fields | [Classes & Objects](../../language/classes-and-objects/) |
+That split explains almost every behavioral rule you will encounter: why integer math is fast and bounded to 48 bits, why copying a scalar never aliases, why assigning a list shares the underlying container, and how equality works across types.
 
 ---
 
-## Variables & Assignment
+## Built-In Data Types at a Glance
 
-Create a variable simply by assigning a value with `=`. No `var` or `let` keyword is required:
+| Category | Type | Literal Syntax | Mutability | Storage | Dedicated Guide |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| Numeric | `int` | `42`, `-7`, `0xFF`, `1_000` | Immutable | Inline (48-bit) | [Numbers](../numbers/) |
+| Numeric | `float` | `3.14`, `-0.5`, `1e6` | Immutable | Inline (IEEE 754) | [Numbers](../numbers/) |
+| Logical | `bool` | `true`, `false` | Immutable | Inline | [Booleans & None](../booleans-and-none/) |
+| Absence | `none` | `none` | Immutable | Inline | [Booleans & None](../booleans-and-none/) |
+| Text | `str` | `"hi"`, `'hi'`, `f"{x}"`, `r"\n"` | Immutable | Heap (interned UTF-8) | [Strings](../strings/) |
+| Sequence | `list` | `[1, 2, 3]` | Mutable | Heap (dynamic array) | [Lists](../lists/) |
+| Sequence | `tuple` | `(1, 2, 3)`, `(1,)` | Fixed record | Heap (array) | [Tuples](../tuples/) |
+| Unique set | `set` | `{1, 2, 3}`, `set()` | Mutable | Heap (array-backed) | [Sets](../sets/) |
+| Mapping | `dict` | `{"a": 1}`, `{}` | Mutable | Heap (hash table) | [Dictionaries](../dictionaries/) |
+| Callable | `function` | `def f(): ...`, `lambda x: x` | Immutable | Heap / code table | [Functions & Closures](../../language/functions-and-closures/) |
+| User object | `class` / instance | `class Point: ...` | Mutable fields | Heap (field map) | [Classes & Objects](../../language/classes-and-objects/) |
+
+---
+
+## Variables, Assignment & Rebinding
+
+Bind a name to any value with `=`. KiranaLang does not use `var`, `let`, or `const` keywords:
 
 ```kirana
 name = "Asha"
@@ -34,9 +41,38 @@ balance = 1450.75
 active = true
 ```
 
-### Gradual Type Annotations
+Without a type annotation, variables are dynamically typed (`dynamic`) and can be rebound to a different type later. When you add a type annotation, KiranaLang enforces it both statically during `kirana check` and at runtime with type guards (`TypeError` on mismatch).
 
-You may optionally annotate any variable, parameter, or return type. When an annotation is present, KiranaLang checks it both statically (`kirana check`) and with runtime guards (`TypeError` on mismatch):
+### Tuple Unpacking Assignment
+
+You can bind multiple variables in one statement from a tuple or list of matching length:
+
+```kirana
+point = (12, 34)
+x, y = point
+print(f"x={x}, y={y}")   # x=12, y=34
+
+first, second = ["alpha", "beta"]
+print(first, second)     # alpha beta
+```
+
+### Compound Assignment Operators
+
+KiranaLang supports compound updates for arithmetic and bitwise operations: `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`, `&=`, `|=`, `^=`, `<<=`, and `>>=`:
+
+```kirana
+total = 100
+total += 25      # 125
+total //= 4      # 31
+flags = 0b0011
+flags |= 0b0100  # 7
+```
+
+---
+
+## Gradual Type Annotations
+
+Annotations are optional everywhere and compose cleanly across variables, function parameters, and return types:
 
 ```kirana
 count: int = 10
@@ -44,27 +80,58 @@ price: float = 19.99
 title: str = "KiranaLang"
 enabled: bool = true
 
-# Generic container annotations
+# Parameterized container annotations
 tags: list[str] = ["fast", "safe"]
 scores: dict[str, int] = {"alice": 95, "bob": 88}
+coords: tuple[float, float] = (12.97, 77.59)
+allowed: set[int] = {200, 201, 204}
 
-# Optional & union types
+# Optional shorthand (T? is equivalent to T | none)
 nickname: str? = none
+
+# Union types
 token: str | int = 404
 ```
 
-### Variable Scope
+### Runtime Guard Behavior
 
-- Variables assigned at the top level of a file live in **module scope**.
-- Variables assigned inside a `def` function live in **local function scope**.
-- Nested functions can read and mutate variables captured from enclosing functions ([closures](../../language/functions-and-closures/)).
-- Control-flow blocks (`if`, `for`, `while`, `try`, `with`) share the enclosing function or module scope.
+When an annotated function receives the wrong type from untyped code, KiranaLang raises `TypeError` at the boundary rather than letting bad data corrupt downstream logic:
+
+```kirana
+def double_value(n: int) -> int:
+    return n * 2
+
+try:
+    bad: dynamic = "not-an-int"
+    print(double_value(bad))
+except TypeError as err:
+    print("Blocked at boundary:", err)
+```
 
 ---
 
-## Inspecting Types at Runtime (`type()`)
+## Variable Scope Rules
 
-Use `type(value)` (`vidha` in `kn`, `ವಿಧ` in `knu`) to get the runtime type name as a string:
+- **Module scope**: Top-level bindings live for the lifetime of the module.
+- **Function scope**: Variables assigned inside `def` are local to that function call. To mutate a module-level variable from inside a function, declare `global name`.
+- **Closure scope**: Inner functions capture variables from enclosing functions by cell reference, so updates are shared between outer and inner scopes.
+- **Block scope**: Control-flow blocks (`if`, `elif`, `else`, `for`, `while`, `try`, `except`, `finally`, `with`) share the enclosing function or module scope—they do not create a new inner lexical scope.
+
+```kirana
+def find_threshold(values: list[int]) -> int:
+    found = -1
+    for v in values:
+        if v >= 50:
+            found = v
+            break
+    return found   # `found` is in function scope, visible after the loop
+```
+
+---
+
+## Runtime Type Inspection (`type()`)
+
+Call `type(value)` (`vidha` in `kn`, `ವಿಧ` in `knu`) to retrieve the runtime type name as a string:
 
 ```kirana
 print(type(42))            # int
@@ -78,74 +145,154 @@ print(type({1, 2}))        # set
 print(type({"k": 1}))      # dict
 ```
 
+Using `type()` is helpful when handling union values or decoded JSON payloads:
+
+```kirana
+def describe_json_value(val) -> str:
+    kind = type(val)
+    if kind == "dict":
+        return f"object with {val.length()} keys"
+    elif kind == "list":
+        return f"array with {val.length()} items"
+    elif kind == "none":
+        return "null"
+    else:
+        return f"{kind}: {val}"
+```
+
 ---
 
 ## Value Semantics vs Reference Semantics
 
-- **Value types (copied by value)**: `int`, `float`, `bool`, `none`, `str`, `tuple`. Reassigning one variable never mutates another.
-- **Reference types (shared by reference)**: `list`, `set`, `dict`, class instances, typed buffers (`kirana.buffers`). Assigning a list to a second variable points both variables to the same list:
+- **Immutable values (`int`, `float`, `bool`, `none`, `str`)**: Assigning `b = a` copies the value (or handle to an immutable string). Changing `b` never affects `a`.
+- **Mutable reference containers (`list`, `set`, `dict`, class instances, `kirana.buffers`)**: Assigning `b = a` copies the **handle**, so both names refer to the exact same object in memory.
 
 ```kirana
+# Aliasing vs copying a list
 a = [1, 2, 3]
-b = a
+b = a               # b points to the SAME list as a
 b.append(4)
-print(a)        # [1, 2, 3, 4] — both refer to the same list
+print(a)            # [1, 2, 3, 4]
 
-# Make an independent shallow copy with list() or slicing [:]
+# Independent shallow copy with list() or slicing [:]
 c = list(a)
 c.append(99)
-print(a)        # [1, 2, 3, 4] — unchanged
-print(c)        # [1, 2, 3, 4, 99]
+print(a)            # [1, 2, 3, 4] — untouched
+print(c)            # [1, 2, 3, 4, 99]
+```
+
+> **Shallow vs nested copies**: `list(a)` and `a[:]` copy the outer list, not nested lists or dicts inside it. If `grid = [[1, 2], [3, 4]]`, mutating `copy[0].append(9)` still affects `grid[0]`. Copy each inner container explicitly when mutating nested structures.
+
+### Structural Equality (`==` and `!=`)
+
+KiranaLang's `==` and `!=` perform **deep structural comparison** across built-in containers (up to 16 nesting levels):
+
+```kirana
+print([1, [2, 3]] == [1, [2, 3]])             # true
+print({"a": 1, "b": 2} == {"b": 2, "a": 1})   # true
+print({1, 2, 3} == {3, 2, 1})                 # true
+print(5 == 5.0)                               # true
+print([1, 2] == (1, 2))                       # false (different container kinds)
 ```
 
 ---
 
 ## Built-In Type Conversions
 
-KiranaLang provides built-in conversion functions with trilingual aliases across all profiles:
+All conversion constructors work identically across the bytecode VM, Native AOT, and WASM, with trilingual aliases in every profile:
 
-| Conversion | English | Kanglish (`kn`) | Kannada (`knu`) | Accepted Inputs |
+| Constructor | `en` | `kn` | `knu` | Accepted Inputs & Rules |
 | :--- | :--- | :--- | :--- | :--- |
-| Integer | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` | `int`, `float` (truncates toward 0), `bool` (`1`/`0`), decimal `str` |
-| Float | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` | `float`, `int`, `bool` (`1.0`/`0.0`), numeric `str` |
-| String | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` | Any value (formats numbers, bools, collections, `none`) |
-| Boolean | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` | Any value (evaluates truthiness) |
-| List | `list(x)` / `list()` | `patti(x)` | `ಪಟ್ಟಿ(x)` | `list`, `tuple`, `set`, `str` (characters), `dict` (keys), `range(...)`, or 0 args for `[]` |
-| Tuple | `tuple(x)` / `tuple()` | `tuple(x)` | `tuple(x)` | Any iterable or 0 args for `()` |
-| Set | `set(x)` / `set()` | `gumpu(x)` | `ಗುಂಪು(x)` | Any iterable (deduplicates items) or 0 args for empty set |
-| Range | `range(stop)` / `range(start, stop, step)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` | 1, 2, or 3 `int` arguments |
+| Integer | `int(x)` | `sankhye(x)` | `ಸಂಖ್ಯೆ(x)` | `int`, finite `float` in 48-bit range (truncates toward 0), `bool` (`1`/`0`), trimmed base-10 `str` |
+| Float | `float(x)` | `dashamsha(x)` | `ದಶಾಂಶ(x)` | `float`, `int`, `bool` (`1.0`/`0.0`), trimmed numeric `str` (including `"nan"`, `"inf"`, `"-inf"`, scientific notation) |
+| String | `str(x)` | `padya(x)` | `ಪಠ್ಯ(x)` | Any value (`none`, `bool`, numbers, collections, exceptions, or custom `__str__()` on class instances) |
+| Boolean | `bool(x)` | `tarka(x)` | `ತರ್ಕ(x)` | Any value (evaluates truthiness; never fails) |
+| List | `list(x)` / `list()` | `patti(x)` | `ಪಟ್ಟಿ(x)` | `list`, `tuple`, `set`, `str` (Unicode characters), `dict` (keys), `range(...)`, or 0 args for `[]` |
+| Tuple | `tuple(x)` / `tuple()` | `tuple(x)` | `tuple(x)` | Same iterables as `list()`, or 0 args for `()` |
+| Set | `set(x)` / `set()` | `gumpu(x)` | `ಗುಂಪು(x)` | Same iterables as `list()` (deduplicates elements), or 0 args for empty set |
+| Range | `range(...)` | `shreni(...)` | `ಶ್ರೇಣಿ(...)` | 1, 2, or 3 `int` arguments (`stop`, `start, stop`, or `start, stop, step`) |
 
-### Runnable Conversion Examples
+### Everyday Conversion Examples
 
 ```kirana
 # Scalar conversions
 print(int("42"))              # 42
-print(int("  -17  "))         # -17 (whitespace trimmed)
-print(int(3.99))              # 3 (truncates toward zero)
+print(int("  -17  "))         # -17 (leading/trailing ASCII whitespace trimmed)
+print(int(3.99))              # 3   (truncates toward zero, NOT rounded)
+print(int(-3.99))             # -3  (truncates toward zero)
 print(int(true))              # 1
+print(int(false))             # 0
 
 print(float("3.14159"))       # 3.14159
-print(float(7))               # 7
-print(float(false))           # 0
+print(float("1.5e2"))         # 150
+print(float(7))               # 7 (type is float)
+print(float(false))           # 0 (type is float)
 
-print(str(2026))              # "2026"
-print(str([1, 2, 3]))         # "[1, 2, 3]"
+print(str(2027))              # 2027
+print(str([1, 2, 3]))         # [1, 2, 3]
+print(str(none))              # none
+
 print(bool(""))               # false
-print(bool("non-empty"))      # true
+print(bool("0"))              # true (non-empty string!)
+print(bool([]))               # false
+print(bool([0]))              # true (non-empty list!)
 
 # Collection conversions
 print(list(range(5)))         # [0, 1, 2, 3, 4]
 print(list(range(2, 10, 2)))  # [2, 4, 6, 8]
 print(list((10, 20, 30)))     # [10, 20, 30]
-print(list("abc"))            # [a, b, c]
+print(list("ಕಿರಣ"))            # [ಕ, ಿ, ರ, ಣ] (4 single-codepoint strings)
 print(tuple([1, 2, 3]))       # (1, 2, 3)
 print(set([1, 2, 2, 3, 1]))   # {1, 2, 3}
-print(list({"x": 1, "y": 2})) # keys as a list
+print(list({"x": 1, "y": 2})) # dictionary keys as a list
 ```
 
-### Conversion Errors
+### Conversion Error Matrix
 
-- `int("abc")` or `float("not-a-number")` raises `TypeError`.
-- `int(1e20)` (exceeding the 48-bit signed integer range) raises `OverflowError`.
-- `list(42)` (non-iterable scalar) raises `TypeError`.
-- `range(0, 10, 0)` (zero step) raises `ZeroDivisionError`.
+| Expression | Exception Raised | Why |
+| :--- | :--- | :--- |
+| `int("abc")`, `int("")`, `int("3.14")` | `TypeError` | `int()` parses base-10 integer strings only (no decimal point) |
+| `int(1e20)`, `int(float("nan"))`, `int(float("inf"))` | `OverflowError` | Outside signed 48-bit integer bounds or non-finite |
+| `float("xyz")`, `float("")` | `TypeError` | Not a valid floating-point string |
+| `list(42)`, `tuple(true)`, `set(3.14)` | `TypeError` | Scalar values are not iterable |
+| `range(0, 10, 0)` | `ZeroDivisionError` | Step cannot be `0` |
+| `range(2_000_000)` outside a `for` loop | `OutOfMemoryError` | Materialized `range()` caps at 1,000,000 elements (loops have no cap) |
+
+### Safe Parsing Helper Pattern
+
+```kirana
+def parse_int_or(text: str, fallback: int) -> int:
+    try:
+        return int(text)
+    except TypeError:
+        return fallback
+    except OverflowError:
+        return fallback
+
+print(parse_int_or("  42 ", 0))        # 42
+print(parse_int_or("invalid", -1))     # -1
+print(parse_int_or("999999999999999", -1))  # -1
+```
+
+---
+
+## Common Mistakes & Gotchas
+
+- **Passing a decimal string directly to `int()`**: `int("3.14")` raises `TypeError` because `"3.14"` is not a base-10 integer. Parse as float first: `int(float("3.14"))` -> `3`.
+- **Expecting `bool("false")` to be `false`**: Any non-empty string is truthy. To parse boolean text, compare explicitly: `raw.strip().lower() == "true"`.
+- **Mutating an aliased list or dict by accident**: Writing `backup = config` does not clone `config`. Use `list(xs)` / `xs[:]` for lists, `set(s)` for sets, or rebuild a new dict from `.items()`.
+- **Using `str()` on cyclic containers**: `str()` tracks recursion up to depth 32 and prints `...` to prevent infinite recursion, whereas `kirana.json.encode()` raises `JsonError` on cycles.
+- **Shadowing built-in type names**: Naming a local variable `list = [1, 2]` or `str = "hi"` shadows the built-in conversion function in that scope. Use descriptive names like `items` or `text`.
+
+---
+
+## See Also
+
+- [Numbers (int, float & range)](../numbers/) — 48-bit integer bounds, float precision, operators, and `range()`.
+- [Booleans & None](../booleans-and-none/) — Truthiness table, short-circuit logic, `??`, and optional types.
+- [Strings (str)](../strings/) — UTF-8 codepoint indexing, slicing, f-strings, and all string methods.
+- [Lists (list)](../lists/) — Dynamic arrays, slicing, sorting, and copying.
+- [Tuples (tuple)](../tuples/) — Fixed records, single-element syntax, and unpacking.
+- [Sets (set)](../sets/) — Deduplication and set algebra.
+- [Dictionaries (dict)](../dictionaries/) — Hash maps, key rules, and safe lookup.
+- [Memory, Performance & Execution Modes](../../language/memory-and-performance/) — NaN-boxing, GC safepoints, and AOT compilation.

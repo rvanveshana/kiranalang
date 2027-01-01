@@ -1,14 +1,20 @@
 ---
 title: Quickstart
-description: Write, check, format, run, handle files, and serve your first KiranaLang program in five minutes.
+description: Write, check, format, run, handle files, call standard library modules, serve HTTP, test, and compile your first KiranaLang program in five minutes.
 ---
 
-## 1. Create and Run Your First Program
+This walkthrough takes you through the full everyday KiranaLang workflow in under five minutes: checking and formatting code, working with collections, safe file I/O, standard library modules, HTTP serving, testing, and ahead-of-time native builds.
 
-Save the following code as `hello.krn`:
+If you have not installed `kirana` yet, complete [Installation](../installation/) first.
+
+---
+
+## 1. Write, Check, Format, and Run a Program
+
+Create a file named `hello.krn`:
 
 ```kirana
-# Greet a user multiple times
+# Greet a user multiple times with typed parameters
 def greet(name: str, count: int) -> str:
     return f"Hello, {name}! (#{count})"
 
@@ -16,21 +22,16 @@ for i in range(1, 4):
     print(greet("Kirana", i))
 ```
 
-Check syntax and types without running the program:
+KiranaLang separates static checking, formatting, and execution into fast, focused commands:
 
 ```bash
+# 1. Verify syntax, imports, and type annotations without running code
 kirana check hello.krn
-```
 
-Format your file cleanly in place:
-
-```bash
+# 2. Format cleanly in place (4-space indentation, canonical spacing)
 kirana fmt hello.krn
-```
 
-Run the program:
-
-```bash
+# 3. Execute on the bytecode VM
 kirana run hello.krn
 ```
 
@@ -42,90 +43,112 @@ Hello, Kirana! (#2)
 Hello, Kirana! (#3)
 ```
 
-Passing a `.krn` file without a subcommand defaults to `run` (`kirana hello.krn`).
+Passing a `.krn` file without a subcommand defaults to `run` (`kirana hello.krn`). To pass command-line arguments to your script (read via `kirana.sys.argv()`), place them after the filename or after `--`:
+
+```bash
+kirana run hello.krn -- --verbose input.csv
+```
 
 ---
 
-## 2. Work with Data Types & Collections
+## 2. Work with Built-In Collections and Conversions
 
-Every built-in data type has clear methods and conversion helpers (`int`, `float`, `str`, `bool`, `list`, `tuple`, `set`, `range`):
+KiranaLang ships with `int`, `float`, `bool`, `none`, `str`, `list`, `tuple`, `set`, and `dict`, plus built-in conversion constructors (`int()`, `float()`, `str()`, `bool()`, `list()`, `tuple()`, `set()`, `range()`):
 
 ```kirana
-# Lists, sets, dictionaries, and strings
-scores = [85, 92, 78, 92]
+scores = [85, 92, 78, 92, 88]
 scores.sort()
-print(f"Sorted scores: {scores}")
+print(f"Sorted scores: {scores}")          # [78, 85, 88, 92, 92]
 
 unique_scores = set(scores)
-print(f"Unique count: {unique_scores.length()}")
+print(f"Unique count: {unique_scores.length()}")   # 4
 
 profile = {"name": "Asha", "role": "engineer"}
-print(profile.get("name").upper())
+display_name = profile.get("name") ?? "anonymous"
+print(display_name.upper())                # ASHA
 ```
+
+Notice the `??` null-coalescing operator: `profile.get("name") ?? "anonymous"` returns the fallback only when the left side is `none`.
 
 ---
 
 ## 3. Read and Write Files Safely (`with open`)
 
-Import `open` from `kirana.files` and use a `with` block so files are always flushed and closed automatically—even if an error occurs:
+Import `open` from `kirana.files` and wrap file handles in a `with` block. KiranaLang invokes `__exit__()` deterministically when the block exits—whether normally or via an exception—so handles never leak:
 
 ```kirana
-from kirana.files import open
+from kirana.files import open, exists
 
-# Write lines to a file
+# Write lines to a file ("w" creates or truncates)
 with open("notes.txt", "w") as f:
     f.writeline("Welcome to KiranaLang")
     f.writeline("File handles close automatically.")
 
 # Read them back (mode defaults to "r")
-with open("notes.txt") as f:
-    for line in f.readlines():
-        print(line.strip())
+if exists("notes.txt"):
+    with open("notes.txt") as f:
+        for line in f.readlines():
+            print(line.strip())
 ```
+
+For quick whole-file operations, `kirana.files` also exports `read_text(path)` and `write_text(path, content)`.
 
 ---
 
-## 4. Import Standard Library Modules
+## 4. Use the Standard Library (`kirana.*`)
 
-KiranaLang ships **16 standard library modules** under the `kirana.*` namespace (from `kirana.path`, `kirana.regex`, and `kirana.http` to `kirana.tasks`, `kirana.buffers`, and `kirana.ffi`):
+KiranaLang bundles **16 standard library modules** under the `kirana.*` namespace, covering paths, files, regex, time, math, collections, JSON, tasks/channels, testing, HTTP, TCP/UDP sockets, subprocesses, typed numeric buffers, FFI, system info, and reflection:
 
 ```kirana
-from kirana.math import gcd, pow_int
-from kirana.json import encode
+from kirana.math import gcd, pow_int, clamp
+from kirana.json import encode, decode
 from kirana.time import iso_now
 
 payload = {
     "timestamp": iso_now(),
     "gcd": gcd(48, 18),
-    "power": pow_int(2, 10)
+    "power": pow_int(2, 10),
+    "bounded": clamp(150, 0, 100)
 }
-print(encode(payload))
+
+raw_json = encode(payload)
+print(raw_json)
+
+restored = decode(raw_json)
+print("Decoded power:", restored["power"])   # 1024
 ```
 
 ---
 
-## 5. Run an HTTP Endpoint
+## 5. Serve an HTTP/1.1 Endpoint
 
-Save the following as `server.krn`:
+KiranaLang includes a built-in concurrent HTTP/1.1 server (`kirana serve`) that compiles your handler once and executes each incoming request in an isolated VM context. Save this as `server.krn`:
 
 ```kirana
 from kirana.http import current_request, json_response
 
 req = current_request()
-json_response(200, {
-    "method": req.method,
-    "path": req.path,
-    "query": req.query
-}).send()
+
+if req.path == "/health":
+    json_response(200, {
+        "status": "ok",
+        "method": req.method,
+        "query": req.query
+    }).send()
+else:
+    json_response(404, {
+        "error": "not found",
+        "path": req.path
+    }).send()
 ```
 
-Start the built-in concurrent HTTP/1.1 server:
+Start the server:
 
 ```bash
 kirana serve server.krn --host 127.0.0.1 --port 8080
 ```
 
-Test it in another terminal:
+Test it from another terminal:
 
 ```bash
 curl "http://127.0.0.1:8080/health?env=dev"
@@ -133,16 +156,42 @@ curl "http://127.0.0.1:8080/health?env=dev"
 
 ---
 
-## 6. Compile to a Standalone Native Executable (`kirana build`)
+## 6. Write and Run a Quick Unit Test
 
-Ready to ship without installing KiranaLang on the target machine? Compile your `.krn` file ahead-of-time to a native binary:
+Save a test file `test_math.krn` using `kirana.testing`:
+
+```kirana
+from kirana.math import gcd
+from kirana.testing import assert_eq
+
+def test_gcd_values():
+    assert_eq(gcd(48, 18), 6)
+    assert_eq(gcd(7, 13), 1)
+
+test_gcd_values()
+print("All assertions passed.")
+```
+
+Run a single test file or discover a whole test suite in a `kirana.json` project:
+
+```bash
+kirana test test_math.krn
+# Or inside a project with tests/:
+kirana test
+```
+
+---
+
+## 7. Compile to a Standalone Native Executable (`kirana build`)
+
+When you want to distribute a binary with zero runtime installation on the target machine, compile ahead-of-time with `kirana build` (requires `zig` on `PATH`):
 
 ```bash
 kirana build hello.krn -o hello
 ./hello
 ```
 
-Or compile bare-metal microcontroller firmware (`.bin` / `.hex`) with `--embedded`:
+You can also cross-compile (`--target`), emit C-ABI shared libraries (`--shared`), compile to WebAssembly (`--target wasm`), or build zero-GC bare-metal microcontroller firmware (`.bin` / `.hex`) with `--embedded`:
 
 ```bash
 kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
@@ -151,12 +200,21 @@ kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
 
 ---
 
-## Next Steps
+## Common Mistakes & Gotchas
 
-- [Programming from Zero](../programming-basics/) — brand new to coding? Start here with gentle step-by-step lessons.
-- [Comments & Syntax](../comments-and-syntax/) — comment syntax, indentation rules, identifiers, and formatting.
-- [Language Profiles](../trilingual-profiles/) — English, Kannada Unicode, and Kanglish keyword tables.
-- [Data Types Overview](../../types/overview/) — deep dive into every built-in type and all of its methods.
-- [Standard Library (All 16 Modules)](../../stdlib/overview/) — files, regex, JSON, HTTP, sockets, concurrency, buffers, and FFI.
-- [Embedded & Microcontrollers](../../tooling/embedded-and-board-maps/) — build 716-byte bare-metal `.bin`/`.hex` firmware.
-- [VS Code Extension](../../tooling/vscode-extension/) — syntax highlighting, LSP, DAP debugger, formatter, and Visual Pin-Mux editor.
+- **Forgetting `.send()` in `kirana serve` handlers**: `json_response(200, data)` builds a `Response` object; you must call `.send()` on it to write headers and body to the client.
+- **Expecting `kirana check` to execute code**: `kirana check` only parses, resolves imports, checks types, and verifies bytecode. Use `kirana run` to execute.
+- **Passing flags intended for your script before the filename**: Options like `--verbose` placed before `app.krn` belong to `kirana`. Put script arguments after `app.krn` or after `--`.
+- **Running `kirana fmt-check` vs `kirana fmt`**: `kirana fmt` rewrites the file in place; `kirana fmt-check` leaves the file untouched and exits with status `1` if formatting differs (ideal for CI).
+
+---
+
+## See Also
+
+- [Comments & Syntax](../comments-and-syntax/) — Comment rules, indentation, line continuations, and naming conventions.
+- [Language Profiles (en / kn / knu)](../trilingual-profiles/) — Write KiranaLang in English, Kanglish, or Kannada Unicode.
+- [Types, Variables & Conversions](../../types/overview/) — Complete reference for every built-in data type.
+- [Context Managers & File Handling](../../language/context-managers-and-files/) — Custom `__enter__`/`__exit__` classes and `kirana.files`.
+- [Standard Library Overview](../../stdlib/overview/) — All 16 built-in `kirana.*` modules.
+- [Building Binaries, Shared Libs & FFI](../../tooling/building-and-targets/) — Native AOT, WASM, and shared library targets.
+- [Embedded & Microcontrollers](../../tooling/embedded-and-board-maps/) — Bare-metal `.bin`/`.hex` firmware compilation.
