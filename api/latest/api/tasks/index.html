@@ -11,9 +11,7 @@ CPU cores using:
   `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,
   `shared_has`, `shared_del`, `shared_len`).
 
-@note On WebAssembly targets, `cpu_count()` returns `1` and spawning multi-threaded
-`async` tasks is unsupported (`RuntimeError`).
-@see kirana.time, kirana.process"><meta name="author" content="Ravikirana Byadarahalli"><meta name="theme-color" content="#0a0c10"><meta name="robots" content="index, follow"><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/"><meta property="og:type" content="website"><meta property="og:site_name" content="KiranaLang Stdlib API"><meta property="og:title" content="tasks &mdash; KiranaLang Stdlib API"><meta property="og:description" content="kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Shared Memory.
+`async` tasks is unsupported (`RuntimeError`)."><meta name="author" content="Ravikirana Byadarahalli"><meta name="theme-color" content="#0a0c10"><meta name="robots" content="index, follow"><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/"><meta property="og:type" content="website"><meta property="og:site_name" content="KiranaLang Stdlib API"><meta property="og:title" content="tasks &mdash; KiranaLang Stdlib API"><meta property="og:description" content="kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Shared Memory.
 
 Coordinates isolated-heap concurrent tasks (`async fn(...)` / `await task`) across
 CPU cores using:
@@ -26,9 +24,7 @@ CPU cores using:
   `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,
   `shared_has`, `shared_del`, `shared_len`).
 
-@note On WebAssembly targets, `cpu_count()` returns `1` and spawning multi-threaded
-`async` tasks is unsupported (`RuntimeError`).
-@see kirana.time, kirana.process"><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="tasks &mdash; KiranaLang Stdlib API"><meta name="twitter:description" content="kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Shared Memory.
+`async` tasks is unsupported (`RuntimeError`)."><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="tasks &mdash; KiranaLang Stdlib API"><meta name="twitter:description" content="kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Shared Memory.
 
 Coordinates isolated-heap concurrent tasks (`async fn(...)` / `await task`) across
 CPU cores using:
@@ -41,14 +37,12 @@ CPU cores using:
   `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,
   `shared_has`, `shared_del`, `shared_len`).
 
-@note On WebAssembly targets, `cpu_count()` returns `1` and spawning multi-threaded
-`async` tasks is unsupported (`RuntimeError`).
-@see kirana.time, kirana.process"><script type="application/ld+json">{"author":{"@type":"Person","name":"Ravikirana Byadarahalli"},"@context":"https://schema.org","url":"https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/","publisher":{"url":"https://rvanveshana.com","@type":"Organization","name":"RV Anveshana"},"description":"kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels & Shared Memory.\n\nCoordinates isolated-heap concurrent tasks (`async fn(...)` / `await task`) across\nCPU cores using:\n- Task lifecycle & cancellation helpers (`cpu_count`, `is_cancelled`, `cancel`,\n  `done`, `wait_for`, `release`).\n- Bounded thread-safe FIFO channels (`channel`, `send`, `receive`, `close`,\n  `send_for`, `receive_for`, `try_receive`) that transfer owned value copies\n  between task heaps.\n- Race-free shared memory handles (`shared_int`, `shared_get`, `shared_set`,\n  `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,\n  `shared_has`, `shared_del`, `shared_len`).\n\n@note On WebAssembly targets, `cpu_count()` returns `1` and spawning multi-threaded\n`async` tasks is unsupported (`RuntimeError`).\n@see kirana.time, kirana.process","@type":"TechArticle","headline":"tasks - KiranaLang Stdlib API"}</script><style>:root{--bg:#0a0c10;--surface:#11151d;--surface2:#171e2b;--surface3:#1e293b;--border:#243044;--text:#e6edf3;--muted:#94a3b8;--accent:#14b8a6;--accent-dark:#0d9488;--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}body.light{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--surface3:#e2e8f0;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#8250df;--tok-ty:#953800;--tok-dec:#116329;}*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:clip;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.68;scroll-behavior:smooth}a{color:var(--accent);text-underline-offset:2px}img{max-width:100%;height:auto}header{position:sticky;top:0;z-index:50;height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);gap:8px}.brand-wrap{display:flex;align-items:center;gap:8px;min-width:0}.brand{font-weight:700;color:var(--accent);text-decoration:none;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top-right{display:flex;align-items:center;gap:8px;flex-shrink:0}.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-decoration:none;flex-shrink:0}.icon-btn:hover{border-color:var(--accent);color:var(--accent)}.menu-btn{display:none}.search-trigger{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.85rem}.search-trigger:hover{border-color:var(--accent);color:var(--text)}.search-trigger kbd{font-size:.7rem;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:94px}.ver-banner{background:#422006;color:#fef3c7;border-bottom:1px solid #92400e;text-align:center;padding:8px 14px;font-size:.86rem}.ver-banner a{color:#fde68a;font-weight:700}.layout{display:flex;align-items:flex-start;width:100%;min-height:calc(100vh - 56px)}aside.sidebar{width:265px;flex-shrink:0;position:sticky;top:56px;height:calc(100vh - 56px);background:var(--surface);border-right:1px solid var(--border);padding:16px;overflow-y:auto}aside.sidebar h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 0 6px}aside.sidebar a{display:block;padding:6px 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:.9rem}aside.sidebar a:hover,aside.sidebar a.active{background:var(--surface2);color:var(--accent);font-weight:600}main{flex:1;min-width:0;max-width:880px;padding:28px 36px;margin:0 auto}main h1{font-size:1.95rem;line-height:1.25;margin-top:0}main h2,main h3,section.api-card{scroll-margin-top:72px}main h2{margin-top:2rem;padding-bottom:6px;border-bottom:1px solid var(--border)}nav.toc{width:230px;flex-shrink:0;padding:24px 16px;border-left:1px solid var(--border);font-size:.83rem;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}nav.toc h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}nav.toc>a{display:block;padding:4px 0 4px 10px;border-left:2px solid transparent;color:var(--muted);text-decoration:none;transition:color .15s,border-color .15s}nav.toc>a.toc-h3{padding-left:20px}nav.toc>a:hover{color:var(--text)}nav.toc>a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}.badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}.badge-link{display:inline-flex;line-height:1}.badge-link img{height:22px;border-radius:4px}.doc-figure{margin:18px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center}.doc-figure img{border-radius:6px;display:block;margin:0 auto}.doc-figure figcaption{margin-top:8px;font-size:.82rem;color:var(--muted)}.mermaid-card{margin:16px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto;text-align:center}.api-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.api-header h1{margin:0}.kind-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.07em;vertical-align:middle}.kind-mod{background:rgba(20,184,166,.16);color:#2dd4bf;border:1px solid rgba(20,184,166,.4)}.kind-cls{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}.kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}.kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}.api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}.sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-call{display:inline;word-break:break-word}.method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}.sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}.kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}.kdoc-badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.badge-since{display:inline-block;background:rgba(20,184,166,.16);color:#5eead4;border:1px solid rgba(20,184,166,.4);padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}body.light .badge-since{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}.badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}.kdoc-summary p{margin:.4rem 0 .8rem}.kdoc-sec h4{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}.kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}.ret-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}.callout{border-left:4px solid var(--accent);background:var(--surface);border-radius:8px;padding:10px 14px;margin:14px 0}.callout-title{font-weight:700;font-size:.75rem;letter-spacing:.07em;margin-bottom:4px;color:var(--accent)}.callout-warning{border-left-color:#f59e0b}.callout-warning .callout-title{color:#f59e0b}.callout-important{border-left-color:#a855f7}.callout-important .callout-title{color:#a855f7}.code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.69rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.55;max-width:100%}.copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.73rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}code{background:rgba(20,184,166,.12);color:#5eead4;border:1px solid rgba(20,184,166,.28);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em;font-weight:500}body.light code{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}pre code,body.light pre code{background:none;color:inherit;border:none;padding:0;font-weight:400}.tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}.table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}thead th{background:var(--surface3);color:var(--text);font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}tbody td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}tbody tr:nth-child(even){background:rgba(255,255,255,.02)}body.light tbody tr:nth-child(even){background:#f8fafc}tbody tr:hover{background:rgba(20,184,166,.06)}tbody td:first-child code{color:var(--accent);font-weight:600;background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3)}.pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}.pager-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;text-decoration:none;color:var(--text)}.pager-card small{display:block;color:var(--muted);font-size:.76rem}.pager-card.right{text-align:right}.pager-card:hover{border-color:var(--accent)}#search-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding:70px 14px 20px;z-index:100}#search-modal.open{display:flex}.search-box{width:100%;max-width:560px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 20px 48px rgba(0,0,0,.45)}.search-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.search-head input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:.96rem}#search-hits{max-height:360px;overflow-y:auto;padding:8px}#search-hits a{display:block;padding:8px 10px;border-radius:7px;color:var(--text);text-decoration:none}#search-hits a:hover{background:var(--surface2)}#search-hits .s-kind{margin-left:8px;font-size:.72rem;text-transform:uppercase;color:var(--accent)}#search-hits small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}.s-empty{padding:14px;color:var(--muted);font-size:.88rem;text-align:center}#nav-overlay{display:none;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.5);z-index:55}#nav-overlay.open{display:block}footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;line-height:1.6}.footer-custom{margin-top:8px}@media(max-width:1120px){nav.toc{display:none}}@media(max-width:820px){.menu-btn{display:inline-flex}.search-label,.search-trigger kbd{display:none}.search-trigger{width:34px;padding:0;justify-content:center}header{padding:0 10px;gap:6px}.top-right{gap:6px}aside.sidebar{display:none;position:fixed;top:56px;left:0;bottom:0;width:270px;max-width:84vw;z-index:60}aside.sidebar.open{display:block}main{padding:18px 14px;width:100%}main h1{font-size:1.55rem}.pager{grid-template-columns:1fr}}body:not(.light) .ko-logo-light{display:none}body.light .ko-logo-dark{display:none}@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}.ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}.ko-horizon{position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f59e0b 35%,#14b8a6 65%,transparent);opacity:.9}.ko-nebula{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 0%,rgba(245,158,11,.13),transparent 68%),radial-gradient(50% 50% at 50% 100%,rgba(20,184,166,.12),transparent 70%);pointer-events:none}.ko-wrap{position:relative;z-index:1;padding:34px 28px 26px;text-align:center}.ko-hdr{margin-bottom:26px}.ko-eyebrow{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#5eead4;margin-bottom:6px}.ko-hdr h2{margin:0!important;padding:0!important;border:none!important;font-size:1.38rem;font-weight:700;color:#f8fafc;letter-spacing:-.01em}.ko-orbit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:680px;margin:0 auto}.ko-hero-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(245,158,11,.16),transparent 70%),rgba(17,22,33,.82);border:1px solid rgba(148,163,184,.18);text-decoration:none;color:#f8fafc;overflow:hidden;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;transform-style:preserve-3d}.ko-hero-tile:hover{border-color:rgba(245,158,11,.55);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 28px rgba(245,158,11,.14)}.ko-rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}.ko-ring{position:absolute;border-radius:50%;border:1px solid rgba(148,163,184,.13)}.ko-ring.r1{width:118px;height:118px;animation:ko-rot 18s linear infinite}.ko-ring.r2{width:168px;height:168px;border-style:dashed;border-color:rgba(94,234,212,.14);animation:ko-rot-rev 28s linear infinite}.ko-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}.ko-ring.r2 i{background:#14b8a6;box-shadow:0 0 10px #14b8a6;width:5px;height:5px;top:-2.5px}.ko-core{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at 30% 30%,rgba(30,41,59,.95),rgba(9,11,16,.98));border:1px solid rgba(255,255,255,.14);box-shadow:0 0 30px rgba(20,184,166,.22);margin-bottom:14px;transition:transform .22s ease,box-shadow .22s ease}.ko-hero-tile:hover .ko-core{transform:scale(1.07);box-shadow:0 0 38px rgba(245,158,11,.35)}.ko-emblem{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.ko-brand{position:relative;z-index:2;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;color:#f8fafc}.ko-tier-tag{position:relative;z-index:2;margin-top:5px;font-size:.6rem;font-weight:800;letter-spacing:.16em;color:#fbbf24}.ko-open-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.13),transparent 70%),rgba(15,20,30,.45);border:1px dashed rgba(148,163,184,.28);text-decoration:none;color:#cbd5e1;transition:border-color .2s,color .2s,background .2s}.ko-open-tile:hover{border-color:#5eead4;color:#f8fafc;background:rgba(20,184,166,.07)}.ko-plus{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:300;color:#5eead4;border:1px solid rgba(94,234,212,.35);margin-bottom:12px;transition:transform .2s,box-shadow .2s}.ko-open-tile:hover .ko-plus{transform:rotate(90deg) scale(1.06);box-shadow:0 0 20px rgba(20,184,166,.35)}.ko-open-tile strong{font-size:1rem;font-weight:700;color:#f8fafc}.ko-open-sub{margin-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}.ko-gold-wrap,.ko-backers-wrap{margin-top:22px}.ko-sub-lbl{font-size:.63rem;font-weight:800;letter-spacing:.16em;color:#64748b;margin-bottom:10px}.ko-gold-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:680px;margin:0 auto}.ko-gold-tile{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:11px;background:rgba(17,22,33,.75);border:1px solid rgba(148,163,184,.14);color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600;transition:border-color .16s,transform .16s}.ko-gold-tile:hover{border-color:#5eead4;transform:translateY(-1px)}.ko-gold-logo{max-height:24px;max-width:90px;object-fit:contain}.ko-mono{font-weight:800;font-size:1.1rem;color:#5eead4}.ko-mono-sm{font-weight:800;font-size:.8rem;color:#5eead4}.ko-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.ko-marquee-track{display:flex;width:max-content;gap:12px;animation:ko-marquee 24s linear infinite}.ko-marquee:hover .ko-marquee-track{animation-play-state:paused}.ko-backer{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:rgba(17,22,33,.85);border:1px solid rgba(148,163,184,.16);color:#e2e8f0;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}.ko-backer:hover{border-color:#fbbf24}.ko-av,.ko-av-t{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:800;background:rgba(245,158,11,.18);color:#fbbf24}.ko-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(148,163,184,.14)}.ko-act{display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:999px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.ko-act:hover{transform:translateY(-1px)}.ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}.ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}.ko-rail{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}.ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}.ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}.ko-rail-tile.active{display:flex}.ko-rail-tile:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}.ko-rail-orb{width:44px;height:44px;border-radius:50%;padding:7px;background:rgba(30,41,59,.75);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}.ko-rail-logo{max-width:100%;max-height:100%;object-fit:contain}.ko-rail-tile strong{font-size:.86rem;font-weight:700;color:#f8fafc}.ko-rail-tier{font-size:.58rem;font-weight:800;letter-spacing:.13em;color:#fbbf24}.ko-rail-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.ko-rail-dot{width:14px;height:3px;border-radius:3px;border:none;background:var(--border);cursor:pointer;padding:0}.ko-rail-dot.active{background:var(--accent);width:22px}.ko-rail-join{display:block;margin-top:8px;text-align:center;font-size:.73rem;font-weight:600;color:var(--muted)!important;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid var(--border);transition:color .15s,border-color .15s}.ko-rail-join:hover{color:var(--accent)!important;border-color:var(--accent)}.ko-mob{display:none;margin-top:26px;padding:12px 14px;border-radius:12px;background:#0a0d14;color:#f8fafc;border:1px solid #1e293b;align-items:center;justify-content:space-between;gap:10px}.ko-mob-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f8fafc;min-width:0}.ko-mob-brand small{display:block;font-size:.58rem;letter-spacing:.12em;color:#5eead4;font-weight:800}.ko-mob-brand strong{font-size:.88rem}.ko-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}.ko-mob-btn{padding:6px 12px;border-radius:999px;background:rgba(245,158,11,.16);color:#fde68a!important;border:1px solid rgba(245,158,11,.42);font-size:.75rem;font-weight:700;text-decoration:none;white-space:nowrap}@media(max-width:1120px){.ko-mob{display:flex}}@media(prefers-reduced-motion:reduce){.ko-ring,.ko-marquee-track{animation:none!important}}</style></head><body><header><div class="brand-wrap"><button class="icon-btn menu-btn" onclick="toggleMenu()" aria-label="Toggle navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><a class="brand" href="../../">KiranaLang Stdlib API</a></div><div class="top-right"><button class="search-trigger" onclick="openSearch()" aria-label="Search docs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-label">Search...</span><kbd>Ctrl K</kbd></button><select class="ver" aria-label="Documentation version" onchange="location.href=this.value"><option value="../../../latest/" selected>latest</option><option value="../../../v0.7/">v0.7</option><option value="../../../v0.6/">v0.6</option></select><a class="icon-btn" href="https://github.com/rvanveshana/kiranalang" target="_blank" rel="noopener" aria-label="GitHub Repository" title="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.02c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></a><button class="icon-btn" onclick="toggleTheme()" aria-label="Toggle color theme" title="Toggle theme"><svg id="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg><svg id="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button></div></header><div id="nav-overlay" onclick="toggleMenu()"></div><div id="search-modal" onclick="if(event.target===this)closeSearch()"><div class="search-box"><div class="search-head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="qm" type="search" placeholder="Search guides, classes, functions..." oninput="runSearch(this.value)"><button class="icon-btn" onclick="closeSearch()" aria-label="Close search">&times;</button></div><div id="search-hits"><div class="s-empty">Type to search guides, classes, methods, and functions...</div></div></div></div><div class="layout"><aside class="sidebar"><h3>Overview</h3>
+`async` tasks is unsupported (`RuntimeError`)."><script type="application/ld+json">{"author":{"@type":"Person","name":"Ravikirana Byadarahalli"},"@context":"https://schema.org","url":"https://rvanveshana.github.io/kiranalang/api/latest/api/tasks/","publisher":{"url":"https://rvanveshana.com","@type":"Organization","name":"RV Anveshana"},"description":"kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels & Shared Memory.\n\nCoordinates isolated-heap concurrent tasks (`async fn(...)` / `await task`) across\nCPU cores using:\n- Task lifecycle & cancellation helpers (`cpu_count`, `is_cancelled`, `cancel`,\n  `done`, `wait_for`, `release`).\n- Bounded thread-safe FIFO channels (`channel`, `send`, `receive`, `close`,\n  `send_for`, `receive_for`, `try_receive`) that transfer owned value copies\n  between task heaps.\n- Race-free shared memory handles (`shared_int`, `shared_get`, `shared_set`,\n  `shared_add`, `shared_cas`, `shared_dict`, `shared_put`, `shared_get_key`,\n  `shared_has`, `shared_del`, `shared_len`).\n\n`async` tasks is unsupported (`RuntimeError`).","@type":"TechArticle","headline":"tasks - KiranaLang Stdlib API"}</script><style>:root{--bg:#0a0d12;--surface:#10151e;--surface2:#161e2c;--surface3:#1e293b;--border:#243044;--text:#e6edf3;--muted:#94a3b8;--accent:#14b8a6;--accent-dark:#0d9488;--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}body.light{--bg:#fcfcfd;--surface:#ffffff;--surface2:#f3f6fa;--surface3:#e6ecf4;--border:#d4dde8;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#6f42c1;--tok-ty:#953800;--tok-dec:#116329;}*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:clip;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.72;scroll-behavior:smooth;-webkit-font-smoothing:antialiased}a{color:var(--accent);text-underline-offset:3px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}img{max-width:100%;height:auto}header{position:sticky;top:0;z-index:50;height:58px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:var(--surface);border-bottom:1px solid var(--border);gap:10px}.brand-wrap{display:flex;align-items:center;gap:10px;min-width:0}.brand{font-weight:800;letter-spacing:-.01em;color:var(--accent);text-decoration:none;font-size:1.06rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top-right{display:flex;align-items:center;gap:8px;flex-shrink:0}.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-decoration:none;flex-shrink:0}.icon-btn:hover{border-color:var(--accent);color:var(--accent)}.menu-btn{display:none}.search-trigger{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.85rem}.search-trigger:hover{border-color:var(--accent);color:var(--text)}.search-trigger kbd{font-size:.7rem;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:98px}.ver-banner{background:#422006;color:#fef3c7;border-bottom:1px solid #92400e;text-align:center;padding:8px 14px;font-size:.86rem}.ver-banner a{color:#fde68a;font-weight:700}.layout{display:flex;align-items:flex-start;width:100%;min-height:calc(100vh - 58px)}aside.sidebar{width:278px;flex-shrink:0;position:sticky;top:58px;height:calc(100vh - 58px);background:var(--surface);border-right:1px solid var(--border);padding:14px 14px 28px;overflow-y:auto}aside.sidebar h3{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:18px 0 6px;padding:6px 10px 2px;border-top:1px solid var(--border)}aside.sidebar h3:first-child{margin-top:2px;border-top:none}aside.sidebar a{display:block;padding:6px 10px;border-radius:6px;border-left:2px solid transparent;color:var(--text);text-decoration:none;font-size:.88rem;line-height:1.4;margin:1px 0}aside.sidebar a:hover{background:var(--surface2);color:var(--accent)}aside.sidebar a.active{background:var(--surface2);color:var(--accent);border-left-color:var(--accent);font-weight:650}main{flex:1;min-width:0;max-width:860px;padding:28px 40px 44px;margin:0 auto}.breadcrumb{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.8rem;color:var(--muted);margin-bottom:14px}.breadcrumb a{color:var(--muted);text-decoration:none}.breadcrumb a:hover{color:var(--accent)}.breadcrumb .bc-sep{opacity:.55}main h1{font-size:2.05rem;line-height:1.22;letter-spacing:-.02em;margin:0 0 14px}main h2,main h3,section.api-card,div.method-item{scroll-margin-top:76px}main h2{font-size:1.38rem;margin:2.2rem 0 .85rem;padding-bottom:7px;border-bottom:1px solid var(--border);letter-spacing:-.01em}main h3{font-size:1.1rem;margin:1.55rem 0 .6rem}main h4{font-size:.96rem;margin:1.2rem 0 .45rem}main p{margin:.75rem 0}main ul,main ol{padding-left:1.4rem;margin:.7rem 0}main li{margin:.32rem 0}main blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--border);color:var(--muted);background:var(--surface)}nav.toc{width:236px;flex-shrink:0;padding:18px 16px 14px;border-left:1px solid var(--border);font-size:.82rem;position:sticky;top:58px;height:calc(100vh - 58px);display:flex;flex-direction:column;overflow:hidden}.toc-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding-right:4px}.toc-scroll h3{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:0 0 10px}.toc-scroll>a{display:block;padding:4px 0 4px 10px;border-left:2px solid transparent;color:var(--muted);text-decoration:none;transition:color .15s,border-color .15s}.toc-scroll>a.toc-h3{padding-left:20px}.toc-scroll>a:hover{color:var(--text)}.toc-scroll>a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}.badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}.badge-link{display:inline-flex;line-height:1}.badge-link img{height:22px;border-radius:4px}.doc-figure{margin:18px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center}.doc-figure img{border-radius:6px;display:block;margin:0 auto}.doc-figure figcaption{margin-top:8px;font-size:.82rem;color:var(--muted)}.mermaid-card{margin:16px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto;text-align:center}.api-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}.api-header h1{margin:0}.api-index{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin:16px 0 22px}.api-index-lbl{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}.api-index-chips{display:flex;flex-wrap:wrap;gap:7px}.api-chip{display:inline-block;padding:3px 9px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);font-family:ui-monospace,Consolas,monospace;font-size:.8rem;color:var(--text);text-decoration:none}.api-chip:hover{border-color:var(--accent);color:var(--accent)}.kind-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.66rem;font-weight:800;letter-spacing:.07em;vertical-align:middle}.kind-mod{background:rgba(20,184,166,.16);color:#2dd4bf;border:1px solid rgba(20,184,166,.4)}body.light .kind-mod{color:#0f766e}.kind-cls{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}body.light .kind-cls{color:#b45309}.kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}body.light .kind-mth{color:#4338ca}.kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}body.light .kind-fn{color:#047857}.api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 22px;margin:18px 0;overflow-x:auto}.sig{font-family:ui-monospace,Consolas,monospace;font-size:.95rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}.sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-call{display:inline;word-break:break-word}.anchor-link{margin-left:auto;color:var(--muted);text-decoration:none;font-size:.85rem;opacity:.45;padding:0 4px}.anchor-link:hover{opacity:1;color:var(--accent)}.method-item{border-left:3px solid var(--accent);background:var(--surface2);border-radius:0 8px 8px 0;padding:13px 16px;margin:14px 0}.sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}.kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}.kdoc-badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.badge-since{display:inline-block;background:rgba(20,184,166,.16);color:#5eead4;border:1px solid rgba(20,184,166,.4);padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600}body.light .badge-since{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}.badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600}.kdoc-summary p{margin:.45rem 0 .85rem}.kdoc-sec h4{font-size:.74rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:14px 0 6px}.kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}.ret-lbl{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}.kdoc-see{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;font-size:.84rem;color:var(--muted)}.kdoc-see-lbl{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.callout{border-left:4px solid var(--accent);background:var(--surface2);border-radius:0 8px 8px 0;padding:11px 15px;margin:14px 0}.callout p{margin:.35rem 0}.callout-title{font-weight:800;font-size:.72rem;letter-spacing:.08em;margin-bottom:4px;color:var(--accent)}.callout-warning{border-left-color:#f59e0b}.callout-warning .callout-title{color:#f59e0b}.callout-important{border-left-color:#a855f7}.callout-important .callout-title{color:#a855f7}.callout-tip{border-left-color:#10b981}.callout-tip .callout-title{color:#10b981}.code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.68rem;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.58;max-width:100%}.copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.72rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}code{display:inline-block;max-width:100%;line-height:1.45;vertical-align:baseline;overflow-wrap:anywhere;background:rgba(20,184,166,.12);color:#5eead4;border:1px solid rgba(20,184,166,.26);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.85em;font-weight:500}body.light code{background:#eefcf9;color:#0f766e;border-color:#b2f5ea}pre code,body.light pre code{display:inline;max-width:none;line-height:inherit;background:none;color:inherit;border:none;padding:0;font-weight:400}.tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}.table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}thead th{background:var(--surface3);color:var(--text);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}tbody td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}tbody tr:nth-child(even){background:rgba(255,255,255,.02)}body.light tbody tr:nth-child(even){background:#f8fafc}tbody tr:hover{background:rgba(20,184,166,.06)}tbody td:first-child code{color:var(--accent);font-weight:600;background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3)}.pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:36px}.pager-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 15px;text-decoration:none;color:var(--text)}.pager-card small{display:block;color:var(--muted);font-size:.76rem}.pager-card.right{text-align:right}.pager-card:hover{border-color:var(--accent)}#search-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding:70px 14px 20px;z-index:100}#search-modal.open{display:flex}.search-box{width:100%;max-width:580px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 20px 48px rgba(0,0,0,.45)}.search-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.search-head input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:.96rem}#search-hits{max-height:380px;overflow-y:auto;padding:8px}#search-hits a{display:block;padding:8px 10px;border-radius:7px;color:var(--text);text-decoration:none}#search-hits a:hover{background:var(--surface2)}#search-hits .s-kind{margin-left:8px;font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--accent)}#search-hits small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}.s-empty{padding:14px;color:var(--muted);font-size:.88rem;text-align:center}#nav-overlay{display:none;position:fixed;inset:58px 0 0 0;background:rgba(0,0,0,.5);z-index:55}#nav-overlay.open{display:block}footer{margin-top:40px;padding-top:18px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;line-height:1.6}.footer-custom{margin-top:8px}@media(max-width:1120px){nav.toc{display:none}}@media(max-width:820px){.menu-btn{display:inline-flex}.search-label,.search-trigger kbd{display:none}.search-trigger{width:34px;padding:0;justify-content:center}header{padding:0 10px;gap:6px}.top-right{gap:6px}aside.sidebar{display:none;position:fixed;top:58px;left:0;bottom:0;width:278px;max-width:84vw;z-index:60}aside.sidebar.open{display:block}main{padding:18px 14px;width:100%}main h1{font-size:1.6rem}.pager{grid-template-columns:1fr}}body:not(.light) .ko-logo-light{display:none}body.light .ko-logo-dark{display:none}@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}.ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}.ko-horizon{position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f59e0b 35%,#14b8a6 65%,transparent);opacity:.9}.ko-nebula{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 0%,rgba(245,158,11,.13),transparent 68%),radial-gradient(50% 50% at 50% 100%,rgba(20,184,166,.12),transparent 70%);pointer-events:none}.ko-wrap{position:relative;z-index:1;padding:34px 28px 26px;text-align:center}.ko-hdr{margin-bottom:26px}.ko-eyebrow{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#5eead4;margin-bottom:6px}.ko-hdr h2{margin:0!important;padding:0!important;border:none!important;font-size:1.38rem;font-weight:700;color:#f8fafc;letter-spacing:-.01em}.ko-orbit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:680px;margin:0 auto}.ko-hero-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(245,158,11,.16),transparent 70%),rgba(17,22,33,.82);border:1px solid rgba(148,163,184,.18);text-decoration:none;color:#f8fafc;overflow:hidden;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;transform-style:preserve-3d}.ko-hero-tile:hover{border-color:rgba(245,158,11,.55);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 28px rgba(245,158,11,.14)}.ko-rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}.ko-ring{position:absolute;border-radius:50%;border:1px solid rgba(148,163,184,.13)}.ko-ring.r1{width:118px;height:118px;animation:ko-rot 18s linear infinite}.ko-ring.r2{width:168px;height:168px;border-style:dashed;border-color:rgba(94,234,212,.14);animation:ko-rot-rev 28s linear infinite}.ko-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}.ko-ring.r2 i{background:#14b8a6;box-shadow:0 0 10px #14b8a6;width:5px;height:5px;top:-2.5px}.ko-core{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at 30% 30%,rgba(30,41,59,.95),rgba(9,11,16,.98));border:1px solid rgba(255,255,255,.14);box-shadow:0 0 30px rgba(20,184,166,.22);margin-bottom:14px;transition:transform .22s ease,box-shadow .22s ease}.ko-hero-tile:hover .ko-core{transform:scale(1.07);box-shadow:0 0 38px rgba(245,158,11,.35)}.ko-emblem{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.ko-brand{position:relative;z-index:2;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;color:#f8fafc}.ko-tier-tag{position:relative;z-index:2;margin-top:5px;font-size:.6rem;font-weight:800;letter-spacing:.16em;color:#fbbf24}.ko-open-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.13),transparent 70%),rgba(15,20,30,.45);border:1px dashed rgba(148,163,184,.28);text-decoration:none;color:#cbd5e1;transition:border-color .2s,color .2s,background .2s}.ko-open-tile:hover{border-color:#5eead4;color:#f8fafc;background:rgba(20,184,166,.07)}.ko-plus{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:300;color:#5eead4;border:1px solid rgba(94,234,212,.35);margin-bottom:12px;transition:transform .2s,box-shadow .2s}.ko-open-tile:hover .ko-plus{transform:rotate(90deg) scale(1.06);box-shadow:0 0 20px rgba(20,184,166,.35)}.ko-open-tile strong{font-size:1rem;font-weight:700;color:#f8fafc}.ko-open-sub{margin-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}.ko-gold-wrap,.ko-backers-wrap{margin-top:22px}.ko-sub-lbl{font-size:.63rem;font-weight:800;letter-spacing:.16em;color:#64748b;margin-bottom:10px}.ko-gold-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:680px;margin:0 auto}.ko-gold-tile{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:11px;background:rgba(17,22,33,.75);border:1px solid rgba(148,163,184,.14);color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600;transition:border-color .16s,transform .16s}.ko-gold-tile:hover{border-color:#5eead4;transform:translateY(-1px)}.ko-gold-logo{max-height:24px;max-width:90px;object-fit:contain}.ko-mono{font-weight:800;font-size:1.1rem;color:#5eead4}.ko-mono-sm{font-weight:800;font-size:.8rem;color:#5eead4}.ko-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.ko-marquee-track{display:flex;width:max-content;gap:12px;animation:ko-marquee 24s linear infinite}.ko-marquee:hover .ko-marquee-track{animation-play-state:paused}.ko-backer{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:rgba(17,22,33,.85);border:1px solid rgba(148,163,184,.16);color:#e2e8f0;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}.ko-backer:hover{border-color:#fbbf24}.ko-av,.ko-av-t{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:800;background:rgba(245,158,11,.18);color:#fbbf24}.ko-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(148,163,184,.14)}.ko-act{display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:999px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.ko-act:hover{transform:translateY(-1px)}.ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}.ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}.ko-rail{flex-shrink:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}.ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}.ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}.ko-rail-tile.active{display:flex}.ko-rail-tile:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}.ko-rail-orb{width:44px;height:44px;border-radius:50%;padding:7px;background:rgba(30,41,59,.75);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}.ko-rail-logo{max-width:100%;max-height:100%;object-fit:contain}.ko-rail-tile strong{font-size:.86rem;font-weight:700;color:#f8fafc}.ko-rail-tier{font-size:.58rem;font-weight:800;letter-spacing:.13em;color:#fbbf24}.ko-rail-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.ko-rail-dot{width:14px;height:3px;border-radius:3px;border:none;background:var(--border);cursor:pointer;padding:0}.ko-rail-dot.active{background:var(--accent);width:22px}.ko-rail-join{display:block;margin-top:8px;text-align:center;font-size:.73rem;font-weight:600;color:var(--muted)!important;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid var(--border);transition:color .15s,border-color .15s}.ko-rail-join:hover{color:var(--accent)!important;border-color:var(--accent)}.ko-mob{display:none;margin-top:26px;padding:12px 14px;border-radius:12px;background:#0a0d14;color:#f8fafc;border:1px solid #1e293b;align-items:center;justify-content:space-between;gap:10px}.ko-mob-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f8fafc;min-width:0}.ko-mob-brand small{display:block;font-size:.58rem;letter-spacing:.12em;color:#5eead4;font-weight:800}.ko-mob-brand strong{font-size:.88rem}.ko-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}.ko-mob-btn{padding:6px 12px;border-radius:999px;background:rgba(245,158,11,.16);color:#fde68a!important;border:1px solid rgba(245,158,11,.42);font-size:.75rem;font-weight:700;text-decoration:none;white-space:nowrap}@media(max-width:1120px){.ko-mob{display:flex}}@media(prefers-reduced-motion:reduce){.ko-ring,.ko-marquee-track{animation:none!important}}</style></head><body><header><div class="brand-wrap"><button class="icon-btn menu-btn" onclick="toggleMenu()" aria-label="Toggle navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><a class="brand" href="../../">KiranaLang Stdlib API</a></div><div class="top-right"><button class="search-trigger" onclick="openSearch()" aria-label="Search docs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-label">Search...</span><kbd>Ctrl K</kbd></button><select class="ver" aria-label="Documentation version" onchange="location.href=this.value"><option value="../../../latest/" selected>latest</option><option value="../../../v0.7/">v0.7</option><option value="../../../v0.6/">v0.6</option></select><a class="icon-btn" href="https://github.com/rvanveshana/kiranalang" target="_blank" rel="noopener" aria-label="GitHub Repository" title="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.02c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></a><button class="icon-btn" onclick="toggleTheme()" aria-label="Toggle color theme" title="Toggle theme"><svg id="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg><svg id="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button></div></header><div id="nav-overlay" onclick="toggleMenu()"></div><div id="search-modal" onclick="if(event.target===this)closeSearch()"><div class="search-box"><div class="search-head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="qm" type="search" placeholder="Search guides, classes, functions..." oninput="runSearch(this.value)"><button class="icon-btn" onclick="closeSearch()" aria-label="Close search">&times;</button></div><div id="search-hits"><div class="s-empty">Type to search guides, classes, methods, and functions...</div></div></div></div><div class="layout"><aside class="sidebar"><h3>Overview</h3>
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
-<a href="../../guides/kep-001-style-guide/">KEP 001 Style Guide</a>
-<a href="../../guides/kep-002-kdoc/">KEP 002 Kdoc</a>
-<a href="../../guides/kep-003-project-layout/">KEP 003 Project Layout</a>
+<a href="../../guides/kep-001-style-guide/">KEP-001: KiranaLang Code Style &amp; Engineering Standard</a>
+<a href="../../guides/kep-002-kdoc/">KEP-002: KDoc — The Official KiranaLang Docstring Standard</a>
+<a href="../../guides/kep-003-project-layout/">KEP-003: Standard Kirana Project &amp; Library Layout</a>
 <h3>API Reference</h3>
 <a href="../../api/buffers/">buffers</a>
 <a href="../../api/collections/">collections</a>
@@ -67,7 +61,7 @@ CPU cores using:
 <a href="../../api/sys/">sys</a>
 <a class="active" href="../../api/tasks/">tasks</a>
 <a href="../../api/testing/">testing</a>
-<a href="../../api/time/">time</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>tasks</code></h1></div>
+<a href="../../api/time/">time</a></aside><main><nav class="breadcrumb" aria-label="Breadcrumb"><a href="../../">Home</a><span class="bc-sep">/</span><span>API Reference</span><span class="bc-sep">/</span><strong>tasks</strong></nav><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>tasks</code></h1></div>
 <div class="kdoc-summary"><p>kirana.tasks — Multi-Core Async Tasks, Cancellation, Bounded Channels &amp; Shared Memory.</p>
 <p>Coordinates isolated-heap concurrent tasks (<code>async fn(...)</code> / <code>await task</code>) across</p>
 <p>CPU cores using:</p>
@@ -85,37 +79,37 @@ CPU cores using:
 </ul>
 <p><code>shared_add</code>, <code>shared_cas</code>, <code>shared_dict</code>, <code>shared_put</code>, <code>shared_get_key</code>,</p>
 <p><code>shared_has</code>, <code>shared_del</code>, <code>shared_len</code>).</p>
-<p>@note On WebAssembly targets, <code>cpu_count()</code> returns <code>1</code> and spawning multi-threaded</p>
-<p><code>async</code> tasks is unsupported (<code>RuntimeError</code>).</p>
-<p>@see kirana.time, kirana.process</p></div>
+<p><code>async</code> tasks is unsupported (<code>RuntimeError</code>).</p></div>
+<div class="callout callout-note"><div class="callout-title">NOTE</div><p>On WebAssembly targets, <code>cpu_count()</code> returns <code>1</code> and spawning multi-threaded</p></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>kirana.time, kirana.process</code></div>
+<div class="api-index"><div class="api-index-lbl">Module Symbols</div><div class="api-index-chips"><a class="api-chip" href="#fn-cpu_count">cpu_count()</a><a class="api-chip" href="#fn-is_cancelled">is_cancelled()</a><a class="api-chip" href="#fn-cancel">cancel()</a><a class="api-chip" href="#fn-done">done()</a><a class="api-chip" href="#fn-wait_for">wait_for()</a><a class="api-chip" href="#fn-release">release()</a><a class="api-chip" href="#fn-channel">channel()</a><a class="api-chip" href="#fn-send">send()</a><a class="api-chip" href="#fn-receive">receive()</a><a class="api-chip" href="#fn-close">close()</a><a class="api-chip" href="#fn-send_for">send_for()</a><a class="api-chip" href="#fn-receive_for">receive_for()</a><a class="api-chip" href="#fn-try_receive">try_receive()</a><a class="api-chip" href="#fn-shared_int">shared_int()</a><a class="api-chip" href="#fn-shared_get">shared_get()</a><a class="api-chip" href="#fn-shared_set">shared_set()</a><a class="api-chip" href="#fn-shared_add">shared_add()</a><a class="api-chip" href="#fn-shared_cas">shared_cas()</a><a class="api-chip" href="#fn-shared_dict">shared_dict()</a><a class="api-chip" href="#fn-shared_put">shared_put()</a><a class="api-chip" href="#fn-shared_get_key">shared_get_key()</a><a class="api-chip" href="#fn-shared_has">shared_has()</a><a class="api-chip" href="#fn-shared_del">shared_del()</a><a class="api-chip" href="#fn-shared_len">shared_len()</a></div></div>
 <h2 id="functions">Functions</h2>
 <section class="api-card" id="fn-cpu_count">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">cpu_count</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">cpu_count</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-cpu_count" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Returns the number of logical CPU cores available to the Kirana scheduler.</p>
 <p>Always returns at least <code>1</code> (returns <code>1</code> on WebAssembly or when the host OS does</p>
-<p>not report a core count). Useful for sizing worker pools.</p>
-<p>@see channel, shared_int</p></div>
+<p>not report a core count). Useful for sizing worker pools.</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Logical CPU core count (<code>int</code>, <code>&gt;= 1</code>).</span></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cpu_count
+<div class="kdoc-sec"><h4>Example &mdash; Sizing a worker count based on available cores</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cpu_count
 
 cores = cpu_count()
 workers = cores if cores &lt;= 8 else 8
 print(&quot;Using&quot;, workers, &quot;workers on&quot;, cores, &quot;cores&quot;)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cpu_count
+<div class="kdoc-sec"><h4>Example &mdash; Computing per-worker work chunks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cpu_count
 
 total_items = 1000
 batch_size = total_items // cpu_count()
 print(&quot;Items per worker:&quot;, batch_size)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>channel, shared_int</code></div>
 </section>
 <section class="api-card" id="fn-is_cancelled">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">is_cancelled</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">is_cancelled</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-is_cancelled" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Returns <code>true</code> if the currently executing async task has been cancelled.</p>
 <p>Performs an atomic acquire load on the current task&#39;s cancellation flag. Always</p>
 <p>returns <code>false</code> on the main thread when no async task cancellation flag is active.</p>
-<p>Long-running worker loops should poll <code>is_cancelled()</code> to exit cleanly.</p>
-<p>@see cancel, done</p></div>
+<p>Long-running worker loops should poll <code>is_cancelled()</code> to exit cleanly.</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if cancellation was requested for this task, otherwise <code>false</code>.</span></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import is_cancelled, cancel
+<div class="kdoc-sec"><h4>Example &mdash; Polling `is_cancelled()` inside a background worker loop</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import is_cancelled, cancel
 from kirana.time import sleep_ms
 
 def worker():
@@ -128,17 +122,17 @@ def worker():
 t = async worker()
 sleep_ms(20)
 cancel(t)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import is_cancelled
+<div class="kdoc-sec"><h4>Example &mdash; Calling `is_cancelled()` from the main thread</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import is_cancelled
 
 print(is_cancelled())  # false</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>cancel, done</code></div>
 </section>
 <section class="api-card" id="fn-cancel">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">cancel</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">cancel</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-cancel" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Requests cooperative cancellation on a running async <code>task</code> handle.</p>
 <p>Sets the target task&#39;s atomic cancellation flag. The worker observes it via</p>
 <p><code>is_cancelled()</code> or (in the VM scheduler) receives a <code>CancelledError</code> at its next</p>
-<p>poll point. Calling <code>cancel</code> on an already-finished task is safe.</p>
-<p>@see is_cancelled, wait_for, done</p></div>
+<p>poll point. Calling <code>cancel</code> on an already-finished task is safe.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>task</code></td><td>Task handle returned by an <code>async</code> call expression.</td></tr>
 </tbody></table></div></div>
@@ -146,7 +140,7 @@ print(is_cancelled())  # false</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>task</code> is not a valid task handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cancel, is_cancelled
+<div class="kdoc-sec"><h4>Example &mdash; Cancelling a background worker after a brief delay</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cancel, is_cancelled
 from kirana.time import sleep_ms
 
 def poller():
@@ -161,7 +155,7 @@ try:
     print(await t)
 except err:
     print(&quot;Task cancelled:&quot;, err)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for, cancel
+<div class="kdoc-sec"><h4>Example &mdash; Cancelling a task that exceeded a `wait_for` deadline</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for, cancel
 from kirana.time import sleep_ms
 
 def slow_job():
@@ -174,14 +168,14 @@ try:
 except err:
     cancel(t)
     print(&quot;Timed out and cancelled:&quot;, err)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>is_cancelled, wait_for, done</code></div>
 </section>
 <section class="api-card" id="fn-done">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">done</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">done</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-done" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Reports whether <code>task</code> has finished executing (completed, errored, or cancelled).</p>
 <p>Non-blocking atomic status check. Does not consume the task&#39;s return value or</p>
 <p>re-raise its exception; still call <code>await task</code> or <code>wait_for(task, ...)</code> to collect</p>
-<p>the result.</p>
-<p>@see wait_for, cancel, release</p></div>
+<p>the result.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>task</code></td><td>Task handle returned by an <code>async</code> call expression.</td></tr>
 </tbody></table></div></div>
@@ -189,7 +183,7 @@ except err:
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>task</code> is not a valid task handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import done
+<div class="kdoc-sec"><h4>Example &mdash; Doing foreground work while polling a background task</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import done
 from kirana.time import sleep_ms
 
 def compute():
@@ -202,7 +196,7 @@ while not done(t):
     ticks = ticks + 1
     sleep_ms(5)
 print(&quot;Result:&quot;, await t, &quot;after&quot;, ticks, &quot;polls&quot;)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import done
+<div class="kdoc-sec"><h4>Example &mdash; Verifying completion immediately after `await`</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import done
 
 def quick():
     return &quot;ok&quot;
@@ -210,15 +204,15 @@ def quick():
 t = async quick()
 val = await t
 print(val, done(t))  # &quot;ok&quot; true</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>wait_for, cancel, release</code></div>
 </section>
 <section class="api-card" id="fn-wait_for">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">wait_for</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">wait_for</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-wait_for" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Waits up to <code>timeout_ms</code> milliseconds for <code>task</code> to complete and returns its result.</p>
 <p>If <code>task</code> finishes before the deadline, returns its result (or re-raises any</p>
 <p>exception thrown inside <code>task</code>). If <code>timeout_ms</code> elapses first, raises</p>
 <p><code>TimeoutError</code>; the task keeps running in the background unless you call</p>
-<p><code>cancel(task)</code>.</p>
-<p>@see done, cancel, release</p></div>
+<p><code>cancel(task)</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>task</code></td><td>Task handle returned by an <code>async</code> call expression.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Non-negative maximum wait duration in milliseconds.</td></tr>
@@ -229,14 +223,14 @@ print(val, done(t))  # &quot;ok&quot; true</code></pre></div></div>
 <li><code class="err-ty">CancelledError</code> &mdash; If the waiting or target task was cancelled.</li>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>task</code> is invalid or <code>timeout_ms</code> is not a non-negative <code>int</code>.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for
+<div class="kdoc-sec"><h4>Example &mdash; Awaiting a fast task with a generous deadline</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for
 
 def double(x: int) -&gt; int:
     return x * 2
 
 t = async double(21)
 print(wait_for(t, 1000))  # 42</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for, cancel
+<div class="kdoc-sec"><h4>Example &mdash; Handling a timeout and cancelling the overdue task</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import wait_for, cancel
 from kirana.time import sleep_ms
 
 def sluggish():
@@ -250,14 +244,14 @@ try:
 except err:
     cancel(t)
     print(&quot;Wait timed out:&quot;, err)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>done, cancel, release</code></div>
 </section>
 <section class="api-card" id="fn-release">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">release</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">release</strong><span class="arg-punct">(</span><span class="arg-name">task</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-release" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Releases native scheduler resources associated with a <code>task</code> handle.</p>
 <p>Frees the VM task handle slot once you are done inspecting or awaiting <code>task</code>.</p>
 <p>Safe in Native AOT mode (no-op where futures are managed by runtime cleanup).</p>
-<p>Do not pass <code>task</code> to <code>done</code>, <code>wait_for</code>, or <code>await</code> after releasing it.</p>
-<p>@see done, cancel, wait_for</p></div>
+<p>Do not pass <code>task</code> to <code>done</code>, <code>wait_for</code>, or <code>await</code> after releasing it.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>task</code></td><td>Task handle returned by an <code>async</code> call expression.</td></tr>
 </tbody></table></div></div>
@@ -265,7 +259,7 @@ except err:
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>task</code> is not a valid task handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import release
+<div class="kdoc-sec"><h4>Example &mdash; Releasing a task handle after collecting its result</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import release
 
 def ping() -&gt; str:
     return &quot;pong&quot;
@@ -274,7 +268,7 @@ t = async ping()
 reply = await t
 release(t)
 print(reply)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cancel, release
+<div class="kdoc-sec"><h4>Example &mdash; Releasing a cancelled fire-and-forget task</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import cancel, release
 from kirana.time import sleep_ms
 
 def bg():
@@ -283,14 +277,14 @@ def bg():
 t = async bg()
 cancel(t)
 release(t)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>done, cancel, wait_for</code></div>
 </section>
 <section class="api-card" id="fn-channel">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">channel</strong><span class="arg-punct">(</span><span class="arg-name">capacity</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">channel</strong><span class="arg-punct">(</span><span class="arg-name">capacity</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-channel" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Creates a thread-safe bounded FIFO channel holding up to <code>capacity</code> queued messages.</p>
 <p>Channels are shared explicitly across tasks by passing the handle as an <code>async</code></p>
 <p>argument. Messages sent through a channel are deep-copied between isolated task</p>
-<p>heaps, preventing data races. Capacity must be between <code>1</code> and <code>4096</code>.</p>
-<p>@see send, receive, try_receive, close</p></div>
+<p>heaps, preventing data races. Capacity must be between <code>1</code> and <code>4096</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>capacity</code></td><td>Maximum buffered message count (<code>1 &lt;= capacity &lt;= 4096</code>).</td></tr>
 </tbody></table></div></div>
@@ -299,7 +293,7 @@ release(t)</code></pre></div></div>
 <li><code class="err-ty">TypeError</code> &mdash; In the VM if <code>capacity</code> is not an <code>int</code> or <code>capacity &lt;= 0</code>.</li>
 <li><code class="err-ty">ResourceLimitError</code> &mdash; In the VM if <code>capacity &gt; 4096</code> or channel table is full.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Producer-consumer pipeline between two concurrent tasks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 def producer(ch):
     for i in range(3):
@@ -310,19 +304,19 @@ ch = channel(4)
 t = async producer(ch)
 print(receive(ch), receive(ch), receive(ch))  # 0 10 20
 await t</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Single-slot rendezvous buffer (`capacity = 1`)</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 ch = channel(1)
 send(ch, &quot;ready&quot;)
 print(receive(ch))  # &quot;ready&quot;
 close(ch)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>send, receive, try_receive, close</code></div>
 </section>
 <section class="api-card" id="fn-send">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">send</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">send</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-send" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Sends <code>value</code> into channel <code>ch</code>, blocking while the channel buffer is full.</p>
 <p>Copies <code>value</code> into a thread-safe message packet and enqueues it in FIFO order.</p>
-<p>In cooperative VM tasks, yields to other tasks while waiting for buffer space.</p>
-<p>@see receive, send_for, close</p></div>
+<p>In cooperative VM tasks, yields to other tasks while waiting for buffer space.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Open channel handle returned by <code>channel()</code>.</td></tr>
 <tr><td><code>value</code></td><td>Transferable value to enqueue (primitives, strings, lists, dicts, buffers).</td></tr>
@@ -332,7 +326,7 @@ close(ch)</code></pre></div></div>
 <li><code class="err-ty">ChannelClosedError</code> &mdash; If <code>ch</code> is closed before or while waiting to send.</li>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is not a channel handle or <code>value</code> is not transferable.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Sending structured payloads from a worker task</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 def worker(ch):
     send(ch, {&quot;job&quot;: 1, &quot;status&quot;: &quot;ok&quot;})
@@ -343,7 +337,7 @@ t = async worker(ch)
 msg = receive(ch)
 print(msg[&quot;status&quot;])  # &quot;ok&quot;
 await t</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, close
+<div class="kdoc-sec"><h4>Example &mdash; Catching `ChannelClosedError` when sending to a closed channel</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, close
 
 ch = channel(2)
 close(ch)
@@ -351,14 +345,14 @@ try:
     send(ch, &quot;too late&quot;)
 except err:
     print(&quot;Send failed:&quot;, err)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>receive, send_for, close</code></div>
 </section>
 <section class="api-card" id="fn-receive">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">receive</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">receive</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-receive" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Receives and removes the next FIFO message from channel <code>ch</code>, blocking until ready.</p>
 <p>If <code>ch</code> is closed while buffered messages remain, <code>receive</code> drains all remaining</p>
 <p>messages first and only raises <code>ChannelClosedError</code> once <code>ch</code> is both closed and</p>
-<p>empty.</p>
-<p>@see send, receive_for, try_receive, close</p></div>
+<p>empty.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle returned by <code>channel()</code>.</td></tr>
 </tbody></table></div></div>
@@ -367,7 +361,7 @@ except err:
 <li><code class="err-ty">ChannelClosedError</code> &mdash; When <code>ch</code> is closed and has no buffered messages left.</li>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is not a valid channel handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Draining a channel until closed</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 ch = channel(4)
 send(ch, &quot;a&quot;)
@@ -380,7 +374,7 @@ while true:
     except err:
         break
 print(items)  # [&quot;a&quot;, &quot;b&quot;]</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Receiving results fanned in from multiple async tasks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 def job(ch, n: int):
     send(ch, n * n)
@@ -393,14 +387,14 @@ await t1
 await t2
 close(ch)
 print(&quot;Sum of squares:&quot;, total)  # 25</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>send, receive_for, try_receive, close</code></div>
 </section>
 <section class="api-card" id="fn-close">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">close</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">close</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-close" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Closes channel <code>ch</code> and wakes all tasks blocked on send or receive.</p>
 <p>Idempotent: closing an already-closed channel is safe. Subsequent <code>send</code> calls</p>
 <p>raise <code>ChannelClosedError</code>; receivers continue draining any already-buffered</p>
-<p>messages before observing <code>ChannelClosedError</code>.</p>
-<p>@see channel, send, receive</p></div>
+<p>messages before observing <code>ChannelClosedError</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle returned by <code>channel()</code>.</td></tr>
 </tbody></table></div></div>
@@ -408,25 +402,25 @@ print(&quot;Sum of squares:&quot;, total)  # 25</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is not a valid channel handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Signaling end-of-stream to a consumer task</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive, close
 
 ch = channel(4)
 send(ch, 10)
 close(ch)
 print(receive(ch))  # 10 (buffered message still readable)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, close
+<div class="kdoc-sec"><h4>Example &mdash; Calling `close` safely more than once</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, close
 
 ch = channel(2)
 close(ch)
 close(ch)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>channel, send, receive</code></div>
 </section>
 <section class="api-card" id="fn-send_for">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">send_for</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">send_for</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-send_for" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Sends <code>value</code> into channel <code>ch</code>, waiting at most <code>timeout_ms</code> milliseconds for space.</p>
 <p>If the channel buffer has room immediately or frees up before <code>timeout_ms</code>,</p>
 <p>enqueues <code>value</code> and returns <code>none</code>. Raises <code>TimeoutError</code> if the buffer remains</p>
-<p>full when the deadline expires.</p>
-<p>@see send, receive_for, channel</p></div>
+<p>full when the deadline expires.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Open channel handle returned by <code>channel()</code>.</td></tr>
 <tr><td><code>value</code></td><td>Transferable value to enqueue.</td></tr>
@@ -438,7 +432,7 @@ close(ch)</code></pre></div></div>
 <li><code class="err-ty">ChannelClosedError</code> &mdash; If <code>ch</code> is closed.</li>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is invalid or <code>timeout_ms</code> is not a non-negative <code>int</code>.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send_for, close
+<div class="kdoc-sec"><h4>Example &mdash; Sending with backpressure timeout when a queue is saturated</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send_for, close
 
 ch = channel(1)
 send_for(ch, &quot;first&quot;, 100)
@@ -447,19 +441,19 @@ try:
 except err:
     print(&quot;Queue full, dropped message:&quot;, err)
 close(ch)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send_for, receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Immediate send succeeding on a channel with free capacity</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send_for, receive, close
 
 ch = channel(2)
 send_for(ch, &quot;hello&quot;, 500)
 print(receive(ch))  # &quot;hello&quot;
 close(ch)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>send, receive_for, channel</code></div>
 </section>
 <section class="api-card" id="fn-receive_for">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">receive_for</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">receive_for</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-receive_for" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Receives the next message from <code>ch</code>, waiting at most <code>timeout_ms</code> milliseconds.</p>
 <p>Returns immediately if a message is already buffered. Raises <code>TimeoutError</code> if no</p>
-<p>message arrives (and <code>ch</code> is not closed) before <code>timeout_ms</code> elapses.</p>
-<p>@see receive, try_receive, send_for</p></div>
+<p>message arrives (and <code>ch</code> is not closed) before <code>timeout_ms</code> elapses.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle returned by <code>channel()</code>.</td></tr>
 <tr><td><code>timeout_ms</code></td><td>Non-negative maximum wait duration in milliseconds.</td></tr>
@@ -470,7 +464,7 @@ close(ch)</code></pre></div></div>
 <li><code class="err-ty">ChannelClosedError</code> &mdash; If <code>ch</code> is closed and empty.</li>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is invalid or <code>timeout_ms</code> is not a non-negative <code>int</code>.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, receive_for, close
+<div class="kdoc-sec"><h4>Example &mdash; Waiting briefly for a heartbeat message with timeout fallback</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, receive_for, close
 
 ch = channel(2)
 try:
@@ -479,21 +473,21 @@ try:
 except err:
     print(&quot;No heartbeat received:&quot;, err)
 close(ch)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive_for, close
+<div class="kdoc-sec"><h4>Example &mdash; Receiving an already-queued message without delay</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, receive_for, close
 
 ch = channel(2)
 send(ch, 99)
 print(receive_for(ch, 100))  # 99
 close(ch)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>receive, try_receive, send_for</code></div>
 </section>
 <section class="api-card" id="fn-try_receive">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">try_receive</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">try_receive</strong><span class="arg-punct">(</span><span class="arg-name">ch</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-try_receive" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Non-blocking receive that pops one message from <code>ch</code> or returns <code>none</code> if empty.</p>
 <p>Never blocks the calling task and does not raise <code>ChannelClosedError</code> on an empty</p>
 <p>closed channel. Note that if <code>none</code> itself was explicitly sent as a message,</p>
 <p><code>try_receive</code> cannot distinguish that from an empty channel; use <code>receive_for</code></p>
-<p>or wrap sentinel values when <code>none</code> is a valid payload.</p>
-<p>@see receive, receive_for, send</p></div>
+<p>or wrap sentinel values when <code>none</code> is a valid payload.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>ch</code></td><td>Channel handle returned by <code>channel()</code>.</td></tr>
 </tbody></table></div></div>
@@ -501,7 +495,7 @@ close(ch)</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>ch</code> is not a valid channel handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, try_receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Polling a channel without blocking the main loop</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, try_receive, close
 
 ch = channel(4)
 print(try_receive(ch))  # none
@@ -509,7 +503,7 @@ send(ch, &quot;event-1&quot;)
 print(try_receive(ch))  # &quot;event-1&quot;
 print(try_receive(ch))  # none
 close(ch)</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, try_receive, close
+<div class="kdoc-sec"><h4>Example &mdash; Draining all currently queued events in a batch</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import channel, send, try_receive, close
 
 ch = channel(4)
 send(ch, 1)
@@ -522,14 +516,14 @@ while true:
     batch.append(item)
 close(ch)
 print(batch)  # [1, 2]</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>receive, receive_for, send</code></div>
 </section>
 <section class="api-card" id="fn-shared_int">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_int</strong><span class="arg-punct">(</span><span class="arg-name">initial</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">0</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_int</strong><span class="arg-punct">(</span><span class="arg-name">initial</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">0</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_int" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Allocates a lock-free atomic 64-bit shared integer transferable across async tasks.</p>
 <p>Backed by a reference-counted atomic <code>i64</code> with acquire/release memory ordering,</p>
 <p>safe for concurrent reads, writes, increments, and compare-and-swap across CPU</p>
-<p>cores without mutex contention.</p>
-<p>@see shared_get, shared_set, shared_add, shared_cas</p></div>
+<p>cores without mutex contention.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>initial</code></td><td>Initial integer value (default <code>0</code>).</td></tr>
 </tbody></table></div></div>
@@ -538,7 +532,7 @@ print(batch)  # [1, 2]</code></pre></div></div>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>initial</code> is not an integer.</li>
 <li><code class="err-ty">ResourceLimitError</code> &mdash; In the VM if more than 4,096 shared int handles are attached.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_get
+<div class="kdoc-sec"><h4>Example &mdash; Counting completed work across parallel async tasks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_get
 
 def inc(counter, n: int):
     for _ in range(n):
@@ -550,16 +544,16 @@ t2 = async inc(counter, 50)
 await t1
 await t2
 print(&quot;Total:&quot;, shared_get(counter))  # 100</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_set, shared_get
+<div class="kdoc-sec"><h4>Example &mdash; Using a shared integer as a graceful shutdown flag</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_set, shared_get
 
 stop_flag = shared_int(0)
 shared_set(stop_flag, 1)
 print(&quot;Stop requested:&quot;, shared_get(stop_flag) == 1)  # true</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_get, shared_set, shared_add, shared_cas</code></div>
 </section>
 <section class="api-card" id="fn-shared_get">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_get</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Atomically reads the current value of a <code>shared_int</code> handle (acquire ordering).</p>
-<p>@see shared_int, shared_set, shared_add, shared_cas</p></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_get</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_get" aria-label="Permalink">#</a></div>
+<div class="kdoc-summary"><p>Atomically reads the current value of a <code>shared_int</code> handle (acquire ordering).</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared integer handle created by <code>shared_int()</code>.</td></tr>
 </tbody></table></div></div>
@@ -567,22 +561,22 @@ print(&quot;Stop requested:&quot;, shared_get(stop_flag) == 1)  # true</code></p
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is not a valid <code>shared_int</code> handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_get
+<div class="kdoc-sec"><h4>Example &mdash; Reading an atomic counter after updating it</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_get
 
 c = shared_int(10)
 shared_add(c, 5)
 print(shared_get(c))  # 15</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_get, shared_set
+<div class="kdoc-sec"><h4>Example &mdash; Polling a stop flag in a worker loop</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_get, shared_set
 
 flag = shared_int(0)
 if shared_get(flag) == 0:
     shared_set(flag, 1)
 print(shared_get(flag))  # 1</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_int, shared_set, shared_add, shared_cas</code></div>
 </section>
 <section class="api-card" id="fn-shared_set">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_set</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Atomically stores <code>value</code> into a <code>shared_int</code> handle (release ordering).</p>
-<p>@see shared_int, shared_get, shared_cas</p></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_set</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_set" aria-label="Permalink">#</a></div>
+<div class="kdoc-summary"><p>Atomically stores <code>value</code> into a <code>shared_int</code> handle (release ordering).</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared integer handle created by <code>shared_int()</code>.</td></tr>
 <tr><td><code>value</code></td><td>New integer value to store.</td></tr>
@@ -591,24 +585,24 @@ print(shared_get(flag))  # 1</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>value</code> is not an integer.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_set, shared_get
+<div class="kdoc-sec"><h4>Example &mdash; Resetting a shared counter to zero</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add, shared_set, shared_get
 
 c = shared_int(0)
 shared_add(c, 10)
 shared_set(c, 0)
 print(shared_get(c))  # 0</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_set, shared_get
+<div class="kdoc-sec"><h4>Example &mdash; Signaling a worker task to stop</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_set, shared_get
 
 stop = shared_int(0)
 shared_set(stop, 1)
 print(shared_get(stop))  # 1</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_int, shared_get, shared_cas</code></div>
 </section>
 <section class="api-card" id="fn-shared_add">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_add</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">delta</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_add</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">delta</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_add" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomically adds signed <code>delta</code> to a <code>shared_int</code> and returns the new value.</p>
 <p>Uses acquire-release fetch-add so concurrent increments and decrements across</p>
-<p>threads never lose updates.</p>
-<p>@see shared_int, shared_get, shared_cas</p></div>
+<p>threads never lose updates.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared integer handle created by <code>shared_int()</code>.</td></tr>
 <tr><td><code>delta</code></td><td>Signed integer increment (may be negative to decrement).</td></tr>
@@ -618,24 +612,24 @@ print(shared_get(stop))  # 1</code></pre></div></div>
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>delta</code> is not an integer.</li>
 <li><code class="err-ty">OverflowError</code> &mdash; In the VM if adding <code>delta</code> overflows integer range.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add
+<div class="kdoc-sec"><h4>Example &mdash; Generating unique monotonic IDs across tasks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add
 
 seq = shared_int(0)
 id1 = shared_add(seq, 1)
 id2 = shared_add(seq, 1)
 print(id1, id2)  # 1 2</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add
+<div class="kdoc-sec"><h4>Example &mdash; Decrementing a remaining-budget counter</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_add
 
 remaining = shared_int(5)
 print(shared_add(remaining, -2))  # 3</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_int, shared_get, shared_cas</code></div>
 </section>
 <section class="api-card" id="fn-shared_cas">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_cas</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">expected</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">new_value</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_cas</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">expected</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">new_value</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_cas" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomic compare-and-swap: sets <code>new_value</code> only if the current value equals <code>expected</code>.</p>
 <p>Performs a strong atomic compare-exchange with acquire-release ordering on</p>
 <p>success. Returns <code>true</code> if the swap succeeded and <code>false</code> if another task changed</p>
-<p>the value first.</p>
-<p>@see shared_int, shared_get, shared_add</p></div>
+<p>the value first.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared integer handle created by <code>shared_int()</code>.</td></tr>
 <tr><td><code>expected</code></td><td>Value required to match before replacing.</td></tr>
@@ -645,13 +639,13 @@ print(shared_add(remaining, -2))  # 3</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>expected</code>/<code>new_value</code> are not integers.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_cas
+<div class="kdoc-sec"><h4>Example &mdash; Implementing a one-shot initialization gate</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_cas
 
 init_state = shared_int(0)
 first = shared_cas(init_state, 0, 1)
 second = shared_cas(init_state, 0, 1)
 print(first, second)  # true false</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_get, shared_cas
+<div class="kdoc-sec"><h4>Example &mdash; Lock-free atomic maximum update loop</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_int, shared_get, shared_cas
 
 best = shared_int(10)
 candidate = 25
@@ -662,18 +656,18 @@ while true:
     if shared_cas(best, cur, candidate):
         break
 print(shared_get(best))  # 25</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_int, shared_get, shared_add</code></div>
 </section>
 <section class="api-card" id="fn-shared_dict">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_dict</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_dict</strong><span class="arg-punct">(</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_dict" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Allocates a thread-safe shared key-value dictionary accessible across async tasks.</p>
 <p>Backed by a spinlock/mutex-protected map with owned string keys and copied values,</p>
-<p>safely transferable across isolated task heaps.</p>
-<p>@see shared_put, shared_get_key, shared_has, shared_del, shared_len</p></div>
+<p>safely transferable across isolated task heaps.</p></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Shared dictionary handle.</span></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">ResourceLimitError</code> &mdash; In the VM if more than 4,096 shared dict handles are attached.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_len
+<div class="kdoc-sec"><h4>Example &mdash; Collecting results from parallel workers into one shared map</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key, shared_len
 
 def write_metric(store, name: str, val: int):
     shared_put(store, name, val)
@@ -684,19 +678,19 @@ t2 = async write_metric(store, &quot;b&quot;, 20)
 await t1
 await t2
 print(shared_len(store), shared_get_key(store, &quot;a&quot;))  # 2 10</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has
+<div class="kdoc-sec"><h4>Example &mdash; Sharing configuration values across tasks</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has
 
 cfg = shared_dict()
 shared_put(cfg, &quot;env&quot;, &quot;prod&quot;)
 print(shared_has(cfg, &quot;env&quot;))  # true</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_put, shared_get_key, shared_has, shared_del, shared_len</code></div>
 </section>
 <section class="api-card" id="fn-shared_put">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_put</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_put</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">value</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_put" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomically inserts or replaces <code>key</code> -&gt; <code>value</code> in a <code>shared_dict</code>.</p>
 <p>Keys must be strings. In the VM, stored values must be transferable scalars or</p>
 <p>strings (<code>none</code>, <code>bool</code>, <code>int</code>, <code>float</code>, <code>str</code>); passing unsupported heap objects</p>
-<p>raises <code>TypeError</code>.</p>
-<p>@see shared_dict, shared_get_key, shared_has, shared_del</p></div>
+<p>raises <code>TypeError</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dictionary handle created by <code>shared_dict()</code>.</td></tr>
 <tr><td><code>key</code></td><td>String key to insert or overwrite.</td></tr>
@@ -706,26 +700,26 @@ print(shared_has(cfg, &quot;env&quot;))  # true</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid, <code>key</code> is not a string, or <code>value</code> is unsupported.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key
+<div class="kdoc-sec"><h4>Example &mdash; Storing primitive types and overwriting an existing entry</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key
 
 d = shared_dict()
 shared_put(d, &quot;status&quot;, &quot;starting&quot;)
 shared_put(d, &quot;status&quot;, &quot;ready&quot;)
 shared_put(d, &quot;retries&quot;, 3)
 print(shared_get_key(d, &quot;status&quot;), shared_get_key(d, &quot;retries&quot;))</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put
+<div class="kdoc-sec"><h4>Example &mdash; Catching an unsupported value type on `shared_put`</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put
 
 d = shared_dict()
 shared_put(d, &quot;ok&quot;, true)
 print(&quot;Stored boolean flag safely&quot;)</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_dict, shared_get_key, shared_has, shared_del</code></div>
 </section>
 <section class="api-card" id="fn-shared_get_key">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_get_key</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_get_key</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_get_key" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomically reads the value associated with <code>key</code> from a <code>shared_dict</code>.</p>
 <p>Returns <code>none</code> both when <code>key</code> is absent and when <code>none</code> was explicitly stored</p>
 <p>under <code>key</code>. Use <code>shared_has(handle, key)</code> when you need to distinguish missing</p>
-<p>keys from stored <code>none</code> values.</p>
-<p>@see shared_put, shared_has, shared_del</p></div>
+<p>keys from stored <code>none</code> values.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dictionary handle created by <code>shared_dict()</code>.</td></tr>
 <tr><td><code>key</code></td><td>String key to look up.</td></tr>
@@ -734,24 +728,24 @@ print(&quot;Stored boolean flag safely&quot;)</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>key</code> is not a string.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key
+<div class="kdoc-sec"><h4>Example &mdash; Reading a present key and a missing key</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_get_key
 
 d = shared_dict()
 shared_put(d, &quot;host&quot;, &quot;127.0.0.1&quot;)
 print(shared_get_key(d, &quot;host&quot;))     # &quot;127.0.0.1&quot;
 print(shared_get_key(d, &quot;missing&quot;))  # none</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_get_key
+<div class="kdoc-sec"><h4>Example &mdash; Supplying a default fallback when a key is missing</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_get_key
 
 d = shared_dict()
 raw = shared_get_key(d, &quot;mode&quot;)
 mode = raw if raw != none else &quot;default&quot;
 print(mode)  # &quot;default&quot;</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_put, shared_has, shared_del</code></div>
 </section>
 <section class="api-card" id="fn-shared_has">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_has</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_has</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_has" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomically checks whether <code>key</code> is currently present in a <code>shared_dict</code>.</p>
-<p>Returns <code>true</code> even if the value stored for <code>key</code> is <code>none</code>.</p>
-<p>@see shared_get_key, shared_put, shared_del</p></div>
+<p>Returns <code>true</code> even if the value stored for <code>key</code> is <code>none</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dictionary handle created by <code>shared_dict()</code>.</td></tr>
 <tr><td><code>key</code></td><td>String key to check.</td></tr>
@@ -760,26 +754,26 @@ print(mode)  # &quot;default&quot;</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>key</code> is not a string.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has
+<div class="kdoc-sec"><h4>Example &mdash; Distinguishing a stored `none` value from an absent key</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has
 
 d = shared_dict()
 shared_put(d, &quot;cached&quot;, none)
 print(shared_has(d, &quot;cached&quot;))   # true
 print(shared_has(d, &quot;unknown&quot;))  # false</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has, shared_del
+<div class="kdoc-sec"><h4>Example &mdash; Guarding deletion with a membership check</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_has, shared_del
 
 d = shared_dict()
 shared_put(d, &quot;tmp&quot;, 1)
 if shared_has(d, &quot;tmp&quot;):
     shared_del(d, &quot;tmp&quot;)
 print(shared_has(d, &quot;tmp&quot;))  # false</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_get_key, shared_put, shared_del</code></div>
 </section>
 <section class="api-card" id="fn-shared_del">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_del</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_del</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">, </span><span class="arg-name">key</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_del" aria-label="Permalink">#</a></div>
 <div class="kdoc-summary"><p>Atomically removes <code>key</code> from a <code>shared_dict</code> if present.</p>
 <p>Safe to call when <code>key</code> does not exist. Frees the stored key and value memory</p>
-<p>immediately under the dictionary lock.</p>
-<p>@see shared_put, shared_has, shared_len</p></div>
+<p>immediately under the dictionary lock.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dictionary handle created by <code>shared_dict()</code>.</td></tr>
 <tr><td><code>key</code></td><td>String key to delete.</td></tr>
@@ -788,22 +782,22 @@ print(shared_has(d, &quot;tmp&quot;))  # false</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is invalid or <code>key</code> is not a string.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
+<div class="kdoc-sec"><h4>Example &mdash; Removing an entry and verifying the boolean result</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
 
 d = shared_dict()
 shared_put(d, &quot;token&quot;, &quot;abc&quot;)
 print(shared_del(d, &quot;token&quot;))  # true
 print(shared_del(d, &quot;token&quot;))  # false
 print(shared_len(d))           # 0</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_del
+<div class="kdoc-sec"><h4>Example &mdash; Deleting a key that was never inserted</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_del
 
 d = shared_dict()
 print(shared_del(d, &quot;ghost&quot;))  # false</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_put, shared_has, shared_len</code></div>
 </section>
 <section class="api-card" id="fn-shared_len">
-<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_len</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Atomically returns the number of entries currently stored in a <code>shared_dict</code>.</p>
-<p>@see shared_dict, shared_put, shared_del</p></div>
+<div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">shared_len</strong><span class="arg-punct">(</span><span class="arg-name">handle</span><span class="arg-punct">)</span></span><a class="anchor-link" href="#fn-shared_len" aria-label="Permalink">#</a></div>
+<div class="kdoc-summary"><p>Atomically returns the number of entries currently stored in a <code>shared_dict</code>.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>handle</code></td><td>Shared dictionary handle created by <code>shared_dict()</code>.</td></tr>
 </tbody></table></div></div>
@@ -811,7 +805,7 @@ print(shared_del(d, &quot;ghost&quot;))  # false</code></pre></div></div>
 <div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
 <li><code class="err-ty">TypeError</code> &mdash; If <code>handle</code> is not a valid <code>shared_dict</code> handle.</li>
 </ul></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
+<div class="kdoc-sec"><h4>Example &mdash; Tracking entry count as keys are added and removed</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_put, shared_del, shared_len
 
 d = shared_dict()
 print(shared_len(d))  # 0
@@ -820,11 +814,13 @@ shared_put(d, &quot;k2&quot;, 2)
 print(shared_len(d))  # 2
 shared_del(d, &quot;k1&quot;)
 print(shared_len(d))  # 1</code></pre></div></div>
-<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_len
+<div class="kdoc-sec"><h4>Example &mdash; Checking whether a shared cache is empty</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.tasks import shared_dict, shared_len
 
 cache = shared_dict()
 print(&quot;Empty:&quot;, shared_len(cache) == 0)  # true</code></pre></div></div>
+<div class="kdoc-see"><span class="kdoc-see-lbl">See also:</span> <code>shared_dict, shared_put, shared_del</code></div>
 </section><div class="pager"><a class="pager-card" href="../../api/sys/"><small>&larr; Previous</small><strong>sys</strong></a><a class="pager-card right" href="../../api/testing/"><small>Next &rarr;</small><strong>testing</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
+<div class="toc-scroll">
 <h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-cpu_count">cpu_count()</a>
@@ -851,4 +847,5 @@ print(&quot;Empty:&quot;, shared_len(cache) == 0)  # true</code></pre></div></di
 <a class="toc-h3" href="#fn-shared_has">shared_has()</a>
 <a class="toc-h3" href="#fn-shared_del">shared_del()</a>
 <a class="toc-h3" href="#fn-shared_len">shared_len()</a>
-</nav></div><script>const DP="../../";const CUR_VER="latest";function safeHref(u){const s=String(u||'').trim();const p=s.replace(/[\u0000-\u0020\u007f]+/g,'').toLowerCase();if(p.startsWith('javascript:')||p.startsWith('vbscript:')||p.startsWith('data:'))return '#';return s;}function safeVer(v){const s=String(v||'').trim();return /^[A-Za-z0-9._-]+$/.test(s)?s:'';}let IDX=[];fetch(DP+'search_index.json').then(r=>r.json()).then(d=>{if(Array.isArray(d))IDX=d;}).catch(()=>{});fetch(DP+'../versions.json').then(r=>r.json()).then(d=>{if(!d||!Array.isArray(d.versions))return;const s=document.querySelector('select.ver');if(!s)return;s.textContent='';d.versions.forEach(raw=>{const v=safeVer(raw);if(!v)return;const opt=document.createElement('option');opt.value=DP+'../'+encodeURIComponent(v)+'/';opt.textContent=v;if(v===CUR_VER)opt.selected=true;s.appendChild(opt);});}).catch(()=>{});function openSearch(){const m=document.getElementById('search-modal');if(!m)return;m.classList.add('open');const inp=document.getElementById('qm');if(inp){inp.focus();inp.select();}}function closeSearch(){const m=document.getElementById('search-modal');if(m)m.classList.remove('open');}function setSearchMsg(box,msg){box.textContent='';const d=document.createElement('div');d.className='s-empty';d.textContent=msg;box.appendChild(d);}function runSearch(v){const box=document.getElementById('search-hits');if(!box)return;const q=String(v||'').trim().toLowerCase();if(!q){setSearchMsg(box,'Type to search guides, classes, methods, and functions...');return;}const hits=IDX.filter(x=>(String(x.title||'')+' '+String(x.kind||'')+' '+String(x.summary||'')).toLowerCase().includes(q)).slice(0,15);if(!hits.length){setSearchMsg(box,'No matching results.');return;}box.textContent='';hits.forEach(h=>{const a=document.createElement('a');a.href=safeHref(DP+String(h.url||''));a.addEventListener('click',closeSearch);const st=document.createElement('strong');st.textContent=String(h.title||'');const sp=document.createElement('span');sp.className='s-kind';sp.textContent=String(h.kind||'');const sm=document.createElement('small');sm.textContent=String(h.summary||'');a.appendChild(st);a.appendChild(sp);a.appendChild(sm);box.appendChild(a);});}document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}else if(e.key==='Escape'){closeSearch();}});function copyCode(b){const t=b.nextElementSibling.innerText;navigator.clipboard&&navigator.clipboard.writeText(t);b.innerText='Copied';setTimeout(()=>b.innerText='Copy',1200);}function syncThemeIcons(){const l=document.body.classList.contains('light');const sun=document.getElementById('ico-sun');const moon=document.getElementById('ico-moon');if(sun&&moon){sun.style.display=l?'none':'block';moon.style.display=l?'block':'none';}}function toggleTheme(){document.body.classList.toggle('light');localStorage.setItem('kd_thm',document.body.classList.contains('light')?'light':'dark');syncThemeIcons();}function toggleMenu(){const s=document.querySelector('aside.sidebar');const ov=document.getElementById('nav-overlay');if(s)s.classList.toggle('open');if(ov)ov.classList.toggle('open');}if(localStorage.getItem('kd_thm')==='light')document.body.classList.add('light');syncThemeIcons();(function(){const KW=/\b(def|class|kriya|roopa|from|import|as|return|if|elif|else|for|in|while|try|except|finally|with|async|await|match|case|raise|pass|break|continue|and|or|not|true|false|none|const|var|fn|pub|struct|enum|export|let|function|SELECT|FROM|WHERE|CREATE|TABLE|INSERT|INTO|VALUES|ORDER|BY|LIMIT|INDEX|ON)\b/g;const TY=/\b(int|float|str|bool|list|dict|set|tuple|void|any|f32|f64|u8|u32|i32|i64|Signal|App|Element|Model|QuerySet|OnnxSession|ModelHub|VectorIndex|PhashIndex|ImageContext|TestSuite)\b/g;function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}function hiLine(line,lang){let out='',i=0,n=line.length;while(i<n){const c=line[i];if((lang!=='css'&&lang!=='json'&&c==='#')||((lang==='zig'||lang==='js'||lang==='ts'||lang==='c'||lang==='css')&&c==='/'&&line[i+1]==='/'&&(i===0||line[i-1]!==':'))){out+='<span class="tok-com">'+escHtml(line.slice(i))+'</span>';break;}if(c==='"'||c==="'"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\'))j++;j=Math.min(n,j+1);out+='<span class="tok-str">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class="tok-dec">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class="tok-num">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(/[A-Za-z_]/.test(c)){let j=i+1;while(j<n&&/[A-Za-z0-9_]/.test(line[j]))j++;const w=line.slice(i,j);if(KW.test(w)){KW.lastIndex=0;out+='<span class="tok-kw">'+escHtml(w)+'</span>';}else if(TY.test(w)){TY.lastIndex=0;out+='<span class="tok-ty">'+escHtml(w)+'</span>';}else if(line[j]==='('){out+='<span class="tok-fn">'+escHtml(w)+'</span>';}else{out+=escHtml(w);}i=j;continue;}out+=escHtml(c);i++;}return out;}document.querySelectorAll('pre code').forEach(el=>{const m=(el.className||'').match(/language-([a-z0-9_-]+)/i);const lang=m?m[1].toLowerCase():'kirana';if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\n').map(l=>hiLine(l,lang)).join('\n');});const tocLinks=Array.from(document.querySelectorAll('nav.toc a[href^="#"]'));if(tocLinks.length){const targets=tocLinks.map(a=>document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);const setActive=id=>tocLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));const onScroll=()=>{let cur=targets[0]?targets[0].id:'';for(const el of targets){if(el.getBoundingClientRect().top<=100)cur=el.id;}if(cur)setActive(cur);};window.addEventListener('scroll',onScroll,{passive:true});onScroll();}document.querySelectorAll('.ko-hero-tile,.ko-open-tile').forEach(c=>{c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;c.style.setProperty('--mx',x+'px');c.style.setProperty('--my',y+'px');if(c.classList.contains('ko-hero-tile')){const rx=((y/r.height)-.5)*-7,ry=((x/r.width)-.5)*7;c.style.transform='perspective(600px) rotateX('+rx.toFixed(1)+'deg) rotateY('+ry.toFixed(1)+'deg) translateY(-2px)';}});c.addEventListener('mouseleave',()=>{c.style.transform='';});});document.querySelectorAll('.ko-rail').forEach(b=>{const slides=Array.from(b.querySelectorAll('.ko-rail-tile'));const dots=Array.from(b.querySelectorAll('.ko-rail-dot'));if(slides.length<2)return;let cur=0,paused=false;const show=n=>{cur=(n+slides.length)%slides.length;slides.forEach((s,i)=>s.classList.toggle('active',i===cur));dots.forEach((d,i)=>d.classList.toggle('active',i===cur));};dots.forEach(d=>d.addEventListener('click',()=>show(parseInt(d.getAttribute('data-kp-go')||'0',10))));b.addEventListener('mouseenter',()=>paused=true);b.addEventListener('mouseleave',()=>paused=false);setInterval(()=>{if(!paused)show(cur+1);},parseInt(b.getAttribute('data-kp-rot')||'6000',10));});})();</script></body></html>
+</div>
+</nav></div><script>const DP="../../";const CUR_VER="latest";function safeHref(u){const s=String(u||'').trim();const p=s.replace(/[\u0000-\u0020\u007f]+/g,'').toLowerCase();if(p.startsWith('javascript:')||p.startsWith('vbscript:')||p.startsWith('data:'))return '#';return s;}function safeVer(v){const s=String(v||'').trim();return /^[A-Za-z0-9._-]+$/.test(s)?s:'';}let IDX=[];fetch(DP+'search_index.json').then(r=>r.json()).then(d=>{if(Array.isArray(d))IDX=d;}).catch(()=>{});fetch(DP+'../versions.json').then(r=>r.json()).then(d=>{if(!d||!Array.isArray(d.versions))return;const s=document.querySelector('select.ver');if(!s)return;s.textContent='';d.versions.forEach(raw=>{const v=safeVer(raw);if(!v)return;const opt=document.createElement('option');opt.value=DP+'../'+encodeURIComponent(v)+'/';opt.textContent=v;if(v===CUR_VER)opt.selected=true;s.appendChild(opt);});}).catch(()=>{});function openSearch(){const m=document.getElementById('search-modal');if(!m)return;m.classList.add('open');const inp=document.getElementById('qm');if(inp){inp.focus();inp.select();}}function closeSearch(){const m=document.getElementById('search-modal');if(m)m.classList.remove('open');}function setSearchMsg(box,msg){box.textContent='';const d=document.createElement('div');d.className='s-empty';d.textContent=msg;box.appendChild(d);}function runSearch(v){const box=document.getElementById('search-hits');if(!box)return;const q=String(v||'').trim().toLowerCase();if(!q){setSearchMsg(box,'Type to search guides, classes, methods, and functions...');return;}const hits=IDX.filter(x=>(String(x.title||'')+' '+String(x.kind||'')+' '+String(x.summary||'')).toLowerCase().includes(q)).slice(0,15);if(!hits.length){setSearchMsg(box,'No matching results.');return;}box.textContent='';hits.forEach(h=>{const a=document.createElement('a');a.href=safeHref(DP+String(h.url||''));a.addEventListener('click',closeSearch);const st=document.createElement('strong');st.textContent=String(h.title||'');const sp=document.createElement('span');sp.className='s-kind';sp.textContent=String(h.kind||'');const sm=document.createElement('small');sm.textContent=String(h.summary||'');a.appendChild(st);a.appendChild(sp);a.appendChild(sm);box.appendChild(a);});}document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}else if(e.key==='Escape'){closeSearch();}});function copyCode(b){const t=b.nextElementSibling.innerText;navigator.clipboard&&navigator.clipboard.writeText(t);b.innerText='Copied';setTimeout(()=>b.innerText='Copy',1200);}function syncThemeIcons(){const l=document.body.classList.contains('light');const sun=document.getElementById('ico-sun');const moon=document.getElementById('ico-moon');if(sun&&moon){sun.style.display=l?'none':'block';moon.style.display=l?'block':'none';}}function toggleTheme(){document.body.classList.toggle('light');localStorage.setItem('kd_thm',document.body.classList.contains('light')?'light':'dark');syncThemeIcons();}function toggleMenu(){const s=document.querySelector('aside.sidebar');const ov=document.getElementById('nav-overlay');if(s)s.classList.toggle('open');if(ov)ov.classList.toggle('open');}if(localStorage.getItem('kd_thm')==='light')document.body.classList.add('light');syncThemeIcons();(function(){const KW=/\b(def|class|kriya|roopa|from|import|as|return|if|elif|else|for|in|while|try|except|finally|with|async|await|match|case|raise|pass|break|continue|and|or|not|true|false|none|const|var|fn|pub|struct|enum|export|let|function|SELECT|FROM|WHERE|CREATE|TABLE|INSERT|INTO|VALUES|ORDER|BY|LIMIT|INDEX|ON)\b/g;const TY=/\b(int|float|str|bool|list|dict|set|tuple|void|any|f32|f64|u8|u32|i32|i64|Signal|App|Element|Model|QuerySet|OnnxSession|ModelHub|VectorIndex|PhashIndex|ImageContext|TestSuite)\b/g;function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}function hiLine(line,lang){let out='',i=0,n=line.length;while(i<n){const c=line[i];if((lang!=='css'&&lang!=='json'&&c==='#')||((lang==='zig'||lang==='js'||lang==='ts'||lang==='c'||lang==='css')&&c==='/'&&line[i+1]==='/'&&(i===0||line[i-1]!==':'))){out+='<span class="tok-com">'+escHtml(line.slice(i))+'</span>';break;}if(c==='"'||c==="'"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\'))j++;j=Math.min(n,j+1);out+='<span class="tok-str">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class="tok-dec">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class="tok-num">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}if(/[A-Za-z_]/.test(c)){let j=i+1;while(j<n&&/[A-Za-z0-9_]/.test(line[j]))j++;const w=line.slice(i,j);if(KW.test(w)){KW.lastIndex=0;out+='<span class="tok-kw">'+escHtml(w)+'</span>';}else if(TY.test(w)){TY.lastIndex=0;out+='<span class="tok-ty">'+escHtml(w)+'</span>';}else if(line[j]==='('){out+='<span class="tok-fn">'+escHtml(w)+'</span>';}else{out+=escHtml(w);}i=j;continue;}out+=escHtml(c);i++;}return out;}document.querySelectorAll('pre code').forEach(el=>{const m=(el.className||'').match(/language-([a-z0-9_-]+)/i);const lang=m?m[1].toLowerCase():'kirana';if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\n').map(l=>hiLine(l,lang)).join('\n');});const tocLinks=Array.from(document.querySelectorAll('nav.toc a[href^="#"]'));if(tocLinks.length){const targets=tocLinks.map(a=>document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);const setActive=id=>tocLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));const onScroll=()=>{let cur=targets[0]?targets[0].id:'';for(const el of targets){if(el.getBoundingClientRect().top<=100)cur=el.id;}if(cur)setActive(cur);};window.addEventListener('scroll',onScroll,{passive:true});onScroll();}document.querySelectorAll('.ko-hero-tile,.ko-open-tile').forEach(c=>{c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;c.style.setProperty('--mx',x+'px');c.style.setProperty('--my',y+'px');if(c.classList.contains('ko-hero-tile')){const rx=((y/r.height)-.5)*-7,ry=((x/r.width)-.5)*7;c.style.transform='perspective(600px) rotateX('+rx.toFixed(1)+'deg) rotateY('+ry.toFixed(1)+'deg) translateY(-2px)';}});c.addEventListener('mouseleave',()=>{c.style.transform='';});});document.querySelectorAll('.ko-rail').forEach(b=>{const slides=Array.from(b.querySelectorAll('.ko-rail-tile'));const dots=Array.from(b.querySelectorAll('.ko-rail-dot'));if(slides.length<2)return;const order=[];slides.forEach((s,i)=>{const w=Math.max(1,parseInt(s.getAttribute('data-kp-weight')||'1',10));for(let k=0;k<w;k++)order.push(i);});for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=order[i];order[i]=order[j];order[j]=t;}let pos=0,paused=false;const showIdx=idx=>{slides.forEach((s,i)=>s.classList.toggle('active',i===idx));dots.forEach((d,i)=>d.classList.toggle('active',i===idx));};showIdx(order[0]);dots.forEach(d=>d.addEventListener('click',()=>{const target=parseInt(d.getAttribute('data-kp-go')||'0',10);const p=order.indexOf(target);if(p>=0)pos=p;showIdx(target);}));b.addEventListener('mouseenter',()=>{paused=true;});b.addEventListener('mouseleave',()=>{paused=false;});setInterval(()=>{if(paused)return;const prev=order[pos];let tries=0;do{pos=(pos+1)%order.length;tries++;}while(order[pos]===prev&&tries<order.length);showIdx(order[pos]);},parseInt(b.getAttribute('data-kp-rot')||'6000',10));});document.querySelectorAll('[data-kp-shuffle="tier"]').forEach(g=>{const kids=Array.from(g.children);const fixed=kids.filter(el=>el.getAttribute('data-kp-pin')==='end');const pool=kids.filter(el=>el.getAttribute('data-kp-pin')!=='end');if(pool.length<2)return;for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=pool[i];pool[i]=pool[j];pool[j]=t;}pool.concat(fixed).forEach(el=>g.appendChild(el));});(function(){const sb=document.querySelector('aside.sidebar');if(!sb)return;const K='kd_sidebar_scroll';const saved=sessionStorage.getItem(K);if(saved!==null){sb.scrollTop=parseInt(saved,10)||0;}const act=sb.querySelector('a.active');if(act){const sr=sb.getBoundingClientRect();const ar=act.getBoundingClientRect();if(ar.top<sr.top||ar.bottom>sr.bottom){act.scrollIntoView({block:'center',behavior:'instant'});}}const save=()=>sessionStorage.setItem(K,String(sb.scrollTop));sb.addEventListener('scroll',save,{passive:true});sb.querySelectorAll('a').forEach(a=>a.addEventListener('click',save));})();})();</script></body></html>
