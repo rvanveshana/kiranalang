@@ -1,0 +1,88 @@
+---
+title: Memory, Performance & Execution Modes
+description: Understand how KiranaLang executes across the Bytecode VM, Native AOT (Zig/LLVM), WebAssembly, and Zero-GC Embedded modes — plus deterministic cleanup, escape analysis, and profiling.
+---
+
+KiranaLang is unusual because **one language supports four execution modes** depending on what you are building — from rapid interactive scripts to 716-byte bare-metal microcontroller firmware. Understanding how memory and optimization work in each mode helps you write code that is both clean and fast.
+
+---
+
+## 1. The Four Execution Modes at a Glance
+
+| Mode | Command | Memory Model | Startup / Footprint | Ideal Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **Bytecode VM** | `kirana run app.krn` | Incremental GC + deterministic `with` | Instant edit-run cycle | Scripting, tests, REPL-like iteration, dev loop |
+| **Native AOT** | `kirana build app.krn -o app` | Zig/LLVM native code + escape analysis + slab pools + conditional runtime pruning | `~564 KB` stripped exe, **3.7× faster than Go** on recursion | CLI tools, desktop apps (`KiranaUI`), backend services, AI pipelines |
+| **WebAssembly** | `kirana build --target wasm` | Compact freestanding WASM32 | Runs in browser / edge | Interactive playgrounds, sandboxed plugins |
+| **Zero-GC Embedded** | `kirana build --embedded --map board.map.json` | **100% static stack / MMIO, zero GC, zero heap** | **~660–1,300 B `.bin`** flashable firmware | ARM Cortex-M (STM32, RP2040, nRF52, SAMD21) & RISC-V (ESP32-C3/C6, CH32V003) |
+
+---
+
+## 2. Why KiranaLang Native AOT Is Faster Than You Expect
+
+When you run `kirana build app.krn -o app`, KiranaLang does **not** bundle an interpreter inside a wrapper. It lowers your AST directly into optimized Zig/LLVM machine code (`-OReleaseFast -fstrip`) using five key techniques:
+
+1. **Pure Non-Throwing Function Lowering**: Functions that never allocate or throw compile straight into unboxed `i64` / `f64` machine-register routines — no `RtVal` boxing, no error-union overhead.
+2. **Escape-Analyzed Stack Objects & Static Dispatch**: Local class instances whose references do not escape a function are allocated directly on the CPU stack with compile-time method dispatch (`oop_dispatch`: `< 1 ms` for 100k calls).
+3. **Dual-Mode Unboxed Dictionaries**: Integer-keyed dictionaries switch to an unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs Go's `4 ms`).
+4. **Conditional Runtime Pruning**: The AOT compiler analyzes which subsystems (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`) your program actually imports and **omits every unused runtime module** at compile time.
+5. **Single-Pass Streaming JSON & PikeVM Regex**: `kirana.json` decodes directly via Zig's `std.json.Scanner` (`4 ms` vs Go's `14 ms`), and `kirana.regex` runs a guaranteed linear-time Thompson NFA / PikeVM immune to ReDoS backtracking.
+
+---
+
+## 3. Deterministic Resource Cleanup (`with` / RAII)
+
+Garbage collection is great for ordinary objects, **terrible** for OS handles (files, sockets, SQLite databases, GPU windows, ONNX sessions). KiranaLang solves this deterministically via `with` context managers (`__enter__` / `__exit__`):
+
+```kirana
+from kirana.files import open
+
+# Guaranteed flush + close when the block exits — even if an exception is raised!
+with open("metrics.csv", "w") as f:
+    f.writeline("ts,cpu_ms")
+    f.writeline("1000,9")
+```
+
+Rule of thumb for every Kirana library (`kirana.files`, `kirana.net`, `kiranaui.App`, `kiranadb.Database`, `kiranaimg.ImageContext`, `kiranaonnx.OnnxSession`): **always wrap external handles in `with`** so memory and OS descriptors are released the exact microsecond you finish with them.
+
+---
+
+## 4. High-Throughput Numeric & Binary Processing (`kirana.buffers`)
+
+For image pixels, audio samples, AI tensors, or millions of floats, avoid boxed `list` elements — use contiguous typed buffers from `kirana.buffers`:
+
+```kirana
+from kirana.buffers import alloc, fill, dot
+
+a = alloc("f32", 1000)
+b = alloc("f32", 1000)
+fill(a, 1.5)
+fill(b, 2.0)
+
+# Unboxed contiguous SIMD-friendly dot product (runs in ~3 ms for 2M elements)
+print("Dot:", dot(a, b))
+```
+
+Typed buffers (`u8`, `i32`, `i64`, `f32`, `f64`) can also be passed **zero-copy** across `kirana.ffi` into C/Zig/Rust libraries like `KiranaIMG` and `KiranaONNX`.
+
+---
+
+## 5. Profiling Your Code (`--profile`)
+
+Before optimizing, always measure! Pass `--profile` to see exact phase timings (load, lex, parse, semantic, compile, execute) and VM allocation counters:
+
+```bash
+kirana run --profile benchmarks/modern/cpu_loop.krn
+```
+
+For sustained CPU-bound workloads, compare `kirana run` vs `kirana build` — compute loops typically see a **20× to 100× speedup** under Native AOT.
+
+---
+
+## 6. Performance Checklist (Beginner → Expert)
+
+- **Annotate hot numeric functions** (`def fib(n: int) -> int:`) so the AOT compiler selects unboxed `i64`/`f64` fast paths automatically.
+- **Use `kirana.buffers`** instead of `list[float]` for large numeric arrays or FFI binary payloads.
+- **Reuse compiled regex patterns** (`pat = compile(r"...")`) outside loops instead of calling `search(pattern, text)` repeatedly.
+- **Use `with` blocks** for files, sockets, databases, and UI/AI handles to prevent leaks.
+- **Use `--embedded`** when targeting microcontrollers — the compiler enforces zero GC, zero heap allocations, and fixed-size `array[T, N]` buffers at compile time.

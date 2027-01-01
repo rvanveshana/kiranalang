@@ -22,12 +22,12 @@ const softwareSchema = JSON.stringify({
   '@type': 'SoftwareApplication',
   name: 'KiranaLang',
   applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Windows, Linux, macOS, WebAssembly',
+  operatingSystem: 'Windows, Linux, macOS, WebAssembly, ARM Cortex-M, RISC-V',
   url: `${siteOrigin}/kiranalang/`,
   codeRepository: 'https://github.com/rvanveshana/kiranalang',
   license: 'https://opensource.org/licenses/MIT',
   description:
-    'Pythonic programming language with gradual typing, 100% Native AOT parity, deterministic cleanup, C-ABI FFI, KiranaUI native desktop ecosystem, and English/Kannada/Kanglish syntax profiles.',
+    'Pythonic programming language with gradual typing, 100% Native AOT parity, zero-GC bare-metal embedded firmware compilation (.bin/.hex), deterministic cleanup, C-ABI FFI, KiranaUI native desktop ecosystem, and English/Kannada/Kanglish syntax profiles.',
 });
 
 const headTags = [
@@ -135,7 +135,8 @@ export default defineConfig({
           label: 'Getting Started',
           items: [
             { label: 'Installation', slug: 'getting-started/installation' },
-            { label: 'Quickstart', slug: 'getting-started/quickstart' },
+            { label: 'Programming from Zero (Beginners)', slug: 'getting-started/programming-basics' },
+            { label: 'Quickstart (5 Minutes)', slug: 'getting-started/quickstart' },
             { label: 'Comments & Syntax', slug: 'getting-started/comments-and-syntax' },
             { label: 'Language Profiles (en / kn / knu)', slug: 'getting-started/trilingual-profiles' },
           ],
@@ -164,6 +165,7 @@ export default defineConfig({
             { label: 'Decorators & Reflection', slug: 'language/decorators-and-reflection' },
             { label: 'Errors & Exceptions', slug: 'language/errors-and-exceptions' },
             { label: 'Concurrency & Shared Memory', slug: 'language/concurrency' },
+            { label: 'Memory, Performance & Execution Modes', slug: 'language/memory-and-performance' },
             { label: 'Modules, Projects & Testing', slug: 'language/modules-and-projects' },
           ],
         },
@@ -199,6 +201,7 @@ export default defineConfig({
             { label: 'VS Code Extension', slug: 'tooling/vscode-extension' },
             { label: 'CLI & Debugger', slug: 'tooling/cli-and-debugger' },
             { label: 'Building Binaries, Shared Libs & FFI', slug: 'tooling/building-and-targets' },
+            { label: 'Embedded & Microcontrollers (--embedded)', slug: 'tooling/embedded-and-board-maps' },
             { label: 'Native AOT & Benchmarks', slug: 'tooling/aot-and-benchmarks' },
             { label: 'WASM Playground', slug: 'tooling/wasm-playground' },
             { label: 'Sponsors & Contributing', slug: 'tooling/sponsors' },

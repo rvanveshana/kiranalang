@@ -253,6 +253,25 @@ fn handleCompletion(allocator: std.mem.Allocator, writer: anytype, docs: *const 
                     try appendCompletionItem(&out, allocator, &count, label, 3, b.doc);
                 }
                 for (config.conversionItemsFor(lang)) |ci| try appendCompletionItem(&out, allocator, &count, ci[0], 3, ci[1]);
+                if (isEmbeddedDocument(doc_text)) {
+                    const emb_items = [_][2][]const u8{
+                        .{ "Pin", "Embedded GPIO handle: Pin(\"NAME\") -> .output()/.input()/.high()/.low()/.toggle()/.read()" },
+                        .{ "Uart", "Embedded UART handle: Uart(\"NAME\") -> .write_byte()/.read_byte()/.write_str()" },
+                        .{ "I2c", "Embedded I2C handle: I2c(\"NAME\") -> .write_reg(addr, reg, val)/.read_reg(addr, reg)" },
+                        .{ "Spi", "Embedded SPI handle: Spi(\"NAME\") -> .transfer(byte)" },
+                        .{ "Pwm", "Embedded PWM handle: Pwm(\"NAME\") -> .set_duty(val)" },
+                        .{ "Adc", "Embedded ADC handle: Adc(\"NAME\") -> .read() -> u16" },
+                        .{ "Delay", "Embedded delay: Delay.ms(n) / Delay.us(n)" },
+                        .{ "u8", "Unsigned 8-bit embedded integer (0..255)" },
+                        .{ "u16", "Unsigned 16-bit embedded integer (0..65535)" },
+                        .{ "u32", "Unsigned 32-bit embedded integer" },
+                        .{ "i32", "Signed 32-bit embedded integer" },
+                        .{ "f32", "32-bit IEEE 754 embedded float" },
+                        .{ "usize", "Pointer-sized unsigned embedded integer" },
+                        .{ "array", "Fixed-size stack buffer: array[T, N]" },
+                    };
+                    for (emb_items) |ei| try appendCompletionItem(&out, allocator, &count, ei[0], 7, ei[1]);
+                }
 
                 // Imported symbols from modules referenced by this file
                 var imp_mods = lsp_modules.collectImportedModuleNames(allocator, doc_text);
@@ -370,6 +389,9 @@ fn describeSymbol(allocator: std.mem.Allocator, lsp_ctx: lsp_modules.Context, do
     if (config.isSuperName(word)) {
         return try allocator.dupe(u8, "**`super`** (`guru`) — Dispatches a method call to the parent class.");
     }
+    if (describeEmbeddedSymbol(word)) |emb_doc| {
+        return try allocator.dupe(u8, emb_doc);
+    }
     for (builtin_methods.methods) |m| {
         if (std.mem.eql(u8, word, m.english) or std.mem.eql(u8, word, m.kannada) or std.mem.eql(u8, word, m.kannada_unicode)) {
             return try std.fmt.allocPrint(allocator, "**Built-in method `.{s}()`** — Kanglish: `.{s}()` · Kannada: `.{s}()` ({d} arg{s})", .{ m.english, m.kannada, m.kannada_unicode, m.arguments, if (m.arguments == 1) "" else "s" });
@@ -477,7 +499,7 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
                             try allocator.dupe(u8, d.message);
                         try diags.append(allocator, .{ .line = line_idx, .col = col_u16, .end_col = col_u16 + tok_u16, .message = msg_copy, .owned = true });
                     }
-                } else {
+                } else if (!isEmbeddedDocument(source)) {
                     var has_imports = false;
                     for (module.statements.items) |stmt| {
                         if (stmt.kind == .import) {
@@ -559,6 +581,32 @@ fn publishDiagnostics(allocator: std.mem.Allocator, writer: anytype, uri: []cons
     }
     try out.appendSlice(allocator, "]}}");
     try writeMessage(writer, out.items);
+}
+
+fn isEmbeddedDocument(source: []const u8) bool {
+    const markers = [_][]const u8{
+        "Pin(",   "Uart(",   "I2c(",   "Spi(",  "Pwm(",  "Adc(",    "Delay.ms(", "Delay.us(",
+        ": u8",   ": u16",   ": u32",  ": i32", ": f32", ": usize", "-> u8",     "-> u16",
+        "-> u32", "-> void", "array[",
+    };
+    for (markers) |m| {
+        if (std.mem.indexOf(u8, source, m) != null) return true;
+    }
+    return false;
+}
+
+fn describeEmbeddedSymbol(word: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, word, "Pin")) return "**`Pin(\"NAME\")`** (`--embedded`) — Zero-cost GPIO handle mapped in `board.map.json`. Methods: `.output()`, `.input()`, `.high()`, `.low()`, `.write(bool)`, `.read() -> bool`, `.toggle()`.";
+    if (std.mem.eql(u8, word, "Uart")) return "**`Uart(\"NAME\")`** (`--embedded`) — Zero-cost UART handle mapped in `board.map.json`. Methods: `.write_byte(u8)`, `.read_byte() -> u8`, `.write_str(str)`.";
+    if (std.mem.eql(u8, word, "I2c")) return "**`I2c(\"NAME\")`** (`--embedded`) — Zero-cost I2C handle mapped in `board.map.json`. Methods: `.write_reg(addr, reg, val)`, `.read_reg(addr, reg) -> u8`.";
+    if (std.mem.eql(u8, word, "Spi")) return "**`Spi(\"NAME\")`** (`--embedded`) — Zero-cost SPI handle mapped in `board.map.json`. Method: `.transfer(u8) -> u8`.";
+    if (std.mem.eql(u8, word, "Pwm")) return "**`Pwm(\"NAME\")`** (`--embedded`) — Zero-cost PWM channel mapped in `board.map.json`. Method: `.set_duty(u32)`.";
+    if (std.mem.eql(u8, word, "Adc")) return "**`Adc(\"NAME\")`** (`--embedded`) — Zero-cost ADC channel mapped in `board.map.json`. Method: `.read() -> u16`.";
+    if (std.mem.eql(u8, word, "Delay")) return "**`Delay`** (`--embedded`) — Deterministic hardware delay (`Delay.ms(n)`, `Delay.us(n)`).";
+    if (std.mem.eql(u8, word, "u8") or std.mem.eql(u8, word, "u16") or std.mem.eql(u8, word, "u32") or std.mem.eql(u8, word, "i32") or std.mem.eql(u8, word, "i64") or std.mem.eql(u8, word, "f32") or std.mem.eql(u8, word, "f64") or std.mem.eql(u8, word, "usize") or std.mem.eql(u8, word, "void")) {
+        return "**Sized Embedded Primitive** (`--embedded`) — Fixed-width static type lowering directly to bare-metal machine registers with zero GC/boxing.";
+    }
+    return null;
 }
 
 pub fn lineSlice(source: []const u8, line_idx: usize) []const u8 {

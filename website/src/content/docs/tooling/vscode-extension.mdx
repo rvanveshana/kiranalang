@@ -5,13 +5,14 @@ description: Complete guide to the official KiranaLang VS Code extension — cus
 
 ## Overview
 
-The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`, maintained in its dedicated repository **[rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode)**) turns Visual Studio Code—both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`)—into a complete KiranaLang IDE.
+The official **KiranaLang for VS Code** extension (`rvanveshana.kiranalang`, maintained in its dedicated repository **[rvanveshana/kirana-vscode](https://github.com/rvanveshana/kirana-vscode)** with its own **[Dedicated Documentation Portal & Visual Pin-Mux Screenshots](https://rvanveshana.github.io/kirana-vscode/latest/)**) turns Visual Studio Code—both **Desktop** and **VS Code for the Web** (`vscode.dev` / `github.dev`)—into a complete KiranaLang IDE.
 
 ### Key Capabilities
 
 - **Live `KiranaLint` Diagnostics**: Runs **[KiranaLint](https://rvanveshana.github.io/kiranalint/)** automatically on open and save to highlight KEP-001 style warnings, builtin shadowing (`E001`), silent `except:` blocks (`E002`), and missing `##` KDoc comments (`D001`) directly in the Problems panel.
 - **Custom `.krn` File Icon & Marketplace Branding**: Distinct KiranaLang sun-burst file icon in Explorer tabs and language status bar.
-- **Full Trilingual Syntax Highlighting**: English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`), including `#` comments, f-strings, raw strings, triple-quoted strings, type annotations, and decorators.
+- **Full Trilingual & Embedded Syntax Highlighting**: English (`en`), Kanglish (`kn`), and Kannada Unicode (`knu`), plus `--embedded` sized types (`u8`..`usize`, `f32`, `f64`, `void`, `array`) and hardware handles (`Pin`, `Uart`, `I2c`, `Spi`, `Pwm`, `Adc`, `Delay`).
+- **Embedded `board.map.json` Visual Pin-Mux Custom Editor & Offline JSON Schema**: Open any `*.map.json` file to configure pins, UART/I2C/SPI/PWM/ADC buses, RTOS, USB, Wi-Fi/BLE, and Flash settings visually (with automatic `board.catalog.json` pin-conflict detection), toggle to raw schema-validated JSON anytime, and build `.bin`/`.hex`/`.elf`/`.a` firmware in one click.
 - **Type-Aware Module, Stdlib, Class & Protocol IntelliSense**: Powered by `kirana-lsp`—automatically infers receiver types before `.` (`a = Account()` suggests only `Account`'s public methods and fields, hiding `_private` members outside the class and never mixing unrelated `str`/`list`/`dict` built-in methods), suggests `__dunder__` hooks (`__init__`, `__str__`, `__enter__`, `__exit__`) inside classes, resolves `from kirana.` and project modules, publishes `KIRANA-W001` built-in shadowing warnings, and provides hover docs, signature help (`(`), and Go-to-Definition (`F12`).
 - **Native Syntax-Aware Formatter (`Shift+Alt+F`)**: Formats indentation (4 spaces), operator spacing, colon spacing, and brackets directly via `kirana fmt` while preserving comments and string literals.
 - **Direct ProcessExecution Runner (Zero Python `.venv` Interference)**: Executes `kirana run` and `kirana test` directly as clean VS Code tasks without spawning an interactive shell that triggers unrelated Python virtual environments.
@@ -42,10 +43,9 @@ code --install-extension kiranalang-vscode.vsix
 
 ```json
 {
-  "kirana.lint.enable": true,
-  "kirana.lint.executablePath": "kiranalint",
-  "kirana.lint.checkKdoc": true,
-  "kirana.lint.maxLineLength": 0
+  "kirana.lint.enabled": true,
+  "kirana.lint.executablePath": "",
+  "kirana.lint.requireKdoc": true
 }
 ```
 
@@ -136,6 +136,10 @@ KiranaLang toolchains are always stored in your user LocalData folder—never co
 | `KiranaLang: Check Current File` | — | Type-checks and validates via `kirana check` |
 | `KiranaLang: Debug Current File` | `F5` | Launches the visual DAP line-by-line debugger |
 | `KiranaLang: Format Current File` | `Shift+Alt+F` | Formats the active file via `kirana fmt` |
+| `KiranaLang: Build Native Binary` | — | Compiles the active `.krn` file AOT via `kirana build` |
+| `KiranaLang: Build Embedded Firmware (.bin / .hex / .elf / .a)` | — | Builds embedded firmware using the selected `board.map.json` |
+| `KiranaLang: Select Embedded Board Map` | — | Picks the active `board.map.json` shown in the status bar |
+| `KiranaLang: Open Visual Board Map Editor` | — | Opens `*.map.json` in the interactive Visual Pin-Mux Configurator |
 | `KiranaLang: Switch Language Profile (en / kn / knu)` | — | Updates or inserts the `# kirana: language=...` header |
 | `KiranaLang: Select / Manage Version for Project` | — | Picks active toolchain or pins `kiranaVersion` in `kirana.json` |
 | `KiranaLang: Install Specific Version` | — | Downloads & installs a release tag into LocalData |

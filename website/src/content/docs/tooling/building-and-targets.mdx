@@ -5,11 +5,12 @@ description: Compile KiranaLang (.krn) files into standalone native executables,
 
 ## Overview
 
-`kirana build` compiles KiranaLang source modules ahead of time into optimized native machine code or WebAssembly. From the same `.krn` codebase you can produce three artifact types:
+`kirana build` compiles KiranaLang source modules ahead of time into optimized native machine code, WebAssembly, or bare-metal microcontroller firmware. From the same `.krn` toolchain you can produce four artifact types:
 
-1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS)
+1. **Standalone native executables** (`.exe` on Windows, ELF on Linux, Mach-O on macOS) — with **conditional runtime pruning** (unused `http`, `proc`, `tasks`, `ffi`, and `files` runtimes are automatically omitted)
 2. **C-ABI shared libraries** (`.dll`, `.so`, `.dylib`) callable from Python (`ctypes`), C/C++, Rust, Go, or `kirana.ffi`
 3. **WebAssembly modules** (`.wasm`) for browsers and edge runtimes
+4. **Bare-metal microcontroller firmware** (`.bin`, `.hex`, `.elf`, `.o`, or `.a` + `.h`) via `--embedded --map <board.map.json>`
 
 ---
 
@@ -171,3 +172,24 @@ kirana build --target wasm app.krn -o app.wasm
 ```
 
 Produces a compact freestanding `.wasm` binary exporting `kirana_main()`. Freestanding WebAssembly does not include OS threads, sockets, processes, or disk I/O.
+
+---
+
+## 5. Building Bare-Metal Microcontroller Firmware (`--embedded`)
+
+For ARM Cortex-M (STM32, RP2040, nRF52, SAMD21) and RISC-V (ESP32-C3/C6, CH32V003) targets, pass `--embedded --map <board.map.json>` to compile a strict zero-GC, zero-heap subset directly to flashable firmware:
+
+```bash
+# Ready-to-flash raw binary (.bin) and Intel HEX (.hex)
+kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+  examples/embedded/full_firmware/firmware.krn -o dist/firmware.bin
+
+kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+  examples/embedded/full_firmware/firmware.krn -o dist/firmware.hex
+
+# Static library (.a) + C header (.h) for ESP-IDF / Zephyr / FreeRTOS SDKs
+kirana build --embedded --static-lib --map examples/embedded/cortex_m4.map.json \
+  examples/embedded/blink_sensor.krn -o dist/libblink_m4.a
+```
+
+See [Embedded & Microcontroller Builds](../embedded-and-board-maps/) for the full schema, sized types, and hardware API.

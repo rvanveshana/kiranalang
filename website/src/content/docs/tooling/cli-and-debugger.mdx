@@ -17,8 +17,8 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | :--- | :--- |
 | `run <file.krn>` | Compile and execute a module |
 | `check <file.krn>` | Parse, resolve imports, type-check, and verify a module without executing |
-| `build <file.krn>` | Compile ahead of time into a native executable, C-ABI shared library (`--shared`), or WebAssembly module (`--target wasm`) |
-| `test <file.krn>` | Execute a KiranaLang test suite module |
+| `build <file.krn>` | Compile ahead of time into a native executable, C-ABI shared library (`--shared`), WebAssembly module (`--target wasm`), or bare-metal firmware (`--embedded --map`) |
+| `test [file.krn \| dir]` | Execute a KiranaLang test suite module or auto-discover all `*_test.krn` files in a project/directory (supports `--json <report.json>`) |
 | `fmt <file.krn>` | Format a `.krn` file in place (4-space indentation, spacing, comments preserved) |
 | `fmt-check <file.krn>` | Exit with status `1` if formatting differs from canonical output (ideal for CI) |
 | `debug <file.krn>` | Launch the interactive source-level CLI debugger |
@@ -37,6 +37,15 @@ If `<command>` is omitted and a file path is provided, `kirana` defaults to `run
 | `-o`, `--out <path>` | `<stem>` / `<stem>.exe` / `<stem>.wasm` | Output path for `build` |
 | `--target <target>` | host native | Cross-compile target for `build` (e.g. `wasm`, `x86_64-linux-musl`, `aarch64-macos`, `x86_64-windows-gnu`) |
 | `--shared` | off | Build a C-ABI shared library (`.dll` / `.so` / `.dylib`) |
+| `--embedded` | off | Compile in strict zero-GC bare-metal embedded mode (requires `--map`) |
+| `--map <file>` | none | External `board.map.json` hardware/target definition for `--embedded` |
+| `--static-lib` | off | Emit a static archive (`.a`) + generated C header (`.h`) in `--embedded` mode |
+| `--format <fmt>` | `auto` | Embedded output format: `obj`, `elf`, `bin`, `hex`, or `static-lib` (auto-detected from `-o` extension) |
+| `--gui`, `--windows` | off | Build a Windows GUI executable without a console window |
+| `--debug-info` | off | Retain DWARF/PDB debug symbols in Native AOT builds |
+| `-l`, `--link <lib>` | none | Link a native library in `build` (repeatable) |
+| `-L`, `--lib-dir <dir>` | none | Add native library search directory in `build` (repeatable) |
+| `--json <path>` | none | Write canonical JSON test report from `kirana test` (for `KiranaReport`) |
 | `--host <ipv4>` | `127.0.0.1` | Bind IPv4 address for `serve` |
 | `--port <u16>` | `8080` | TCP port for `serve` |
 | `--break <line>` | none | Initial breakpoint line number for `debug` |

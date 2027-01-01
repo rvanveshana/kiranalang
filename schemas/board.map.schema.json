@@ -1,0 +1,399 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rvanveshana.github.io/kiranalang/schemas/board.map.schema.json",
+  "title": "KiranaLang Embedded Board Map (board.map.json)",
+  "description": "External board, memory, clock, pin-mux, peripheral, RTOS, radio, and C-HAL mapping file for `kirana build --embedded --map <board.map.json>`. Any peripheral declared here that your .krn code does not reference compiles to 0 bytes.",
+  "type": "object",
+  "required": ["schema_version", "target"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema URI for editor IntelliSense and validation."
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version supported by KiranaLang --embedded (currently 1)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable board or project configuration name (e.g. 'stm32f411_blackpill')."
+    },
+    "catalog": {
+      "type": "string",
+      "description": "Optional relative path to the chip's board.catalog.json datasheet used by visual Pin-Mux editors."
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Zig freestanding target triple (e.g. 'thumb-freestanding-eabi', 'riscv32-freestanding-none').",
+      "examples": ["thumb-freestanding-eabi", "riscv32-freestanding-none"]
+    },
+    "cpu": {
+      "type": "string",
+      "description": "Target CPU model passed to Zig -mcpu (e.g. 'cortex_m0plus', 'cortex_m4', 'cortex_m7', 'generic_rv32').",
+      "examples": ["cortex_m0plus", "cortex_m3", "cortex_m4", "cortex_m7", "cortex_m33", "generic_rv32"]
+    },
+    "optimize": {
+      "type": "string",
+      "enum": ["ReleaseSmall", "ReleaseFast"],
+      "default": "ReleaseSmall",
+      "description": "Optimization profile for bare-metal compilation."
+    },
+    "arena_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 0,
+      "description": "Optional static scratchpad arena buffer size in bytes (0 disables static arena)."
+    },
+    "linker_script": {
+      "type": "string",
+      "description": "Path to GNU ld linker script (.ld), resolved relative to this board.map.json file. Required for .elf/.bin/.hex output."
+    },
+    "entry": {
+      "type": "string",
+      "default": "kirana_embedded_main",
+      "description": "Exported C-ABI entry function generated from top-level statements."
+    },
+    "entry_symbol": {
+      "type": "string",
+      "description": "Linker entry symbol passed to -fentry (e.g. 'Reset_Handler' for Cortex-M or '_start' for RISC-V)."
+    },
+    "startup_sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Startup / vector table C or assembly source files linked for standalone .elf/.bin/.hex images."
+    },
+    "c_sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Companion C HAL/driver source files compiled with -ffunction-sections -fdata-sections (unused functions = 0 bytes)."
+    },
+    "c_flags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Extra C compiler flags (e.g. ['-DSTM32F411xE'])."
+    },
+    "c_includes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "C header include directories (-I), resolved relative to this board.map.json."
+    },
+    "c_lib_dirs": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Static library search directories (-L), resolved relative to this board.map.json."
+    },
+    "c_libs": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Static libraries (-l<name>) to link (e.g. FreeRTOS, TinyUSB, vendor HAL)."
+    },
+    "memory": {
+      "type": "object",
+      "description": "Board Flash and RAM geometry metadata (used by docs, linters, and visual Pin-Mux editors).",
+      "additionalProperties": false,
+      "properties": {
+        "flash_kb": { "type": "integer", "minimum": 1 },
+        "ram_kb": { "type": "integer", "minimum": 1 },
+        "flash_origin": { "$ref": "#/$defs/addr" },
+        "ram_origin": { "$ref": "#/$defs/addr" }
+      }
+    },
+    "clock": {
+      "type": "object",
+      "description": "Board clock tree metadata.",
+      "additionalProperties": false,
+      "properties": {
+        "sysclk_hz": { "type": "integer", "minimum": 1 },
+        "crystal_hz": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "flash": {
+      "type": "object",
+      "description": "Flashing tool metadata for one-click CLI / VS Code firmware deployment.",
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "type": "string",
+          "enum": ["stlink", "openocd", "probe-rs", "picotool", "esptool", "nrfjprog", "bossac", "wlink", "dfu-util", "custom"]
+        },
+        "chip": { "type": "string" },
+        "offset": { "$ref": "#/$defs/addr" },
+        "command": { "type": "string" }
+      }
+    },
+    "rtos": {
+      "type": "object",
+      "description": "Optional RTOS configuration (bare_metal, freertos, or zephyr).",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["bare_metal", "freertos", "zephyr"], "default": "bare_metal" },
+        "tick_hz": { "type": "integer", "minimum": 1, "default": 1000 },
+        "heap_bytes": { "type": "integer", "minimum": 0, "default": 0 }
+      }
+    },
+    "pins": {
+      "type": "object",
+      "description": "Logical GPIO pin bindings accessible via Pin(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/pinBinding" }
+    },
+    "uarts": {
+      "type": "object",
+      "description": "Logical UART serial bindings accessible via Uart(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/uartBinding" }
+    },
+    "i2cs": {
+      "type": "object",
+      "description": "Logical I2C bus bindings accessible via I2c(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/i2cBinding" }
+    },
+    "spis": {
+      "type": "object",
+      "description": "Logical SPI bus bindings accessible via Spi(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/spiBinding" }
+    },
+    "pwms": {
+      "type": "object",
+      "description": "Logical PWM channel bindings accessible via Pwm(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/pwmBinding" }
+    },
+    "adcs": {
+      "type": "object",
+      "description": "Logical ADC channel bindings accessible via Adc(\"NAME\").",
+      "additionalProperties": { "$ref": "#/$defs/adcBinding" }
+    },
+    "dacs": {
+      "type": "object",
+      "description": "Optional DAC analog output channel metadata/bindings.",
+      "additionalProperties": { "$ref": "#/$defs/genericPeripheral" }
+    },
+    "cans": {
+      "type": "object",
+      "description": "Optional CAN / FDCAN bus bindings.",
+      "additionalProperties": { "$ref": "#/$defs/genericPeripheral" }
+    },
+    "timers": {
+      "type": "object",
+      "description": "Optional hardware timer bindings.",
+      "additionalProperties": { "$ref": "#/$defs/genericPeripheral" }
+    },
+    "usb": {
+      "type": "object",
+      "description": "Optional USB device configuration (CDC / HID / MSC via TinyUSB or native DCD).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "stack": { "type": "string", "enum": ["tinyusb", "vendor", "none"], "default": "tinyusb" },
+        "classes": { "type": "array", "items": { "type": "string", "enum": ["cdc", "hid", "msc", "midi", "vendor"] } },
+        "dp_pin": { "type": "string" },
+        "dm_pin": { "type": "string" }
+      }
+    },
+    "wifi": {
+      "type": "object",
+      "description": "Optional Wi-Fi radio configuration (ESP-IDF / Pico-W CYW43 / Zephyr).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "stack": { "type": "string", "enum": ["esp_idf", "cyw43", "zephyr", "none"], "default": "none" },
+        "mode": { "type": "string", "enum": ["sta", "ap", "sta_ap"], "default": "sta" }
+      }
+    },
+    "ble": {
+      "type": "object",
+      "description": "Optional Bluetooth Low Energy configuration (NimBLE / SoftDevice / Zephyr).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "stack": { "type": "string", "enum": ["nimble", "softdevice", "zephyr", "btstack", "none"], "default": "none" },
+        "role": { "type": "string", "enum": ["peripheral", "central", "dual"], "default": "peripheral" }
+      }
+    },
+    "watchdog": {
+      "type": "object",
+      "description": "Optional hardware watchdog metadata.",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "timeout_ms": { "type": "integer", "minimum": 1, "default": 2000 }
+      }
+    },
+    "interrupts": {
+      "type": "object",
+      "description": "Optional IRQ / EXTI vector mapping metadata.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "irq": { "type": "integer", "minimum": 0 },
+          "priority": { "type": "integer", "minimum": 0, "maximum": 15 },
+          "handler": { "type": "string" },
+          "pin": { "type": "string" }
+        }
+      }
+    },
+    "delay": {
+      "type": "object",
+      "description": "Delay implementation for Delay.ms() and Delay.us().",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["busy_wait", "c_hal"], "default": "busy_wait" },
+        "cpu_hz": { "type": "integer", "minimum": 1, "default": 16000000 },
+        "hal_delay_ms_fn": { "type": "string" },
+        "hal_delay_us_fn": { "type": "string" }
+      }
+    },
+    "extern_symbols": {
+      "type": "array",
+      "description": "Freestanding C-ABI extern functions callable directly from KiranaLang --embedded code.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "params": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/sizedType" }
+          },
+          "ret": { "$ref": "#/$defs/sizedType", "default": "void" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "addr": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "string", "pattern": "^(0[xX][0-9a-fA-F]+|[0-9]+)$" }
+      ]
+    },
+    "sizedType": {
+      "type": "string",
+      "enum": ["void", "bool", "u8", "u16", "u32", "i32", "i64", "f32", "f64", "usize"]
+    },
+    "pinBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "pin": { "type": "string", "description": "Physical package pin name (e.g. 'PC13', 'GP25', 'GPIO8')." },
+        "pull": { "type": "string", "enum": ["none", "up", "down"], "default": "none" },
+        "drive": { "type": "string", "enum": ["push_pull", "open_drain"], "default": "push_pull" },
+        "alt_fn": { "type": "integer", "minimum": 0, "maximum": 15 },
+        "base": { "$ref": "#/$defs/addr" },
+        "dir_reg": { "$ref": "#/$defs/addr" },
+        "read_reg": { "$ref": "#/$defs/addr" },
+        "set_reg": { "$ref": "#/$defs/addr" },
+        "clear_reg": { "$ref": "#/$defs/addr" },
+        "bit": { "type": "integer", "minimum": 0, "maximum": 31 },
+        "active_low": { "type": "boolean", "default": false },
+        "hal_write_fn": { "type": "string" },
+        "hal_read_fn": { "type": "string" },
+        "hal_dir_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "uartBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "tx_pin": { "type": "string" },
+        "rx_pin": { "type": "string" },
+        "base": { "$ref": "#/$defs/addr" },
+        "status_reg": { "$ref": "#/$defs/addr" },
+        "tx_reg": { "$ref": "#/$defs/addr" },
+        "rx_reg": { "$ref": "#/$defs/addr" },
+        "tx_ready_mask": { "$ref": "#/$defs/addr" },
+        "rx_ready_mask": { "$ref": "#/$defs/addr" },
+        "baud": { "type": "integer", "minimum": 300, "default": 115200 },
+        "hal_write_byte_fn": { "type": "string" },
+        "hal_read_byte_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "i2cBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "sda_pin": { "type": "string" },
+        "scl_pin": { "type": "string" },
+        "freq_hz": { "type": "integer", "minimum": 10000, "default": 100000 },
+        "base": { "$ref": "#/$defs/addr" },
+        "addr_reg": { "$ref": "#/$defs/addr" },
+        "tx_reg": { "$ref": "#/$defs/addr" },
+        "rx_reg": { "$ref": "#/$defs/addr" },
+        "status_reg": { "$ref": "#/$defs/addr" },
+        "ready_mask": { "$ref": "#/$defs/addr" },
+        "hal_write_fn": { "type": "string" },
+        "hal_read_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "spiBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "sck_pin": { "type": "string" },
+        "mosi_pin": { "type": "string" },
+        "miso_pin": { "type": "string" },
+        "cs_pin": { "type": "string" },
+        "freq_hz": { "type": "integer", "minimum": 10000, "default": 1000000 },
+        "base": { "$ref": "#/$defs/addr" },
+        "status_reg": { "$ref": "#/$defs/addr" },
+        "tx_reg": { "$ref": "#/$defs/addr" },
+        "rx_reg": { "$ref": "#/$defs/addr" },
+        "ready_mask": { "$ref": "#/$defs/addr" },
+        "hal_transfer_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "pwmBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "pin": { "type": "string" },
+        "freq_hz": { "type": "integer", "minimum": 1, "default": 1000 },
+        "base": { "$ref": "#/$defs/addr" },
+        "duty_reg": { "$ref": "#/$defs/addr" },
+        "period_reg": { "$ref": "#/$defs/addr" },
+        "hal_set_duty_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "adcBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "mmio" },
+        "pin": { "type": "string" },
+        "bits": { "type": "integer", "minimum": 8, "maximum": 16, "default": 12 },
+        "base": { "$ref": "#/$defs/addr" },
+        "status_reg": { "$ref": "#/$defs/addr" },
+        "data_reg": { "$ref": "#/$defs/addr" },
+        "ready_mask": { "$ref": "#/$defs/addr" },
+        "hal_read_fn": { "type": "string" },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "genericPeripheral": {
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["mmio", "c_hal"], "default": "c_hal" },
+        "pin": { "type": "string" },
+        "tx_pin": { "type": "string" },
+        "rx_pin": { "type": "string" },
+        "base": { "$ref": "#/$defs/addr" },
+        "bitrate": { "type": "integer", "minimum": 1 },
+        "freq_hz": { "type": "integer", "minimum": 1 },
+        "hal_id": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

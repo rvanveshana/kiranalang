@@ -2,6 +2,84 @@ const std = @import("std");
 const ast = @import("kirana_ast");
 const config = @import("kirana_config");
 
+/// Tracks which optional AOT runtime modules are referenced by an emitted
+/// Kirana program so unused runtimes (HTTP/TLS, sockets, processes, threads,
+/// FFI, file handles, argv/env) are completely pruned from native builds.
+pub const UsedRuntimes = struct {
+    uses_proc: bool = false,
+    uses_net_http: bool = false,
+    uses_task: bool = false,
+    uses_ffi: bool = false,
+    uses_file: bool = false,
+    uses_args: bool = false,
+
+    pub fn detectFromEmitted(src: []const u8, is_shared: bool) UsedRuntimes {
+        const has_net = std.mem.indexOf(u8, src, "net_http_rt.") != null;
+        const has_args = std.mem.indexOf(u8, src, "net_http_rt.sysArgv(") != null or
+            std.mem.indexOf(u8, src, "net_http_rt.envGet(") != null;
+        return .{
+            .uses_proc = is_shared or std.mem.indexOf(u8, src, "proc_rt.") != null,
+            .uses_net_http = has_net,
+            .uses_task = std.mem.indexOf(u8, src, "task_rt.") != null,
+            .uses_ffi = std.mem.indexOf(u8, src, "ffi_rt.") != null,
+            .uses_file = std.mem.indexOf(u8, src, "file_rt.") != null,
+            .uses_args = has_args,
+        };
+    }
+
+    pub fn appendHeader(self: UsedRuntimes, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)) !void {
+        try out.appendSlice(allocator,
+            \\const std = @import("std");
+            \\const rt = @import("kirana_aot_rt.zig");
+            \\
+        );
+        if (self.uses_proc) try out.appendSlice(allocator, "const proc_rt = @import(\"kirana_aot_proc_rt.zig\");\n");
+        if (self.uses_net_http or self.uses_args) try out.appendSlice(allocator, "const net_http_rt = @import(\"kirana_aot_net_http_rt.zig\");\n");
+        if (self.uses_task) try out.appendSlice(allocator, "const task_rt = @import(\"kirana_aot_task_rt.zig\");\n");
+        if (self.uses_ffi) try out.appendSlice(allocator, "const ffi_rt = @import(\"kirana_aot_ffi_rt.zig\");\n");
+        if (self.uses_file) try out.appendSlice(allocator, "const file_rt = @import(\"kirana_aot_file_rt.zig\");\n");
+        try out.appendSlice(allocator,
+            \\const kiranaWriteStr = rt.kiranaWriteStr;
+            \\const kiranaWriteVal = rt.kiranaWriteVal;
+            \\const kiranaPrint = rt.kiranaPrint;
+            \\const kiranaDiv = rt.kiranaDiv;
+            \\const kiranaAdd = rt.kiranaAdd;
+            \\const kiranaGet = rt.kiranaGet;
+            \\const kiranaMonotonicMs = rt.kiranaMonotonicMs;
+            \\const kiranaWallMs = rt.kiranaWallMs;
+            \\const kiranaSleepMs = rt.kiranaSleepMs;
+            \\
+        );
+    }
+
+    pub fn appendMain(self: UsedRuntimes, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8)) !void {
+        try out.appendSlice(allocator,
+            \\pub fn main(init: std.process.Init) void {
+            \\    rt.kirana_io = init.io;
+            \\    if (comptime @import("builtin").os.tag == .windows) {
+            \\        if (!rt.hasLiveStdout()) rt.kirana_log_file = init.minimal.environ.getAlloc(rt.allocator(), "KIRANA_LOG_FILE") catch null;
+            \\    }
+            \\
+        );
+        if (self.uses_args) {
+            try out.appendSlice(allocator, "    net_http_rt.initArgs(init.minimal.args, init.minimal.environ);\n");
+        }
+        try out.appendSlice(allocator, "    defer {\n");
+        if (self.uses_task) try out.appendSlice(allocator, "        task_rt.deinitTasks();\n");
+        if (self.uses_proc) try out.appendSlice(allocator, "        proc_rt.deinitAll();\n");
+        if (self.uses_net_http) try out.appendSlice(allocator, "        net_http_rt.deinitNetHttp();\n");
+        if (self.uses_ffi) try out.appendSlice(allocator, "        ffi_rt.deinitFfi();\n");
+        if (self.uses_file) try out.appendSlice(allocator, "        file_rt.deinitFiles();\n");
+        try out.appendSlice(allocator,
+            \\        rt.deinitRuntime();
+            \\    }
+            \\    _kirana_entry() catch rt.reportUnhandledException();
+            \\}
+            \\
+        );
+    }
+};
+
 pub fn isRootExportFunction(raw_name: []const u8) bool {
     return !std.mem.startsWith(u8, raw_name, "@m") or std.mem.startsWith(u8, raw_name, "@m0:");
 }

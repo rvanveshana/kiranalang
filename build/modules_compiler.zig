@@ -8,6 +8,7 @@ pub const CompilerModules = struct {
     optimizer: *std.Build.Module,
     semantic: *std.Build.Module,
     semantic_symbols: *std.Build.Module,
+    embedded: *std.Build.Module,
 };
 
 pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, modules: core.CoreModules, runtime_modules: runtime.RuntimeModules) CompilerModules {
@@ -38,5 +39,8 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     pipeline.addImport("kirana_semantic", semantic);
     pipeline.addImport("kirana_optimizer", optimizer);
     pipeline.addImport("kirana_vm", runtime_modules.vm);
-    return .{ .compiler = compiler, .pipeline = pipeline, .optimizer = optimizer, .semantic = semantic, .semantic_symbols = semantic_symbols };
+    const embedded = b.createModule(.{ .root_source_file = b.path("src/embedded/root.zig"), .target = target, .optimize = optimize });
+    embedded.addImport("kirana_ast", modules.ast);
+    embedded.addImport("kirana_types", modules.types);
+    return .{ .compiler = compiler, .pipeline = pipeline, .optimizer = optimizer, .semantic = semantic, .semantic_symbols = semantic_symbols, .embedded = embedded };
 }

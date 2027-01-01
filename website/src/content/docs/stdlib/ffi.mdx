@@ -85,6 +85,49 @@ When building standalone AOT executables that link native C libraries:
 kirana build app.krn -L ./lib --link kiranaui -o app_native
 ```
 
+## End-to-End Walkthrough: Calling Your Own C Function
+
+**1. Write a tiny C library (`math_ext.c`):**
+
+```c
+#include <stdint.h>
+#ifdef _WIN32
+#define EXPORT __declspec(dllexport)
+#else
+#define EXPORT
+#endif
+
+EXPORT int64_t fast_hypot_sq(int64_t a, int64_t b) {
+    return a * a + b * b;
+}
+```
+
+Compile it to a shared library (no CMake needed — Zig includes a C compiler):
+
+```bash
+# Windows -> math_ext.dll | Linux -> libmath_ext.so | macOS -> libmath_ext.dylib
+zig cc -shared -O2 math_ext.c -o math_ext.dll
+```
+
+**2. Call it from KiranaLang (`app.krn`) — works identically in `kirana run` and `kirana build`:**
+
+```kirana
+from kirana.ffi import open, close, has_symbol, call_i64_2
+
+lib = open("math_ext")
+try:
+    if has_symbol(lib, "fast_hypot_sq"):
+        print("3^2 + 4^2 =", call_i64_2(lib, "fast_hypot_sq", 3, 4))  # 25
+finally:
+    close(lib)
+```
+
+## Common FFI Pitfalls & Fixes
+
+- **`IoError: failed to open shared library`**: Verify the library architecture matches (`x86_64` vs `aarch64`), place it next to your `.krn` file or in `./lib/`, or add its folder to `KIRANA_LIB_DIRS`.
+- **Memory leaks with opaque pointers**: Always pair `ptr_release(handle)` with the C library's free function inside `try / finally` or a `with` class (`__exit__`).
+- **Passing binary arrays without copying**: Allocate with `kirana.buffers.alloc("u8", n)` (or `"f32"`) and pass directly to `call_buf_i64` / `call_ptr_buf_i64` — zero memory copy.
+
 ## Platform Support
 
 - Full parity across `kirana run` (VM) and `kirana build` (Native AOT) on Windows, Linux (`glibc` builds with `dlopen`), and macOS.

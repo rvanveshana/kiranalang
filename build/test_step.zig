@@ -27,6 +27,8 @@ pub const TestArtifacts = struct {
     module_artifact: *std.Build.Step,
     module_cache: *std.Build.Step,
     pipeline: *std.Build.Step,
+    aot_pruning: *std.Build.Step,
+    embedded: *std.Build.Step,
 };
 
 pub fn addTestStep(b: *std.Build, artifacts: TestArtifacts) void {
