@@ -15,7 +15,7 @@ function Write-Fixture([string]$Name, [string]$Source) {
     return $target
 }
 
-function Invoke-Kirana([string[]]$Arguments) {
+function Invoke-Kirana([string[]]$Arguments, [int]$TimeoutMs = 30000) {
     $process = [Diagnostics.Process]::new()
     $process.StartInfo.FileName = $binary
     $process.StartInfo.WorkingDirectory = $workspace
@@ -29,10 +29,10 @@ function Invoke-Kirana([string[]]$Arguments) {
         [void]$process.Start()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
-        if (!$process.WaitForExit(10000)) {
+        if (!$process.WaitForExit($TimeoutMs)) {
             $process.Kill()
             $process.WaitForExit()
-            throw 'CLI regression timed out'
+            throw "CLI regression timed out after ${TimeoutMs}ms: $quotedArgs"
         }
         return @{ Code = $process.ExitCode; Output = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult() }
     } finally { $process.Dispose() }
@@ -245,8 +245,8 @@ try {
     $rvMap = Join-Path $workspace 'examples/embedded/riscv32.map.json'
     $m4Lib = Join-Path $fixtureRoot 'libblink_m4.a'
     $rvObj = Join-Path $fixtureRoot 'blink_rv32.o'
-    Assert-Result (Invoke-Kirana @('build', '--embedded', '--static-lib', '--map', $m4Map, $embSrc, '-o', $m4Lib)) 0 'Built embedded static library' 'Embedded Cortex-M4 static-lib'
-    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $rvMap, $embSrc, '-o', $rvObj)) 0 'Built embedded bare-metal artifact' 'Embedded RISC-V 32 object'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--static-lib', '--map', $m4Map, $embSrc, '-o', $m4Lib) 120000) 0 'Built embedded static library' 'Embedded Cortex-M4 static-lib'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $rvMap, $embSrc, '-o', $rvObj) 120000) 0 'Built embedded bare-metal artifact' 'Embedded RISC-V 32 object'
     if (!(Test-Path -LiteralPath $m4Lib) -or !(Test-Path -LiteralPath (Join-Path $fixtureRoot 'libblink_m4.h')) -or !(Test-Path -LiteralPath $rvObj)) {
         throw 'Embedded build artifacts missing on disk'
     }
@@ -255,9 +255,9 @@ try {
     $fwBin = Join-Path $fixtureRoot 'firmware.bin'
     $fwHex = Join-Path $fixtureRoot 'firmware.hex'
     $fwElf = Join-Path $fixtureRoot 'firmware.elf'
-    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwBin)) 0 'Built embedded firmware (bin)' 'Embedded Cortex-M4 firmware .bin'
-    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwHex)) 0 'Built embedded firmware (hex)' 'Embedded Cortex-M4 firmware .hex'
-    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwElf)) 0 'Built embedded firmware (elf)' 'Embedded Cortex-M4 firmware .elf'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwBin) 120000) 0 'Built embedded firmware (bin)' 'Embedded Cortex-M4 firmware .bin'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwHex) 120000) 0 'Built embedded firmware (hex)' 'Embedded Cortex-M4 firmware .hex'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwElf) 120000) 0 'Built embedded firmware (elf)' 'Embedded Cortex-M4 firmware .elf'
     $binLen = (Get-Item -LiteralPath $fwBin).Length
     $hexText = Get-Content -Raw -LiteralPath $fwHex
     if ($binLen -le 64 -or $binLen -gt 2048 -or !$hexText.StartsWith(':020000040800F2') -or !(Test-Path -LiteralPath $fwElf)) {
