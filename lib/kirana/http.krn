@@ -336,7 +336,7 @@ class HttpSession:
 ## Factory function creating a configured `HttpSession`.
 ## @param opts: Optional keyword arguments: `base_url` (default `""`), `headers` (dict), `timeout` (ms, default `5000`).
 ## @returns Newly opened `HttpSession`.
-def Session(**opts) -> HttpSession:
+def Session(**opts) -> HttpSession:  # kiranalint: ignore W005
     base = opts.get("base_url")
     if base is none:
         base = ""

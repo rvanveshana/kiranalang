@@ -73,6 +73,14 @@ jobs:
           ./tools/test_cli.ps1
           ./tools/test_aot_differential.ps1
           node tools/test_docs_examples.mjs
+      - name: Run KiranaLint KEP-001/002 Strict Check (lib)
+        if: matrix.os == 'ubuntu-latest' && matrix.optimize == 'Debug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/rvanveshana/kiranalint.git _kiranalint
+          ./zig-out/bin/kirana run _kiranalint/src/main.krn -- --kdoc --strict lib
+          rm -rf _kiranalint
 
   tests-macos:
     name: macos-latest / Debug (Optional)
@@ -98,3 +106,10 @@ jobs:
           ./tools/test_cli.ps1
           ./tools/test_aot_differential.ps1
           node tools/test_docs_examples.mjs
+      - name: Run KiranaLint KEP-001/002 Strict Check (lib)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/rvanveshana/kiranalint.git _kiranalint
+          ./zig-out/bin/kirana run _kiranalint/src/main.krn -- --kdoc --strict lib
+          rm -rf _kiranalint

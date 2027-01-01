@@ -7,7 +7,7 @@
 ## Supported syntax: `.`, `^`, `$`, `\b`, `*`, `+`, `?`, `{m,n}`, lazy `*?`/`+?`/`??`,
 ## `[a-z0-9]`, `[^...]`, `\d \w \s \D \W \S`, `|`, `(...)` capture groups, `(?:...)`.
 
-from kirana.regex_nfa import Match, Pattern
+from kirana.regex_nfa import Match, Pattern  # kiranalint: ignore E005
 
 ## Compiles `pattern` into a reusable `Pattern` object.
 ## @param pattern: Regular expression string (prefer raw strings `r"..."`).
