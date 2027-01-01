@@ -219,20 +219,18 @@ for cb in good_callbacks:
 Functions can call themselves directly or mutually. Deep unbounded recursion triggers `CallStackOverflowError` (with collapsed repeated stack frames in human diagnostics):
 
 ```kirana
-# Direct recursion with memoization cache
-memo = {}
-
-def fib(n: int) -> int:
+# Direct recursion with an explicit memoization dictionary
+def fib(n: int, memo: dict) -> int:
     if n <= 1:
         return n
-    cached = memo.get(n, none)
-    if cached is not none:
-        return cached
-    ans = fib(n - 1) + fib(n - 2)
-    memo[n] = ans
+    key = str(n)
+    if memo.contains(key):
+        return memo[key]
+    ans = fib(n - 1, memo) + fib(n - 2, memo)
+    memo[key] = ans
     return ans
 
-print(fib(40))   # 102334155
+print(fib(40, {}))   # 102334155
 ```
 
 For tight numeric recursion without a cache (like `cpu_fib(32)`), compiling with `kirana build` lowers annotated recursive functions into direct native calls with no VM frame allocation.

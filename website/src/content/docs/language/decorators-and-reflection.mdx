@@ -45,9 +45,8 @@ def memoize(func):
     cache = {}
 
     def wrapped(arg):
-        cached = cache.get(arg, none)
-        if cached is not none:
-            return cached
+        if cache.contains(arg):
+            return cache[arg]
         value = func(arg)
         cache[arg] = value
         return value

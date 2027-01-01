@@ -177,9 +177,9 @@ print(display_name)   # Anonymous
 ```kirana
 # Real-world config scenario: 0 retries and false flags are valid settings!
 def resolve_config(cfg: dict) -> dict:
-    retries = cfg.get("retries", none) ?? 3
-    debug = cfg.get("debug", none) ?? true
-    prefix = cfg.get("prefix", none) ?? "app"
+    retries = (cfg["retries"] if cfg.contains("retries") else none) ?? 3
+    debug = (cfg["debug"] if cfg.contains("debug") else none) ?? true
+    prefix = (cfg["prefix"] if cfg.contains("prefix") else none) ?? "app"
     return {"retries": retries, "debug": debug, "prefix": prefix}
 
 # Using `??` preserves 0, false, and "" — whereas `or` would overwrite them!

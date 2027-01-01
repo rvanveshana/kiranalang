@@ -169,9 +169,9 @@ print(final_price)   # 1650
 
 ---
 
-## Closures Capturing `self`
+## Closures Capturing an Instance
 
-Lambdas and nested functions defined inside a method can capture `self` cleanly — useful for event handlers, UI callbacks, and test hooks:
+Nested functions inside a method do not receive an implicit `self` parameter of their own—bind `owner = self` in the enclosing method first so the returned closure captures the instance cleanly (useful for event handlers, UI callbacks, and test hooks):
 
 ```kirana
 class Counter:
@@ -179,9 +179,10 @@ class Counter:
         self.value = start
 
     def make_incrementer(step: int):
+        owner = self
         def bump() -> int:
-            self.value += step
-            return self.value
+            owner.value += step
+            return owner.value
         return bump
 
 c = Counter(10)

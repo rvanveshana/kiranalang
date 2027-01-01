@@ -114,13 +114,14 @@ Releases scheduler slots held by a finished or unwanted task handle when you cho
 ```kirana
 # kirana: language=en
 from kirana.tasks import wait_for, cancel, done, release, is_cancelled
+from kirana.time import sleep_ms
 
 def slow_job():
     i = 0
     while i < 50:
         if is_cancelled():
             return "stopped"
-        sleep(20)
+        sleep_ms(20)
         i = i + 1
     return "finished"
 
@@ -131,6 +132,10 @@ try:
 except err:
     print("Timed out, cancelling:", err)
     cancel(t)
+    try:
+        print("Final result:", wait_for(t, 200))
+    except stop_err:
+        print("Stopped:", stop_err)
     release(t)
 ```
 
@@ -238,7 +243,7 @@ print(shared_del(cache, "retries"), shared_del(cache, "missing"))               
 
 ```kirana
 # kirana: language=en
-from kirana.tasks import cpu_count, channel, send, receive, close, shared_int, shared_add, shared_get
+from kirana.tasks import cpu_count, channel, send, receive, close
 
 def square_worker(jobs, results):
     while true:
@@ -248,30 +253,33 @@ def square_worker(jobs, results):
         except err:
             break
 
-jobs = channel(32)
-results = channel(32)
-num_workers = cpu_count()
-if num_workers > 4:
-    num_workers = 4
+def main():
+    jobs = channel(32)
+    results = channel(32)
+    num_workers = cpu_count()
+    if num_workers > 4:
+        num_workers = 4
 
-workers = []
-i = 0
-while i < num_workers:
-    workers.append(async square_worker(jobs, results))
-    i = i + 1
+    workers = []
+    i = 0
+    while i < num_workers:
+        workers.append(async square_worker(jobs, results))
+        i = i + 1
 
-for n in range(1, 11):
-    send(jobs, n)
-close(jobs)
+    for n in range(1, 11):
+        send(jobs, n)
+    close(jobs)
 
-total = 0
-for idx in range(10):
-    total = total + receive(results)
+    total = 0
+    for idx in range(10):
+        total = total + receive(results)
 
-for w in workers:
-    await w
-close(results)
-print("Sum of squares 1..10:", total)  # 385
+    for w in workers:
+        await w
+    close(results)
+    print("Sum of squares 1..10:", total)  # 385
+
+main()
 ```
 
 ### 2. Lock-Free Maximum Update Using `shared_cas`

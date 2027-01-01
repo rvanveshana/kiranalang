@@ -107,10 +107,15 @@ Immediately terminates the current process with numeric exit status `code`.
 # kirana: language=en
 from kirana.sys import argv, exit
 
-args = argv()
-if args.length() < 2:
-    print("Usage: tool <input-file>")
-    exit(2)
+def validate_cli(args: list, strict: bool = false):
+    if args.length() < 2:
+        print("Usage: tool <input-file>")
+        if strict:
+            exit(2)
+        return false
+    return true
+
+validate_cli(argv())
 ```
 
 ### `stdin_read_line() -> str`
