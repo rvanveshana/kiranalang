@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "name": "stm32f4_standalone_demo",
+  "target": "thumb-freestanding-eabi",
+  "cpu": "cortex_m4",
+  "optimize": "ReleaseSmall",
+  "arena_bytes": 0,
+  "linker_script": "stm32f4_minimal.ld",
+  "entry": "kirana_embedded_main",
+  "entry_symbol": "Reset_Handler",
+  "startup_sources": ["startup_m4.c"],
+  "c_sources": ["board_hal.c"],
+  "pins": {
+    "LED": {
+      "mode": "mmio",
+      "base": "0x40020000",
+      "dir_reg": "0x00",
+      "read_reg": "0x14",
+      "set_reg": "0x18",
+      "clear_reg": "0x18",
+      "bit": 5,
+      "active_low": false
+    },
+    "BTN": {
+      "mode": "mmio",
+      "base": "0x40020800",
+      "dir_reg": "0x00",
+      "read_reg": "0x10",
+      "set_reg": "0x18",
+      "clear_reg": "0x18",
+      "bit": 13,
+      "active_low": true
+    },
+    "UNUSED_RELAY": {
+      "mode": "mmio",
+      "base": "0x40020400",
+      "dir_reg": "0x00",
+      "read_reg": "0x14",
+      "set_reg": "0x18",
+      "clear_reg": "0x18",
+      "bit": 2
+    }
+  },
+  "uarts": {
+    "CONSOLE": {
+      "mode": "mmio",
+      "base": "0x40011000",
+      "status_reg": "0x00",
+      "tx_reg": "0x04",
+      "rx_reg": "0x04",
+      "tx_ready_mask": "0x80",
+      "rx_ready_mask": "0x20",
+      "baud": 115200
+    }
+  },
+  "i2cs": {
+    "SENSOR_BUS": {
+      "mode": "mmio",
+      "base": "0x40005400",
+      "addr_reg": "0x08",
+      "tx_reg": "0x10",
+      "rx_reg": "0x10",
+      "status_reg": "0x14",
+      "ready_mask": "0x01"
+    }
+  },
+  "spis": {
+    "FLASH_SPI": {
+      "mode": "mmio",
+      "base": "0x40013000",
+      "status_reg": "0x08",
+      "tx_reg": "0x0C",
+      "rx_reg": "0x0C",
+      "ready_mask": "0x02"
+    }
+  },
+  "pwms": {
+    "MOTOR_PWM": {
+      "mode": "mmio",
+      "base": "0x40000000",
+      "duty_reg": "0x34",
+      "period_reg": "0x2C"
+    }
+  },
+  "adcs": {
+    "TEMP_ADC": {
+      "mode": "mmio",
+      "base": "0x40012000",
+      "status_reg": "0x00",
+      "data_reg": "0x4C",
+      "ready_mask": "0x02"
+    }
+  },
+  "delay": {
+    "mode": "busy_wait",
+    "cpu_hz": 16000000
+  },
+  "extern_symbols": [
+    { "name": "hal_crc8", "params": ["u8", "u8"], "ret": "u8" },
+    { "name": "hal_watchdog_kick", "params": ["u32"], "ret": "void" }
+  ]
+}

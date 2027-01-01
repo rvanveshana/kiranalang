@@ -239,7 +239,7 @@ try {
     Assert-Result (Invoke-Kirana @('test', (Join-Path $workspace 'tests\regex_test.krn'))) 0 '5 passed, 0 failed' 'stdlib regex suite'
     Assert-Result (Invoke-Kirana @('run', (Join-Path $workspace 'tests\aot_oop_closures_test.krn'))) 0 'AOT_OOP_OK|v1=12|v2=found:ok|v3=no|lbl=aot!|type=SmartCounter' 'AOT OOP & closures suite'
 
-    # Verify --embedded bare-metal cross-compilation (ARM Cortex-M4 + RISC-V 32)
+    # Verify --embedded bare-metal cross-compilation (ARM Cortex-M4 + RISC-V 32 + standalone .elf/.bin/.hex)
     $embSrc = Join-Path $workspace 'examples/embedded/blink_sensor.krn'
     $m4Map = Join-Path $workspace 'examples/embedded/cortex_m4.map.json'
     $rvMap = Join-Path $workspace 'examples/embedded/riscv32.map.json'
@@ -249,6 +249,19 @@ try {
     Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $rvMap, $embSrc, '-o', $rvObj)) 0 'Built embedded bare-metal artifact' 'Embedded RISC-V 32 object'
     if (!(Test-Path -LiteralPath $m4Lib) -or !(Test-Path -LiteralPath (Join-Path $fixtureRoot 'libblink_m4.h')) -or !(Test-Path -LiteralPath $rvObj)) {
         throw 'Embedded build artifacts missing on disk'
+    }
+    $fullSrc = Join-Path $workspace 'examples/embedded/full_firmware/firmware.krn'
+    $fullMap = Join-Path $workspace 'examples/embedded/full_firmware/board.map.json'
+    $fwBin = Join-Path $fixtureRoot 'firmware.bin'
+    $fwHex = Join-Path $fixtureRoot 'firmware.hex'
+    $fwElf = Join-Path $fixtureRoot 'firmware.elf'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwBin)) 0 'Built embedded firmware (bin)' 'Embedded Cortex-M4 firmware .bin'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwHex)) 0 'Built embedded firmware (hex)' 'Embedded Cortex-M4 firmware .hex'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $fullMap, $fullSrc, '-o', $fwElf)) 0 'Built embedded firmware (elf)' 'Embedded Cortex-M4 firmware .elf'
+    $binLen = (Get-Item -LiteralPath $fwBin).Length
+    $hexText = Get-Content -Raw -LiteralPath $fwHex
+    if ($binLen -le 64 -or $binLen -gt 2048 -or !$hexText.StartsWith(':020000040800F2') -or !(Test-Path -LiteralPath $fwElf)) {
+        throw "Unexpected embedded firmware output (binLen=$binLen)"
     }
     $passed++
 

@@ -1,0 +1,81 @@
+# kirana: language=en
+## Complete Standalone ARM Cortex-M4 Firmware Showcase.
+## Exercises every KiranaLang --embedded feature:
+##   - Sized primitive types (u8, u16, u32, i32, f32, usize, bool, void)
+##   - Stack-allocated fixed arrays (array[u8, 8]) + compile-time len()
+##   - Direct MMIO peripherals: Pin, Uart, I2c, Spi, Pwm, Adc, Delay
+##   - Linked C-HAL extern_symbols (hal_crc8, hal_watchdog_kick) with --gc-sections
+##
+## Build ready-to-flash firmware directly:
+##   kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+##     examples/embedded/full_firmware/firmware.krn -o dist/firmware.bin
+##   kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+##     examples/embedded/full_firmware/firmware.krn -o dist/firmware.hex
+##   kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+##     examples/embedded/full_firmware/firmware.krn -o dist/firmware.elf
+
+def write_hex8(val: u8) -> void:
+    uart = Uart("CONSOLE")
+    hi: u8 = (val >> 4) & 15
+    lo: u8 = val & 15
+    c_hi: u8 = (48 + hi) if hi < 10 else (55 + hi)
+    c_lo: u8 = (48 + lo) if lo < 10 else (55 + lo)
+    uart.write_byte(c_hi)
+    uart.write_byte(c_lo)
+
+def sample_telemetry(sensor_addr: u8) -> u8:
+    i2c = I2c("SENSOR_BUS")
+    spi = Spi("FLASH_SPI")
+    adc = Adc("TEMP_ADC")
+    pwm = Pwm("MOTOR_PWM")
+
+    raw_temp: u8 = i2c.read_reg(sensor_addr, 0)
+    spi_id: u8 = spi.transfer(159)
+    adc_val: u16 = adc.read()
+
+    # Scale 12-bit ADC sample into PWM duty cycle (0..1000)
+    duty: u32 = (u32(adc_val) * 1000) // 4096
+    pwm.set_duty(duty)
+
+    # Combine bytes with C-HAL CRC-8 (linked from board_hal.c)
+    crc: u8 = hal_crc8(0, raw_temp)
+    crc = hal_crc8(crc, spi_id)
+    crc = hal_crc8(crc, u8(adc_val & 255))
+    return crc
+
+def run_window(cycles: u32) -> u8:
+    led = Pin("LED")
+    btn = Pin("BTN")
+    uart = Uart("CONSOLE")
+    ring: array[u8, 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    count: usize = len(ring)
+
+    crc_acc: u8 = 0
+    for i in range(count):
+        if btn.read():
+            led.high()
+        else:
+            led.toggle()
+        sample: u8 = sample_telemetry(72)
+        ring[i] = sample
+        crc_acc = hal_crc8(crc_acc, sample)
+        hal_watchdog_kick(43690)
+        Delay.us(50)
+        Delay.ms(cycles)
+
+    uart.write_str("CRC=0x")
+    write_hex8(crc_acc)
+    uart.write_str("\r\n")
+    return crc_acc
+
+# Top-level statements compile into `export fn kirana_embedded_main()`,
+# invoked directly by Reset_Handler in startup_m4.c.
+led_init = Pin("LED")
+btn_init = Pin("BTN")
+console_init = Uart("CONSOLE")
+led_init.output()
+btn_init.input()
+console_init.write_str("KiranaLang M4 Boot\r\n")
+
+while true:
+    _ = run_window(100)

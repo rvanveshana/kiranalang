@@ -56,6 +56,7 @@ pub fn main(init: std.process.Init) !void {
     var build_shared = false;
     var build_embedded = false;
     var build_static_lib = false;
+    var embedded_format: embedded.build_driver.OutputFormat = .auto;
     var board_map_path: ?[]const u8 = null;
     var build_gui = false;
     var build_debug_info = false;
@@ -146,6 +147,15 @@ pub fn main(init: std.process.Init) !void {
             build_embedded = true;
         } else if (std.mem.eql(u8, argument, "--static-lib")) {
             build_static_lib = true;
+        } else if (std.mem.eql(u8, argument, "--format")) {
+            const raw_fmt = args.next() orelse {
+                std.debug.print("missing format after --format (use: obj|elf|bin|hex|static-lib)\n", .{});
+                std.process.exit(2);
+            };
+            embedded_format = embedded.build_driver.OutputFormat.parse(raw_fmt) orelse {
+                std.debug.print("unknown embedded format: {s} (use: obj|elf|bin|hex|static-lib)\n", .{raw_fmt});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--map")) {
             board_map_path = args.next() orelse {
                 std.debug.print("missing board map path after --map (e.g. --map board.map.json)\n", .{});
@@ -290,6 +300,7 @@ pub fn main(init: std.process.Init) !void {
             .source_stem = stem,
             .out_path = out_path,
             .static_lib = build_static_lib,
+            .format = embedded_format,
             .target_override = build_target,
         });
         return;
@@ -636,6 +647,7 @@ fn printHelp(io: std.Io) void {
         \\  --embedded    Compile in strict zero-GC bare-metal embedded mode (requires --map)
         \\  --map FILE    External board.map.json hardware/target mapping for --embedded
         \\  --static-lib  Emit a static archive (.a) + C header (.h) in --embedded mode
+        \\  --format FMT  Embedded output format: obj|elf|bin|hex|static-lib (auto from -o ext)
         \\  --host ADDR   Bind IPv4 address for 'serve' (default: 127.0.0.1)
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'

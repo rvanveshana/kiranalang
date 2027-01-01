@@ -60,12 +60,12 @@ pub fn emitHardwareHelpers(
         if (!check_res.used_pins.contains(p.name)) continue;
         if (p.mode == .c_hal) {
             if (p.hal_write_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u8) callconv(.c) void;\n", .{p.hal_write_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u8) callconv(.c) void;\n", .{p.hal_write_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, p.hal_write_fn, d);
             }
             if (p.hal_read_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32) callconv(.c) u8;\n", .{p.hal_read_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32) callconv(.c) u8;\n", .{p.hal_read_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, p.hal_read_fn, d);
             }
@@ -104,12 +104,12 @@ pub fn emitHardwareHelpers(
         if (!check_res.used_uarts.contains(u.name)) continue;
         if (u.mode == .c_hal) {
             if (u.hal_write_byte_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u8) callconv(.c) void;\n", .{u.hal_write_byte_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u8) callconv(.c) void;\n", .{u.hal_write_byte_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, u.hal_write_byte_fn, d);
             }
             if (u.hal_read_byte_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32) callconv(.c) u8;\n", .{u.hal_read_byte_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32) callconv(.c) u8;\n", .{u.hal_read_byte_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, u.hal_read_byte_fn, d);
             }
@@ -131,12 +131,12 @@ pub fn emitHardwareHelpers(
         if (!check_res.used_i2cs.contains(b.name)) continue;
         if (b.mode == .c_hal) {
             if (b.hal_write_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u8, u8, u8) callconv(.c) i32;\n", .{b.hal_write_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u8, u8, u8) callconv(.c) i32;\n", .{b.hal_write_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, b.hal_write_fn, d);
             }
             if (b.hal_read_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u8, u8) callconv(.c) u8;\n", .{b.hal_read_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u8, u8) callconv(.c) u8;\n", .{b.hal_read_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, b.hal_read_fn, d);
             }
@@ -157,7 +157,7 @@ pub fn emitHardwareHelpers(
     for (map.spis) |s| {
         if (!check_res.used_spis.contains(s.name)) continue;
         if (s.mode == .c_hal and s.hal_transfer_fn.len > 0) {
-            const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u8) callconv(.c) u8;\n", .{s.hal_transfer_fn});
+            const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u8) callconv(.c) u8;\n", .{s.hal_transfer_fn});
             defer allocator.free(d);
             try emitExternOnce(allocator, out, declared, s.hal_transfer_fn, d);
         }
@@ -175,7 +175,7 @@ pub fn emitHardwareHelpers(
     for (map.pwms) |pw| {
         if (!check_res.used_pwms.contains(pw.name)) continue;
         if (pw.mode == .c_hal and pw.hal_set_duty_fn.len > 0) {
-            const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32, u32) callconv(.c) void;\n", .{pw.hal_set_duty_fn});
+            const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32, u32) callconv(.c) void;\n", .{pw.hal_set_duty_fn});
             defer allocator.free(d);
             try emitExternOnce(allocator, out, declared, pw.hal_set_duty_fn, d);
         }
@@ -193,7 +193,7 @@ pub fn emitHardwareHelpers(
     for (map.adcs) |ad| {
         if (!check_res.used_adcs.contains(ad.name)) continue;
         if (ad.mode == .c_hal and ad.hal_read_fn.len > 0) {
-            const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32) callconv(.c) u16;\n", .{ad.hal_read_fn});
+            const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32) callconv(.c) u16;\n", .{ad.hal_read_fn});
             defer allocator.free(d);
             try emitExternOnce(allocator, out, declared, ad.hal_read_fn, d);
         }
@@ -211,12 +211,12 @@ pub fn emitHardwareHelpers(
     if (check_res.uses_delay_ms or check_res.uses_delay_us) {
         if (map.delay.mode == .c_hal) {
             if (check_res.uses_delay_ms and map.delay.hal_delay_ms_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32) callconv(.c) void;\n", .{map.delay.hal_delay_ms_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32) callconv(.c) void;\n", .{map.delay.hal_delay_ms_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, map.delay.hal_delay_ms_fn, d);
             }
             if (check_res.uses_delay_us and map.delay.hal_delay_us_fn.len > 0) {
-                const d = try std.fmt.allocPrint(allocator, "extern \"c\" fn {s}(u32) callconv(.c) void;\n", .{map.delay.hal_delay_us_fn});
+                const d = try std.fmt.allocPrint(allocator, "extern fn {s}(u32) callconv(.c) void;\n", .{map.delay.hal_delay_us_fn});
                 defer allocator.free(d);
                 try emitExternOnce(allocator, out, declared, map.delay.hal_delay_us_fn, d);
             }

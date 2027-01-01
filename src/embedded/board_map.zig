@@ -119,6 +119,10 @@ pub const BoardMap = struct {
     arena_bytes: usize = 0,
     linker_script: ?[]const u8 = null,
     entry: []const u8 = "kirana_embedded_main",
+    entry_symbol: ?[]const u8 = null,
+    startup_sources: []const []const u8 = &.{},
+    c_sources: []const []const u8 = &.{},
+    c_flags: []const []const u8 = &.{},
     pins: []const PinBinding = &.{},
     uarts: []const UartBinding = &.{},
     i2cs: []const I2cBinding = &.{},
@@ -236,12 +240,18 @@ pub fn parseJson(parent_alloc: std.mem.Allocator, json_bytes: []const u8, diag: 
         .cpu = try dupStr(alloc, root, "cpu", ""),
         .entry = try dupStr(alloc, root, "entry", "kirana_embedded_main"),
         .arena_bytes = @intCast(try parseU64Field(root, "arena_bytes", 0, diag)),
+        .startup_sources = try parseStrArray(alloc, root, "startup_sources", diag),
+        .c_sources = try parseStrArray(alloc, root, "c_sources", diag),
+        .c_flags = try parseStrArray(alloc, root, "c_flags", diag),
         .c_includes = try parseStrArray(alloc, root, "c_includes", diag),
         .c_libs = try parseStrArray(alloc, root, "c_libs", diag),
         .c_lib_dirs = try parseStrArray(alloc, root, "c_lib_dirs", diag),
     };
     if (root.get("linker_script")) |ls| {
         if (ls == .string and ls.string.len > 0) map.linker_script = try alloc.dupe(u8, ls.string);
+    }
+    if (root.get("entry_symbol")) |es| {
+        if (es == .string and es.string.len > 0) map.entry_symbol = try alloc.dupe(u8, es.string);
     }
     if (root.get("optimize")) |opt_v| {
         if (opt_v != .string) return fail(diag, "'optimize' must be 'ReleaseSmall' or 'ReleaseFast'");

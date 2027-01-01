@@ -116,9 +116,13 @@ const Emitter = struct {
     out: *std.ArrayListUnmanaged(u8),
     diag: ?*EmitDiag,
     fn_rets: std.StringHashMapUnmanaged(types.SizedKind) = .empty,
+    fn_params: std.StringHashMapUnmanaged([]const types.SizedKind) = .empty,
     declared_externs: std.StringHashMapUnmanaged(void) = .empty,
 
     fn deinit(self: *Emitter) void {
+        var it = self.fn_params.valueIterator();
+        while (it.next()) |sl| self.allocator.free(sl.*);
+        self.fn_params.deinit(self.allocator);
         self.fn_rets.deinit(self.allocator);
         self.declared_externs.deinit(self.allocator);
     }
@@ -160,7 +164,7 @@ const Emitter = struct {
         for (self.map.extern_symbols) |sym| {
             if (self.declared_externs.contains(sym.name)) continue;
             try self.declared_externs.put(self.allocator, sym.name, {});
-            try self.writeFmt("extern \"c\" fn {s}(", .{sym.name});
+            try self.writeFmt("extern fn {s}(", .{sym.name});
             for (sym.params, 0..) |pt, i| {
                 if (i > 0) try self.write(", ");
                 try self.write(pt.zigName());
@@ -181,6 +185,13 @@ const Emitter = struct {
                 const f = st.kind.function;
                 const ret_k = if (f.return_type) |rt_s| (types.parseSizedType(rt_s) orelse .void_t) else .void_t;
                 try self.fn_rets.put(self.allocator, f.name, ret_k);
+                const params = self.module.parameters.items[f.params_first .. f.params_first + f.params_count];
+                const ptypes = try self.allocator.alloc(types.SizedKind, params.len);
+                for (params, 0..) |p, pi| {
+                    const ann = p.annotation orelse "i32";
+                    ptypes[pi] = if (types.parseFixedArrayType(ann) != null) .void_t else (types.parseSizedType(ann) orelse .i32_t);
+                }
+                try self.fn_params.put(self.allocator, f.name, ptypes);
                 idx = @max(idx + 1, f.body_first + f.body_count);
             } else idx += 1;
         }
@@ -344,6 +355,13 @@ const Emitter = struct {
             try self.writeIndent(depth);
             try self.emitExpr(tgt, locals);
             try self.write(" = ");
+            try self.emitExpr(a.value, locals);
+            try self.write(";\n");
+            return;
+        }
+        if (std.mem.eql(u8, a.name, "_")) {
+            try self.writeIndent(depth);
+            if (!self.exprIsVoid(a.value, locals)) try self.write("_ = ");
             try self.emitExpr(a.value, locals);
             try self.write(";\n");
             return;
@@ -639,9 +657,32 @@ const Emitter = struct {
                             return;
                         }
                     }
+                    if (std.mem.eql(u8, nm, "len") and cargs.len == 1) {
+                        const a0 = self.module.expressions.items[cargs[0]];
+                        if (a0.kind == .name) {
+                            if (locals.get(a0.kind.name)) |vi| {
+                                if (vi.kind == .fixed_array) {
+                                    try self.writeFmt("@as(usize, {d})", .{vi.arr_t.len});
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    const known_params: ?[]const types.SizedKind = if (self.fn_params.get(nm)) |fp|
+                        fp
+                    else if (self.map.findExtern(nm)) |ex|
+                        ex.params
+                    else
+                        null;
                     try self.writeFmt("{s}(", .{nm});
                     for (cargs, 0..) |arg, ai| {
                         if (ai > 0) try self.write(", ");
+                        if (known_params) |kp| {
+                            if (ai < kp.len and kp[ai] != .void_t) {
+                                try self.emitCastExpr(arg, kp[ai], locals);
+                                continue;
+                            }
+                        }
                         try self.emitExpr(arg, locals);
                     }
                     try self.write(")");

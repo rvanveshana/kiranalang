@@ -165,6 +165,45 @@ test "embedded backend supports C-HAL extern bindings" {
     const out = try compileEmbedded(alloc, src, hal_map);
     defer alloc.free(out.zig);
     defer alloc.free(out.hdr);
-    try std.testing.expect(std.mem.indexOf(u8, out.zig, "extern \"c\" fn board_gpio_write(u32, u8) callconv(.c) void;") != null);
-    try std.testing.expect(std.mem.indexOf(u8, out.zig, "extern \"c\" fn board_delay_ms(u32) callconv(.c) void;") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.zig, "extern fn board_gpio_write(u32, u8) callconv(.c) void;") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.zig, "extern fn board_delay_ms(u32) callconv(.c) void;") != null);
+}
+
+test "board_map parses startup_sources, c_sources, c_flags, entry_symbol and len(array)" {
+    const alloc = std.testing.allocator;
+    const full_map =
+        \\{
+        \\  "schema_version": 1,
+        \\  "name": "full_m4",
+        \\  "target": "thumb-freestanding-eabi",
+        \\  "cpu": "cortex_m4",
+        \\  "linker_script": "stm32f4.ld",
+        \\  "entry_symbol": "Reset_Handler",
+        \\  "startup_sources": ["startup.c"],
+        \\  "c_sources": ["hal.c"],
+        \\  "c_flags": ["-DSTM32F4"],
+        \\  "extern_symbols": [{ "name": "hal_crc8", "params": ["u8", "u8"], "ret": "u8" }]
+        \\}
+    ;
+    var map = try embedded.board_map.parseJson(alloc, full_map, null);
+    defer map.deinit();
+    try std.testing.expectEqualStrings("Reset_Handler", map.entry_symbol.?);
+    try std.testing.expectEqual(@as(usize, 1), map.startup_sources.len);
+    try std.testing.expectEqual(@as(usize, 1), map.c_sources.len);
+    try std.testing.expectEqual(@as(usize, 1), map.c_flags.len);
+
+    const src =
+        \\def checksum() -> u8:
+        \\    buf: array[u8, 4] = [1, 2, 3, 4]
+        \\    c: u8 = 0
+        \\    for i in range(len(buf)):
+        \\        c = hal_crc8(c, buf[i])
+        \\    return c
+        \\
+    ;
+    const out = try compileEmbedded(alloc, src, full_map);
+    defer alloc.free(out.zig);
+    defer alloc.free(out.hdr);
+    try std.testing.expect(std.mem.indexOf(u8, out.zig, "@as(usize, 4)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.zig, "extern fn hal_crc8(u8, u8) callconv(.c) u8;") != null);
 }
