@@ -249,7 +249,7 @@
 </tbody>
 </table>
 <div class="sl-heading-wrapper level-h3"><h3 id="sustained-in-process-workloads-excludes-os-startup">Sustained In-Process Workloads (Excludes OS Startup)</h3><a class="sl-anchor-link" href="#sustained-in-process-workloads-excludes-os-startup"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Sustained In-Process Workloads (Excludes OS Startup)”</span></a></div>
-<p>Measured inside each process using monotonic clocks (median of 3 runs):</p>
+<p>Measured inside each process using monotonic clocks (median of 3 runs, portable <code dir="auto">-mcpu=baseline</code> AOT binaries):</p>
 <table>
 <thead>
 <tr>
@@ -267,78 +267,79 @@
 <tr>
 <td align="left">Integer Loop (<code dir="auto">cpu_loop</code>, 10M)</td>
 <td align="center"><code dir="auto">29999994</code></td>
-<td align="center">865 ms</td>
-<td align="center"><strong>23 ms</strong></td>
-<td align="center">3674 ms</td>
-<td align="center">63 ms</td>
-<td align="center">29 ms</td>
-<td align="center"><strong>159.7x faster</strong></td>
+<td align="center">354 ms</td>
+<td align="center"><strong>16 ms</strong></td>
+<td align="center">1710 ms</td>
+<td align="center">35 ms</td>
+<td align="center">15 ms</td>
+<td align="center"><strong>106.9x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Recursion (<code dir="auto">cpu_fib(32)</code>)</td>
 <td align="center"><code dir="auto">2178309</code></td>
-<td align="center">850 ms</td>
-<td align="center"><strong>24 ms</strong></td>
-<td align="center">495 ms</td>
-<td align="center">49 ms</td>
-<td align="center">15 ms</td>
-<td align="center"><strong>20.6x faster</strong></td>
+<td align="center">416 ms</td>
+<td align="center"><strong>9 ms</strong></td>
+<td align="center">455 ms</td>
+<td align="center">44 ms</td>
+<td align="center">33 ms</td>
+<td align="center"><strong>50.6x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Float Arithmetic (<code dir="auto">cpu_float</code>, 5M)</td>
 <td align="center"><code dir="auto">11</code></td>
-<td align="center">266 ms</td>
-<td align="center"><strong>26 ms</strong></td>
-<td align="center">3860 ms</td>
-<td align="center">31 ms</td>
-<td align="center">23 ms</td>
-<td align="center"><strong>148.5x faster</strong></td>
+<td align="center">222 ms</td>
+<td align="center"><strong>13 ms</strong></td>
+<td align="center">848 ms</td>
+<td align="center">16 ms</td>
+<td align="center">14 ms</td>
+<td align="center"><strong>65.2x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Typed Buffers Dot (<code dir="auto">buffers_dot</code>, 2M MACs)</td>
 <td align="center"><code dir="auto">6000000</code></td>
-<td align="center"><strong>5 ms</strong></td>
-<td align="center"><strong>5 ms</strong></td>
-<td align="center">1020 ms</td>
-<td align="center">25 ms</td>
-<td align="center">4 ms</td>
-<td align="center"><strong>204.0x faster</strong></td>
+<td align="center"><strong>3 ms</strong></td>
+<td align="center"><strong>3 ms</strong></td>
+<td align="center">335 ms</td>
+<td align="center">10 ms</td>
+<td align="center">3 ms</td>
+<td align="center"><strong>111.7x faster</strong></td>
 </tr>
 <tr>
-<td align="left">OOP &#x26; <code dir="auto">super</code> (<code dir="auto">oop_dispatch</code>, 100k)</td>
+<td align="left">Dynamic OOP &#x26; <code dir="auto">super</code> (<code dir="auto">oop_dispatch</code>, 100k)</td>
 <td align="center"><code dir="auto">10000000000</code></td>
-<td align="center">159 ms</td>
+<td align="center">89 ms</td>
 <td align="center"><strong>&#x3C; 1 ms</strong></td>
-<td align="center">158 ms</td>
-<td align="center">22 ms</td>
+<td align="center">52 ms</td>
+<td align="center">13 ms</td>
 <td align="center">&#x3C; 1 ms</td>
-<td align="center"><strong>> 150x faster</strong></td>
+<td align="center"><strong>> 50x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Dict Churn (<code dir="auto">dict_churn</code>, 50k)</td>
 <td align="center"><code dir="auto">3749925000</code></td>
-<td align="center"><strong>34 ms</strong></td>
-<td align="center"><strong>12 ms</strong></td>
-<td align="center">99 ms</td>
-<td align="center">38 ms</td>
-<td align="center">18 ms</td>
-<td align="center"><strong>8.3x faster</strong></td>
+<td align="center"><strong>16 ms</strong></td>
+<td align="center"><strong>2 ms</strong></td>
+<td align="center">26 ms</td>
+<td align="center">10 ms</td>
+<td align="center">4 ms</td>
+<td align="center"><strong>13.0x faster</strong></td>
 </tr>
 <tr>
 <td align="left">JSON Roundtrip (<code dir="auto">json_roundtrip</code>, 2k)</td>
 <td align="center"><code dir="auto">1999000</code></td>
-<td align="center">57 ms</td>
-<td align="center"><strong>10 ms</strong></td>
-<td align="center">47 ms</td>
-<td align="center">8 ms</td>
-<td align="center">19 ms</td>
-<td align="center"><strong>4.7x faster</strong></td>
+<td align="center"><strong>11 ms</strong></td>
+<td align="center"><strong>4 ms</strong></td>
+<td align="center">18 ms</td>
+<td align="center">4 ms</td>
+<td align="center">14 ms</td>
+<td align="center"><strong>4.5x faster</strong></td>
 </tr>
 </tbody>
 </table>
 <div class="sl-heading-wrapper level-h3"><h3 id="key-highlights">Key Highlights</h3><a class="sl-anchor-link" href="#key-highlights"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Key Highlights”</span></a></div>
 <ul>
-<li><strong>Native AOT beats or matches Go 1.26 &#x26; V8</strong> on tight integer loops (<code dir="auto">23 ms</code> vs <code dir="auto">29 ms</code> Go / <code dir="auto">63 ms</code> V8), dictionary churn (<code dir="auto">12 ms</code> vs <code dir="auto">18 ms</code> Go / <code dir="auto">38 ms</code> V8), JSON roundtrip (<code dir="auto">10 ms</code> vs <code dir="auto">19 ms</code> Go), and OOP dispatch (<code dir="auto">&#x3C; 1 ms</code>).</li>
-<li><strong>Typed Buffers (<code dir="auto">kirana.buffers</code>)</strong> run at full native speed (<code dir="auto">5 ms</code> for 2M multiply-accumulates — <strong>204x faster than Python</strong>) even inside the bytecode VM (<code dir="auto">kirana run</code>).</li>
-<li><strong>Zero-overhead Native FFI</strong>: Connect native C-ABI libraries such as <strong>KiranaUI</strong> via <a href="../../stdlib/ffi/"><code dir="auto">kirana.ffi</code></a> in both VM and Native AOT modes.</li>
+<li><strong>KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 2 more</strong>: <strong>3.7x faster recursion</strong> (<code dir="auto">9 ms</code> vs <code dir="auto">33 ms</code>), <strong>3.5x faster RFC 8259 JSON roundtrips</strong> (<code dir="auto">4 ms</code> vs <code dir="auto">14 ms</code>), <strong>2.0x faster dictionary churn</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">4 ms</code>), faster float math (<code dir="auto">13 ms</code> vs <code dir="auto">14 ms</code>), and tied on dynamic OOP (<code dir="auto">&#x3C; 1 ms</code>) and typed-buffer dot products (<code dir="auto">3 ms</code>).</li>
+<li><strong>KiranaLang AOT beats or ties Node.js V8 on all 7 of 7 workloads</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">10 ms</code> dicts, <code dir="auto">&#x3C; 1 ms</code> vs <code dir="auto">13 ms</code> OOP, <code dir="auto">9 ms</code> vs <code dir="auto">44 ms</code> recursion, <code dir="auto">16 ms</code> vs <code dir="auto">35 ms</code> integer loops, <code dir="auto">3 ms</code> vs <code dir="auto">10 ms</code> buffers, <code dir="auto">4 ms</code> vs <code dir="auto">4 ms</code> JSON) — powered by pure non-throwing function lowering, escape-analyzed stack objects with compile-time static dispatch, dual-mode unboxed <code dir="auto">i64</code> hash maps, slab pools, and single-pass <code dir="auto">std.json.Scanner</code> decoding.</li>
+<li><strong>Linear-time <code dir="auto">kirana.regex</code> PikeVM</strong>: Single-pass codepoint matching with literal-prefix fast skipping allows native <code dir="auto">kiranalint --kdoc</code> to lint all 18 standard library files in <strong>188 ms</strong>.</li>
+<li><strong>Zero-overhead Native FFI</strong>: Connect native C-ABI libraries such as <strong>KiranaUI</strong> via <a href="../../stdlib/ffi/"><code dir="auto">kirana.ffi</code></a> with automatic cross-platform library discovery in both VM and Native AOT modes.</li>
 </ul> </div> <footer class="sl-flex astro-3yyafb3n"> <div class="meta sl-flex astro-3yyafb3n"> <a href="https://github.com/rvanveshana/kiranalang/edit/main/website/src/content/docs/tooling/aot-and-benchmarks.mdx" class="sl-flex print:hidden astro-eez2twj6"><svg aria-hidden="true" class="astro-eez2twj6 astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a>  </div> <div class="pagination-links print:hidden astro-u2l5gyhi" dir="ltr"> <a href="/kiranalang/v0.6/tooling/building-and-targets/" rel="prev" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg> <span class="astro-u2l5gyhi"> Previous <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">Building Binaries, Shared Libs &amp; FFI</span> </span> </a> <a href="/kiranalang/v0.6/tooling/wasm-playground/" rel="next" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg> <span class="astro-u2l5gyhi"> Next <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">WASM Playground</span> </span> </a> </div>   </footer>  </div> </div>   </main> </div> </div>  </div> </div>  </body></html>
