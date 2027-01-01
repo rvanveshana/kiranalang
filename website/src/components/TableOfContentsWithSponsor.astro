@@ -3,5 +3,9 @@ import Default from '@astrojs/starlight/components/TableOfContents.astro';
 import RightRailSponsor from './RightRailSponsor.astro';
 ---
 
-<Default {...Astro.props}><slot /></Default>
-<RightRailSponsor />
+<div class="kirana-toc-shell">
+  <div class="kirana-toc-scroll">
+    <Default {...Astro.props}><slot /></Default>
+  </div>
+  <RightRailSponsor />
+</div>

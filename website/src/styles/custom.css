@@ -35,7 +35,42 @@
   .right-sidebar {
     width: 100% !important;
     max-width: var(--sl-sidebar-width) !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden !important;
   }
+  .right-sidebar-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden !important;
+    padding-bottom: 0.75rem !important;
+  }
+  .right-sidebar-panel > .sl-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+}
+
+.kirana-toc-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.kirana-toc-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 0.25rem;
 }
 
 :root[data-theme='light'] {
@@ -281,16 +316,20 @@ header.header {
   border-color: #ddd6fe;
 }
 
-/* Inline code & code blocks (KiranaDoc-matched tinted pills) */
+/* Inline code & code blocks (KiranaDoc-matched tinted pills, atomic wrapping so tokens like -= never tear across lines) */
 .sl-markdown-content code:not(pre code) {
+  display: inline-block;
+  max-width: 100%;
   font-size: 0.87em;
   font-weight: 500;
+  line-height: 1.45;
   color: #fde68a;
-  padding: 0.14rem 0.42rem;
+  padding: 0.08rem 0.4rem;
   border-radius: 0.36rem;
   border: 1px solid rgba(245, 158, 11, 0.28);
   background: rgba(245, 158, 11, 0.1);
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
 }
 
 :root[data-theme='light'] .sl-markdown-content code:not(pre code) {
