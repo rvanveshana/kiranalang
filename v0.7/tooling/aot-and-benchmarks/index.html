@@ -1,0 +1,403 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-bguv2lll"> <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Native AOT & Benchmarks | KiranaLang</title><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/v0.7/tooling/aot-and-benchmarks/"/><link rel="sitemap" href="/kiranalang/v0.7/sitemap-index.xml"/><link rel="alternate" type="text/plain" title="KiranaLang LLMs.txt" href="/kiranalang/v0.7/llms.txt"/><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KiranaLang","applicationCategory":"DeveloperApplication","operatingSystem":"Windows, Linux, macOS, WebAssembly, ARM Cortex-M, RISC-V","url":"https://rvanveshana.github.io/kiranalang/","codeRepository":"https://github.com/rvanveshana/kiranalang","license":"https://opensource.org/licenses/MIT","description":"Pythonic programming language with gradual typing, 100% Native AOT parity, zero-GC bare-metal embedded firmware compilation (.bin/.hex), deterministic cleanup, C-ABI FFI, KiranaUI native desktop ecosystem, and English/Kannada/Kanglish syntax profiles."}</script><script src="/kiranalang/v0.7/run-in-playground.js" defer></script><link rel="shortcut icon" href="/kiranalang/v0.7/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v5.18.2"/><meta name="generator" content="Starlight v0.34.8"/><meta property="og:title" content="Native AOT &#38; Benchmarks"/><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/v0.7/tooling/aot-and-benchmarks/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Ahead-of-time native compilation with kirana build, 100% VM vs AOT feature parity, and verified cold-start and sustained performance benchmarks against Python, Node.js V8, and Go."/><meta name="description" content="Ahead-of-time native compilation with kirana build, 100% VM vs AOT feature parity, and verified cold-start and sustained performance benchmarks against Python, Node.js V8, and Go."/><meta name="google-site-verification" content="59pdbV_lv1MNs9RVvuf3oJdwiEeBDFTIdBkjIcXxIVA"/><meta name="theme-color" content="#0a0a0c"/><meta property="og:type" content="website"/><meta property="og:site_name" content="KiranaLang"/><meta property="og:image" content="https://rvanveshana.github.io/kiranalang/v0.7/og-card.svg"/><meta name="twitter:card" content="summary_large_image"/><meta name="twitter:image" content="https://rvanveshana.github.io/kiranalang/v0.7/og-card.svg"/><meta name="robots" content="noindex, follow"/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/kiranalang/v0.7/_astro/print.DNXP8c50.css" media="print"><link rel="stylesheet" href="/kiranalang/v0.7/_astro/index.DZrLqg4a.css">
+<style>@layer starlight.components{:root{--sl-badge-default-border: var(--sl-color-accent);--sl-badge-default-bg: var(--sl-color-accent-low);--sl-badge-default-text: #fff;--sl-badge-note-border: var(--sl-color-blue);--sl-badge-note-bg: var(--sl-color-blue-low);--sl-badge-note-text: #fff;--sl-badge-danger-border: var(--sl-color-red);--sl-badge-danger-bg: var(--sl-color-red-low);--sl-badge-danger-text: #fff;--sl-badge-success-border: var(--sl-color-green);--sl-badge-success-bg: var(--sl-color-green-low);--sl-badge-success-text: #fff;--sl-badge-caution-border: var(--sl-color-orange);--sl-badge-caution-bg: var(--sl-color-orange-low);--sl-badge-caution-text: #fff;--sl-badge-tip-border: var(--sl-color-purple);--sl-badge-tip-bg: var(--sl-color-purple-low);--sl-badge-tip-text: #fff}[data-theme=light]:root{--sl-badge-default-bg: var(--sl-color-accent-high);--sl-badge-note-bg: var(--sl-color-blue-high);--sl-badge-danger-bg: var(--sl-color-red-high);--sl-badge-success-bg: var(--sl-color-green-high);--sl-badge-caution-bg: var(--sl-color-orange-high);--sl-badge-tip-bg: var(--sl-color-purple-high)}.sl-badge:where(.astro-avdet4wd){display:inline-block;border:1px solid var(--sl-color-border-badge);border-radius:.25rem;font-family:var(--sl-font-system-mono);line-height:normal;color:var(--sl-color-text-badge);background-color:var(--sl-color-bg-badge);overflow-wrap:anywhere}.sidebar-content .sl-badge:where(.astro-avdet4wd){line-height:1;font-size:var(--sl-text-xs);padding:.125rem .375rem}.sidebar-content a[aria-current=page]>.sl-badge:where(.astro-avdet4wd){--sl-color-bg-badge: transparent;--sl-color-border-badge: currentColor;color:inherit}.default:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-default-bg);--sl-color-border-badge: var(--sl-badge-default-border);--sl-color-text-badge: var(--sl-badge-default-text)}.note:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-note-bg);--sl-color-border-badge: var(--sl-badge-note-border);--sl-color-text-badge: var(--sl-badge-note-text)}.danger:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-danger-bg);--sl-color-border-badge: var(--sl-badge-danger-border);--sl-color-text-badge: var(--sl-badge-danger-text)}.success:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-success-bg);--sl-color-border-badge: var(--sl-badge-success-border);--sl-color-text-badge: var(--sl-badge-success-text)}.tip:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-tip-bg);--sl-color-border-badge: var(--sl-badge-tip-border);--sl-color-text-badge: var(--sl-badge-tip-text)}.caution:where(.astro-avdet4wd){--sl-color-bg-badge: var(--sl-badge-caution-bg);--sl-color-border-badge: var(--sl-badge-caution-border);--sl-color-text-badge: var(--sl-badge-caution-text)}.small:where(.astro-avdet4wd){font-size:var(--sl-text-xs);padding:.125rem .25rem}.medium:where(.astro-avdet4wd){font-size:var(--sl-text-sm);padding:.175rem .35rem}.large:where(.astro-avdet4wd){font-size:var(--sl-text-base);padding:.225rem .45rem}.sl-markdown-content :is(h1,h2,h3,h4,h5,h6) .sl-badge:where(.astro-avdet4wd){vertical-align:middle}}
+@layer starlight.components{.card-grid:where(.astro-zntqmydn){display:grid;grid-template-columns:100%;gap:1rem}.card-grid:where(.astro-zntqmydn)>*{margin-top:0!important}@media(min-width:50rem){.card-grid:where(.astro-zntqmydn){grid-template-columns:1fr 1fr;gap:1.5rem}.stagger:where(.astro-zntqmydn){--stagger-height: 5rem;padding-bottom:var(--stagger-height)}.stagger:where(.astro-zntqmydn)>*:nth-child(2n){transform:translateY(var(--stagger-height))}}}
+@layer starlight.components{svg:where(.astro-c6vsoqas){color:var(--sl-icon-color);font-size:var(--sl-icon-size, 1em);width:1em;height:1em}}
+@layer starlight.components{starlight-tabs:where(.astro-esqgolmp){display:block}.tablist-wrapper:where(.astro-esqgolmp){overflow-x:auto}:where(.astro-esqgolmp)[role=tablist]{display:flex;list-style:none;border-bottom:2px solid var(--sl-color-gray-5);padding:0}.tab:where(.astro-esqgolmp){margin-bottom:-2px}.tab:where(.astro-esqgolmp)>:where(.astro-esqgolmp)[role=tab]{display:flex;align-items:center;gap:.5rem;padding:0 1.25rem;text-decoration:none;border-bottom:2px solid var(--sl-color-gray-5);color:var(--sl-color-gray-3);outline-offset:var(--sl-outline-offset-inside);overflow-wrap:initial}.tab:where(.astro-esqgolmp) :where(.astro-esqgolmp)[role=tab][aria-selected=true]{color:var(--sl-color-white);border-color:var(--sl-color-text-accent);font-weight:600}.tablist-wrapper:where(.astro-esqgolmp)~[role=tabpanel]{margin-top:1rem}}
+@layer starlight.components{.sl-link-card:where(.astro-mf7fz2mj){display:grid;grid-template-columns:1fr auto;gap:.5rem;border:1px solid var(--sl-color-gray-5);border-radius:.5rem;padding:1rem;box-shadow:var(--sl-shadow-sm);position:relative}a:where(.astro-mf7fz2mj){text-decoration:none;line-height:var(--sl-line-height-headings)}a:where(.astro-mf7fz2mj):before{content:"";position:absolute;inset:0}.stack:where(.astro-mf7fz2mj){flex-direction:column;gap:.5rem}.title:where(.astro-mf7fz2mj){color:var(--sl-color-white);font-weight:600;font-size:var(--sl-text-lg)}.description:where(.astro-mf7fz2mj){color:var(--sl-color-gray-3);line-height:1.5}.icon:where(.astro-mf7fz2mj){color:var(--sl-color-gray-3)}.sl-link-card:where(.astro-mf7fz2mj):hover{background:var(--sl-color-gray-7, var(--sl-color-gray-6));border-color:var(--sl-color-gray-2)}.sl-link-card:where(.astro-mf7fz2mj):hover .icon:where(.astro-mf7fz2mj){color:var(--sl-color-white)}}
+@layer starlight.components{.sl-steps{--bullet-size: calc(var(--sl-line-height) * 1rem);--bullet-margin: .375rem;list-style:none;counter-reset:steps-counter var(--sl-steps-start, 0);padding-inline-start:0}.sl-steps>li{counter-increment:steps-counter;position:relative;padding-inline-start:calc(var(--bullet-size) + 1rem);padding-bottom:1px;min-height:calc(var(--bullet-size) + var(--bullet-margin))}.sl-steps>li+li{margin-top:0}.sl-steps>li:before{content:counter(steps-counter);position:absolute;top:0;inset-inline-start:0;width:var(--bullet-size);height:var(--bullet-size);line-height:var(--bullet-size);font-size:var(--sl-text-xs);font-weight:600;text-align:center;color:var(--sl-color-white);background-color:var(--sl-color-gray-6);border-radius:99rem;box-shadow:inset 0 0 0 1px var(--sl-color-gray-5)}.sl-steps>li:after{--guide-width: 1px;content:"";position:absolute;top:calc(var(--bullet-size) + var(--bullet-margin));bottom:var(--bullet-margin);inset-inline-start:calc((var(--bullet-size) - var(--guide-width)) / 2);width:var(--guide-width);background-color:var(--sl-color-hairline-light)}}@layer starlight.content{.sl-steps>li>:first-child{--lh: calc(1em * var(--sl-line-height));--shift-y: calc(.5 * (var(--bullet-size) - var(--lh)));transform:translateY(var(--shift-y));margin-bottom:var(--shift-y)}.sl-steps>li>:first-child:where(h1,h2,h3,h4,h5,h6){--lh: calc(1em * var(--sl-line-height-headings))}@supports (--prop: 1lh){.sl-steps>li>:first-child{--lh: 1lh}}}
+@layer starlight.components{.sl-link-button:where(.astro-xwgiixxa){align-items:center;border:1px solid transparent;border-radius:999rem;display:inline-flex;font-size:var(--sl-text-sm);gap:.5em;line-height:1.1875;outline-offset:.25rem;padding:.4375rem 1.125rem;text-decoration:none}.sl-link-button:where(.astro-xwgiixxa).primary{background:var(--sl-color-text-accent);border-color:var(--sl-color-text-accent);color:var(--sl-color-black)}.sl-link-button:where(.astro-xwgiixxa).primary:hover{color:var(--sl-color-black)}.sl-link-button:where(.astro-xwgiixxa).secondary{border-color:inherit;color:var(--sl-color-white)}.sl-link-button:where(.astro-xwgiixxa).minimal{color:var(--sl-color-white);padding-inline:0}.sl-link-button:where(.astro-xwgiixxa) svg{flex-shrink:0}@media(min-width:50rem){.sl-link-button:where(.astro-xwgiixxa){font-size:var(--sl-text-base);padding:.9375rem 1.25rem}}.sl-markdown-content .sl-link-button:where(.astro-xwgiixxa){margin-inline-end:1rem}.sl-markdown-content .sl-link-button:where(.astro-xwgiixxa):not(:where(p *)){margin-block:1rem}}
+</style><script type="module" src="/kiranalang/v0.7/_astro/page.B1D-nYk3.js"></script></head> <body class="astro-bguv2lll"> <a href="#_top" class="astro-7q3lir66">Skip to content</a>  <div class="page sl-flex astro-vrdttmbt"> <header class="header astro-vrdttmbt"><div class="header astro-kmkmnagf"> <div class="title-wrapper sl-flex astro-kmkmnagf"> <a href="/kiranalang/v0.7/" class="site-title sl-flex astro-m46x6ez3">  <img class="astro-m46x6ez3" alt="KiranaLang" src="/kiranalang/v0.7/_astro/kirana-logo.FmEWek8M.svg" width="64" height="64">  <span class="astro-m46x6ez3" translate="no"> KiranaLang </span> </a>  </div> <div class="sl-flex print:hidden astro-kmkmnagf"> <site-search class="astro-kmkmnagf astro-v37mnknz" data-translations="{&#34;placeholder&#34;:&#34;Search&#34;}"> <button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-v37mnknz"> <svg aria-hidden="true" class="astro-v37mnknz astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg> <span class="sl-hidden md:sl-block astro-v37mnknz" aria-hidden="true">Search</span> <kbd class="sl-hidden md:sl-flex astro-v37mnknz" style="display: none;"> <kbd class="astro-v37mnknz">Ctrl</kbd><kbd class="astro-v37mnknz">K</kbd> </kbd> </button> <dialog style="padding:0" aria-label="Search" class="astro-v37mnknz"> <div class="dialog-frame sl-flex astro-v37mnknz">  <button data-close-modal class="sl-flex md:sl-hidden astro-v37mnknz"> Cancel </button> <div class="search-container astro-v37mnknz"> <div id="starlight__search" class="astro-v37mnknz"></div> </div> </div> </dialog> </site-search>  <script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script> <script type="module" src="/kiranalang/v0.7/_astro/Search.astro_astro_type_script_index_0_lang.2rE9nYs1.js"></script>   </div> <div class="sl-hidden md:sl-flex print:hidden right-group astro-kmkmnagf"> <div class="sl-flex social-icons astro-kmkmnagf"> <div class="kirana-nav-tools astro-2cdhrskx"> <a class="kirana-play-btn astro-2cdhrskx" href="/kiranalang/v0.7/playground/">▶ Playground</a> <label class="sr-only astro-2cdhrskx" for="kirana-version-select">Documentation version</label> <select id="kirana-version-select" class="kirana-version-select astro-2cdhrskx" aria-label="Documentation version" data-current-base="/kiranalang/v0.7" data-current-version="v0.7"> <option value="/kiranalang/dev" class="astro-2cdhrskx">dev (main)</option> <option value="/kiranalang" class="astro-2cdhrskx">v0.7 (latest)</option> </select> </div> <script type="module">(function(){const r=document.getElementById("kirana-version-select");if(!r)return;const n=(r.dataset.currentBase||"/kiranalang").replace(/\/$/,"");fetch("/kiranalang/versions.json").then(a=>a.ok?a.json():null).then(a=>{if(!Array.isArray(a)||a.length===0)return;const t=a.find(e=>e&&e.latest)||a[0],l=[{value:"/kiranalang/dev",label:"dev (main)",selected:n==="/kiranalang/dev"}];if(t&&t.label){const e=String(t.base||"").replace(/\/$/,"");l.push({value:"/kiranalang",label:`${t.label} (latest)`,selected:n==="/kiranalang"||n===e})}else l.push({value:"/kiranalang",label:"latest (stable)",selected:n==="/kiranalang"});for(const e of a){if(!e||!e.base||!e.label||t&&e.label===t.label)continue;const s=String(e.base).replace(/\/$/,"");l.push({value:s,label:String(e.label),selected:n===s})}r.innerHTML="";for(const e of l){const s=document.createElement("option");s.value=e.value,s.textContent=e.label,e.selected&&(s.selected=!0),r.appendChild(s)}}).catch(()=>{}),r.addEventListener("change",()=>{const a=r.value.replace(/\/$/,"");if(!a||a===n)return;const t=window.location.pathname,l=t.startsWith(n)?t.slice(n.length):"/";window.location.href=a+(l.startsWith("/")?l:"/"+l)})})();</script> <a href="https://github.com/rvanveshana/kiranalang" rel="me" class="sl-flex astro-wy4te6ga"><span class="sr-only astro-wy4te6ga">GitHub</span><svg aria-hidden="true" class="astro-wy4te6ga astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a>  </div> <starlight-theme-select>  <label style="--sl-select-width: 6.25em" class="astro-4yphtoen"> <span class="sr-only astro-4yphtoen">Select theme</span> <svg aria-hidden="true" class="icon label-icon astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg> <select value="auto" autocomplete="off" class="astro-4yphtoen"> <option value="dark" class="astro-4yphtoen">Dark</option><option value="light" class="astro-4yphtoen">Light</option><option value="auto" selected class="astro-4yphtoen">Auto</option> </select> <svg aria-hidden="true" class="icon caret astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label>  </starlight-theme-select>  <script>
+	StarlightThemeProvider.updatePickers();
+</script> <script type="module">const r="starlight-theme",o=e=>e==="auto"||e==="dark"||e==="light"?e:"auto",c=()=>o(typeof localStorage<"u"&&localStorage.getItem(r));function n(e){typeof localStorage<"u"&&localStorage.setItem(r,e==="light"||e==="dark"?e:"")}const l=()=>matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";function t(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e==="auto"?l():e,n(e)}matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{c()==="auto"&&t("auto")});class s extends HTMLElement{constructor(){super(),t(c()),this.querySelector("select")?.addEventListener("change",a=>{a.currentTarget instanceof HTMLSelectElement&&t(o(a.currentTarget.value))})}}customElements.define("starlight-theme-select",s);</script> <script type="module">class s extends HTMLElement{constructor(){super();const e=this.querySelector("select");e&&(e.addEventListener("change",t=>{t.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=t.currentTarget.value)}),window.addEventListener("pageshow",t=>{if(!t.persisted)return;const n=e.querySelector("option[selected]")?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}}customElements.define("starlight-lang-select",s);</script> </div> </div> </header> <nav class="sidebar print:hidden astro-vrdttmbt" aria-label="Main"> <starlight-menu-button class="print:hidden astro-jif73yzw"> <button aria-expanded="false" aria-label="Menu" aria-controls="starlight__sidebar" class="sl-flex md:sl-hidden astro-jif73yzw"> <svg aria-hidden="true" class="open-menu astro-jif73yzw astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg> <svg aria-hidden="true" class="close-menu astro-jif73yzw astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg> </button> </starlight-menu-button> <script type="module">class s extends HTMLElement{constructor(){super(),this.btn=this.querySelector("button"),this.btn.addEventListener("click",()=>this.toggleExpanded());const t=this.closest("nav");t&&t.addEventListener("keyup",e=>this.closeOnEscape(e))}setExpanded(t){this.setAttribute("aria-expanded",String(t)),document.body.toggleAttribute("data-mobile-menu-expanded",t)}toggleExpanded(){this.setExpanded(this.getAttribute("aria-expanded")!=="true")}closeOnEscape(t){t.code==="Escape"&&(this.setExpanded(!1),this.btn.focus())}}customElements.define("starlight-menu-button",s);</script>   <div id="starlight__sidebar" class="sidebar-pane astro-vrdttmbt"> <div class="sidebar-content sl-flex astro-vrdttmbt"> <sl-sidebar-state-persist data-hash="1s9ofdz" class="astro-kku4brbg"> <script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script>  <ul class="top-level astro-3ii7xxms"> <li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="0"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Getting Started</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/getting-started/installation/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Installation</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/getting-started/programming-basics/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Programming from Zero (Beginners)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/getting-started/quickstart/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Quickstart (5 Minutes)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/getting-started/comments-and-syntax/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Comments &amp; Syntax</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/getting-started/trilingual-profiles/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Language Profiles (en / kn / knu)</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="1"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Data Types</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/overview/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Types, Variables &amp; Conversions</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/numbers/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Numbers (int, float &amp; range)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/booleans-and-none/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Booleans &amp; None</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/strings/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Strings (str)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/lists/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Lists (list)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/tuples/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Tuples (tuple)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/sets/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Sets (set)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/types/dictionaries/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Dictionaries (dict)</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="2"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Language Features</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/operators/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Operators &amp; Precedence</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/control-flow/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Control Flow</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/functions-and-closures/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Functions &amp; Closures</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/classes-and-objects/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Classes &amp; Objects</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/context-managers-and-files/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Context Managers &amp; File Handling</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/decorators-and-reflection/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Decorators &amp; Reflection</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/errors-and-exceptions/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Errors &amp; Exceptions</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/concurrency/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Concurrency &amp; Shared Memory</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/memory-and-performance/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Memory, Performance &amp; Execution Modes</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/language/modules-and-projects/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Modules, Projects &amp; Testing</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="3"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Standard Library</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/overview/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Overview (All 16 Modules)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/path/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.path</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/files/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.files</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/regex/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.regex</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/sys/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.sys</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/time/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.time</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/math/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.math</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/collections/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.collections</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/json/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.json</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/tasks/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.tasks</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/testing/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.testing</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/http/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.http</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/net/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.net</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/process/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.process</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/buffers/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.buffers</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/ffi/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.ffi</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/stdlib/inspect/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">kirana.inspect</span>  </a> </li><li class="astro-3ii7xxms"> <a href="https://rvanveshana.github.io/kiranalang/api/latest/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Generated Stdlib API (KDoc)</span>  </a> </li> </ul>  </details> </li><li class="astro-3ii7xxms"> <details open class="astro-3ii7xxms"> <sl-sidebar-restore data-index="4"></sl-sidebar-restore> <summary class="astro-3ii7xxms"> <div class="group-label astro-3ii7xxms"> <span class="large astro-3ii7xxms">Tooling &amp; Ecosystem</span>  </div> <svg aria-hidden="true" class="caret astro-3ii7xxms astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg> </summary> <ul class="astro-3ii7xxms"> <li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/ecosystem/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Official Ecosystem Libraries</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/kep-standards/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">KEP Standards, KiranaLint &amp; KiranaDoc</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/project-architecture/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Project Architecture &amp; Guidelines</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/vscode-extension/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">VS Code Extension</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/cli-and-debugger/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">CLI &amp; Debugger</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/building-and-targets/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Building Binaries, Shared Libs &amp; FFI</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/embedded-and-board-maps/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Embedded &amp; Microcontrollers (--embedded)</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/aot-and-benchmarks/" aria-current="page" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Native AOT &amp; Benchmarks</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/wasm-playground/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">WASM Playground</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/tooling/sponsors/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Sponsors &amp; Contributing</span>  </a> </li><li class="astro-3ii7xxms"> <a href="/kiranalang/v0.7/changelog/" aria-current="false" class="astro-3ii7xxms"> <span class="astro-3ii7xxms">Changelog</span>  </a> </li> </ul>  </details> </li> </ul>   <script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script> </sl-sidebar-state-persist>  <div class="md:sl-hidden"> <div class="mobile-preferences sl-flex astro-wu23bvmt"> <div class="social-icons astro-wu23bvmt"> <div class="kirana-nav-tools astro-2cdhrskx"> <a class="kirana-play-btn astro-2cdhrskx" href="/kiranalang/v0.7/playground/">▶ Playground</a> <label class="sr-only astro-2cdhrskx" for="kirana-version-select">Documentation version</label> <select id="kirana-version-select" class="kirana-version-select astro-2cdhrskx" aria-label="Documentation version" data-current-base="/kiranalang/v0.7" data-current-version="v0.7"> <option value="/kiranalang/dev" class="astro-2cdhrskx">dev (main)</option> <option value="/kiranalang" class="astro-2cdhrskx">v0.7 (latest)</option> </select> </div>  <a href="https://github.com/rvanveshana/kiranalang" rel="me" class="sl-flex astro-wy4te6ga"><span class="sr-only astro-wy4te6ga">GitHub</span><svg aria-hidden="true" class="astro-wy4te6ga astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a>  </div> <starlight-theme-select>  <label style="--sl-select-width: 6.25em" class="astro-4yphtoen"> <span class="sr-only astro-4yphtoen">Select theme</span> <svg aria-hidden="true" class="icon label-icon astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg> <select value="auto" autocomplete="off" class="astro-4yphtoen"> <option value="dark" class="astro-4yphtoen">Dark</option><option value="light" class="astro-4yphtoen">Light</option><option value="auto" selected class="astro-4yphtoen">Auto</option> </select> <svg aria-hidden="true" class="icon caret astro-4yphtoen astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg> </label>  </starlight-theme-select>  <script>
+	StarlightThemeProvider.updatePickers();
+</script>   </div>  </div> </div> </div> </nav> <div class="main-frame astro-vrdttmbt">  <script type="module">const a=document.getElementById("starlight__sidebar"),n=a?.querySelector("sl-sidebar-state-persist"),o="sl-sidebar-state",i=()=>{let t=[];const e=n?.dataset.hash||"";try{const s=sessionStorage.getItem(o),r=JSON.parse(s||"{}");Array.isArray(r.open)&&r.hash===e&&(t=r.open)}catch{}return{hash:e,open:t,scroll:a?.scrollTop||0}},c=t=>{try{sessionStorage.setItem(o,JSON.stringify(t))}catch{}},d=()=>c(i()),l=(t,e)=>{const s=i();s.open[e]=t,c(s)};n?.addEventListener("click",t=>{if(!(t.target instanceof Element))return;const e=t.target.closest("summary")?.closest("details");if(!e)return;const s=e.querySelector("sl-sidebar-restore"),r=parseInt(s?.dataset.index||"");isNaN(r)||l(!e.open,r)});addEventListener("visibilitychange",()=>{document.visibilityState==="hidden"&&d()});addEventListener("pageHide",d);</script> <div class="lg:sl-flex astro-67yu43on"> <aside class="right-sidebar-container print:hidden astro-67yu43on"> <div class="right-sidebar astro-67yu43on"> <script type="module" src="/kiranalang/v0.7/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C181hMzK.js"></script><script type="module" src="/kiranalang/v0.7/_astro/TableOfContents.astro_astro_type_script_index_0_lang.CKWWgpjV.js"></script><script type="module">document.querySelectorAll(".ko-rail").forEach(e=>{const t=Array.from(e.querySelectorAll(".ko-rail-tile")),c=Array.from(e.querySelectorAll(".ko-rail-dot"));if(t.length<2)return;let r=0,l=!1;const n=o=>{r=(o+t.length)%t.length,t.forEach((s,a)=>s.classList.toggle("active",a===r)),c.forEach((s,a)=>s.classList.toggle("active",a===r))};c.forEach(o=>o.addEventListener("click",()=>n(parseInt(o.getAttribute("data-kp-go")||"0",10)))),e.addEventListener("mouseenter",()=>{l=!0}),e.addEventListener("mouseleave",()=>{l=!1}),setInterval(()=>{l||n(r+1)},parseInt(e.getAttribute("data-kp-rot")||"6000",10))});</script><div class="lg:sl-hidden astro-pb3aqygn"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-doynk5tl"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-doynk5tl"><details id="starlight__mobile-toc" class="astro-doynk5tl"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-doynk5tl"><div class="toggle sl-flex astro-doynk5tl">On this page<svg aria-hidden="true" class="caret astro-doynk5tl astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></div><span class="display-current astro-doynk5tl"></span></summary><div class="dropdown astro-doynk5tl"><ul class="isMobile astro-g2bywc46" style="--depth: 0;"> <li class="astro-g2bywc46" style="--depth: 0;"> <a href="#_top" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Overview</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#native-aot-compilation-kirana-build" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Native AOT Compilation (kirana build)</span> </a> <ul class="isMobile astro-g2bywc46" style="--depth: 1;"> <li class="astro-g2bywc46" style="--depth: 1;"> <a href="#feature-comparison-standard-runtime-kirana-run-vs-native-aot-kirana-build" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Feature Comparison: Standard Runtime (kirana run) vs Native AOT (kirana build)</span> </a>  </li> </ul>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#performance-benchmarks" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Performance Benchmarks</span> </a> <ul class="isMobile astro-g2bywc46" style="--depth: 1;"> <li class="astro-g2bywc46" style="--depth: 1;"> <a href="#cold-start--short-lived-workloads-includes-os-process-startup" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Cold-Start &amp; Short-Lived Workloads (Includes OS Process Startup)</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#sustained-in-process-workloads-excludes-os-startup" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Sustained In-Process Workloads (Excludes OS Startup)</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#key-highlights" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Key Highlights</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#bare-metal-embedded-firmware-footprint---embedded" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Bare-Metal Embedded Firmware Footprint (--embedded)</span> </a>  </li> </ul>  </li> </ul> </div></details></nav></mobile-starlight-toc></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-pb3aqygn"><div class="sl-container astro-pb3aqygn"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-g2bywc46" style="--depth: 0;"> <li class="astro-g2bywc46" style="--depth: 0;"> <a href="#_top" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Overview</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#native-aot-compilation-kirana-build" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Native AOT Compilation (kirana build)</span> </a> <ul class="astro-g2bywc46" style="--depth: 1;"> <li class="astro-g2bywc46" style="--depth: 1;"> <a href="#feature-comparison-standard-runtime-kirana-run-vs-native-aot-kirana-build" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Feature Comparison: Standard Runtime (kirana run) vs Native AOT (kirana build)</span> </a>  </li> </ul>  </li><li class="astro-g2bywc46" style="--depth: 0;"> <a href="#performance-benchmarks" class="astro-g2bywc46" style="--depth: 0;"> <span class="astro-g2bywc46" style="--depth: 0;">Performance Benchmarks</span> </a> <ul class="astro-g2bywc46" style="--depth: 1;"> <li class="astro-g2bywc46" style="--depth: 1;"> <a href="#cold-start--short-lived-workloads-includes-os-process-startup" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Cold-Start &amp; Short-Lived Workloads (Includes OS Process Startup)</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#sustained-in-process-workloads-excludes-os-startup" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Sustained In-Process Workloads (Excludes OS Startup)</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#key-highlights" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Key Highlights</span> </a>  </li><li class="astro-g2bywc46" style="--depth: 1;"> <a href="#bare-metal-embedded-firmware-footprint---embedded" class="astro-g2bywc46" style="--depth: 1;"> <span class="astro-g2bywc46" style="--depth: 1;">Bare-Metal Embedded Firmware Footprint (--embedded)</span> </a>  </li> </ul>  </li> </ul> </nav></starlight-toc> <div class="ko-rail astro-kvzq7lzr" data-kp-rot="6000"><div class="ko-rail-lbl astro-kvzq7lzr">SPONSORED BY</div><a class="ko-rail-tile active astro-kvzq7lzr" href="https://rvanveshana.com" target="_blank" rel="noopener" data-kp-slide="0"><div class="ko-rail-orb astro-kvzq7lzr"><img class="ko-rail-logo astro-kvzq7lzr" src="https://rvanveshana.com/assets/logos/logo1.svg" alt="RV Anveshana" loading="lazy"></div><strong class="astro-kvzq7lzr">RV Anveshana</strong><span class="ko-rail-tier astro-kvzq7lzr">PLATINUM</span></a><a class="ko-rail-join astro-kvzq7lzr" href="https://razorpay.me/@ravikiranabyadarahalli" target="_blank" rel="noopener">
+&hearts; Become a Sponsor
+</a></div></div></div> </div> </aside> <div class="main-pane astro-67yu43on">  <main data-pagefind-body class="astro-bguv2lll" lang="en" dir="ltr">    <div class="content-panel astro-7nkwcw3z"> <div class="sl-container astro-7nkwcw3z"> <h1 id="_top" class="astro-j6tvhyss">Native AOT &amp; Benchmarks</h1>  </div> </div>  <div class="content-panel astro-7nkwcw3z"> <div class="sl-container astro-7nkwcw3z"> <div class="sl-markdown-content"> <div class="sl-heading-wrapper level-h2"><h2 id="native-aot-compilation-kirana-build">Native AOT Compilation (<code dir="auto">kirana build</code>)</h2><a class="sl-anchor-link" href="#native-aot-compilation-kirana-build"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Native AOT Compilation (kirana build)”</span></a></div>
+<p><code dir="auto">kirana build</code> compiles KiranaLang modules ahead of time via Zig/LLVM (<code dir="auto">-OReleaseFast</code>) into standalone native executables, C-ABI shared libraries (<code dir="auto">--shared</code>), or WebAssembly binaries (<code dir="auto">--target wasm</code>):</p>
+<div class="expressive-code"><link rel="stylesheet" href="/kiranalang/v0.7/_astro/ec.v4551.css"><script type="module" src="/kiranalang/v0.7/_astro/ec.0vx5m.js"></script><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="bash"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">kirana</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">build</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app.krn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-o</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app_native</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">./app_native</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># Compile AOT to WebAssembly (exports kirana_main)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">kirana</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">build</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--target</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">wasm</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app.krn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-o</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app_aot.wasm</span></div></div><div class="ec-line"><div class="code">
+</div></div><div class="ec-line"><div class="code"><span style="--0:#919F9F;--1:#5F636F"># Link external C-ABI libraries (e.g. KiranaUI)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">kirana</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">build</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app.krn</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-L</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">./lib</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">--link</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">kiranaui</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#82AAFF;--1:#3B61B0">-o</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">app_native</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="kirana build app.krn -o app_native./app_nativekirana build --target wasm app.krn -o app_aot.wasmkirana build app.krn -L ./lib --link kiranaui -o app_native"><div></div></button></div></figure></div>
+<p>See <a href="../building-and-targets/">Building Binaries &#x26; Shared Libraries</a> for cross-compilation targets and C-ABI shared library builds (<code dir="auto">--shared</code>).</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="feature-comparison-standard-runtime-kirana-run-vs-native-aot-kirana-build">Feature Comparison: Standard Runtime (<code dir="auto">kirana run</code>) vs Native AOT (<code dir="auto">kirana build</code>)</h3><a class="sl-anchor-link" href="#feature-comparison-standard-runtime-kirana-run-vs-native-aot-kirana-build"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Feature Comparison: Standard Runtime (kirana run) vs Native AOT (kirana build)”</span></a></div>
+<table>
+<thead>
+<tr>
+<th align="left">Feature</th>
+<th align="center">Standard Runtime (<code dir="auto">kirana run</code>)</th>
+<th align="center">Native AOT (<code dir="auto">kirana build</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Arithmetic (<code dir="auto">+</code>, <code dir="auto">-</code>, <code dir="auto">*</code>, <code dir="auto">/</code>, <code dir="auto">//</code>, <code dir="auto">%</code>, <code dir="auto">**</code>, bitwise), comparisons, <code dir="auto">and</code>/<code dir="auto">or</code>/<code dir="auto">not</code>, <code dir="auto">in</code>, <code dir="auto">is</code>, <code dir="auto">??</code>, ternary</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left"><code dir="auto">if</code> / <code dir="auto">elif</code> / <code dir="auto">else</code>, <code dir="auto">while</code>, <code dir="auto">break</code>, <code dir="auto">continue</code>, <code dir="auto">pass</code>, <code dir="auto">raise</code>, <code dir="auto">assert</code>, <code dir="auto">enum</code> / <code dir="auto">match</code> / <code dir="auto">case</code></td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left"><code dir="auto">for x in range(...)</code> (<code dir="auto">shreni</code> / <code dir="auto">ಶ್ರೇಣಿ</code>, 1–3 args) &#x26; <code dir="auto">for x in &#x3C;list/tuple/set/dict/str></code></td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left">Functions, recursion, defaults, <code dir="auto">*args</code>/<code dir="auto">**kwargs</code>, variadic <code dir="auto">print(*args)</code>, f-strings, <code dir="auto">type(x)</code></td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left">Built-in conversions (<code dir="auto">int</code>, <code dir="auto">float</code>, <code dir="auto">str</code>, <code dir="auto">bool</code>, <code dir="auto">list</code>, <code dir="auto">tuple</code>, <code dir="auto">set</code>, <code dir="auto">range</code>)</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left">Classes, <code dir="auto">__init__</code>, <code dir="auto">__str__</code>, <code dir="auto">__enter__</code>/<code dir="auto">__exit__</code>, implicit <code dir="auto">self</code>/<code dir="auto">tanna</code>/<code dir="auto">ತನ್ನ</code>, <code dir="auto">super</code>, strict <code dir="auto">_</code> privacy</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left">Strings (<code dir="auto">.strip</code>/<code dir="auto">.upper</code>/<code dir="auto">.lower</code>/<code dir="auto">.find</code>/<code dir="auto">.replace</code>/<code dir="auto">.split</code>/<code dir="auto">.join</code>), lists, tuples, sets, dicts, slicing</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left"><code dir="auto">kirana.buffers</code>, <code dir="auto">kirana.json</code>, <code dir="auto">kirana.time</code>, <code dir="auto">kirana.files</code>, <code dir="auto">kirana.sys</code>, <code dir="auto">kirana.process</code></td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left"><code dir="auto">try</code>/<code dir="auto">except</code>/<code dir="auto">finally</code>, <code dir="auto">with</code>, lambdas/closures, decorators, <code dir="auto">kirana.http</code>, <code dir="auto">kirana.net</code>, <code dir="auto">async</code>/<code dir="auto">await</code>, <code dir="auto">kirana.ffi</code></td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+<tr>
+<td align="left">Deterministic heap &#x26; resource cleanup on exit</td>
+<td align="center">Yes</td>
+<td align="center">Yes</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="performance-benchmarks">Performance Benchmarks</h2><a class="sl-anchor-link" href="#performance-benchmarks"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Performance Benchmarks”</span></a></div>
+<p>All benchmarks run identical algorithms across <strong>KiranaLang</strong> (<code dir="auto">-Doptimize=ReleaseFast</code>), <strong>Python 3.13</strong>, <strong>Node.js (V8)</strong>, and <strong>Go 1.26</strong> on Windows x86_64 (<code dir="auto">tools/run_benchmarks.ps1</code> and <code dir="auto">tools/run_modern_benchmarks.ps1</code>), verifying identical outputs across every runtime.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="cold-start--short-lived-workloads-includes-os-process-startup">Cold-Start &#x26; Short-Lived Workloads (Includes OS Process Startup)</h3><a class="sl-anchor-link" href="#cold-start--short-lived-workloads-includes-os-process-startup"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Cold-Start &#x26; Short-Lived Workloads (Includes OS Process Startup)”</span></a></div>
+<p>Measured as median wall-clock time over 3 runs including process startup (<code dir="auto">kirana run</code> VM vs Python, Node.js, and Go):</p>
+<table>
+<thead>
+<tr>
+<th align="left">Workload</th>
+<th align="center">Output</th>
+<th align="center">KiranaLang VM</th>
+<th align="center">Python 3.13</th>
+<th align="center">Node.js (V8)</th>
+<th align="center">Go 1.26</th>
+<th align="center">Kirana VM vs Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Cold Startup (<code dir="auto">startup</code>)</td>
+<td align="center"><code dir="auto">ok</code></td>
+<td align="center"><strong>76.35 ms</strong></td>
+<td align="center">114.43 ms</td>
+<td align="center">329.57 ms</td>
+<td align="center">78.08 ms</td>
+<td align="center"><strong>1.50x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Integer Loop (<code dir="auto">loop_sum</code>)</td>
+<td align="center"><code dir="auto">2999997</code></td>
+<td align="center"><strong>212.02 ms</strong></td>
+<td align="center">540.87 ms</td>
+<td align="center">195.12 ms</td>
+<td align="center">70.86 ms</td>
+<td align="center"><strong>2.55x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Recursion (<code dir="auto">fib_recursive</code>)</td>
+<td align="center"><code dir="auto">317811</code></td>
+<td align="center"><strong>185.97 ms</strong></td>
+<td align="center">245.94 ms</td>
+<td align="center">188.16 ms</td>
+<td align="center">62.50 ms</td>
+<td align="center"><strong>1.32x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Collections (<code dir="auto">collections_work</code>)</td>
+<td align="center"><code dir="auto">50000</code></td>
+<td align="center"><strong>65.57 ms</strong></td>
+<td align="center">131.59 ms</td>
+<td align="center">171.08 ms</td>
+<td align="center">55.79 ms</td>
+<td align="center"><strong>2.01x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Strings (<code dir="auto">strings_work</code>)</td>
+<td align="center"><code dir="auto">85000</code></td>
+<td align="center"><strong>68.44 ms</strong></td>
+<td align="center">121.80 ms</td>
+<td align="center">181.56 ms</td>
+<td align="center">67.45 ms</td>
+<td align="center"><strong>1.78x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Dictionaries (<code dir="auto">dict_work</code>)</td>
+<td align="center"><code dir="auto">25010000</code></td>
+<td align="center"><strong>70.17 ms</strong></td>
+<td align="center">145.40 ms</td>
+<td align="center">203.39 ms</td>
+<td align="center">60.42 ms</td>
+<td align="center"><strong>2.07x faster</strong></td>
+</tr>
+<tr>
+<td align="left">JSON Encode/Decode (<code dir="auto">json_work</code>)</td>
+<td align="center"><code dir="auto">2083000</code></td>
+<td align="center"><strong>66.99 ms</strong></td>
+<td align="center">159.72 ms</td>
+<td align="center">150.12 ms</td>
+<td align="center">61.93 ms</td>
+<td align="center"><strong>2.38x faster</strong></td>
+</tr>
+<tr>
+<td align="left">OOP Dispatch (<code dir="auto">oop_work</code>)</td>
+<td align="center"><code dir="auto">400000000</code></td>
+<td align="center"><strong>70.59 ms</strong></td>
+<td align="center">122.89 ms</td>
+<td align="center">177.74 ms</td>
+<td align="center">60.85 ms</td>
+<td align="center"><strong>1.74x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Async/Await (<code dir="auto">async_work</code>)</td>
+<td align="center"><code dir="auto">120400</code></td>
+<td align="center"><strong>82.80 ms</strong></td>
+<td align="center">404.77 ms</td>
+<td align="center">161.88 ms</td>
+<td align="center">68.23 ms</td>
+<td align="center"><strong>4.89x faster</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="sustained-in-process-workloads-excludes-os-startup">Sustained In-Process Workloads (Excludes OS Startup)</h3><a class="sl-anchor-link" href="#sustained-in-process-workloads-excludes-os-startup"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Sustained In-Process Workloads (Excludes OS Startup)”</span></a></div>
+<p>Measured inside each process using monotonic clocks (median of 3 runs, portable <code dir="auto">-mcpu=baseline</code> AOT binaries):</p>
+<table>
+<thead>
+<tr>
+<th align="left">Workload</th>
+<th align="center">Output</th>
+<th align="center">KiranaLang VM</th>
+<th align="center">KiranaLang AOT (<code dir="auto">kirana build</code>)</th>
+<th align="center">Python 3.13</th>
+<th align="center">Node.js (V8)</th>
+<th align="center">Go 1.26</th>
+<th align="center">AOT vs Python</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Integer Loop (<code dir="auto">cpu_loop</code>, 10M)</td>
+<td align="center"><code dir="auto">29999994</code></td>
+<td align="center">354 ms</td>
+<td align="center"><strong>16 ms</strong></td>
+<td align="center">1710 ms</td>
+<td align="center">35 ms</td>
+<td align="center">15 ms</td>
+<td align="center"><strong>106.9x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Recursion (<code dir="auto">cpu_fib(32)</code>)</td>
+<td align="center"><code dir="auto">2178309</code></td>
+<td align="center">416 ms</td>
+<td align="center"><strong>9 ms</strong></td>
+<td align="center">455 ms</td>
+<td align="center">44 ms</td>
+<td align="center">33 ms</td>
+<td align="center"><strong>50.6x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Float Arithmetic (<code dir="auto">cpu_float</code>, 5M)</td>
+<td align="center"><code dir="auto">11</code></td>
+<td align="center">222 ms</td>
+<td align="center"><strong>13 ms</strong></td>
+<td align="center">848 ms</td>
+<td align="center">16 ms</td>
+<td align="center">14 ms</td>
+<td align="center"><strong>65.2x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Typed Buffers Dot (<code dir="auto">buffers_dot</code>, 2M MACs)</td>
+<td align="center"><code dir="auto">6000000</code></td>
+<td align="center"><strong>3 ms</strong></td>
+<td align="center"><strong>3 ms</strong></td>
+<td align="center">335 ms</td>
+<td align="center">10 ms</td>
+<td align="center">3 ms</td>
+<td align="center"><strong>111.7x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Dynamic OOP &#x26; <code dir="auto">super</code> (<code dir="auto">oop_dispatch</code>, 100k)</td>
+<td align="center"><code dir="auto">10000000000</code></td>
+<td align="center">89 ms</td>
+<td align="center"><strong>&#x3C; 1 ms</strong></td>
+<td align="center">52 ms</td>
+<td align="center">13 ms</td>
+<td align="center">&#x3C; 1 ms</td>
+<td align="center"><strong>> 50x faster</strong></td>
+</tr>
+<tr>
+<td align="left">Dict Churn (<code dir="auto">dict_churn</code>, 50k)</td>
+<td align="center"><code dir="auto">3749925000</code></td>
+<td align="center"><strong>16 ms</strong></td>
+<td align="center"><strong>2 ms</strong></td>
+<td align="center">26 ms</td>
+<td align="center">10 ms</td>
+<td align="center">4 ms</td>
+<td align="center"><strong>13.0x faster</strong></td>
+</tr>
+<tr>
+<td align="left">JSON Roundtrip (<code dir="auto">json_roundtrip</code>, 2k)</td>
+<td align="center"><code dir="auto">1999000</code></td>
+<td align="center"><strong>11 ms</strong></td>
+<td align="center"><strong>4 ms</strong></td>
+<td align="center">18 ms</td>
+<td align="center">4 ms</td>
+<td align="center">14 ms</td>
+<td align="center"><strong>4.5x faster</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="key-highlights">Key Highlights</h3><a class="sl-anchor-link" href="#key-highlights"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Key Highlights”</span></a></div>
+<ul>
+<li><strong>KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 2 more</strong>: <strong>3.7x faster recursion</strong> (<code dir="auto">9 ms</code> vs <code dir="auto">33 ms</code>), <strong>3.5x faster RFC 8259 JSON roundtrips</strong> (<code dir="auto">4 ms</code> vs <code dir="auto">14 ms</code>), <strong>2.0x faster dictionary churn</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">4 ms</code>), faster float math (<code dir="auto">13 ms</code> vs <code dir="auto">14 ms</code>), and tied on dynamic OOP (<code dir="auto">&#x3C; 1 ms</code>) and typed-buffer dot products (<code dir="auto">3 ms</code>).</li>
+<li><strong>KiranaLang AOT beats or ties Node.js V8 on all 7 of 7 workloads</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">10 ms</code> dicts, <code dir="auto">&#x3C; 1 ms</code> vs <code dir="auto">13 ms</code> OOP, <code dir="auto">9 ms</code> vs <code dir="auto">44 ms</code> recursion, <code dir="auto">16 ms</code> vs <code dir="auto">35 ms</code> integer loops, <code dir="auto">3 ms</code> vs <code dir="auto">10 ms</code> buffers, <code dir="auto">4 ms</code> vs <code dir="auto">4 ms</code> JSON) — powered by pure non-throwing function lowering, escape-analyzed stack objects with compile-time static dispatch, dual-mode unboxed <code dir="auto">i64</code> hash maps, slab pools, and single-pass <code dir="auto">std.json.Scanner</code> decoding.</li>
+<li><strong>Linear-time <code dir="auto">kirana.regex</code> PikeVM</strong>: Single-pass codepoint matching with literal-prefix fast skipping allows native <code dir="auto">kiranalint --kdoc</code> to lint all 18 standard library files in <strong>188 ms</strong>.</li>
+<li><strong>Zero-overhead Native FFI</strong>: Connect native C-ABI libraries such as <strong>KiranaUI</strong> via <a href="../../stdlib/ffi/"><code dir="auto">kirana.ffi</code></a> with automatic cross-platform library discovery in both VM and Native AOT modes.</li>
+<li><strong>Conditional AOT Runtime Pruning</strong>: <code dir="auto">kirana build</code> tracks which runtime modules (<code dir="auto">proc</code>, <code dir="auto">net/http</code>, <code dir="auto">tasks</code>, <code dir="auto">ffi</code>, <code dir="auto">files</code>, <code dir="auto">args</code>) your program actually uses and omits unused subsystems from generated code and binaries (<code dir="auto">hello.krn</code>: <code dir="auto">~564 KB</code> stripped Windows x86_64 executable).</li>
+</ul>
+<div class="sl-heading-wrapper level-h3"><h3 id="bare-metal-embedded-firmware-footprint---embedded">Bare-Metal Embedded Firmware Footprint (<code dir="auto">--embedded</code>)</h3><a class="sl-anchor-link" href="#bare-metal-embedded-firmware-footprint---embedded"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Bare-Metal Embedded Firmware Footprint (--embedded)”</span></a></div>
+<p>Compiled directly to flashable <code dir="auto">.bin</code> and <code dir="auto">.hex</code> images (<code dir="auto">-OReleaseSmall -fstrip -fsingle-threaded --gc-sections</code>) across the 8 boards in <a href="https://github.com/rvanveshana/kirana-embedded">rvanveshana/kirana-embedded</a>:</p>
+<table>
+<thead>
+<tr>
+<th align="left">Target Board</th>
+<th align="left">Architecture</th>
+<th align="right">Blink + UART CLI <code dir="auto">.bin</code></th>
+<th align="right">Multi-Bus Sensor <code dir="auto">.bin</code></th>
+<th align="right">RTOS <code dir="auto">.bin</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left"><strong>STM32F411 BlackPill</strong></td>
+<td align="left">ARM Cortex-M4</td>
+<td align="right"><strong>684 B</strong></td>
+<td align="right"><strong>572 B</strong></td>
+<td align="right"><strong>412 B</strong></td>
+</tr>
+<tr>
+<td align="left"><strong>Raspberry Pi Pico (RP2040)</strong></td>
+<td align="left">ARM Cortex-M0+</td>
+<td align="right"><strong>664 B</strong></td>
+<td align="right"><strong>560 B</strong></td>
+<td align="right"><strong>388 B</strong></td>
+</tr>
+<tr>
+<td align="left"><strong>Nordic nRF52840-DK</strong></td>
+<td align="left">ARM Cortex-M4</td>
+<td align="right"><strong>708 B</strong></td>
+<td align="right"><strong>608 B</strong></td>
+<td align="right"><strong>420 B</strong></td>
+</tr>
+<tr>
+<td align="left"><strong>SAMD21 Arduino Zero</strong></td>
+<td align="left">ARM Cortex-M0+</td>
+<td align="right"><strong>660 B</strong></td>
+<td align="right"><strong>560 B</strong></td>
+<td align="right"><strong>388 B</strong></td>
+</tr>
+<tr>
+<td align="left"><strong>ESP32-C3 / ESP32-C6</strong></td>
+<td align="left">RISC-V 32</td>
+<td align="right"><strong>1,292 B</strong></td>
+<td align="right"><strong>1,180 B</strong></td>
+<td align="right"><strong>672 B</strong></td>
+</tr>
+<tr>
+<td align="left"><strong>WCH CH32V003 (16K Flash)</strong></td>
+<td align="left">RISC-V 32</td>
+<td align="right"><strong>1,228 B</strong></td>
+<td align="right"><strong>1,168 B</strong></td>
+<td align="right">—</td>
+</tr>
+</tbody>
+</table> </div> <footer class="sl-flex astro-3yyafb3n"> <div class="meta sl-flex astro-3yyafb3n"> <a href="https://github.com/rvanveshana/kiranalang/edit/main/website/src/content/docs/tooling/aot-and-benchmarks.mdx" class="sl-flex print:hidden astro-eez2twj6"><svg aria-hidden="true" class="astro-eez2twj6 astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a>  </div> <div class="pagination-links print:hidden astro-u2l5gyhi" dir="ltr"> <a href="/kiranalang/v0.7/tooling/embedded-and-board-maps/" rel="prev" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg> <span class="astro-u2l5gyhi"> Previous <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">Embedded &amp; Microcontrollers (--embedded)</span> </span> </a> <a href="/kiranalang/v0.7/tooling/wasm-playground/" rel="next" class="astro-u2l5gyhi"> <svg aria-hidden="true" class="astro-u2l5gyhi astro-c6vsoqas" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg> <span class="astro-u2l5gyhi"> Next <br class="astro-u2l5gyhi"> <span class="link-title astro-u2l5gyhi">WASM Playground</span> </span> </a> </div>   </footer>  </div> </div>   </main> </div> </div>  </div> </div>  </body></html>

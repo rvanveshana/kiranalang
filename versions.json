@@ -1,7 +1,12 @@
 [
   {
+    "label": "v0.7",
+    "base": "/kiranalang/v0.7",
+    "latest": true
+  },
+  {
     "label": "v0.6",
     "base": "/kiranalang/v0.6",
-    "latest": true
+    "latest": false
   }
 ]
