@@ -16,6 +16,7 @@ pub const LanguageModules = struct {
 pub fn addRootImports(root: *std.Build.Module, modules: core.CoreModules, runtime_modules: @import("modules_runtime.zig").RuntimeModules, compiler_modules: compiler.CompilerModules, language_modules: LanguageModules) void {
     root.addImport("kirana_pipeline", compiler_modules.pipeline);
     root.addImport("kirana_compiler", compiler_modules.compiler);
+    root.addImport("kirana_embedded", compiler_modules.embedded);
     root.addImport("kirana_semantic", compiler_modules.semantic);
     root.addImport("kirana_config", modules.config);
     root.addImport("kirana_ast", modules.ast);

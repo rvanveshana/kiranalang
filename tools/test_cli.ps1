@@ -239,6 +239,19 @@ try {
     Assert-Result (Invoke-Kirana @('test', (Join-Path $workspace 'tests\regex_test.krn'))) 0 '5 passed, 0 failed' 'stdlib regex suite'
     Assert-Result (Invoke-Kirana @('run', (Join-Path $workspace 'tests\aot_oop_closures_test.krn'))) 0 'AOT_OOP_OK|v1=12|v2=found:ok|v3=no|lbl=aot!|type=SmartCounter' 'AOT OOP & closures suite'
 
+    # Verify --embedded bare-metal cross-compilation (ARM Cortex-M4 + RISC-V 32)
+    $embSrc = Join-Path $workspace 'examples/embedded/blink_sensor.krn'
+    $m4Map = Join-Path $workspace 'examples/embedded/cortex_m4.map.json'
+    $rvMap = Join-Path $workspace 'examples/embedded/riscv32.map.json'
+    $m4Lib = Join-Path $fixtureRoot 'libblink_m4.a'
+    $rvObj = Join-Path $fixtureRoot 'blink_rv32.o'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--static-lib', '--map', $m4Map, $embSrc, '-o', $m4Lib)) 0 'Built embedded static library' 'Embedded Cortex-M4 static-lib'
+    Assert-Result (Invoke-Kirana @('build', '--embedded', '--map', $rvMap, $embSrc, '-o', $rvObj)) 0 'Built embedded bare-metal artifact' 'Embedded RISC-V 32 object'
+    if (!(Test-Path -LiteralPath $m4Lib) -or !(Test-Path -LiteralPath (Join-Path $fixtureRoot 'libblink_m4.h')) -or !(Test-Path -LiteralPath $rvObj)) {
+        throw 'Embedded build artifacts missing on disk'
+    }
+    $passed++
+
     Write-Output "CLI & language test regressions: $passed passed"
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixtureRoot)

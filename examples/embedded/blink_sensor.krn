@@ -1,0 +1,35 @@
+# kirana: language=en
+## Bare-metal KiranaLang embedded blink + I2C temperature sensor + UART telemetry example.
+## Compile with:
+##   kirana build --embedded --map examples/embedded/cortex_m4.map.json examples/embedded/blink_sensor.krn -o dist/blink_m4.o
+##   kirana build --embedded --static-lib --map examples/embedded/cortex_m4.map.json examples/embedded/blink_sensor.krn -o dist/libblink_m4.a
+
+def read_sensor(addr: u8, reg: u8) -> u8:
+    bus = I2c("SENSOR_BUS")
+    return bus.read_reg(addr, reg)
+
+def send_hex_byte(val: u8) -> void:
+    uart = Uart("CONSOLE")
+    hi: u8 = (val >> 4) & 15
+    lo: u8 = val & 15
+    c_hi: u8 = (48 + hi) if hi < 10 else (55 + hi)
+    c_lo: u8 = (48 + lo) if lo < 10 else (55 + lo)
+    uart.write_byte(c_hi)
+    uart.write_byte(c_lo)
+
+def firmware_tick(delay_ms: u32) -> u32:
+    led = Pin("LED")
+    uart = Uart("CONSOLE")
+    ring: array[u8, 8] = [0, 0, 0, 0, 0, 0, 0, 0]
+    led.output()
+    sum: u32 = 0
+    for i in range(8):
+        sample: u8 = read_sensor(72, 0)
+        ring[i] = sample
+        sum = sum + u32(sample)
+        led.toggle()
+        uart.write_str("T=0x")
+        send_hex_byte(sample)
+        uart.write_str("\r\n")
+        Delay.ms(delay_ms)
+    return sum >> 3

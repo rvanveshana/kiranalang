@@ -14,8 +14,11 @@ const isBuiltinStdlibWrapper = aot_helpers.isBuiltinStdlibWrapper;
 pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
 pub const BuildKind = enum { executable, wasm, shared };
 pub const AotDiag = struct { line: usize = 0, reason: []const u8 = "" };
+pub const UsedRuntimes = aot_helpers.UsedRuntimes;
+pub const EmitResult = struct { source: []u8, used: UsedRuntimes };
 pub const runtime_source = @embedFile("aot_rt.zig");
 pub const ops_runtime_source = @embedFile("aot_ops_rt.zig");
+pub const buf_runtime_source = @embedFile("aot_buf_rt.zig");
 pub const json_runtime_source = @embedFile("aot_json_rt.zig");
 pub const proc_runtime_source = @embedFile("aot_proc_rt.zig");
 pub const net_http_runtime_source = @embedFile("aot_net_http_rt.zig");
@@ -35,30 +38,14 @@ pub fn emitZig(allocator: std.mem.Allocator, module: *const ast.Module) AotError
 pub fn emitZigForKind(allocator: std.mem.Allocator, module: *const ast.Module, kind: BuildKind) AotError![]u8 {
     return emitZigDetailed(allocator, module, kind, null);
 }
-
 pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, kind: BuildKind, diag: ?*AotDiag) AotError![]u8 {
+    const res = try emitZigWithRuntimes(allocator, module, kind, diag);
+    return res.source;
+}
+
+pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Module, kind: BuildKind, diag: ?*AotDiag) AotError!EmitResult {
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
-
-    try out.appendSlice(allocator,
-        \\const std = @import("std");
-        \\const rt = @import("kirana_aot_rt.zig");
-        \\const proc_rt = @import("kirana_aot_proc_rt.zig");
-        \\const net_http_rt = @import("kirana_aot_net_http_rt.zig");
-        \\const task_rt = @import("kirana_aot_task_rt.zig");
-        \\const ffi_rt = @import("kirana_aot_ffi_rt.zig");
-        \\const file_rt = @import("kirana_aot_file_rt.zig");
-        \\const kiranaWriteStr = rt.kiranaWriteStr;
-        \\const kiranaWriteVal = rt.kiranaWriteVal;
-        \\const kiranaPrint = rt.kiranaPrint;
-        \\const kiranaDiv = rt.kiranaDiv;
-        \\const kiranaAdd = rt.kiranaAdd;
-        \\const kiranaGet = rt.kiranaGet;
-        \\const kiranaMonotonicMs = rt.kiranaMonotonicMs;
-        \\const kiranaWallMs = rt.kiranaWallMs;
-        \\const kiranaSleepMs = rt.kiranaSleepMs;
-        \\
-    );
 
     var reachable = try aot_helpers.collectReachableFunctions(allocator, module);
     defer reachable.deinit();
@@ -189,7 +176,13 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
                 else => idx += 1,
             }
         }
-        return out.toOwnedSlice(allocator);
+        const used = UsedRuntimes.detectFromEmitted(out.items, true);
+        var final_src: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer final_src.deinit(allocator);
+        try used.appendHeader(allocator, &final_src);
+        try final_src.appendSlice(allocator, out.items);
+        out.deinit(allocator);
+        return .{ .source = try final_src.toOwnedSlice(allocator), .used = used };
     }
 
     try out.appendSlice(allocator, "fn _kirana_entry() rt.KiranaError!void {\n    try _kirana_init();\n");
@@ -209,26 +202,19 @@ pub fn emitZigDetailed(allocator: std.mem.Allocator, module: *const ast.Module, 
     }
     try out.appendSlice(allocator, "}\n");
 
+    const used = UsedRuntimes.detectFromEmitted(out.items, false);
+    var final_src: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer final_src.deinit(allocator);
+    try used.appendHeader(allocator, &final_src);
+    try final_src.appendSlice(allocator, out.items);
+    out.deinit(allocator);
+
     if (kind == .wasm) {
-        try out.appendSlice(allocator, "export fn kirana_main() void {\n    _kirana_entry() catch {};\n}\n");
+        try final_src.appendSlice(allocator, "export fn kirana_main() void {\n    _kirana_entry() catch {};\n}\n");
     } else {
-        try out.appendSlice(allocator,
-            \\pub fn main(init: std.process.Init) void {
-            \\    rt.kirana_io = init.io;
-            \\    net_http_rt.initArgs(init.minimal.args, init.minimal.environ);
-            \\    defer {
-            \\        task_rt.deinitTasks();
-            \\        proc_rt.deinitAll();
-            \\        net_http_rt.deinitNetHttp();
-            \\        ffi_rt.deinitFfi();
-            \\        rt.deinitRuntime();
-            \\    }
-            \\    _kirana_entry() catch rt.reportUnhandledException();
-            \\}
-            \\
-        );
+        try used.appendMain(allocator, &final_src);
     }
-    return out.toOwnedSlice(allocator);
+    return .{ .source = try final_src.toOwnedSlice(allocator), .used = used };
 }
 
 const Emitter = struct {

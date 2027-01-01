@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "name": "riscv32_generic",
+  "target": "riscv32-freestanding-none",
+  "cpu": "generic_rv32",
+  "optimize": "ReleaseSmall",
+  "arena_bytes": 0,
+  "entry": "kirana_embedded_main",
+  "pins": {
+    "LED": {
+      "mode": "mmio",
+      "base": "0x10012000",
+      "dir_reg": "0x08",
+      "read_reg": "0x00",
+      "set_reg": "0x0C",
+      "clear_reg": "0x0C",
+      "bit": 2,
+      "active_low": false
+    }
+  },
+  "uarts": {
+    "CONSOLE": {
+      "mode": "mmio",
+      "base": "0x10013000",
+      "status_reg": "0x00",
+      "tx_reg": "0x00",
+      "rx_reg": "0x04",
+      "tx_ready_mask": "0x80000000",
+      "rx_ready_mask": "0x80000000",
+      "baud": 115200
+    }
+  },
+  "i2cs": {
+    "SENSOR_BUS": {
+      "mode": "mmio",
+      "base": "0x10016000",
+      "addr_reg": "0x00",
+      "tx_reg": "0x0C",
+      "rx_reg": "0x0C",
+      "status_reg": "0x10",
+      "ready_mask": "0x02"
+    }
+  },
+  "delay": {
+    "mode": "busy_wait",
+    "cpu_hz": 16000000
+  }
+}

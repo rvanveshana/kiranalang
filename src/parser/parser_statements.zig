@@ -77,6 +77,11 @@ pub fn parseTypeAnnotation(parser: anytype, module: *ast.Module) ParseError![]co
 }
 
 fn parseTypeTerm(parser: anytype, buf: *std.ArrayListUnmanaged(u8)) ParseError!void {
+    if (parser.at(.number)) {
+        try buf.appendSlice(parser.allocator, parser.tokens[parser.index].lexeme);
+        parser.index += 1;
+        return;
+    }
     if (!parser.at(.identifier) and !(parser.at(.keyword) and parser.word("none"))) return error.MissingName;
     try buf.appendSlice(parser.allocator, parser.tokens[parser.index].lexeme);
     parser.index += 1;

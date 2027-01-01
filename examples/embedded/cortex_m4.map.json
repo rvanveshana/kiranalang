@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "name": "cortex_m4_generic",
+  "target": "thumb-freestanding-eabi",
+  "cpu": "cortex_m4",
+  "optimize": "ReleaseSmall",
+  "arena_bytes": 0,
+  "entry": "kirana_embedded_main",
+  "pins": {
+    "LED": {
+      "mode": "mmio",
+      "base": "0x40020000",
+      "dir_reg": "0x00",
+      "read_reg": "0x14",
+      "set_reg": "0x18",
+      "clear_reg": "0x18",
+      "bit": 5,
+      "active_low": false
+    },
+    "UNUSED_BTN": {
+      "mode": "mmio",
+      "base": "0x40020400",
+      "read_reg": "0x10",
+      "bit": 13
+    }
+  },
+  "uarts": {
+    "CONSOLE": {
+      "mode": "mmio",
+      "base": "0x40011000",
+      "status_reg": "0x00",
+      "tx_reg": "0x04",
+      "rx_reg": "0x04",
+      "tx_ready_mask": "0x80",
+      "rx_ready_mask": "0x20",
+      "baud": 115200
+    }
+  },
+  "i2cs": {
+    "SENSOR_BUS": {
+      "mode": "mmio",
+      "base": "0x40005400",
+      "addr_reg": "0x08",
+      "tx_reg": "0x10",
+      "rx_reg": "0x10",
+      "status_reg": "0x14",
+      "ready_mask": "0x01"
+    }
+  },
+  "spis": {
+    "UNUSED_SPI": {
+      "mode": "mmio",
+      "base": "0x40013000",
+      "status_reg": "0x08",
+      "tx_reg": "0x0C",
+      "rx_reg": "0x0C",
+      "ready_mask": "0x02"
+    }
+  },
+  "delay": {
+    "mode": "busy_wait",
+    "cpu_hz": 16000000
+  }
+}

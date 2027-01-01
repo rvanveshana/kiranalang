@@ -15,7 +15,8 @@ const formatter = @import("kirana_formatter");
 const ModuleLoader = @import("kirana_loader").Loader;
 const config = @import("kirana_config");
 const cli_debugger = @import("debug/cli_debugger.zig");
-const aot_zig = @import("compiler/aot_zig.zig");
+const aot_zig = @import("kirana_compiler").aot_zig;
+const embedded = @import("kirana_embedded");
 const project_mod = @import("modules/project.zig");
 const test_runner = @import("modules/test_runner.zig");
 const version = @import("build_options").version;
@@ -53,6 +54,9 @@ pub fn main(init: std.process.Init) !void {
     var json_report_path: ?[]const u8 = null;
     var build_target: ?[]const u8 = null;
     var build_shared = false;
+    var build_embedded = false;
+    var build_static_lib = false;
+    var board_map_path: ?[]const u8 = null;
     var build_gui = false;
     var build_debug_info = false;
     var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
@@ -138,6 +142,15 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--shared")) {
             build_shared = true;
+        } else if (std.mem.eql(u8, argument, "--embedded")) {
+            build_embedded = true;
+        } else if (std.mem.eql(u8, argument, "--static-lib")) {
+            build_static_lib = true;
+        } else if (std.mem.eql(u8, argument, "--map")) {
+            board_map_path = args.next() orelse {
+                std.debug.print("missing board map path after --map (e.g. --map board.map.json)\n", .{});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--gui") or std.mem.eql(u8, argument, "--windows")) {
             build_gui = true;
         } else if (std.mem.eql(u8, argument, "--debug-info")) {
@@ -265,6 +278,21 @@ pub fn main(init: std.process.Init) !void {
             cli_diagnostics.printWithNote(collector.allocator(), diagnostic_format, managed_source.name, source, "KIRANA-PARSE-002", cli_diagnostics.parseDiagnosticMessage(diagnostic.message), diagnostic.note orelse "check syntax near the highlighted token", cli_diagnostics.tokenLocation(token));
         }
         std.process.exit(1);
+    }
+    if (build_embedded and std.mem.eql(u8, active_mode, "build")) {
+        const mp = board_map_path orelse {
+            std.debug.print("Embedded build error: --embedded requires --map <board.map.json>\n", .{});
+            std.process.exit(2);
+        };
+        const stem = if (path) |p| std.fs.path.stem(p) else "kirana_embedded";
+        try embedded.build_driver.run(collector.allocator(), init.io, init.minimal.environ, &module, .{
+            .map_path = mp,
+            .source_stem = stem,
+            .out_path = out_path,
+            .static_lib = build_static_lib,
+            .target_override = build_target,
+        });
+        return;
     }
     const Context = struct { io: std.Io };
     var context = Context{ .io = init.io };
@@ -424,7 +452,7 @@ pub fn main(init: std.process.Init) !void {
         const is_wasm_target = if (build_target) |t| std.mem.eql(u8, t, "wasm") or std.mem.startsWith(u8, t, "wasm32") else false;
         const build_kind: aot_zig.BuildKind = if (build_shared) .shared else if (is_wasm_target) .wasm else .executable;
         var aot_diag = aot_zig.AotDiag{};
-        const zig_src = aot_zig.emitZigDetailed(collector.allocator(), target_mod, build_kind, &aot_diag) catch |err| {
+        const emit_res = aot_zig.emitZigWithRuntimes(collector.allocator(), target_mod, build_kind, &aot_diag) catch |err| {
             if (err == error.UnsupportedAotConstruct and aot_diag.reason.len > 0) {
                 if (aot_diag.line > 0) {
                     std.debug.print("AOT build error (line {d}): {s}\n  hint: run with `kirana run` for full runtime features, or rewrite using the AOT subset\n", .{ aot_diag.line, aot_diag.reason });
@@ -449,22 +477,34 @@ pub fn main(init: std.process.Init) !void {
         defer std.Io.Dir.cwd().deleteTree(init.io, tmp_dir_path) catch {};
         const rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_rt.zig" });
         const ops_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ops_rt.zig" });
+        const buf_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_buf_rt.zig" });
         const json_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_json_rt.zig" });
-        const proc_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_proc_rt.zig" });
-        const net_http_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_net_http_rt.zig" });
-        const task_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_task_rt.zig" });
-        const ffi_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ffi_rt.zig" });
-        const file_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_file_rt.zig" });
         const tmp_zig = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem}) });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rt_path, .data = aot_zig.runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ops_rt_path, .data = aot_zig.ops_runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = buf_rt_path, .data = aot_zig.buf_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = json_rt_path, .data = aot_zig.json_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = proc_rt_path, .data = aot_zig.proc_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = net_http_rt_path, .data = aot_zig.net_http_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = task_rt_path, .data = aot_zig.task_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ffi_rt_path, .data = aot_zig.ffi_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = file_rt_path, .data = aot_zig.file_runtime_source });
-        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = zig_src });
+        if (emit_res.used.uses_proc) {
+            const p = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_proc_rt.zig" });
+            try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = p, .data = aot_zig.proc_runtime_source });
+        }
+        if (emit_res.used.uses_net_http or emit_res.used.uses_args) {
+            const p = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_net_http_rt.zig" });
+            try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = p, .data = aot_zig.net_http_runtime_source });
+        }
+        if (emit_res.used.uses_task) {
+            const p = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_task_rt.zig" });
+            try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = p, .data = aot_zig.task_runtime_source });
+        }
+        if (emit_res.used.uses_ffi) {
+            const p = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ffi_rt.zig" });
+            try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = p, .data = aot_zig.ffi_runtime_source });
+        }
+        if (emit_res.used.uses_file) {
+            const p = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_file_rt.zig" });
+            try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = p, .data = aot_zig.file_runtime_source });
+        }
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = tmp_zig, .data = emit_res.source });
         const target_is_win = if (build_target) |t| std.mem.indexOf(u8, t, "windows") != null else (@import("builtin").os.tag == .windows);
         const target_is_mac = if (build_target) |t| std.mem.indexOf(u8, t, "macos") != null else (@import("builtin").os.tag == .macos);
         const default_bin = if (build_shared)
@@ -593,6 +633,9 @@ fn printHelp(io: std.Io) void {
         \\  -o, --out     Output path for 'build'
         \\  --target T    Cross-compile target for 'build' (e.g. wasm, x86_64-linux-musl)
         \\  --shared      Build a C-ABI shared library (.dll/.so/.dylib) instead of an executable
+        \\  --embedded    Compile in strict zero-GC bare-metal embedded mode (requires --map)
+        \\  --map FILE    External board.map.json hardware/target mapping for --embedded
+        \\  --static-lib  Emit a static archive (.a) + C header (.h) in --embedded mode
         \\  --host ADDR   Bind IPv4 address for 'serve' (default: 127.0.0.1)
         \\  --port N      Port for 'serve' (default: 8080)
         \\  --break LINE  Initial breakpoint line for 'debug'

@@ -7,6 +7,7 @@ const builtin = @import("builtin");
 const is_wasm = builtin.os.tag == .freestanding;
 
 pub var kirana_io: std.Io = undefined;
+pub var kirana_log_file: ?[]const u8 = null;
 var rt_arena_storage: [16 * 1024 * 1024]u8 = undefined;
 var rt_fba = std.heap.FixedBufferAllocator.init(&rt_arena_storage);
 
@@ -683,11 +684,11 @@ pub const RtList = struct {
 };
 
 const ops = @import("kirana_aot_ops_rt.zig");
-const file_rt_mod = @import("kirana_aot_file_rt.zig");
+const buf_rt_mod = @import("kirana_aot_buf_rt.zig");
 const json_rt_mod = @import("kirana_aot_json_rt.zig");
 pub const RtDict = json_rt_mod.RtDict;
-pub const DType = file_rt_mod.DType;
-pub const RtBuf = file_rt_mod.RtBuf;
+pub const DType = buf_rt_mod.DType;
+pub const RtBuf = buf_rt_mod.RtBuf;
 pub const jsonEncode = json_rt_mod.jsonEncode;
 pub const jsonDecode = json_rt_mod.jsonDecode;
 pub const kiranaAdd = ops.kiranaAdd;
@@ -700,8 +701,8 @@ pub const kiranaGe = ops.kiranaGe;
 pub const kiranaEq = ops.kiranaEq;
 pub const kiranaContains = ops.kiranaContains;
 pub const kiranaSlice = ops.kiranaSlice;
-pub const hasLiveStdout = file_rt_mod.hasLiveStdout;
-pub const writeSafeStdout = file_rt_mod.writeSafeStdout;
+pub const hasLiveStdout = buf_rt_mod.hasLiveStdout;
+pub const writeSafeStdout = buf_rt_mod.writeSafeStdout;
 pub const kiranaIter = ops.kiranaIter;
 pub const kiranaToInt = ops.kiranaToInt;
 pub const kiranaToFloat = ops.kiranaToFloat;
@@ -732,8 +733,8 @@ pub const kiranaDictGet = ops.kiranaDictGet;
 pub const kiranaGetAttr = ops.kiranaGetAttr;
 pub const kiranaSetAttr = ops.kiranaSetAttr;
 pub const kiranaCallMethod = ops.kiranaCallMethod;
-pub const bufGet = file_rt_mod.bufGet;
-pub const bufSet = file_rt_mod.bufSet;
+pub const bufGet = buf_rt_mod.bufGet;
+pub const bufSet = buf_rt_mod.bufSet;
 pub const kiranaWriteStr = ops.kiranaWriteStr;
 pub const kiranaWriteVal = ops.kiranaWriteVal;
 pub const kiranaPrint = ops.kiranaPrint;
