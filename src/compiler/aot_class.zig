@@ -224,7 +224,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
             } else {
                 try method_names.append(self.allocator, mname);
                 try self.write("    pub fn ");
-                try self.writeIdent(mname);
+                try self.writeMethodIdent(mname);
                 try self.write("(tanna: *rt.RtObject, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
                 if (!try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "tanna", true) and !try aot_helpers.bodyUsesName(self.allocator, self.module, m.body_first, m.body_count, "super", false)) {
                     try self.write("        _ = tanna;\n");
@@ -274,7 +274,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
         try self.write("        if (comptime std.mem.eql(u8, _mname, \"");
         try self.write(unprefix(mn));
         try self.write("\")) return ");
-        try self.writeIdent(mn);
+        try self.writeMethodIdent(mn);
         try self.write("(tanna, _args);\n");
     }
     if (c.base) |base| {
@@ -293,7 +293,7 @@ pub fn emitClass(comptime AotError: type, self: anytype, c: anytype) AotError!vo
         try self.write("        if (std.mem.eql(u8, _mname, \"");
         try self.write(unprefix(mn));
         try self.write("\")) return ");
-        try self.writeIdent(mn);
+        try self.writeMethodIdent(mn);
         try self.write("(tanna, _args);\n");
     }
     if (c.base) |base| {

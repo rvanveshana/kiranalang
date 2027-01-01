@@ -276,6 +276,28 @@ const Emitter = struct {
     pub fn write(self: *Emitter, s: []const u8) AotError!void {
         try self.out.appendSlice(self.allocator, s);
     }
+    fn isZigKeyword(s: []const u8) bool {
+        const kws = [_][]const u8{
+            "error",    "test",        "const",     "var",       "fn",          "pub",
+            "struct",   "enum",        "union",     "align",     "export",      "extern",
+            "comptime", "inline",      "packed",    "volatile",  "defer",       "errdefer",
+            "catch",    "orelse",      "switch",    "undefined", "unreachable", "anytype",
+            "opaque",   "threadlocal", "nosuspend", "suspend",   "resume",      "callconv",
+        };
+        for (kws) |kw| if (std.mem.eql(u8, s, kw)) return true;
+        return false;
+    }
+
+    pub fn writeMethodIdent(self: *Emitter, s: []const u8) AotError!void {
+        if (isZigKeyword(s)) {
+            try self.write("@\"");
+            try self.write(s);
+            try self.write("\"");
+            return;
+        }
+        try self.writeIdent(s);
+    }
+
     pub fn writeIdent(self: *Emitter, s: []const u8) AotError!void {
         for (s) |ch| try self.out.append(self.allocator, if (ch == '@' or ch == ':') '_' else ch);
     }

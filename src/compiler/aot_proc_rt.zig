@@ -307,7 +307,13 @@ pub fn procStart(argv_input: anytype) i64 {
     var argv_list: std.ArrayListUnmanaged([]const u8) = .empty;
     defer argv_list.deinit(std.heap.smp_allocator);
     const T = @TypeOf(argv_input);
-    if (T == *rt.RtList) {
+    if (T == rt.RtVal) {
+        switch (argv_input) {
+            .list_v => |lst| return procStart(lst),
+            .str_v => |s| return procStart(s),
+            else => return -1,
+        }
+    } else if (T == *rt.RtList) {
         for (argv_input.items.items) |item| {
             if (item == .str_v) argv_list.append(std.heap.smp_allocator, item.str_v) catch return -1;
         }

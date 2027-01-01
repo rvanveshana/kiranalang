@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rvanveshana.github.io/kiranalang/schemas/kirana.schema.json",
+  "title": "KiranaLang Project Manifest (kirana.json)",
+  "description": "Manifest configuring KiranaLang project layout, dependencies managed by kpkg, embedded MCU board settings, and custom registries.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "Package or application identifier."
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version string (e.g. '0.1.0')."
+    },
+    "description": {
+      "type": "string",
+      "description": "Short human-readable summary of the project or library."
+    },
+    "kiranaVersion": {
+      "type": "string",
+      "description": "Pinned KiranaLang toolchain release tag (e.g. 'v0.7.0')."
+    },
+    "entry": {
+      "type": "string",
+      "description": "Default entry .krn file path (e.g. 'src/main.krn')."
+    },
+    "language": {
+      "type": "string",
+      "enum": ["en", "kn", "knu"],
+      "default": "en",
+      "description": "Default source language profile."
+    },
+    "boardMap": {
+      "type": "string",
+      "description": "Default board.map.json path for --embedded firmware builds."
+    },
+    "embedded": {
+      "type": "object",
+      "description": "Embedded firmware build defaults resolved from project or global kirana-embedded.",
+      "properties": {
+        "board": {
+          "type": "string",
+          "description": "Board directory name inside kirana-embedded/boards/ (e.g. 'stm32f411_blackpill')."
+        },
+        "boardMap": {
+          "type": "string",
+          "description": "Explicit relative or package path to board.map.json."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["bin", "hex", "elf", "a", "o"],
+          "default": "bin",
+          "description": "Default firmware output format."
+        }
+      },
+      "additionalProperties": false
+    },
+    "paths": {
+      "type": "object",
+      "properties": {
+        "src": { "type": "string", "default": "src" },
+        "deps": { "type": "string", "default": ".kirana/deps" },
+        "devDeps": { "type": "string", "default": ".kirana/dev_deps" },
+        "tests": { "type": "string", "default": "tests" },
+        "out": { "type": "string", "default": "dist" }
+      },
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "object",
+      "description": "Runtime packages installed into .kirana/deps by kpkg (semver ranges, github:owner/repo, git+https://..., https://...tar.gz, or path:...).",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "devDependencies": {
+      "type": "object",
+      "description": "Development/testing packages installed into .kirana/dev_deps by kpkg add -D.",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "registries": {
+      "type": "array",
+      "description": "Optional custom HTTPS package registry JSON URLs merged with the official kpkg catalog.",
+      "items": { "type": "string", "pattern": "^https://" }
+    },
+    "libDirs": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Additional native library search directories."
+    },
+    "build": {
+      "type": "object",
+      "properties": {
+        "binName": { "type": "string" },
+        "target": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
