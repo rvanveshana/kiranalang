@@ -47,10 +47,18 @@ pub fn emitHardwareHelpers(
     if (any_mmio) {
         try out.appendSlice(allocator,
             \\inline fn mmioWrite32(comptime addr: usize, val: u32) void {
-            \\    @as(*volatile u32, @ptrFromInt(addr)).* = val;
+            \\    if (comptime (addr % 4 == 0)) {
+            \\        @as(*volatile u32, @ptrFromInt(addr)).* = val;
+            \\    } else if (comptime (addr % 2 == 0)) {
+            \\        @as(*volatile u16, @ptrFromInt(addr)).* = @truncate(val);
+            \\    } else {
+            \\        @as(*volatile u8, @ptrFromInt(addr)).* = @truncate(val);
+            \\    }
             \\}
             \\inline fn mmioRead32(comptime addr: usize) u32 {
-            \\    return @as(*volatile u32, @ptrFromInt(addr)).*;
+            \\    if (comptime (addr % 4 == 0)) return @as(*volatile u32, @ptrFromInt(addr)).*;
+            \\    if (comptime (addr % 2 == 0)) return @as(u32, @as(*volatile u16, @ptrFromInt(addr)).*);
+            \\    return @as(u32, @as(*volatile u8, @ptrFromInt(addr)).*);
             \\}
             \\
         );

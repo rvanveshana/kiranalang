@@ -294,7 +294,7 @@ const Emitter = struct {
                 return idx + 1;
             },
             .control => |c| {
-                if (std.mem.eql(u8, c.keyword, "if")) {
+                if (std.mem.eql(u8, c.keyword, "if") or std.mem.eql(u8, c.keyword, "elif")) {
                     try self.writeIndent(depth);
                     try self.write("if (");
                     try self.emitExpr(c.condition.?, locals);
@@ -483,6 +483,17 @@ const Emitter = struct {
         const e = self.module.expressions.items[eid];
         if (e.kind == .integer or e.kind == .float or e.kind == .boolean) {
             try self.emitExpr(eid, locals);
+            return;
+        }
+        if (e.kind == .ternary and target != .void_t) {
+            const t = e.kind.ternary;
+            try self.writeFmt("@as({s}, if (", .{target.zigName()});
+            try self.emitExpr(t.cond, locals);
+            try self.write(") ");
+            try self.emitCastExpr(t.then_expr, target, locals);
+            try self.write(" else ");
+            try self.emitCastExpr(t.else_expr, target, locals);
+            try self.write(")");
             return;
         }
         const actual = self.inferScalar(eid, locals);

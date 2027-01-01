@@ -193,6 +193,14 @@ test "board_map parses startup_sources, c_sources, c_flags, entry_symbol and len
     try std.testing.expectEqual(@as(usize, 1), map.c_flags.len);
 
     const src =
+        \\def classify(x: u8) -> u8:
+        \\    if x == 1:
+        \\        return 10
+        \\    elif x == 2:
+        \\        return 20
+        \\    else:
+        \\        return 30
+        \\
         \\def checksum() -> u8:
         \\    buf: array[u8, 4] = [1, 2, 3, 4]
         \\    c: u8 = 0
