@@ -41,9 +41,37 @@
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPlaygroundButtons);
-  } else {
+  function initSidebarScrollPersistence() {
+    const sb = document.getElementById('starlight__sidebar') || document.querySelector('nav.sidebar .sidebar-pane');
+    if (!sb) return;
+    const KEY = 'kirana_sidebar_scroll';
+    const saved = sessionStorage.getItem(KEY);
+    if (saved !== null) {
+      sb.scrollTop = parseInt(saved, 10) || 0;
+    }
+    const active = sb.querySelector('a[aria-current="page"]');
+    if (active) {
+      const sr = sb.getBoundingClientRect();
+      const ar = active.getBoundingClientRect();
+      if (ar.top < sr.top || ar.bottom > sr.bottom) {
+        active.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
+    }
+    const save = () => {
+      try { sessionStorage.setItem(KEY, String(sb.scrollTop)); } catch (_) {}
+    };
+    sb.addEventListener('scroll', save, { passive: true });
+    sb.querySelectorAll('a').forEach((a) => a.addEventListener('click', save));
+  }
+
+  function initAll() {
     initPlaygroundButtons();
+    initSidebarScrollPersistence();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
   }
 })();
