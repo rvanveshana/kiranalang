@@ -75,3 +75,17 @@ Measured inside each process using monotonic clocks (median of 3 runs, portable 
 - **KiranaLang AOT beats or ties Node.js V8 on all 7 of 7 workloads** (`2 ms` vs `10 ms` dicts, `< 1 ms` vs `13 ms` OOP, `9 ms` vs `44 ms` recursion, `16 ms` vs `35 ms` integer loops, `3 ms` vs `10 ms` buffers, `4 ms` vs `4 ms` JSON) — powered by pure non-throwing function lowering, escape-analyzed stack objects with compile-time static dispatch, dual-mode unboxed `i64` hash maps, slab pools, and single-pass `std.json.Scanner` decoding.
 - **Linear-time `kirana.regex` PikeVM**: Single-pass codepoint matching with literal-prefix fast skipping allows native `kiranalint --kdoc` to lint all 18 standard library files in **188 ms**.
 - **Zero-overhead Native FFI**: Connect native C-ABI libraries such as **KiranaUI** via [`kirana.ffi`](../../stdlib/ffi/) with automatic cross-platform library discovery in both VM and Native AOT modes.
+- **Conditional AOT Runtime Pruning**: `kirana build` tracks which runtime modules (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`) your program actually uses and omits unused subsystems from generated code and binaries (`hello.krn`: `~564 KB` stripped Windows x86_64 executable).
+
+### Bare-Metal Embedded Firmware Footprint (`--embedded`)
+
+Compiled directly to flashable `.bin` and `.hex` images (`-OReleaseSmall -fstrip -fsingle-threaded --gc-sections`) across the 8 boards in [rvanveshana/kirana-embedded](https://github.com/rvanveshana/kirana-embedded):
+
+| Target Board | Architecture | Blink + UART CLI `.bin` | Multi-Bus Sensor `.bin` | RTOS `.bin` |
+| :--- | :--- | ---: | ---: | ---: |
+| **STM32F411 BlackPill** | ARM Cortex-M4 | **684 B** | **572 B** | **412 B** |
+| **Raspberry Pi Pico (RP2040)** | ARM Cortex-M0+ | **664 B** | **560 B** | **388 B** |
+| **Nordic nRF52840-DK** | ARM Cortex-M4 | **708 B** | **608 B** | **420 B** |
+| **SAMD21 Arduino Zero** | ARM Cortex-M0+ | **660 B** | **560 B** | **388 B** |
+| **ESP32-C3 / ESP32-C6** | RISC-V 32 | **1,292 B** | **1,180 B** | **672 B** |
+| **WCH CH32V003 (16K Flash)** | RISC-V 32 | **1,228 B** | **1,168 B** | — |

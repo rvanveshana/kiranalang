@@ -126,11 +126,11 @@
     },
     "types": {
       "name": "storage.type.kirana",
-      "match": "(\\b(int|integer|float|bool|boolean|str|string|list|tuple|set|dict|any|dynamic|never|sankhye|dashamsha|tarka|padya|patti|gumpu|dinamika)\\b|(ಸಂಖ್ಯೆ|ದಶಾಂಶ|ತರ್ಕ|ಪಠ್ಯ|ಪಟ್ಟಿ|ಗುಂಪು))"
+      "match": "(\\b(int|integer|float|bool|boolean|str|string|list|tuple|set|dict|any|dynamic|never|u8|u16|u32|i32|i64|f32|f64|usize|void|array|buffer|sankhye|dashamsha|tarka|padya|patti|gumpu|dinamika)\\b|(ಸಂಖ್ಯೆ|ದಶಾಂಶ|ತರ್ಕ|ಪಠ್ಯ|ಪಟ್ಟಿ|ಗುಂಪು))"
     },
     "builtins": {
       "name": "support.function.builtin.kirana",
-      "match": "(\\b(print|len|type|sleep|range|mudrisu|vidha|malagu|shreni|Exception|BaseException)\\b|(ಮುದ್ರಿಸು|ವಿಧ|ಮಲಗು|ಶ್ರೇಣಿ))"
+      "match": "(\\b(print|len|type|sleep|range|Pin|Uart|I2c|Spi|Pwm|Adc|Delay|mudrisu|vidha|malagu|shreni|Exception|BaseException)\\b|(ಮುದ್ರಿಸು|ವಿಧ|ಮಲಗು|ಶ್ರೇಣಿ))"
     },
     "booleans": {
       "name": "constant.language.kirana",

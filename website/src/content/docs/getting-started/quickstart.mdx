@@ -87,7 +87,7 @@ with open("notes.txt") as f:
 
 ## 4. Import Standard Library Modules
 
-KiranaLang ships 12 standard library modules under the `kirana.*` namespace:
+KiranaLang ships **16 standard library modules** under the `kirana.*` namespace (from `kirana.path`, `kirana.regex`, and `kirana.http` to `kirana.tasks`, `kirana.buffers`, and `kirana.ffi`):
 
 ```kirana
 from kirana.math import gcd, pow_int
@@ -133,9 +133,30 @@ curl "http://127.0.0.1:8080/health?env=dev"
 
 ---
 
+## 6. Compile to a Standalone Native Executable (`kirana build`)
+
+Ready to ship without installing KiranaLang on the target machine? Compile your `.krn` file ahead-of-time to a native binary:
+
+```bash
+kirana build hello.krn -o hello
+./hello
+```
+
+Or compile bare-metal microcontroller firmware (`.bin` / `.hex`) with `--embedded`:
+
+```bash
+kirana build --embedded --map examples/embedded/full_firmware/board.map.json \
+  examples/embedded/full_firmware/firmware.krn -o dist/firmware.bin
+```
+
+---
+
 ## Next Steps
 
+- [Programming from Zero](../programming-basics/) — brand new to coding? Start here with gentle step-by-step lessons.
 - [Comments & Syntax](../comments-and-syntax/) — comment syntax, indentation rules, identifiers, and formatting.
 - [Language Profiles](../trilingual-profiles/) — English, Kannada Unicode, and Kanglish keyword tables.
 - [Data Types Overview](../../types/overview/) — deep dive into every built-in type and all of its methods.
-- [VS Code Extension](../../tooling/vscode-extension/) — syntax highlighting, debugger, formatter, and one-click execution.
+- [Standard Library (All 16 Modules)](../../stdlib/overview/) — files, regex, JSON, HTTP, sockets, concurrency, buffers, and FFI.
+- [Embedded & Microcontrollers](../../tooling/embedded-and-board-maps/) — build 716-byte bare-metal `.bin`/`.hex` firmware.
+- [VS Code Extension](../../tooling/vscode-extension/) — syntax highlighting, LSP, DAP debugger, formatter, and Visual Pin-Mux editor.

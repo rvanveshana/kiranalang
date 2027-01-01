@@ -1,20 +1,23 @@
 ---
 title: KiranaLang
-description: Write with Pythonic clarity. Compile to Native AOT machine code. Build zero-WebView desktop apps, local AI pipelines, and concurrent services — with English, Kannada Unicode, and Kanglish profiles.
+description: Write with Pythonic clarity. Compile to Native AOT binaries that beat Go, build zero-WebView native desktop apps, or ship 716-byte bare-metal microcontroller firmware (.bin/.hex) — in English, Kannada Unicode, and Kanglish.
 template: splash
 hero:
-  title: Write Like Python. Ship Native Speed.
-  tagline: KiranaLang (ಕಿರಣ) unifies Pythonic readability, 100% Native AOT compilation, deterministic resource cleanup, and a zero-WebView CSS desktop UI ecosystem — in English, Kannada Unicode, and Kanglish.
+  title: Write Like Python. Ship Native & Bare-Metal Speed.
+  tagline: KiranaLang (ಕಿರಣ) unifies Pythonic readability, Native AOT executables faster than Go, zero-WebView CSS desktop UIs, and zero-GC microcontroller firmware (.bin/.hex) — in English, Kannada Unicode, and Kanglish.
   actions:
     - text: Start in 60 Seconds
       link: ./getting-started/quickstart/
       icon: right-arrow
       variant: primary
+    - text: Never Coded Before?
+      link: ./getting-started/programming-basics/
+      icon: open-book
     - text: Try WASM Playground
       link: ./playground/
       icon: laptop
-    - text: Explore Benchmarks
-      link: ./tooling/aot-and-benchmarks/
+    - text: Embedded & MCUs
+      link: ./tooling/embedded-and-board-maps/
       icon: rocket
 ---
 
@@ -23,30 +26,61 @@ import SponsorsShowcase from '../../components/SponsorsShowcase.astro';
 
 <div class="kirana-stats">
   <div class="kirana-stat">
-    <strong>7 ms Native AOT</strong>
-    <span>2.5× faster than Go &amp; 60× faster than Python on compute</span>
+    <strong>9 ms Native AOT</strong>
+    <span>3.7× faster than Go &amp; 50× faster than Python on fib(32)</span>
   </div>
   <div class="kirana-stat">
     <strong>~11 MB Desktop UI</strong>
     <span>KiranaUI renders native CSS apps with 0% idle CPU &amp; zero Electron</span>
   </div>
   <div class="kirana-stat">
-    <strong>16 Built-in Modules</strong>
-    <span>Path, Regex (ReDoS-proof), HTTP/TLS, Async Channels, Buffers &amp; FFI</span>
+    <strong>716 B MCU Firmware</strong>
+    <span>Zero-GC bare-metal .bin/.hex for STM32, RP2040, ESP32-C3, nRF52 &amp; RISC-V</span>
   </div>
   <div class="kirana-stat">
     <strong>EN · ಕನ್ನಡ · Kanglish</strong>
-    <span>Three syntax profiles with 100% cross-module interop &amp; zero overhead</span>
+    <span>16 built-in stdlib modules across 3 syntax profiles with zero overhead</span>
   </div>
 </div>
 
 ---
 
+<span class="kirana-eyebrow">Choose Your Learning Path</span>
+
+## Built for Complete Beginners and Systems Engineers Alike
+
+Whether you are writing your very first line of code today or compiling bare-metal ARM Cortex-M4 firmware, start at the track that matches where you are:
+
+<CardGrid>
+  <LinkCard
+    title="1. Total Beginner (Zero Coding Experience)"
+    href="./getting-started/programming-basics/"
+    description="Plain-English (plus Kannada/Kanglish) walkthrough of variables, loops, functions, lists, and debugging — no jargon, no assumptions."
+  />
+  <LinkCard
+    title="2. Coming from Python, JS, or Go?"
+    href="./getting-started/quickstart/"
+    description="Install in 30 seconds, run scripts on the VM, compile standalone Native AOT executables, and explore all 16 standard library modules."
+  />
+  <LinkCard
+    title="3. Desktop Apps, Local AI & Databases"
+    href="./tooling/ecosystem/"
+    description="Combine KiranaUI (native CSS), KiranaDB (async SQLite ORM), KiranaIMG (RAW/LUTs), and KiranaONNX (local GPU AI) in one tiny binary."
+  />
+  <LinkCard
+    title="4. Embedded & Microcontrollers (.bin / .hex)"
+    href="./tooling/embedded-and-board-maps/"
+    description="Write zero-GC firmware with Pin, Uart, I2c, Spi, Pwm, Adc & board.map.json — compile to 716 B bare-metal .bin/.hex or FreeRTOS/ESP-IDF .a."
+  />
+</CardGrid>
+
+---
+
 <span class="kirana-eyebrow">One Language · Every Workload</span>
 
-## Experience KiranaLang in Four Real Snippets
+## Experience KiranaLang in Five Real Snippets
 
-Every snippet below runs immediately on `kirana run` (VM) and compiles ahead-of-time to a standalone executable with `kirana build` — zero runtime bloat, deterministic `with` cleanup.
+Desktop scripts run instantly with `kirana run` and compile ahead-of-time with `kirana build`. Embedded firmware compiles with `kirana build --embedded --map board.map.json` directly to `.bin` / `.hex` / `.elf`.
 
 <Tabs>
   <TabItem label="Native Desktop UI">
@@ -63,6 +97,25 @@ with App("Kirana Studio", 720, 420, "dark") as app:
         Button(app, "Export Studio Photo", lambda: print("Saved!"), "primary")
     ], "padding: 24px; gap: 14px; background: var(--bg);"))
     app.run()
+```
+  </TabItem>
+  <TabItem label="Bare-Metal Embedded (716 B)">
+```kirana
+# Compiles to a 716-byte ARM Cortex-M4 or RP2040 .bin/.hex with zero GC!
+def read_temp(addr: u8) -> u8:
+    bus = I2c("SENSOR_BUS")
+    return bus.read_reg(addr, 0)
+
+led = Pin("LED")
+uart = Uart("CONSOLE")
+led.output()
+uart.write_str("KiranaLang M4 Boot\r\n")
+
+while true:
+    sample: u8 = read_temp(72)
+    led.toggle()
+    uart.write_byte(sample)
+    Delay.ms(250)
 ```
   </TabItem>
   <TabItem label="Multi-Core Async">
@@ -118,26 +171,28 @@ print(replace(r"\s+", "Kirana   Lang  0.6", " "))
 
 <span class="kirana-eyebrow">Proven Native Speed</span>
 
-## Native AOT Speed Without Borrow-Checker Friction
+## Native AOT Speed That Beats Go & V8 — Without Borrow-Checker Friction
 
-Compile your readable `.krn` code with `kirana build app.krn -o app` and ship native binaries that rival systems languages *(in-process median of 3 runs, Windows x86_64, `ReleaseFast`)*.
+Compile your readable `.krn` code with `kirana build app.krn -o app` and ship portable native binaries *(sustained in-process median of 3 runs, Windows x86_64, `-mcpu=baseline`, verified identical outputs across all runtimes)*:
 
 <div class="kirana-bench-grid">
   <div class="kirana-bench-card">
-    <h3>Recursive Compute · <code>fib(32)</code> <span>61× faster than Python</span></h3>
-    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">7 ms</span></div>
-    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 10%"></div></div><span class="kb-val">18 ms</span></div>
-    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 24%"></div></div><span class="kb-val">62 ms</span></div>
-    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">431 ms</span></div>
+    <h3>Recursive Compute · <code>fib(32)</code> <span>3.7× faster than Go · 50× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">9 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 12%"></div></div><span class="kb-val">33 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 16%"></div></div><span class="kb-val">44 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">455 ms</span></div>
   </div>
   <div class="kirana-bench-card">
-    <h3>Tight Numeric Loop · <code>10M iters</code> <span>150× faster than Python</span></h3>
-    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 3%"></div></div><span class="kb-val kb-win-txt">11 ms</span></div>
-    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 8%"></div></div><span class="kb-val">30 ms</span></div>
-    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 14%"></div></div><span class="kb-val">56 ms</span></div>
-    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">1652 ms</span></div>
+    <h3>JSON Roundtrip · <code>2,000 objects</code> <span>3.5× faster than Go · 4.5× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 22%"></div></div><span class="kb-val kb-win-txt">4 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 22%"></div></div><span class="kb-val">4 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 78%"></div></div><span class="kb-val">14 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">18 ms</span></div>
   </div>
 </div>
+
+See all 16 cold-start and sustained benchmarks in [Native AOT & Benchmarks](./tooling/aot-and-benchmarks/) and how the optimizer works in [Memory, Performance & Execution Modes](./language/memory-and-performance/).
 
 ---
 
@@ -174,6 +229,10 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
     <strong>KiranaUI <em>Desktop UI</em></strong>
     <span>Zero-WebView reactive CSS native desktop engine with 9 interactive charts, VirtualGrid &amp; headless testing.</span>
   </a>
+  <a class="kirana-eco-card" href="https://github.com/rvanveshana/kirana-embedded" target="_blank" rel="noopener">
+    <strong>KiranaEmbedded <em>MCUs &amp; RTOS</em></strong>
+    <span>Modular bare-metal &amp; RTOS SDK for STM32, RP2040, nRF52, SAMD21, ESP32-C3/C6 &amp; CH32V003 with 0-byte unused pruning.</span>
+  </a>
   <a class="kirana-eco-card" href="https://rvanveshana.github.io/kiranadb/" target="_blank" rel="noopener">
     <strong>KiranaDB <em>Async ORM</em></strong>
     <span>Django-style pure-async SQLite WAL ORM, automatic schema migrations &amp; zero-copy BlobCache.</span>
@@ -204,7 +263,7 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
   </a>
   <a class="kirana-eco-card" href="./tooling/vscode-extension/">
     <strong>Kirana VS Code <em>IDE</em></strong>
-    <span>Syntax highlighting, multi-file LSP, native DAP debugger, live KiranaLint &amp; WebAssembly runner.</span>
+    <span>Syntax highlighting, multi-file LSP, native DAP debugger, live KiranaLint, Visual Pin-Mux editor &amp; WASM runner.</span>
   </a>
 </div>
 
@@ -221,13 +280,13 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
 
 ---
 
-## Start Exploring the Documentation
+## Complete Documentation Reference
 
 <CardGrid>
   <LinkCard
-    title="Getting Started & Installation"
+    title="Getting Started & Programming Basics"
     href="./getting-started/installation/"
-    description="Install KiranaLang on Windows, Linux, or macOS, run your first app, and explore trilingual EN / ಕನ್ನಡ / Kanglish profiles."
+    description="Install KiranaLang on Windows, Linux, or macOS, learn coding from scratch, and explore EN / ಕನ್ನಡ / Kanglish profiles."
   />
   <LinkCard
     title="Standard Library (All 16 Modules)"
@@ -240,9 +299,9 @@ Every package follows **KEP-001/KEP-002/KEP-003**, ships standalone native artif
     description="Auto-generated KEP-002 API reference with every signature, parameter table, return type, and runnable example."
   />
   <LinkCard
-    title="KEP Standards, Linter & Docs"
-    href="./tooling/kep-standards/"
-    description="Learn KEP-001 style rules, KEP-002 ## KDoc syntax, KEP-003 clean lib/ layout, KiranaLint, and KiranaDoc."
+    title="Embedded & Microcontroller Builds"
+    href="./tooling/embedded-and-board-maps/"
+    description="Compile strict zero-GC KiranaLang to bare-metal .bin/.hex/.elf or .a+.h libraries using external board.map.json definitions."
   />
 </CardGrid>
 

@@ -1,0 +1,227 @@
+---
+title: Programming from Zero (Complete Beginner Guide)
+description: Never written a single line of code before? Learn variables, types, conditions, loops, functions, collections, and debugging step by step in plain English (with Kannada & Kanglish examples).
+---
+
+If you have never programmed before — welcome. This guide assumes **zero prior experience**. Every idea is explained in plain words with short, runnable examples you can copy into a `.krn` file (or paste straight into the [WASM Playground](../../playground/)).
+
+---
+
+## 1. What Is a Program?
+
+A computer only does exactly what you tell it, one instruction at a time, from top to bottom. A **program** is simply a plain text file containing step-by-step instructions.
+
+Create a file named `first.krn` and write:
+
+```kirana
+print("Hello! My first program works.")
+print(2 + 3)
+```
+
+Run it from your terminal:
+
+```bash
+kirana run first.krn
+```
+
+Output:
+
+```text
+Hello! My first program works.
+5
+```
+
+- `print(...)` displays text or numbers on screen.
+- Anything inside quotes (`"..."`) is text (called a **string**).
+- Anything starting with `#` is a **comment** — a note for humans that the computer ignores.
+
+---
+
+## 2. Variables: Labeled Boxes for Your Data
+
+Think of a **variable** as a labeled box where you store a value so you can reuse or update it later:
+
+```kirana
+name = "Asha"
+age = 24
+height_m = 1.65
+is_student = true
+
+print(f"{name} is {age} years old.")
+age = age + 1
+print(f"Next year, {name} will be {age}.")
+```
+
+Notice `f"{name} is {age} years old."` — putting `f` before quotes lets you drop variable values directly inside `{...}`.
+
+### The 4 Everyday Building-Block Types
+
+| Type | What It Holds | Examples |
+| :--- | :--- | :--- |
+| `int` | Whole numbers (positive, negative, zero) | `0`, `42`, `-10`, `1_000_000` |
+| `float` | Numbers with decimals | `3.14`, `98.6`, `-0.5` |
+| `str` | Text (supports English, Kannada, emoji — any UTF-8) | `"Hello"`, `"ನಮಸ್ಕಾರ"` |
+| `bool` | Yes/No truth values | `true`, `false` |
+
+You can optionally add **type hints** so KiranaLang catches mistakes before your program even runs:
+
+```kirana
+price: float = 199.50
+quantity: int = 3
+total: float = price * quantity
+print(f"Total: {total}")
+```
+
+---
+
+## 3. Making Decisions (`if` / `elif` / `else`)
+
+Programs become useful when they react differently to different inputs. Notice the **4-space indentation** — KiranaLang uses indentation to know which lines belong inside the `if` block:
+
+```kirana
+marks = 82
+
+if marks >= 90:
+    print("Grade: A+")
+elif marks >= 75:
+    print("Grade: A")
+elif marks >= 50:
+    print("Grade: Pass")
+else:
+    print("Grade: Needs Retry")
+```
+
+Common comparison operators:
+- `==` equals (`a == b` — note the **two** equals signs! Single `=` assigns a value)
+- `!=` not equal
+- `<`, `<=`, `>`, `>=` less than / greater than
+- `and`, `or`, `not` combine conditions (`if age >= 18 and has_id:`)
+
+---
+
+## 4. Repeating Work with Loops (`for` and `while`)
+
+Never copy-paste the same line 10 times — use a loop!
+
+### `for` Loop (When You Know How Many Times)
+
+```kirana
+# range(1, 6) counts 1, 2, 3, 4, 5 (stops before 6)
+for day in range(1, 6):
+    print(f"Day {day}: Keep learning!")
+```
+
+### `while` Loop (Keep Going Until a Condition Changes)
+
+```kirana
+battery = 3
+while battery > 0:
+    print(f"Battery remaining: {battery}")
+    battery -= 1
+print("Please charge!")
+```
+
+Use `break` to exit a loop early, and `continue` to skip to the next iteration.
+
+---
+
+## 5. Storing Groups of Things (`list` and `dict`)
+
+### Lists: Ordered Sequences
+
+```kirana
+fruits = ["mango", "banana", "apple"]
+fruits.append("orange")
+
+print("First fruit:", fruits[0])      # Counting starts at 0!
+print("Total fruits:", len(fruits))
+
+for fruit in fruits:
+    print("-", fruit)
+```
+
+### Dictionaries: Key → Value Lookup Tables
+
+```kirana
+contact = {
+    "name": "Ravi",
+    "city": "Bengaluru",
+    "pincode": 560001
+}
+
+print(contact["name"], "lives in", contact["city"])
+contact["role"] = "Engineer"
+```
+
+---
+
+## 6. Functions: Reusable Recipes (`def`)
+
+When you find yourself doing the same calculation more than once, wrap it in a **function**:
+
+```kirana
+def calculate_discount(price: float, percent: float) -> float:
+    savings = price * (percent / 100.0)
+    return price - savings
+
+print("Shirt:", calculate_discount(1000.0, 15.0))   # 850.0
+print("Shoes:", calculate_discount(2500.0, 20.0))   # 2000.0
+```
+
+- `def` defines the function.
+- `price` and `percent` are **inputs** (parameters).
+- `return` sends the answer back to the caller.
+
+---
+
+## 7. Handling Mistakes Gracefully (`try` / `except`)
+
+Real programs deal with missing files, bad user input, or dividing by zero. Wrap risky code in `try` / `except` so your app shows a friendly message instead of crashing:
+
+```kirana
+def safe_divide(a: float, b: float) -> float:
+    try:
+        return a / b
+    except Exception as err:
+        print("Could not divide:", err)
+        return 0.0
+
+print(safe_divide(10.0, 2.0))   # 5.0
+print(safe_divide(10.0, 0.0))   # Could not divide: ... -> 0.0
+```
+
+---
+
+## 8. Write in Your Own Language (English, Kanglish, or ಕನ್ನಡ)
+
+KiranaLang lets you learn and write programs in **Kannada Unicode** (`knu`) or **Kanglish** (`kn`) using the exact same rules and speed:
+
+```kirana
+# kirana: language=knu
+ಕ್ರಿಯೆ ನಮಸ್ಕಾರ(ಹೆಸರು: ಪಠ್ಯ) -> ಪಠ್ಯ:
+    ಕೊಡು f"ನಮಸ್ಕಾರ, {ಹೆಸರು}!"
+
+ಪ್ರತಿ ಸಂಖ್ಯೆ ಅಲ್ಲಿ ಶ್ರೇಣಿ(1, 4):
+    ಮುದ್ರಿಸು(ನಮಸ್ಕಾರ("ಕಿರಣ"))
+```
+
+---
+
+## 9. Common Beginner Mistakes & How to Fix Them
+
+| Error / Symptom | Why It Happened | How to Fix |
+| :--- | :--- | :--- |
+| `IndentationError` | Mixing spaces/tabs or forgetting 4 spaces after `:` | Run `kirana fmt your_file.krn` — it fixes formatting automatically. |
+| `NameError: undefined variable` | Typo in a variable name, or using it before assigning | Check spelling (uppercase/lowercase matters: `Name` ≠ `name`). |
+| `IndexError` | Accessing `items[3]` on a 3-item list | Lists start at index `0`, so a 3-item list has indices `0`, `1`, `2`. |
+| Using `=` inside `if` | Wrote `if x = 5:` instead of `if x == 5:` | Use `==` to compare, `=` to assign. |
+| Infinite `while` loop | Forgot to update the loop variable inside `while` | Press `Ctrl+C` to stop, and make sure the condition eventually becomes `false`. |
+
+---
+
+## Where to Go Next
+
+1. **[Quickstart (5 Minutes)](../quickstart/)** — Files, standard library modules, and building your first HTTP server.
+2. **[Data Types Overview](../../types/overview/)** — Every method on strings, lists, tuples, sets, and dictionaries.
+3. **[Building Native Executables](../../tooling/building-and-targets/)** — Turn your `.krn` script into a standalone `.exe` / Linux / macOS binary.
+4. **[Embedded & Microcontrollers](../../tooling/embedded-and-board-maps/)** — Blink real LEDs and read hardware sensors on STM32, Raspberry Pi Pico, or ESP32.

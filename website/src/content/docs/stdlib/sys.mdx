@@ -48,6 +48,35 @@ def main():
 main()
 ```
 
+## Interactive Stdin & Piping Example
+
+`stdin_read_line()` works both interactively in a terminal and when piping data (`echo "Kirana" | kirana run greet.krn`):
+
+```kirana
+from kirana.sys import stdin_read_line, exit
+
+print("Enter your name:")
+name = stdin_read_line().strip()
+if name == "":
+    print("Error: name cannot be empty")
+    exit(1)
+
+print(f"Welcome, {name}!")
+```
+
+## Passing Arguments with `kirana run` vs. Native AOT
+
+When running under the VM, put `--` before flags meant for your script so `kirana` does not interpret them as compiler flags:
+
+```bash
+# VM mode (use -- to forward script flags)
+kirana run tool.krn -- --verbose src/
+
+# Native AOT binary (flags go straight to your app)
+kirana build tool.krn -o mytool
+./mytool --verbose src/
+```
+
 ## Platform Support
 
 - **Native VM (`kirana run`)**: Full support on Windows, Linux, and macOS.

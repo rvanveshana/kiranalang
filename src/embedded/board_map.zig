@@ -21,6 +21,10 @@ pub const OptimizeMode = enum { ReleaseSmall, ReleaseFast };
 pub const PinBinding = struct {
     name: []const u8,
     mode: BindingMode = .mmio,
+    pin: []const u8 = "",
+    pull: []const u8 = "none",
+    drive: []const u8 = "push_pull",
+    alt_fn: ?u8 = null,
     base: u64 = 0,
     set_reg: u64 = 0,
     clear_reg: u64 = 0,
@@ -32,6 +36,31 @@ pub const PinBinding = struct {
     hal_read_fn: []const u8 = "",
     hal_dir_fn: []const u8 = "",
     hal_id: u32 = 0,
+};
+
+pub const MemoryInfo = struct {
+    flash_kb: u32 = 0,
+    ram_kb: u32 = 0,
+    flash_origin: u64 = 0,
+    ram_origin: u64 = 0,
+};
+
+pub const ClockInfo = struct {
+    sysclk_hz: u64 = 0,
+    crystal_hz: u64 = 0,
+};
+
+pub const FlashInfo = struct {
+    tool: []const u8 = "",
+    chip: []const u8 = "",
+    offset: u64 = 0,
+    command: []const u8 = "",
+};
+
+pub const RtosInfo = struct {
+    mode: []const u8 = "bare_metal",
+    tick_hz: u32 = 1000,
+    heap_bytes: u32 = 0,
 };
 
 pub const UartBinding = struct {
@@ -113,6 +142,7 @@ pub const BoardMap = struct {
     arena: std.heap.ArenaAllocator,
     schema_version: u32 = supported_schema_version,
     name: []const u8 = "board",
+    catalog: ?[]const u8 = null,
     target: []const u8 = "",
     cpu: []const u8 = "",
     optimize: OptimizeMode = .ReleaseSmall,
@@ -120,6 +150,10 @@ pub const BoardMap = struct {
     linker_script: ?[]const u8 = null,
     entry: []const u8 = "kirana_embedded_main",
     entry_symbol: ?[]const u8 = null,
+    memory: MemoryInfo = .{},
+    clock: ClockInfo = .{},
+    flash: FlashInfo = .{},
+    rtos: RtosInfo = .{},
     startup_sources: []const []const u8 = &.{},
     c_sources: []const []const u8 = &.{},
     c_flags: []const []const u8 = &.{},
@@ -247,6 +281,46 @@ pub fn parseJson(parent_alloc: std.mem.Allocator, json_bytes: []const u8, diag: 
         .c_libs = try parseStrArray(alloc, root, "c_libs", diag),
         .c_lib_dirs = try parseStrArray(alloc, root, "c_lib_dirs", diag),
     };
+    if (root.get("catalog")) |cat| {
+        if (cat == .string and cat.string.len > 0) map.catalog = try alloc.dupe(u8, cat.string);
+    }
+    if (root.get("memory")) |mv| {
+        if (mv == .object) {
+            map.memory = .{
+                .flash_kb = @intCast(try parseU64Field(mv.object, "flash_kb", 0, diag)),
+                .ram_kb = @intCast(try parseU64Field(mv.object, "ram_kb", 0, diag)),
+                .flash_origin = try parseU64Field(mv.object, "flash_origin", 0, diag),
+                .ram_origin = try parseU64Field(mv.object, "ram_origin", 0, diag),
+            };
+        }
+    }
+    if (root.get("clock")) |cv| {
+        if (cv == .object) {
+            map.clock = .{
+                .sysclk_hz = try parseU64Field(cv.object, "sysclk_hz", 0, diag),
+                .crystal_hz = try parseU64Field(cv.object, "crystal_hz", 0, diag),
+            };
+        }
+    }
+    if (root.get("flash")) |fv| {
+        if (fv == .object) {
+            map.flash = .{
+                .tool = try dupStr(alloc, fv.object, "tool", ""),
+                .chip = try dupStr(alloc, fv.object, "chip", ""),
+                .offset = try parseU64Field(fv.object, "offset", 0, diag),
+                .command = try dupStr(alloc, fv.object, "command", ""),
+            };
+        }
+    }
+    if (root.get("rtos")) |rv| {
+        if (rv == .object) {
+            map.rtos = .{
+                .mode = try dupStr(alloc, rv.object, "mode", "bare_metal"),
+                .tick_hz = @intCast(try parseU64Field(rv.object, "tick_hz", 1000, diag)),
+                .heap_bytes = @intCast(try parseU64Field(rv.object, "heap_bytes", 0, diag)),
+            };
+        }
+    }
     if (root.get("linker_script")) |ls| {
         if (ls == .string and ls.string.len > 0) map.linker_script = try alloc.dupe(u8, ls.string);
     }
@@ -288,9 +362,14 @@ fn parsePins(alloc: std.mem.Allocator, root: std.json.ObjectMap, diag: ?*BoardMa
         const hw = try dupStr(alloc, o, "hal_write_fn", "");
         const hr = try dupStr(alloc, o, "hal_read_fn", "");
         if (mode == .c_hal and hw.len == 0 and hr.len == 0) return fail(diag, "c_hal pin requires 'hal_write_fn' or 'hal_read_fn'");
+        const af_val: ?u8 = if (o.get("alt_fn") != null) @intCast(try parseU64Field(o, "alt_fn", 0, diag)) else null;
         try list.append(alloc, .{
             .name = try alloc.dupe(u8, e.key_ptr.*),
             .mode = mode,
+            .pin = try dupStr(alloc, o, "pin", ""),
+            .pull = try dupStr(alloc, o, "pull", "none"),
+            .drive = try dupStr(alloc, o, "drive", "push_pull"),
+            .alt_fn = af_val,
             .base = try parseU64Field(o, "base", 0, diag),
             .set_reg = try parseU64Field(o, "set_reg", 0, diag),
             .clear_reg = try parseU64Field(o, "clear_reg", 0, diag),
