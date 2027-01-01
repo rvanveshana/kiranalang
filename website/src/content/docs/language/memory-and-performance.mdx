@@ -52,10 +52,10 @@ Rule of thumb for every Kirana library (`kirana.files`, `kirana.net`, `kiranaui.
 For image pixels, audio samples, AI tensors, or millions of floats, avoid boxed `list` elements — use contiguous typed buffers from `kirana.buffers`:
 
 ```kirana
-from kirana.buffers import alloc_f32, fill, dot
+from kirana.buffers import alloc, fill, dot
 
-a = alloc_f32(1_000_000)
-b = alloc_f32(1_000_000)
+a = alloc("f32", 1000)
+b = alloc("f32", 1000)
 fill(a, 1.5)
 fill(b, 2.0)
 

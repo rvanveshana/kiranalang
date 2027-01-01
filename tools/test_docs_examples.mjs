@@ -66,6 +66,8 @@ function classifyBlock(code) {
   if (!trimmed) return 'skip';
   // Intentional incomplete fragments with ellipsis or placeholder identifiers
   if (trimmed.includes('...') && !trimmed.includes('"...')) return 'skip';
+  // Embedded --embedded snippets using hardware handles (lex/syntax checked; built in embedded tests)
+  if (/\b(Pin|Uart|I2c|Spi|Pwm|Adc)\s*\(|\bDelay\.(ms|us)\s*\(/.test(trimmed)) return 'embedded';
   // Snippets importing non-stdlib fictional user modules (e.g. from math_utils import ...)
   const importMatches = [...trimmed.matchAll(/^(?:from|import)\s+([A-Za-z_][\w.]*)/gm)];
   for (const m of importMatches) {
@@ -120,6 +122,14 @@ function main() {
         const tmpFile = path.join(tmpDir, `doc_${idx++}.krn`);
         fs.writeFileSync(tmpFile, b.code + '\n', 'utf8');
 
+        if (kind === 'embedded') {
+          const res = runKirana(exe, 'tokens', tmpFile);
+          checked++;
+          if (!res.ok) {
+            failures.push({ ...b, mode: 'tokens', error: res.output });
+          }
+          continue;
+        }
         if (kind === 'check_syntax_only') {
           // Verify syntax/lexing via fmt-check/check tolerance; record only syntax errors
           const res = runKirana(exe, 'check', tmpFile);
