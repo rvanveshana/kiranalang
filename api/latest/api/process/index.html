@@ -1,13 +1,52 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c10'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%2314b8a6'/%3E%3Cg stroke='%2314b8a6' stroke-width='4' stroke-linecap='round'%3E%3Cline x1='32' y1='8' x2='32' y2='16'/%3E%3Cline x1='32' y1='48' x2='32' y2='56'/%3E%3Cline x1='8' y1='32' x2='16' y2='32'/%3E%3Cline x1='48' y1='32' x2='56' y2='32'/%3E%3Cline x1='15' y1='15' x2='21' y2='21'/%3E%3Cline x1='43' y1='43' x2='49' y2='49'/%3E%3Cline x1='49' y1='15' x2='43' y2='21'/%3E%3Cline x1='21' y1='43' x2='15' y2='49'/%3E%3C/g%3E%3C/svg%3E"><title>process &mdash; KiranaLang Stdlib API</title><meta name="description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O with Timeouts.
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c10'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%2314b8a6'/%3E%3Cg stroke='%2314b8a6' stroke-width='4' stroke-linecap='round'%3E%3Cline x1='32' y1='8' x2='32' y2='16'/%3E%3Cline x1='32' y1='48' x2='32' y2='56'/%3E%3Cline x1='8' y1='32' x2='16' y2='32'/%3E%3Cline x1='48' y1='32' x2='56' y2='32'/%3E%3Cline x1='15' y1='15' x2='21' y2='21'/%3E%3Cline x1='43' y1='43' x2='49' y2='49'/%3E%3Cline x1='49' y1='15' x2='43' y2='21'/%3E%3Cline x1='21' y1='43' x2='15' y2='49'/%3E%3C/g%3E%3C/svg%3E"><title>process &mdash; KiranaLang Stdlib API</title><meta name="description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O.
 
-Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes
-(`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely."><meta name="author" content="Ravikirana Byadarahalli"><meta name="theme-color" content="#0a0c10"><meta name="robots" content="index, follow"><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/api/latest/api/process/"><meta property="og:type" content="website"><meta property="og:site_name" content="KiranaLang Stdlib API"><meta property="og:title" content="process &mdash; KiranaLang Stdlib API"><meta property="og:description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O with Timeouts.
+Run one-shot commands with bounded execution timeouts (`run_cmd`, `exec`), or
+manage long-lived interactive child processes (`start`, `write`, `write_line`,
+`read_line`, `read_available`, `read_until`, `read_err_line`,
+`read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
 
-Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes
-(`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely."><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/api/latest/api/process/"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="process &mdash; KiranaLang Stdlib API"><meta name="twitter:description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O with Timeouts.
+Internally, each child process spawns dedicated background reader threads for
+`stdout` and `stderr` backed by 4 MiB ring buffers and condition variables, so
+pipe reads never deadlock and millisecond timeouts work reliably on Windows,
+Linux, and macOS.
 
-Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes
-(`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely."><script type="application/ld+json">{"author":{"@type":"Person","name":"Ravikirana Byadarahalli"},"@context":"https://schema.org","url":"https://rvanveshana.github.io/kiranalang/api/latest/api/process/","publisher":{"url":"https://rvanveshana.com","@type":"Organization","name":"RV Anveshana"},"description":"kirana.process — Cross-Platform OS Process Execution & Interactive Console I/O with Timeouts.\n\nRun one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive child processes\n(`start`, `write_line`, `read_line`, `read_until`, `join`) without blocking indefinitely.","@type":"TechArticle","headline":"process - KiranaLang Stdlib API"}</script><style>:root{--bg:#0a0c10;--surface:#11151d;--surface2:#171e2b;--surface3:#1e293b;--border:#243044;--text:#e6edf3;--muted:#94a3b8;--accent:#14b8a6;--accent-dark:#0d9488;--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}body.light{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--surface3:#e2e8f0;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#8250df;--tok-ty:#953800;--tok-dec:#116329;}*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:clip;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.68;scroll-behavior:smooth}a{color:var(--accent);text-underline-offset:2px}img{max-width:100%;height:auto}header{position:sticky;top:0;z-index:50;height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);gap:8px}.brand-wrap{display:flex;align-items:center;gap:8px;min-width:0}.brand{font-weight:700;color:var(--accent);text-decoration:none;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top-right{display:flex;align-items:center;gap:8px;flex-shrink:0}.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-decoration:none;flex-shrink:0}.icon-btn:hover{border-color:var(--accent);color:var(--accent)}.menu-btn{display:none}.search-trigger{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.85rem}.search-trigger:hover{border-color:var(--accent);color:var(--text)}.search-trigger kbd{font-size:.7rem;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:94px}.ver-banner{background:#422006;color:#fef3c7;border-bottom:1px solid #92400e;text-align:center;padding:8px 14px;font-size:.86rem}.ver-banner a{color:#fde68a;font-weight:700}.layout{display:flex;align-items:flex-start;width:100%;min-height:calc(100vh - 56px)}aside.sidebar{width:265px;flex-shrink:0;position:sticky;top:56px;height:calc(100vh - 56px);background:var(--surface);border-right:1px solid var(--border);padding:16px;overflow-y:auto}aside.sidebar h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 0 6px}aside.sidebar a{display:block;padding:6px 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:.9rem}aside.sidebar a:hover,aside.sidebar a.active{background:var(--surface2);color:var(--accent);font-weight:600}main{flex:1;min-width:0;max-width:880px;padding:28px 36px;margin:0 auto}main h1{font-size:1.95rem;line-height:1.25;margin-top:0}main h2,main h3,section.api-card{scroll-margin-top:72px}main h2{margin-top:2rem;padding-bottom:6px;border-bottom:1px solid var(--border)}nav.toc{width:230px;flex-shrink:0;padding:24px 16px;border-left:1px solid var(--border);font-size:.83rem;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}nav.toc h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}nav.toc>a{display:block;padding:4px 0 4px 10px;border-left:2px solid transparent;color:var(--muted);text-decoration:none;transition:color .15s,border-color .15s}nav.toc>a.toc-h3{padding-left:20px}nav.toc>a:hover{color:var(--text)}nav.toc>a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}.badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}.badge-link{display:inline-flex;line-height:1}.badge-link img{height:22px;border-radius:4px}.doc-figure{margin:18px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center}.doc-figure img{border-radius:6px;display:block;margin:0 auto}.doc-figure figcaption{margin-top:8px;font-size:.82rem;color:var(--muted)}.mermaid-card{margin:16px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto;text-align:center}.api-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.api-header h1{margin:0}.kind-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.07em;vertical-align:middle}.kind-mod{background:rgba(20,184,166,.16);color:#2dd4bf;border:1px solid rgba(20,184,166,.4)}.kind-cls{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}.kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}.kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}.api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}.sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-call{display:inline;word-break:break-word}.method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}.sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}.kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}.kdoc-badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.badge-since{display:inline-block;background:rgba(20,184,166,.16);color:#5eead4;border:1px solid rgba(20,184,166,.4);padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}body.light .badge-since{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}.badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}.kdoc-summary p{margin:.4rem 0 .8rem}.kdoc-sec h4{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}.kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}.ret-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}.callout{border-left:4px solid var(--accent);background:var(--surface);border-radius:8px;padding:10px 14px;margin:14px 0}.callout-title{font-weight:700;font-size:.75rem;letter-spacing:.07em;margin-bottom:4px;color:var(--accent)}.callout-warning{border-left-color:#f59e0b}.callout-warning .callout-title{color:#f59e0b}.callout-important{border-left-color:#a855f7}.callout-important .callout-title{color:#a855f7}.code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.69rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.55;max-width:100%}.copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.73rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}code{background:rgba(20,184,166,.12);color:#5eead4;border:1px solid rgba(20,184,166,.28);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em;font-weight:500}body.light code{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}pre code,body.light pre code{background:none;color:inherit;border:none;padding:0;font-weight:400}.tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}.table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}thead th{background:var(--surface3);color:var(--text);font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}tbody td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}tbody tr:nth-child(even){background:rgba(255,255,255,.02)}body.light tbody tr:nth-child(even){background:#f8fafc}tbody tr:hover{background:rgba(20,184,166,.06)}tbody td:first-child code{color:var(--accent);font-weight:600;background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3)}.pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}.pager-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;text-decoration:none;color:var(--text)}.pager-card small{display:block;color:var(--muted);font-size:.76rem}.pager-card.right{text-align:right}.pager-card:hover{border-color:var(--accent)}#search-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding:70px 14px 20px;z-index:100}#search-modal.open{display:flex}.search-box{width:100%;max-width:560px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 20px 48px rgba(0,0,0,.45)}.search-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.search-head input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:.96rem}#search-hits{max-height:360px;overflow-y:auto;padding:8px}#search-hits a{display:block;padding:8px 10px;border-radius:7px;color:var(--text);text-decoration:none}#search-hits a:hover{background:var(--surface2)}#search-hits .s-kind{margin-left:8px;font-size:.72rem;text-transform:uppercase;color:var(--accent)}#search-hits small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}.s-empty{padding:14px;color:var(--muted);font-size:.88rem;text-align:center}#nav-overlay{display:none;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.5);z-index:55}#nav-overlay.open{display:block}footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;line-height:1.6}.footer-custom{margin-top:8px}@media(max-width:1120px){nav.toc{display:none}}@media(max-width:820px){.menu-btn{display:inline-flex}.search-label,.search-trigger kbd{display:none}.search-trigger{width:34px;padding:0;justify-content:center}header{padding:0 10px;gap:6px}.top-right{gap:6px}aside.sidebar{display:none;position:fixed;top:56px;left:0;bottom:0;width:270px;max-width:84vw;z-index:60}aside.sidebar.open{display:block}main{padding:18px 14px;width:100%}main h1{font-size:1.55rem}.pager{grid-template-columns:1fr}}body:not(.light) .ko-logo-light{display:none}body.light .ko-logo-dark{display:none}@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}.ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}.ko-horizon{position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f59e0b 35%,#14b8a6 65%,transparent);opacity:.9}.ko-nebula{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 0%,rgba(245,158,11,.13),transparent 68%),radial-gradient(50% 50% at 50% 100%,rgba(20,184,166,.12),transparent 70%);pointer-events:none}.ko-wrap{position:relative;z-index:1;padding:34px 28px 26px;text-align:center}.ko-hdr{margin-bottom:26px}.ko-eyebrow{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#5eead4;margin-bottom:6px}.ko-hdr h2{margin:0!important;padding:0!important;border:none!important;font-size:1.38rem;font-weight:700;color:#f8fafc;letter-spacing:-.01em}.ko-orbit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:680px;margin:0 auto}.ko-hero-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(245,158,11,.16),transparent 70%),rgba(17,22,33,.82);border:1px solid rgba(148,163,184,.18);text-decoration:none;color:#f8fafc;overflow:hidden;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;transform-style:preserve-3d}.ko-hero-tile:hover{border-color:rgba(245,158,11,.55);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 28px rgba(245,158,11,.14)}.ko-rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}.ko-ring{position:absolute;border-radius:50%;border:1px solid rgba(148,163,184,.13)}.ko-ring.r1{width:118px;height:118px;animation:ko-rot 18s linear infinite}.ko-ring.r2{width:168px;height:168px;border-style:dashed;border-color:rgba(94,234,212,.14);animation:ko-rot-rev 28s linear infinite}.ko-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}.ko-ring.r2 i{background:#14b8a6;box-shadow:0 0 10px #14b8a6;width:5px;height:5px;top:-2.5px}.ko-core{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at 30% 30%,rgba(30,41,59,.95),rgba(9,11,16,.98));border:1px solid rgba(255,255,255,.14);box-shadow:0 0 30px rgba(20,184,166,.22);margin-bottom:14px;transition:transform .22s ease,box-shadow .22s ease}.ko-hero-tile:hover .ko-core{transform:scale(1.07);box-shadow:0 0 38px rgba(245,158,11,.35)}.ko-emblem{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.ko-brand{position:relative;z-index:2;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;color:#f8fafc}.ko-tier-tag{position:relative;z-index:2;margin-top:5px;font-size:.6rem;font-weight:800;letter-spacing:.16em;color:#fbbf24}.ko-open-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.13),transparent 70%),rgba(15,20,30,.45);border:1px dashed rgba(148,163,184,.28);text-decoration:none;color:#cbd5e1;transition:border-color .2s,color .2s,background .2s}.ko-open-tile:hover{border-color:#5eead4;color:#f8fafc;background:rgba(20,184,166,.07)}.ko-plus{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:300;color:#5eead4;border:1px solid rgba(94,234,212,.35);margin-bottom:12px;transition:transform .2s,box-shadow .2s}.ko-open-tile:hover .ko-plus{transform:rotate(90deg) scale(1.06);box-shadow:0 0 20px rgba(20,184,166,.35)}.ko-open-tile strong{font-size:1rem;font-weight:700;color:#f8fafc}.ko-open-sub{margin-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}.ko-gold-wrap,.ko-backers-wrap{margin-top:22px}.ko-sub-lbl{font-size:.63rem;font-weight:800;letter-spacing:.16em;color:#64748b;margin-bottom:10px}.ko-gold-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:680px;margin:0 auto}.ko-gold-tile{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:11px;background:rgba(17,22,33,.75);border:1px solid rgba(148,163,184,.14);color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600;transition:border-color .16s,transform .16s}.ko-gold-tile:hover{border-color:#5eead4;transform:translateY(-1px)}.ko-gold-logo{max-height:24px;max-width:90px;object-fit:contain}.ko-mono{font-weight:800;font-size:1.1rem;color:#5eead4}.ko-mono-sm{font-weight:800;font-size:.8rem;color:#5eead4}.ko-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.ko-marquee-track{display:flex;width:max-content;gap:12px;animation:ko-marquee 24s linear infinite}.ko-marquee:hover .ko-marquee-track{animation-play-state:paused}.ko-backer{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:rgba(17,22,33,.85);border:1px solid rgba(148,163,184,.16);color:#e2e8f0;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}.ko-backer:hover{border-color:#fbbf24}.ko-av,.ko-av-t{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:800;background:rgba(245,158,11,.18);color:#fbbf24}.ko-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(148,163,184,.14)}.ko-act{display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:999px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.ko-act:hover{transform:translateY(-1px)}.ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}.ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}.ko-rail{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}.ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}.ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}.ko-rail-tile.active{display:flex}.ko-rail-tile:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}.ko-rail-orb{width:44px;height:44px;border-radius:50%;padding:7px;background:rgba(30,41,59,.75);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}.ko-rail-logo{max-width:100%;max-height:100%;object-fit:contain}.ko-rail-tile strong{font-size:.86rem;font-weight:700;color:#f8fafc}.ko-rail-tier{font-size:.58rem;font-weight:800;letter-spacing:.13em;color:#fbbf24}.ko-rail-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.ko-rail-dot{width:14px;height:3px;border-radius:3px;border:none;background:var(--border);cursor:pointer;padding:0}.ko-rail-dot.active{background:var(--accent);width:22px}.ko-rail-join{display:block;margin-top:8px;text-align:center;font-size:.73rem;font-weight:600;color:var(--muted)!important;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid var(--border);transition:color .15s,border-color .15s}.ko-rail-join:hover{color:var(--accent)!important;border-color:var(--accent)}.ko-mob{display:none;margin-top:26px;padding:12px 14px;border-radius:12px;background:#0a0d14;color:#f8fafc;border:1px solid #1e293b;align-items:center;justify-content:space-between;gap:10px}.ko-mob-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f8fafc;min-width:0}.ko-mob-brand small{display:block;font-size:.58rem;letter-spacing:.12em;color:#5eead4;font-weight:800}.ko-mob-brand strong{font-size:.88rem}.ko-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}.ko-mob-btn{padding:6px 12px;border-radius:999px;background:rgba(245,158,11,.16);color:#fde68a!important;border:1px solid rgba(245,158,11,.42);font-size:.75rem;font-weight:700;text-decoration:none;white-space:nowrap}@media(max-width:1120px){.ko-mob{display:flex}}@media(prefers-reduced-motion:reduce){.ko-ring,.ko-marquee-track{animation:none!important}}</style></head><body><header><div class="brand-wrap"><button class="icon-btn menu-btn" onclick="toggleMenu()" aria-label="Toggle navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><a class="brand" href="../../">KiranaLang Stdlib API</a></div><div class="top-right"><button class="search-trigger" onclick="openSearch()" aria-label="Search docs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-label">Search...</span><kbd>Ctrl K</kbd></button><select class="ver" aria-label="Documentation version" onchange="location.href=this.value"><option value="../../../latest/" selected>latest</option><option value="../../../v0.7/">v0.7</option><option value="../../../v0.6/">v0.6</option></select><a class="icon-btn" href="https://github.com/rvanveshana/kiranalang" target="_blank" rel="noopener" aria-label="GitHub Repository" title="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.02c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></a><button class="icon-btn" onclick="toggleTheme()" aria-label="Toggle color theme" title="Toggle theme"><svg id="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg><svg id="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button></div></header><div id="nav-overlay" onclick="toggleMenu()"></div><div id="search-modal" onclick="if(event.target===this)closeSearch()"><div class="search-box"><div class="search-head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="qm" type="search" placeholder="Search guides, classes, functions..." oninput="runSearch(this.value)"><button class="icon-btn" onclick="closeSearch()" aria-label="Close search">&times;</button></div><div id="search-hits"><div class="s-empty">Type to search guides, classes, methods, and functions...</div></div></div></div><div class="layout"><aside class="sidebar"><h3>Overview</h3>
+@note Process execution is not supported on WebAssembly targets (raises `IoError`).
+@warning Commands are executed directly via `argv` without a shell; pass shell
+invocations explicitly (e.g., `[&quot;sh&quot;, &quot;-c&quot;, &quot;...&quot;]` or `[&quot;cmd&quot;, &quot;/c&quot;, &quot;...&quot;]`)
+only when shell syntax is required.
+@see kirana.sys, kirana.tasks"><meta name="author" content="Ravikirana Byadarahalli"><meta name="theme-color" content="#0a0c10"><meta name="robots" content="index, follow"><link rel="canonical" href="https://rvanveshana.github.io/kiranalang/api/latest/api/process/"><meta property="og:type" content="website"><meta property="og:site_name" content="KiranaLang Stdlib API"><meta property="og:title" content="process &mdash; KiranaLang Stdlib API"><meta property="og:description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O.
+
+Run one-shot commands with bounded execution timeouts (`run_cmd`, `exec`), or
+manage long-lived interactive child processes (`start`, `write`, `write_line`,
+`read_line`, `read_available`, `read_until`, `read_err_line`,
+`read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
+
+Internally, each child process spawns dedicated background reader threads for
+`stdout` and `stderr` backed by 4 MiB ring buffers and condition variables, so
+pipe reads never deadlock and millisecond timeouts work reliably on Windows,
+Linux, and macOS.
+
+@note Process execution is not supported on WebAssembly targets (raises `IoError`).
+@warning Commands are executed directly via `argv` without a shell; pass shell
+invocations explicitly (e.g., `[&quot;sh&quot;, &quot;-c&quot;, &quot;...&quot;]` or `[&quot;cmd&quot;, &quot;/c&quot;, &quot;...&quot;]`)
+only when shell syntax is required.
+@see kirana.sys, kirana.tasks"><meta property="og:url" content="https://rvanveshana.github.io/kiranalang/api/latest/api/process/"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="process &mdash; KiranaLang Stdlib API"><meta name="twitter:description" content="kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O.
+
+Run one-shot commands with bounded execution timeouts (`run_cmd`, `exec`), or
+manage long-lived interactive child processes (`start`, `write`, `write_line`,
+`read_line`, `read_available`, `read_until`, `read_err_line`,
+`read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).
+
+Internally, each child process spawns dedicated background reader threads for
+`stdout` and `stderr` backed by 4 MiB ring buffers and condition variables, so
+pipe reads never deadlock and millisecond timeouts work reliably on Windows,
+Linux, and macOS.
+
+@note Process execution is not supported on WebAssembly targets (raises `IoError`).
+@warning Commands are executed directly via `argv` without a shell; pass shell
+invocations explicitly (e.g., `[&quot;sh&quot;, &quot;-c&quot;, &quot;...&quot;]` or `[&quot;cmd&quot;, &quot;/c&quot;, &quot;...&quot;]`)
+only when shell syntax is required.
+@see kirana.sys, kirana.tasks"><script type="application/ld+json">{"author":{"@type":"Person","name":"Ravikirana Byadarahalli"},"@context":"https://schema.org","url":"https://rvanveshana.github.io/kiranalang/api/latest/api/process/","publisher":{"url":"https://rvanveshana.com","@type":"Organization","name":"RV Anveshana"},"description":"kirana.process — Cross-Platform OS Process Execution & Interactive Console I/O.\n\nRun one-shot commands with bounded execution timeouts (`run_cmd`, `exec`), or\nmanage long-lived interactive child processes (`start`, `write`, `write_line`,\n`read_line`, `read_available`, `read_until`, `read_err_line`,\n`read_err_available`, `close_stdin`, `is_alive`, `kill`, `join`).\n\nInternally, each child process spawns dedicated background reader threads for\n`stdout` and `stderr` backed by 4 MiB ring buffers and condition variables, so\npipe reads never deadlock and millisecond timeouts work reliably on Windows,\nLinux, and macOS.\n\n@note Process execution is not supported on WebAssembly targets (raises `IoError`).\n@warning Commands are executed directly via `argv` without a shell; pass shell\ninvocations explicitly (e.g., `[\"sh\", \"-c\", \"...\"]` or `[\"cmd\", \"/c\", \"...\"]`)\nonly when shell syntax is required.\n@see kirana.sys, kirana.tasks","@type":"TechArticle","headline":"process - KiranaLang Stdlib API"}</script><style>:root{--bg:#0a0c10;--surface:#11151d;--surface2:#171e2b;--surface3:#1e293b;--border:#243044;--text:#e6edf3;--muted:#94a3b8;--accent:#14b8a6;--accent-dark:#0d9488;--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}body.light{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--surface3:#e2e8f0;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#8250df;--tok-ty:#953800;--tok-dec:#116329;}*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:clip;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.68;scroll-behavior:smooth}a{color:var(--accent);text-underline-offset:2px}img{max-width:100%;height:auto}header{position:sticky;top:0;z-index:50;height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);gap:8px}.brand-wrap{display:flex;align-items:center;gap:8px;min-width:0}.brand{font-weight:700;color:var(--accent);text-decoration:none;font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.top-right{display:flex;align-items:center;gap:8px;flex-shrink:0}.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-decoration:none;flex-shrink:0}.icon-btn:hover{border-color:var(--accent);color:var(--accent)}.menu-btn{display:none}.search-trigger{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.85rem}.search-trigger:hover{border-color:var(--accent);color:var(--text)}.search-trigger kbd{font-size:.7rem;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:94px}.ver-banner{background:#422006;color:#fef3c7;border-bottom:1px solid #92400e;text-align:center;padding:8px 14px;font-size:.86rem}.ver-banner a{color:#fde68a;font-weight:700}.layout{display:flex;align-items:flex-start;width:100%;min-height:calc(100vh - 56px)}aside.sidebar{width:265px;flex-shrink:0;position:sticky;top:56px;height:calc(100vh - 56px);background:var(--surface);border-right:1px solid var(--border);padding:16px;overflow-y:auto}aside.sidebar h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 0 6px}aside.sidebar a{display:block;padding:6px 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:.9rem}aside.sidebar a:hover,aside.sidebar a.active{background:var(--surface2);color:var(--accent);font-weight:600}main{flex:1;min-width:0;max-width:880px;padding:28px 36px;margin:0 auto}main h1{font-size:1.95rem;line-height:1.25;margin-top:0}main h2,main h3,section.api-card{scroll-margin-top:72px}main h2{margin-top:2rem;padding-bottom:6px;border-bottom:1px solid var(--border)}nav.toc{width:230px;flex-shrink:0;padding:24px 16px;border-left:1px solid var(--border);font-size:.83rem;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}nav.toc h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}nav.toc>a{display:block;padding:4px 0 4px 10px;border-left:2px solid transparent;color:var(--muted);text-decoration:none;transition:color .15s,border-color .15s}nav.toc>a.toc-h3{padding-left:20px}nav.toc>a:hover{color:var(--text)}nav.toc>a.active{color:var(--accent);border-left-color:var(--accent);font-weight:600}.badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}.badge-link{display:inline-flex;line-height:1}.badge-link img{height:22px;border-radius:4px}.doc-figure{margin:18px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center}.doc-figure img{border-radius:6px;display:block;margin:0 auto}.doc-figure figcaption{margin-top:8px;font-size:.82rem;color:var(--muted)}.mermaid-card{margin:16px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto;text-align:center}.api-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.api-header h1{margin:0}.kind-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.07em;vertical-align:middle}.kind-mod{background:rgba(20,184,166,.16);color:#2dd4bf;border:1px solid rgba(20,184,166,.4)}.kind-cls{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}.kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}.kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}.api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}.sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sig-call{display:inline;word-break:break-word}.method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}.sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}.kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}.kdoc-badges{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.badge-since{display:inline-block;background:rgba(20,184,166,.16);color:#5eead4;border:1px solid rgba(20,184,166,.4);padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}body.light .badge-since{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}.badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:2px 9px;border-radius:999px;font-size:.76rem;font-weight:600}.kdoc-summary p{margin:.4rem 0 .8rem}.kdoc-sec h4{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}.kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}.ret-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}.callout{border-left:4px solid var(--accent);background:var(--surface);border-radius:8px;padding:10px 14px;margin:14px 0}.callout-title{font-weight:700;font-size:.75rem;letter-spacing:.07em;margin-bottom:4px;color:var(--accent)}.callout-warning{border-left-color:#f59e0b}.callout-warning .callout-title{color:#f59e0b}.callout-important{border-left-color:#a855f7}.callout-important .callout-title{color:#a855f7}.code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.69rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.55;max-width:100%}.copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.73rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}code{background:rgba(20,184,166,.12);color:#5eead4;border:1px solid rgba(20,184,166,.28);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em;font-weight:500}body.light code{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}pre code,body.light pre code{background:none;color:inherit;border:none;padding:0;font-weight:400}.tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}.table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}thead th{background:var(--surface3);color:var(--text);font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}tbody td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}tbody tr:nth-child(even){background:rgba(255,255,255,.02)}body.light tbody tr:nth-child(even){background:#f8fafc}tbody tr:hover{background:rgba(20,184,166,.06)}tbody td:first-child code{color:var(--accent);font-weight:600;background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3)}.pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}.pager-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;text-decoration:none;color:var(--text)}.pager-card small{display:block;color:var(--muted);font-size:.76rem}.pager-card.right{text-align:right}.pager-card:hover{border-color:var(--accent)}#search-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding:70px 14px 20px;z-index:100}#search-modal.open{display:flex}.search-box{width:100%;max-width:560px;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 20px 48px rgba(0,0,0,.45)}.search-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.search-head input{flex:1;background:transparent;border:none;outline:none;color:var(--text);font-size:.96rem}#search-hits{max-height:360px;overflow-y:auto;padding:8px}#search-hits a{display:block;padding:8px 10px;border-radius:7px;color:var(--text);text-decoration:none}#search-hits a:hover{background:var(--surface2)}#search-hits .s-kind{margin-left:8px;font-size:.72rem;text-transform:uppercase;color:var(--accent)}#search-hits small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}.s-empty{padding:14px;color:var(--muted);font-size:.88rem;text-align:center}#nav-overlay{display:none;position:fixed;inset:56px 0 0 0;background:rgba(0,0,0,.5);z-index:55}#nav-overlay.open{display:block}footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--border);color:var(--muted);font-size:.82rem;line-height:1.6}.footer-custom{margin-top:8px}@media(max-width:1120px){nav.toc{display:none}}@media(max-width:820px){.menu-btn{display:inline-flex}.search-label,.search-trigger kbd{display:none}.search-trigger{width:34px;padding:0;justify-content:center}header{padding:0 10px;gap:6px}.top-right{gap:6px}aside.sidebar{display:none;position:fixed;top:56px;left:0;bottom:0;width:270px;max-width:84vw;z-index:60}aside.sidebar.open{display:block}main{padding:18px 14px;width:100%}main h1{font-size:1.55rem}.pager{grid-template-columns:1fr}}body:not(.light) .ko-logo-light{display:none}body.light .ko-logo-dark{display:none}@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}.ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}.ko-horizon{position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f59e0b 35%,#14b8a6 65%,transparent);opacity:.9}.ko-nebula{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 0%,rgba(245,158,11,.13),transparent 68%),radial-gradient(50% 50% at 50% 100%,rgba(20,184,166,.12),transparent 70%);pointer-events:none}.ko-wrap{position:relative;z-index:1;padding:34px 28px 26px;text-align:center}.ko-hdr{margin-bottom:26px}.ko-eyebrow{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#5eead4;margin-bottom:6px}.ko-hdr h2{margin:0!important;padding:0!important;border:none!important;font-size:1.38rem;font-weight:700;color:#f8fafc;letter-spacing:-.01em}.ko-orbit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:680px;margin:0 auto}.ko-hero-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(245,158,11,.16),transparent 70%),rgba(17,22,33,.82);border:1px solid rgba(148,163,184,.18);text-decoration:none;color:#f8fafc;overflow:hidden;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;transform-style:preserve-3d}.ko-hero-tile:hover{border-color:rgba(245,158,11,.55);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 28px rgba(245,158,11,.14)}.ko-rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}.ko-ring{position:absolute;border-radius:50%;border:1px solid rgba(148,163,184,.13)}.ko-ring.r1{width:118px;height:118px;animation:ko-rot 18s linear infinite}.ko-ring.r2{width:168px;height:168px;border-style:dashed;border-color:rgba(94,234,212,.14);animation:ko-rot-rev 28s linear infinite}.ko-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}.ko-ring.r2 i{background:#14b8a6;box-shadow:0 0 10px #14b8a6;width:5px;height:5px;top:-2.5px}.ko-core{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at 30% 30%,rgba(30,41,59,.95),rgba(9,11,16,.98));border:1px solid rgba(255,255,255,.14);box-shadow:0 0 30px rgba(20,184,166,.22);margin-bottom:14px;transition:transform .22s ease,box-shadow .22s ease}.ko-hero-tile:hover .ko-core{transform:scale(1.07);box-shadow:0 0 38px rgba(245,158,11,.35)}.ko-emblem{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}.ko-brand{position:relative;z-index:2;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;color:#f8fafc}.ko-tier-tag{position:relative;z-index:2;margin-top:5px;font-size:.6rem;font-weight:800;letter-spacing:.16em;color:#fbbf24}.ko-open-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.13),transparent 70%),rgba(15,20,30,.45);border:1px dashed rgba(148,163,184,.28);text-decoration:none;color:#cbd5e1;transition:border-color .2s,color .2s,background .2s}.ko-open-tile:hover{border-color:#5eead4;color:#f8fafc;background:rgba(20,184,166,.07)}.ko-plus{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:300;color:#5eead4;border:1px solid rgba(94,234,212,.35);margin-bottom:12px;transition:transform .2s,box-shadow .2s}.ko-open-tile:hover .ko-plus{transform:rotate(90deg) scale(1.06);box-shadow:0 0 20px rgba(20,184,166,.35)}.ko-open-tile strong{font-size:1rem;font-weight:700;color:#f8fafc}.ko-open-sub{margin-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}.ko-gold-wrap,.ko-backers-wrap{margin-top:22px}.ko-sub-lbl{font-size:.63rem;font-weight:800;letter-spacing:.16em;color:#64748b;margin-bottom:10px}.ko-gold-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:680px;margin:0 auto}.ko-gold-tile{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:11px;background:rgba(17,22,33,.75);border:1px solid rgba(148,163,184,.14);color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600;transition:border-color .16s,transform .16s}.ko-gold-tile:hover{border-color:#5eead4;transform:translateY(-1px)}.ko-gold-logo{max-height:24px;max-width:90px;object-fit:contain}.ko-mono{font-weight:800;font-size:1.1rem;color:#5eead4}.ko-mono-sm{font-weight:800;font-size:.8rem;color:#5eead4}.ko-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}.ko-marquee-track{display:flex;width:max-content;gap:12px;animation:ko-marquee 24s linear infinite}.ko-marquee:hover .ko-marquee-track{animation-play-state:paused}.ko-backer{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:rgba(17,22,33,.85);border:1px solid rgba(148,163,184,.16);color:#e2e8f0;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}.ko-backer:hover{border-color:#fbbf24}.ko-av,.ko-av-t{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:800;background:rgba(245,158,11,.18);color:#fbbf24}.ko-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(148,163,184,.14)}.ko-act{display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:999px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}.ko-act:hover{transform:translateY(-1px)}.ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}.ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}.ko-rail{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}.ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}.ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}.ko-rail-tile.active{display:flex}.ko-rail-tile:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}.ko-rail-orb{width:44px;height:44px;border-radius:50%;padding:7px;background:rgba(30,41,59,.75);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}.ko-rail-logo{max-width:100%;max-height:100%;object-fit:contain}.ko-rail-tile strong{font-size:.86rem;font-weight:700;color:#f8fafc}.ko-rail-tier{font-size:.58rem;font-weight:800;letter-spacing:.13em;color:#fbbf24}.ko-rail-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.ko-rail-dot{width:14px;height:3px;border-radius:3px;border:none;background:var(--border);cursor:pointer;padding:0}.ko-rail-dot.active{background:var(--accent);width:22px}.ko-rail-join{display:block;margin-top:8px;text-align:center;font-size:.73rem;font-weight:600;color:var(--muted)!important;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid var(--border);transition:color .15s,border-color .15s}.ko-rail-join:hover{color:var(--accent)!important;border-color:var(--accent)}.ko-mob{display:none;margin-top:26px;padding:12px 14px;border-radius:12px;background:#0a0d14;color:#f8fafc;border:1px solid #1e293b;align-items:center;justify-content:space-between;gap:10px}.ko-mob-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f8fafc;min-width:0}.ko-mob-brand small{display:block;font-size:.58rem;letter-spacing:.12em;color:#5eead4;font-weight:800}.ko-mob-brand strong{font-size:.88rem}.ko-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}.ko-mob-btn{padding:6px 12px;border-radius:999px;background:rgba(245,158,11,.16);color:#fde68a!important;border:1px solid rgba(245,158,11,.42);font-size:.75rem;font-weight:700;text-decoration:none;white-space:nowrap}@media(max-width:1120px){.ko-mob{display:flex}}@media(prefers-reduced-motion:reduce){.ko-ring,.ko-marquee-track{animation:none!important}}</style></head><body><header><div class="brand-wrap"><button class="icon-btn menu-btn" onclick="toggleMenu()" aria-label="Toggle navigation"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><a class="brand" href="../../">KiranaLang Stdlib API</a></div><div class="top-right"><button class="search-trigger" onclick="openSearch()" aria-label="Search docs"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-label">Search...</span><kbd>Ctrl K</kbd></button><select class="ver" aria-label="Documentation version" onchange="location.href=this.value"><option value="../../../latest/" selected>latest</option><option value="../../../v0.7/">v0.7</option><option value="../../../v0.6/">v0.6</option></select><a class="icon-btn" href="https://github.com/rvanveshana/kiranalang" target="_blank" rel="noopener" aria-label="GitHub Repository" title="GitHub"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55v-2.02c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg></a><button class="icon-btn" onclick="toggleTheme()" aria-label="Toggle color theme" title="Toggle theme"><svg id="ico-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg><svg id="ico-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button></div></header><div id="nav-overlay" onclick="toggleMenu()"></div><div id="search-modal" onclick="if(event.target===this)closeSearch()"><div class="search-box"><div class="search-head"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="qm" type="search" placeholder="Search guides, classes, functions..." oninput="runSearch(this.value)"><button class="icon-btn" onclick="closeSearch()" aria-label="Close search">&times;</button></div><div id="search-hits"><div class="s-empty">Type to search guides, classes, methods, and functions...</div></div></div></div><div class="layout"><aside class="sidebar"><h3>Overview</h3>
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
 <a href="../../guides/kep-001-style-guide/">KEP 001 Style Guide</a>
@@ -32,131 +71,508 @@ Run one-shot commands with `run_cmd` / `exec`, or spawn long-lived interactive c
 <a href="../../api/tasks/">tasks</a>
 <a href="../../api/testing/">testing</a>
 <a href="../../api/time/">time</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>process</code></h1></div>
-<div class="kdoc-summary"><p>kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O with Timeouts.</p>
-<p>Run one-shot commands with <code>run_cmd</code> / <code>exec</code>, or spawn long-lived interactive child processes</p>
-<p>(<code>start</code>, <code>write_line</code>, <code>read_line</code>, <code>read_until</code>, <code>join</code>) without blocking indefinitely.</p></div>
+<div class="kdoc-summary"><p>kirana.process — Cross-Platform OS Process Execution &amp; Interactive Console I/O.</p>
+<p>Run one-shot commands with bounded execution timeouts (<code>run_cmd</code>, <code>exec</code>), or</p>
+<p>manage long-lived interactive child processes (<code>start</code>, <code>write</code>, <code>write_line</code>,</p>
+<p><code>read_line</code>, <code>read_available</code>, <code>read_until</code>, <code>read_err_line</code>,</p>
+<p><code>read_err_available</code>, <code>close_stdin</code>, <code>is_alive</code>, <code>kill</code>, <code>join</code>).</p>
+<p>Internally, each child process spawns dedicated background reader threads for</p>
+<p><code>stdout</code> and <code>stderr</code> backed by 4 MiB ring buffers and condition variables, so</p>
+<p>pipe reads never deadlock and millisecond timeouts work reliably on Windows,</p>
+<p>Linux, and macOS.</p>
+<p>@note Process execution is not supported on WebAssembly targets (raises <code>IoError</code>).</p>
+<p>@warning Commands are executed directly via <code>argv</code> without a shell; pass shell</p>
+<p>invocations explicitly (e.g., <code>[&quot;sh&quot;, &quot;-c&quot;, &quot;...&quot;]</code> or <code>[&quot;cmd&quot;, &quot;/c&quot;, &quot;...&quot;]</code>)</p>
+<p>only when shell syntax is required.</p>
+<p>@see kirana.sys, kirana.tasks</p></div>
 <h2 id="functions">Functions</h2>
 <section class="api-card" id="fn-run_cmd">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">run_cmd</strong><span class="arg-punct">(</span><span class="arg-name">argv</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Runs an external command to completion and returns its exit code, stdout, and stderr.</p></div>
+<div class="kdoc-summary"><p>Runs an external command to completion and captures its exit status, stdout, and stderr.</p>
+<p>Spawns <code>argv[0]</code> directly with arguments <code>argv[1:]</code>, closes child <code>stdin</code></p>
+<p>immediately, and drains <code>stdout</code> and <code>stderr</code> concurrently (up to 4 MiB per</p>
+<p>stream). If the child does not finish within <code>timeout_ms</code> milliseconds, it is</p>
+<p>forcefully killed and <code>TimeoutError</code> is raised.</p>
+<p>Returned dictionary keys:</p>
+<ul>
+<li><code>&quot;exit_code&quot;</code> (<code>int</code>): Process exit code (<code>0</code> on success; negative signal number</li>
+</ul>
+<p>if terminated by a POSIX signal).</p>
+<ul>
+<li><code>&quot;ok&quot;</code> (<code>bool</code>): <code>true</code> when <code>exit_code == 0</code>, otherwise <code>false</code>.</li>
+<li><code>&quot;stdout&quot;</code> (<code>str</code>): Captured standard output text.</li>
+<li><code>&quot;stderr&quot;</code> (<code>str</code>): Captured standard error text.</li>
+</ul>
+<p>@see exec, start</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>argv</code></td><td>Command and arguments list (e.g., <code>[&quot;git&quot;, &quot;status&quot;]</code>).</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Maximum execution time in milliseconds (default <code>5000</code>).</td></tr>
+<tr><td><code>argv</code></td><td>Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Positive execution timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>exit_code</code>, <code>ok</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>&quot;exit_code&quot;</code>, <code>&quot;ok&quot;</code>, <code>&quot;stdout&quot;</code>, and <code>&quot;stderr&quot;</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If the command exceeds <code>timeout_ms</code> milliseconds.</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>argv</code> is empty/too long, executable cannot be spawned, or on WASM.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>argv</code> is not a list/tuple of strings or <code>timeout_ms &lt;= 0</code>.</li>
+</ul></div>
 <div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import run_cmd
+
 res = run_cmd([&quot;kirana&quot;, &quot;--version&quot;], 3000)
-print(res[&quot;stdout&quot;])</code></pre></div></div>
+if res[&quot;ok&quot;]:
+    print(&quot;Version:&quot;, res[&quot;stdout&quot;].strip())
+else:
+    print(&quot;Failed:&quot;, res[&quot;exit_code&quot;], res[&quot;stderr&quot;])</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import run_cmd
+
+try:
+    res = run_cmd([&quot;kirana&quot;, &quot;run&quot;, &quot;slow_job.krn&quot;], 250)
+    print(res[&quot;stdout&quot;])
+except err:
+    print(&quot;Command aborted or timed out:&quot;, err)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-exec">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">exec</strong><span class="arg-punct">(</span><span class="arg-name">argv</span><span class="arg-punct">, </span><span class="arg-name">stdin_text</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Runs an external command feeding <code>stdin_text</code> into its standard input.</p></div>
+<div class="kdoc-summary"><p>Runs an external command, feeding <code>stdin_text</code> into its standard input before closing it.</p>
+<p>Starts <code>stdout</code> and <code>stderr</code> drain threads before writing <code>stdin_text</code> so large</p>
+<p>inputs and outputs cannot deadlock on OS pipe buffers. After closing child <code>stdin</code>,</p>
+<p>waits up to <code>timeout_ms</code> milliseconds for completion and returns the same result</p>
+<p>dictionary as <code>run_cmd</code> (<code>exit_code</code>, <code>ok</code>, <code>stdout</code>, <code>stderr</code>).</p>
+<p>@see run_cmd, start, write</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>argv</code></td><td>Command and arguments list.</td></tr>
-<tr><td><code>stdin_text</code></td><td>Text written to child <code>stdin</code> before closing.</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Maximum execution time in milliseconds (default <code>5000</code>).</td></tr>
+<tr><td><code>argv</code></td><td>Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.</td></tr>
+<tr><td><code>stdin_text</code></td><td>Text written to child <code>stdin</code> before EOF is signalled.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Positive execution timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>exit_code</code>, <code>ok</code>, <code>stdout</code>, and <code>stderr</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Result dictionary with <code>&quot;exit_code&quot;</code>, <code>&quot;ok&quot;</code>, <code>&quot;stdout&quot;</code>, and <code>&quot;stderr&quot;</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If the child does not exit within <code>timeout_ms</code> milliseconds.</li>
+<li><code class="err-ty">IoError</code> &mdash; If spawning fails, <code>argv</code> is invalid, or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If arguments have invalid types or <code>timeout_ms &lt;= 0</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import exec
+
+res = exec([&quot;sort&quot;], &quot;cherry\napple\nbanana\n&quot;, 3000)
+if res[&quot;ok&quot;]:
+    print(res[&quot;stdout&quot;])</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import exec
+
+res = exec([&quot;kirana&quot;, &quot;run&quot;, &quot;stdin_validator.krn&quot;], &quot;bad-payload\n&quot;, 2000)
+if not res[&quot;ok&quot;]:
+    print(&quot;Exit:&quot;, res[&quot;exit_code&quot;], &quot;stderr:&quot;, res[&quot;stderr&quot;])</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-start">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">start</strong><span class="arg-punct">(</span><span class="arg-name">argv</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Spawns an interactive background process with piped stdin, stdout, and stderr.</p></div>
+<div class="kdoc-summary"><p>Spawns an interactive background child process with piped <code>stdin</code>, <code>stdout</code>, and <code>stderr</code>.</p>
+<p>Returns an integer process handle used by <code>write</code>, <code>write_line</code>, <code>read_line</code>,</p>
+<p><code>read_available</code>, <code>read_until</code>, <code>read_err_line</code>, <code>read_err_available</code>,</p>
+<p><code>close_stdin</code>, <code>is_alive</code>, <code>kill</code>, and <code>join</code>. Background reader threads immediately</p>
+<p>begin draining <code>stdout</code> and <code>stderr</code> into bounded 4 MiB buffers.</p>
+<p>@warning Always call <code>join(proc)</code> or <code>kill(proc)</code> when done so OS handles and</p>
+<p>reader threads are released.</p>
+<p>@see run_cmd, join, kill</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>argv</code></td><td>Command and arguments list.</td></tr>
+<tr><td><code>argv</code></td><td>Non-empty list (or tuple) of up to 256 argument strings without NUL bytes.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Process handle (<code>int</code>).</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Non-negative integer process handle (<code>int</code>).</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If spawning fails, <code>argv</code> is empty/invalid, or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>argv</code> is not a list/tuple of strings.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, write_line, read_line, close_stdin, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;echo_worker.krn&quot;])
+write_line(p, &quot;ping&quot;)
+print(read_line(p, 2000))
+close_stdin(p)
+code = join(p)
+print(&quot;Worker exited with&quot;, code)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_line, kill, is_alive
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;service.krn&quot;])
+try:
+    banner = read_line(p, 1000)
+    print(&quot;Started:&quot;, banner)
+finally:
+    if is_alive(p):
+        kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-write">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">write</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">text</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Writes raw text to a running process&#39;s standard input.</p></div>
+<div class="kdoc-summary"><p>Writes raw <code>text</code> to a running child process&#39;s standard input and flushes immediately.</p>
+<p>Does not append a newline. Use <code>write_line</code> when sending line-delimited commands.</p>
+<p>@see write_line, close_stdin</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle from <code>start()</code>.</td></tr>
-<tr><td><code>text</code></td><td>Text to write.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>text</code></td><td>Raw text bytes to write to child <code>stdin</code>.</td></tr>
 </tbody></table></div></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>none</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If child <code>stdin</code> is closed, the pipe is broken, handle is invalid, or on WASM.</li>
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range for the process handle table.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>text</code> is not a string.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, write, close_stdin, read_available, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;upper_filter.krn&quot;])
+write(p, &quot;hello &quot;)
+write(p, &quot;world&quot;)
+close_stdin(p)
+print(read_available(p, 2000))
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, close_stdin, write, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;worker.krn&quot;])
+close_stdin(p)
+try:
+    write(p, &quot;too late&quot;)
+except err:
+    print(&quot;Write rejected:&quot;, err)
+kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-write_line">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">write_line</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">text</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Writes a line followed by newline to a running process&#39;s standard input.</p></div>
+<div class="kdoc-summary"><p>Writes <code>text</code> followed by <code>&quot;\n&quot;</code> to a running child process&#39;s standard input and flushes.</p>
+<p>Equivalent to writing <code>text + &quot;\n&quot;</code> and flushing the pipe so line-buffered child</p>
+<p>programs receive the command immediately.</p>
+<p>@see write, read_line, close_stdin</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>text</code></td><td>Line text.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>text</code></td><td>Line content to send (without trailing newline).</td></tr>
 </tbody></table></div></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>none</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If child <code>stdin</code> is closed, pipe write fails, handle is invalid, or on WASM.</li>
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>text</code> is not a string.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, write_line, read_line, close_stdin, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;calc_repl.krn&quot;])
+write_line(p, &quot;add 2 3&quot;)
+print(read_line(p, 2000))
+write_line(p, &quot;quit&quot;)
+close_stdin(p)
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, write_line, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;header_parser.krn&quot;])
+write_line(p, &quot;Content-Type: text/plain&quot;)
+write_line(p, &quot;&quot;)
+kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-read_line">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">read_line</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Reads a single line from child <code>stdout</code> within <code>timeout_ms</code> milliseconds.</p></div>
+<div class="kdoc-summary"><p>Reads a single line from child <code>stdout</code>, waiting up to <code>timeout_ms</code> milliseconds.</p>
+<p>Strips the trailing <code>\n</code> (and preceding <code>\r</code> on CRLF output). If the child closes</p>
+<p><code>stdout</code> after writing a final unterminated fragment, that fragment is returned on</p>
+<p>the next call, and subsequent calls return <code>none</code> to signal EOF. Raises</p>
+<p><code>TimeoutError</code> if no complete line (and no EOF) arrives before <code>timeout_ms</code>.</p>
+<p>@see read_available, read_until, read_err_line</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Read timeout in milliseconds (default <code>5000</code>).</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Non-negative read timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Line string, or <code>none</code> on timeout/EOF.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Line string without line endings, or <code>none</code> when <code>stdout</code> reaches EOF.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If no line or EOF arrives within <code>timeout_ms</code> milliseconds.</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is closed/invalid or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>timeout_ms &lt; 0</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_line, join
+
+p = start([&quot;kirana&quot;, &quot;--version&quot;])
+while true:
+    line = read_line(p, 3000)
+    if line == none:
+        break
+    print(&quot;OUT:&quot;, line)
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_line, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;slow_child.krn&quot;])
+try:
+    line = read_line(p, 100)
+    print(&quot;Got:&quot;, line)
+except err:
+    print(&quot;Timed out waiting for line:&quot;, err)
+    kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-read_available">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">read_available</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Reads all currently buffered bytes from child <code>stdout</code>.</p></div>
+<div class="kdoc-summary"><p>Reads all currently buffered bytes from child <code>stdout</code>, waiting if the buffer is empty.</p>
+<p>If data is already buffered, returns it immediately without waiting for a newline.</p>
+<p>Otherwise waits up to <code>timeout_ms</code> milliseconds for at least one byte or EOF.</p>
+<p>Returns <code>none</code> once <code>stdout</code> reaches EOF with no remaining buffered bytes.</p>
+<p>@see read_line, read_until, read_err_available</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Wait timeout in milliseconds.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Non-negative wait timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Available output string.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Available <code>stdout</code> chunk as <code>str</code>, or <code>none</code> at EOF.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If no data or EOF arrives within <code>timeout_ms</code> milliseconds.</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is closed/invalid or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>timeout_ms &lt; 0</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_available, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;progress_task.krn&quot;])
+chunks = []
+while true:
+    chunk = read_available(p, 2000)
+    if chunk == none:
+        break
+    chunks.append(chunk)
+join(p)
+print(&quot;&quot;.join(chunks))</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_available, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;worker.krn&quot;])
+try:
+    buf = read_available(p, 0)
+    if buf != none:
+        print(&quot;Immediate output:&quot;, buf)
+except err:
+    print(&quot;No output ready yet&quot;)
+kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-read_until">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">read_until</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">marker</span><span class="arg-punct">: </span><span class="ty">string</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Reads from child <code>stdout</code> until <code>marker</code> is observed or <code>timeout_ms</code> elapses.</p></div>
+<div class="kdoc-summary"><p>Reads from child <code>stdout</code> until <code>marker</code> is observed, EOF occurs, or <code>timeout_ms</code> elapses.</p>
+<p>Consumes and returns everything from the start of the buffer up to and including</p>
+<p>the first occurrence of <code>marker</code>. If <code>stdout</code> reaches EOF before <code>marker</code> appears,</p>
+<p>returns any remaining buffered text (or <code>none</code> if the buffer is empty).</p>
+<p>@see read_line, read_available, write_line</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>marker</code></td><td>Substring marker to wait for (e.g., <code>&quot;&gt;&gt;&gt; &quot;</code>).</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Maximum wait in milliseconds.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>marker</code></td><td>Non-empty substring marker to wait for (e.g., <code>&quot;&gt;&gt;&gt; &quot;</code> or <code>&quot;READY\n&quot;</code>).</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Non-negative maximum wait in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Captured text up to and including <code>marker</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Captured text up to and including <code>marker</code>, trailing text at EOF, or <code>none</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If <code>marker</code> is not seen before <code>timeout_ms</code> expires.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>marker</code> is empty or arguments have invalid types (<code>timeout_ms &lt; 0</code>).</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is closed/invalid or on WebAssembly.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_until, write_line, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;interactive_cli.krn&quot;])
+banner = read_until(p, &quot;&gt;&gt;&gt; &quot;, 3000)
+write_line(p, &quot;status&quot;)
+reply = read_until(p, &quot;&gt;&gt;&gt; &quot;, 3000)
+write_line(p, &quot;exit&quot;)
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_until, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;server.krn&quot;])
+try:
+    _ = read_until(p, &quot;LISTENING&quot;, 500)
+except err:
+    print(&quot;Server failed to become ready:&quot;, err)
+    kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-read_err_line">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">read_err_line</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Reads a single line from child <code>stderr</code> within <code>timeout_ms</code> milliseconds.</p></div>
+<div class="kdoc-summary"><p>Reads a single line from child <code>stderr</code>, waiting up to <code>timeout_ms</code> milliseconds.</p>
+<p>Mirrors <code>read_line</code> on the child&#39;s standard error stream: strips trailing <code>\r\n</code></p>
+<p>or <code>\n</code>, returns <code>none</code> at EOF when empty, and raises <code>TimeoutError</code> if no line</p>
+<p>arrives before <code>timeout_ms</code>.</p>
+<p>@see read_err_available, read_line</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Timeout in milliseconds.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Non-negative read timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Error line string, or <code>none</code>.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Error line string without line endings, or <code>none</code> at EOF.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If no line or EOF arrives within <code>timeout_ms</code> milliseconds.</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is closed/invalid or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>timeout_ms &lt; 0</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_err_line, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;diag_tool.krn&quot;])
+while true:
+    err_line = read_err_line(p, 1000)
+    if err_line == none:
+        break
+    print(&quot;ERR:&quot;, err_line)
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_err_line, join
+
+p = start([&quot;kirana&quot;, &quot;--version&quot;])
+try:
+    warn = read_err_line(p, 50)
+    if warn != none:
+        print(&quot;Warning:&quot;, warn)
+except err:
+    print(&quot;No stderr emitted within 50ms&quot;)
+join(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-read_err_available">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">read_err_available</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">, </span><span class="arg-name">timeout_ms</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct"> = </span><span class="arg-def">5000</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Reads all currently buffered text from child <code>stderr</code>.</p></div>
+<div class="kdoc-summary"><p>Reads all currently buffered text from child <code>stderr</code>, waiting if empty.</p>
+<p>Mirrors <code>read_available</code> on the child&#39;s standard error stream: returns buffered</p>
+<p>text immediately if present, otherwise waits up to <code>timeout_ms</code> milliseconds for</p>
+<p>output or EOF. Returns <code>none</code> when <code>stderr</code> reaches EOF with no remaining data.</p>
+<p>@see read_err_line, read_available</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
-<tr><td><code>timeout_ms</code></td><td>Timeout in milliseconds.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
+<tr><td><code>timeout_ms</code></td><td>Non-negative wait timeout in milliseconds (default <code>5000</code>).</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Available stderr string.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Available <code>stderr</code> text as <code>str</code>, or <code>none</code> at EOF.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">TimeoutError</code> &mdash; If no stderr data or EOF arrives within <code>timeout_ms</code>.</li>
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is closed/invalid or on WebAssembly.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code> or <code>timeout_ms &lt; 0</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_err_available, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;compiler_task.krn&quot;])
+logs = []
+while true:
+    part = read_err_available(p, 2000)
+    if part == none:
+        break
+    logs.append(part)
+code = join(p)
+print(&quot;Exit:&quot;, code, &quot;logs:&quot;, &quot;&quot;.join(logs))</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_err_available, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;quiet_worker.krn&quot;])
+try:
+    chunk = read_err_available(p, 50)
+    print(&quot;Stderr:&quot;, chunk)
+except err:
+    print(&quot;Worker produced no stderr yet&quot;)
+kill(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-close_stdin">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">close_stdin</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Closes the child process&#39;s standard input stream (signals EOF).</p></div>
+<div class="kdoc-summary"><p>Closes the child process&#39;s standard input pipe to signal EOF.</p>
+<p>Idempotent: calling <code>close_stdin</code> on a process whose <code>stdin</code> is already closed</p>
+<p>succeeds without error. Many line- or stream-processing tools wait for stdin EOF</p>
+<p>before flushing final output and exiting.</p>
+<p>@see write, write_line, join</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
 </tbody></table></div></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>none</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is invalid/released or on WebAssembly.</li>
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, write_line, close_stdin, read_available, join
+
+p = start([&quot;sort&quot;])
+write_line(p, &quot;beta&quot;)
+write_line(p, &quot;alpha&quot;)
+close_stdin(p)
+print(read_available(p, 2000))
+join(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, close_stdin, join
+
+p = start([&quot;kirana&quot;, &quot;--version&quot;])
+close_stdin(p)
+close_stdin(p)
+join(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-is_alive">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">is_alive</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Returns <code>true</code> if the child process is still running.</p></div>
+<div class="kdoc-summary"><p>Checks whether the child process is still running.</p>
+<p>Returns <code>true</code> while the process has not yet been reaped and at least one output</p>
+<p>pipe remains open (or the OS process is still active). Once <code>kill(proc)</code> or</p>
+<p><code>join(proc)</code> has released the handle, do not call <code>is_alive(proc)</code> on the freed</p>
+<p>handle.</p>
+<p>@see kill, join</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Alive boolean.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>true</code> if the child appears still alive, otherwise <code>false</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> is already freed/invalid or on WebAssembly.</li>
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, is_alive, join
+from kirana.time import sleep_ms
+
+p = start([&quot;kirana&quot;, &quot;--version&quot;])
+while is_alive(p):
+    sleep_ms(10)
+code = join(p)
+print(&quot;Finished with code&quot;, code)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, is_alive, kill, join
+from kirana.time import sleep_ms
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;task.krn&quot;])
+sleep_ms(200)
+if is_alive(p):
+    kill(p)
+else:
+    join(p)</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-kill">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">kill</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Forcefully terminates the child process.</p></div>
+<div class="kdoc-summary"><p>Forcefully terminates the child process and releases its handle.</p>
+<p>Kills the child process (and in Native AOT on Windows, its entire Job Object</p>
+<p>process tree), closes <code>stdin</code>, joins the stdout/stderr reader threads, and frees</p>
+<p>the process handle slot. Calling <code>kill</code> on an already-killed slot is a no-op.</p>
+<p>@note Do not call <code>join(proc)</code> after <code>kill(proc)</code>, as <code>kill</code> already releases the handle.</p>
+<p>@see start, join, is_alive</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
+<tr><td><code>proc</code></td><td>Process handle returned by <code>start()</code>.</td></tr>
 </tbody></table></div></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span><code>none</code>.</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range for the handle table.</li>
+<li><code class="err-ty">IoError</code> &mdash; On WebAssembly targets.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_line, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;infinite_loop.krn&quot;])
+try:
+    _ = read_line(p, 100)
+except err:
+    print(&quot;Child hung, terminating:&quot;, err)
+    kill(p)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, kill
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;worker.krn&quot;])
+kill(p)
+kill(p)  # Safe no-op on already-released handle</code></pre></div></div>
 </section>
 <section class="api-card" id="fn-join">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <span class="sig-call"><strong class="sym-name">join</strong><span class="arg-punct">(</span><span class="arg-name">proc</span><span class="arg-punct">: </span><span class="ty">int</span><span class="arg-punct">)</span></span></div>
-<div class="kdoc-summary"><p>Waits for the child process to exit and returns its numeric exit status code.</p></div>
+<div class="kdoc-summary"><p>Waits for the child process to exit, frees its handle, and returns its exit code.</p>
+<p>Closes child <code>stdin</code> if still open, waits for the stdout and stderr reader threads</p>
+<p>to finish draining, reaps the OS child process, and frees the handle slot. On POSIX</p>
+<p>platforms, processes terminated by a signal return the negative signal number</p>
+<p>(e.g., <code>-9</code> for <code>SIGKILL</code>).</p>
+<p>@warning Because <code>join</code> waits without a timeout, pair it with <code>read_line</code>/<code>read_until</code></p>
+<p>timeouts or <code>kill(proc)</code> if the child might hang.</p>
+<p>@see start, kill, close_stdin</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
-<tr><td><code>proc</code></td><td>Process handle.</td></tr>
+<tr><td><code>proc</code></td><td>Active process handle returned by <code>start()</code>.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Exit status code (<code>int</code>).</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Numeric exit status code (<code>int</code>; <code>0</code> typically indicates success).</span></div>
+<div class="kdoc-sec"><h4>Raises</h4><ul class="param-list">
+<li><code class="err-ty">IoError</code> &mdash; If <code>proc</code> was already freed/killed, waiting fails, or on WebAssembly.</li>
+<li><code class="err-ty">IndexError</code> &mdash; If <code>proc</code> is out of range.</li>
+<li><code class="err-ty">TypeError</code> &mdash; If <code>proc</code> is not an <code>int</code>.</li>
+</ul></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, read_available, join
+
+p = start([&quot;kirana&quot;, &quot;--version&quot;])
+out = read_available(p, 3000)
+code = join(p)
+print(&quot;Exit:&quot;, code, &quot;Output:&quot;, out)</code></pre></div></div>
+<div class="kdoc-sec"><h4>Example</h4><div class="code-wrap"><span class="code-lang">kirana</span><button class="copy-btn" onclick="copyCode(this)">Copy</button><pre><code class="language-kirana">from kirana.process import start, join
+
+p = start([&quot;kirana&quot;, &quot;run&quot;, &quot;failing_check.krn&quot;])
+code = join(p)
+if code != 0:
+    print(&quot;Check failed with status:&quot;, code)</code></pre></div></div>
 </section><div class="pager"><a class="pager-card" href="../../api/path/"><small>&larr; Previous</small><strong>path</strong></a><a class="pager-card right" href="../../api/regex/"><small>Next &rarr;</small><strong>regex</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranalang/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version latest</footer></main><nav class="toc" aria-label="On this page">
 <h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
