@@ -243,6 +243,8 @@ const Emitter = struct {
     current_ret_type: []const u8 = "void",
     current_class_name: ?[]const u8 = null,
     in_try_body: bool = false,
+    in_try_flow: bool = false,
+    try_loop_depth: usize = 0,
     active_ctx_name: []const u8 = "",
     loop_counter: usize = 0,
 
@@ -556,17 +558,19 @@ const Emitter = struct {
                 if (val) |v| try aot_expr.emitExpr(AotError, self, v, super_base) else try self.write("\"Exception\"");
                 try self.write(");\n");
             },
-            .yield_stmt => |val| {
-                try self.indent(depth);
-                if (val) |v| {
-                    try self.write("_ = ");
-                    try aot_expr.emitExpr(AotError, self, v, super_base);
-                    try self.write(";\n");
-                } else try self.write("{}\n");
-            },
             .transfer => |kw| {
                 try self.indent(depth);
-                if (std.mem.eql(u8, kw, "break")) try self.write("break;\n") else if (std.mem.eql(u8, kw, "continue")) try self.write("continue;\n") else try self.write("{}\n");
+                if (self.in_try_body and self.in_try_flow and self.try_loop_depth == 0 and (std.mem.eql(u8, kw, "break") or std.mem.eql(u8, kw, "continue"))) {
+                    const code: []const u8 = if (std.mem.eql(u8, kw, "break")) "1" else "2";
+                    const ret_v: []const u8 = if (std.mem.eql(u8, self.current_ret_type, "void")) "false" else "null";
+                    try self.write("{ ");
+                    try self.write(self.active_ctx_name);
+                    try self.write("._k_flow.* = ");
+                    try self.write(code);
+                    try self.write("; return ");
+                    try self.write(ret_v);
+                    try self.write("; }\n");
+                } else if (std.mem.eql(u8, kw, "break")) try self.write("break;\n") else if (std.mem.eql(u8, kw, "continue")) try self.write("continue;\n") else try self.write("{}\n");
             },
             .function => |f| {
                 const ni = self.nested_fn_map.get(idx) orelse return self.fail(stmt.span.line, "nested function index missing");
@@ -633,7 +637,9 @@ const Emitter = struct {
                     try self.write("while (rt.RtVal.from(");
                     try aot_expr.emitExpr(AotError, self, ctrl.condition.?, super_base);
                     try self.write(").truthy()) {\n");
+                    self.try_loop_depth += 1;
                     try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 1, locals, super_base);
+                    self.try_loop_depth -= 1;
                     try self.indent(depth);
                     try self.write("}\n");
                 } else if (std.mem.eql(u8, ctrl.keyword, "for")) {

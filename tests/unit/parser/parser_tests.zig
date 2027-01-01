@@ -46,8 +46,8 @@ test "parser accepts function defaults and variadic parameters" {
     try std.testing.expectEqual(.keyword_variadic, module.parameters.items[function.params_first + 2].kind);
 }
 
-test "parser preserves yield as a distinct statement" {
-    const source = "kriya values():\n    taru 1\n    kodu 2\n";
+test "parser treats yield as a regular identifier, not a statement keyword" {
+    const source = "yield = 42\n";
     var scan = try lexer.Lexer.init(std.testing.allocator, source);
     defer scan.deinit();
     const tokens = try scan.tokenize();
@@ -55,9 +55,8 @@ test "parser preserves yield as a distinct statement" {
     var module = try instance.parseRecovering();
     defer module.deinit();
     try std.testing.expectEqual(@as(usize, 0), module.diagnostics.items.len);
-    try std.testing.expect(module.statements.items.len >= 3);
-    const body = module.statements.items[0].kind.function;
-    try std.testing.expect(module.statements.items[body.body_first].kind == .yield_stmt);
+    try std.testing.expect(module.statements.items.len >= 1);
+    try std.testing.expect(module.statements.items[0].kind == .expression);
 }
 
 test "parser preserves member assignment targets" {

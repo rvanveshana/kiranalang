@@ -94,7 +94,6 @@ const Checker = struct {
                 },
                 .class_decl => return self.fail(line, "heap classes/objects are forbidden in --embedded mode", "use top-level functions and fixed-size array[T, N] buffers"),
                 .try_stmt, .raise_stmt => return self.fail(line, "dynamic exceptions (try/except/raise) are forbidden in --embedded mode", "return explicit status codes (e.g. i32 or bool)"),
-                .yield_stmt => return self.fail(line, "generators ('yield') are forbidden in --embedded mode", "use explicit state variables or fixed loops"),
                 .context => return self.fail(line, "context managers ('with') are forbidden in --embedded mode", "manage hardware resources explicitly"),
                 .import => return self.fail(line, "desktop stdlib imports are forbidden in --embedded mode", "use Pin, Uart, I2c, Spi, Pwm, Adc, Delay, or extern_symbols from board.map.json"),
                 .control => |c| {

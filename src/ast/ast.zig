@@ -56,7 +56,6 @@ pub const Stmt = struct {
     pub const Kind = union(enum) {
         expression: ExprId,
         return_stmt: ?ExprId,
-        yield_stmt: ?ExprId,
         raise_stmt: ?ExprId,
         import: struct { module: []const u8, names_first: usize, names_count: usize, alias: ?[]const u8 = null },
         function: struct { name: []const u8, method_name: ?[]const u8 = null, params_first: usize, params_count: usize, return_type: ?[]const u8, body_first: usize, body_count: usize, decorators_first: usize, decorators_count: usize, visibility: Visibility },

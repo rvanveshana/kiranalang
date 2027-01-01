@@ -564,7 +564,6 @@ pub fn keywordDescription(canonical: []const u8) []const u8 {
     if (std.mem.eql(u8, canonical, "spawn")) return "launch a concurrent task";
     if (std.mem.eql(u8, canonical, "wait")) return "await the result of an async task";
     if (std.mem.eql(u8, canonical, "return")) return "return a value from a function";
-    if (std.mem.eql(u8, canonical, "yield")) return "yield a value from a generator";
     if (std.mem.eql(u8, canonical, "try")) return "start an exception-handling block";
     if (std.mem.eql(u8, canonical, "except")) return "catch and handle an exception";
     if (std.mem.eql(u8, canonical, "finally")) return "run cleanup code unconditionally";
@@ -624,17 +623,17 @@ pub const KeywordEntry = struct { []const u8, []const u8 };
 
 pub const kn_keywords = [_]KeywordEntry{
     // Kanglish profile (one canonical keyword per concept)
-    .{ "adre", "if" },        .{ "inadre", "elif" },  .{ "illa", "else" },
-    .{ "vargu", "while" },    .{ "prati", "for" },    .{ "nillu", "break" },
-    .{ "munde", "continue" }, .{ "bidu", "pass" },    .{ "kriya", "function" },
-    .{ "lambda", "lambda" },  .{ "asama", "spawn" },  .{ "kaayu", "wait" },
-    .{ "kodu", "return" },    .{ "taru", "yield" },   .{ "nodu", "try" },
-    .{ "tappu", "except" },   .{ "kone", "finally" }, .{ "yese", "raise" },
-    .{ "tago", "import" },    .{ "inda", "from" },    .{ "jote", "with" },
-    .{ "aagi", "as" },        .{ "houdu", "true" },   .{ "sullu", "false" },
-    .{ "shunya", "none" },    .{ "mattu", "and" },    .{ "athva", "or" },
-    .{ "alla", "not" },       .{ "alli", "in" },      .{ "ide", "is" },
-    .{ "roopa", "class" },    .{ "ella", "global" },
+    .{ "adre", "if" },        .{ "inadre", "elif" }, .{ "illa", "else" },
+    .{ "vargu", "while" },    .{ "prati", "for" },   .{ "nillu", "break" },
+    .{ "munde", "continue" }, .{ "bidu", "pass" },   .{ "kriya", "function" },
+    .{ "lambda", "lambda" },  .{ "asama", "spawn" }, .{ "kaayu", "wait" },
+    .{ "kodu", "return" },    .{ "nodu", "try" },    .{ "tappu", "except" },
+    .{ "kone", "finally" },   .{ "yese", "raise" },  .{ "tago", "import" },
+    .{ "inda", "from" },      .{ "jote", "with" },   .{ "aagi", "as" },
+    .{ "houdu", "true" },     .{ "sullu", "false" }, .{ "shunya", "none" },
+    .{ "mattu", "and" },      .{ "athva", "or" },    .{ "alla", "not" },
+    .{ "alli", "in" },        .{ "ide", "is" },      .{ "roopa", "class" },
+    .{ "ella", "global" },
 };
 
 pub const knu_keywords = [_]KeywordEntry{
@@ -652,7 +651,6 @@ pub const knu_keywords = [_]KeywordEntry{
     .{ "ಅಸಮ", "spawn" },
     .{ "ಕಾಯು", "wait" },
     .{ "ಕೊಡು", "return" },
-    .{ "ತರು", "yield" },
     .{ "ನೋಡು", "try" },
     .{ "ತಪ್ಪು", "except" },
     .{ "ಕೊನೆ", "finally" },
@@ -675,17 +673,17 @@ pub const knu_keywords = [_]KeywordEntry{
 
 pub const en_keywords = [_]KeywordEntry{
     // English profile (one canonical keyword per concept)
-    .{ "if", "if" },             .{ "elif", "elif" },       .{ "else", "else" },
-    .{ "while", "while" },       .{ "for", "for" },         .{ "break", "break" },
-    .{ "continue", "continue" }, .{ "pass", "pass" },       .{ "def", "function" },
-    .{ "lambda", "lambda" },     .{ "async", "spawn" },     .{ "await", "wait" },
-    .{ "return", "return" },     .{ "yield", "yield" },     .{ "try", "try" },
-    .{ "except", "except" },     .{ "finally", "finally" }, .{ "raise", "raise" },
-    .{ "import", "import" },     .{ "from", "from" },       .{ "with", "with" },
-    .{ "as", "as" },             .{ "true", "true" },       .{ "false", "false" },
-    .{ "none", "none" },         .{ "and", "and" },         .{ "or", "or" },
-    .{ "not", "not" },           .{ "in", "in" },           .{ "is", "is" },
-    .{ "class", "class" },       .{ "global", "global" },
+    .{ "if", "if" },             .{ "elif", "elif" },   .{ "else", "else" },
+    .{ "while", "while" },       .{ "for", "for" },     .{ "break", "break" },
+    .{ "continue", "continue" }, .{ "pass", "pass" },   .{ "def", "function" },
+    .{ "lambda", "lambda" },     .{ "async", "spawn" }, .{ "await", "wait" },
+    .{ "return", "return" },     .{ "try", "try" },     .{ "except", "except" },
+    .{ "finally", "finally" },   .{ "raise", "raise" }, .{ "import", "import" },
+    .{ "from", "from" },         .{ "with", "with" },   .{ "as", "as" },
+    .{ "true", "true" },         .{ "false", "false" }, .{ "none", "none" },
+    .{ "and", "and" },           .{ "or", "or" },       .{ "not", "not" },
+    .{ "in", "in" },             .{ "is", "is" },       .{ "class", "class" },
+    .{ "global", "global" },
 };
 
 const kn_keyword_map = std.StaticStringMap([]const u8).initComptime(kn_keywords);

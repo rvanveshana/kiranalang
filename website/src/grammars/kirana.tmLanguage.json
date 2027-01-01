@@ -122,7 +122,7 @@
     },
     "keywords": {
       "name": "keyword.control.kirana",
-      "match": "(\\b(def|lambda|class|enum|match|case|assert|return|yield|if|elif|else|while|for|in|is|break|continue|pass|try|except|finally|raise|with|as|import|from|global|async|await|and|or|not|self|super|kriya|roopa|kodu|taru|adre|inadre|illa|vargu|prati|alli|ide|nillu|munde|bidu|nodu|tappu|kone|yese|jote|aagi|tago|inda|ella|asama|kaayu|mattu|athva|alla|tanna|guru)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಕೊಡು|ತರು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ಇದೆ|ನಿಲ್ಲು|ಮುಂದೆ|ಬಿಡು|ನೋಡು|ತಪ್ಪು|ಕೊನೆ|ಎಸೆ|ಜೊತೆ|ಆಗಿ|ತಗೋ|ಇಂದ|ಎಲ್ಲ|ಅಸಮ|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ|ತನ್ನ))"
+      "match": "(\\b(def|lambda|class|enum|match|case|assert|return|if|elif|else|while|for|in|is|break|continue|pass|try|except|finally|raise|with|as|import|from|global|async|await|and|or|not|self|super|kriya|roopa|kodu|adre|inadre|illa|vargu|prati|alli|ide|nillu|munde|bidu|nodu|tappu|kone|yese|jote|aagi|tago|inda|ella|asama|kaayu|mattu|athva|alla|tanna|guru)\\b|(ಕ್ರಿಯೆ|ರೂಪ|ಕೊಡು|ಆದರೆ|ಇಲ್ಲದಿದ್ದರೆ|ಇಲ್ಲ|ವರೆಗೆ|ಪ್ರತಿ|ಅಲ್ಲಿ|ಇದೆ|ನಿಲ್ಲು|ಮುಂದೆ|ಬಿಡು|ನೋಡು|ತಪ್ಪು|ಕೊನೆ|ಎಸೆ|ಜೊತೆ|ಆಗಿ|ತಗೋ|ಇಂದ|ಎಲ್ಲ|ಅಸಮ|ಕಾಯು|ಮತ್ತು|ಅಥವಾ|ಅಲ್ಲ|ತನ್ನ))"
     },
     "types": {
       "name": "storage.type.kirana",

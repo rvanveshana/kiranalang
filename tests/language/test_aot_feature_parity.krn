@@ -6,7 +6,8 @@
 from kirana.inspect import fn_meta
 from kirana.net import tcp_listen, tcp_connect, udp_bind
 from kirana.http import get
-from kirana.tasks import channel, send, receive, try_receive, close, shared_int, shared_add, shared_get, shared_dict, shared_put, shared_get_key
+from kirana.tasks import channel, send, receive, try_receive, send_for, receive_for, close, shared_int, shared_add, shared_get, shared_dict, shared_put, shared_get_key
+from kirana.buffers import from_string, to_string, slice as buf_slice, concat as buf_concat, dtype as buf_dtype, length as buf_length
 from kirana.math import sqrt, floor
 
 # 1. try / multi-except / finally / return inside try
@@ -195,4 +196,92 @@ for _ in range(5):
         discard_sum += 1
 assert discard_sum == 20
 
-print("test_aot_feature_parity: 7 passed, 0 failed")
+# 8. kirana.buffers (slice, concat, dtype), kirana.tasks (send_for, receive_for),
+#    and break/continue inside try/except/finally nested in loops.
+b_full = from_string("hello-kirana")
+assert buf_dtype(b_full) == "u8"
+b_head = buf_slice(b_full, 0, 5)
+b_tail = buf_slice(b_full, 6, 12)
+assert to_string(b_head) == "hello"
+assert to_string(b_tail) == "kirana"
+b_joined = buf_concat(b_head, b_tail)
+assert buf_length(b_joined) == 11
+assert to_string(b_joined) == "hellokirana"
+
+tch = channel(1)
+send_for(tch, 77, 100)
+timed_send = false
+try:
+    send_for(tch, 88, 15)
+except TimeoutError:
+    timed_send = true
+assert timed_send == true
+assert receive_for(tch, 100) == 77
+timed_recv = false
+try:
+    _ = receive_for(tch, 15)
+except TimeoutError:
+    timed_recv = true
+assert timed_recv == true
+close(tch)
+closed_send = false
+try:
+    send_for(tch, 99, 50)
+except ChannelClosedError:
+    closed_send = true
+assert closed_send == true
+
+def try_loop_sum(limit: int) -> int:
+    total = 0
+    fin_hits = 0
+    for i in range(limit):
+        try:
+            if i == 2:
+                continue
+            if i == 5:
+                break
+            total += i
+        except Exception:
+            total += 100
+        finally:
+            fin_hits += 1
+    assert fin_hits == 6
+    return total
+
+assert try_loop_sum(10) == 8
+
+def nested_try_while() -> int:
+    acc = 0
+    i = 0
+    while i < 6:
+        i += 1
+        try:
+            try:
+                if i == 3:
+                    continue
+                if i == 5:
+                    break
+                acc += i
+            except ValueError:
+                pass
+        except Exception:
+            pass
+    return acc
+
+assert nested_try_while() == 7
+
+# Inner loop break/continue inside a top-level try (no enclosing loop)
+def try_with_inner_loop() -> int:
+    s = 0
+    try:
+        for k in range(5):
+            if k == 2:
+                continue
+            s += k
+    except Exception:
+        s = -1
+    return s
+
+assert try_with_inner_loop() == 8
+
+print("test_aot_feature_parity: 8 passed, 0 failed")

@@ -229,6 +229,49 @@ pub const RtChannel = struct {
         return v;
     }
 
+    pub fn sendFor(self: *RtChannel, val: anytype, timeout_ms_in: anytype) KiranaError!void {
+        const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
+        const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
+        const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
+        self.mutex.lockUncancelable(rt.kirana_io);
+        defer self.mutex.unlock(rt.kirana_io);
+        while (!self.closed and self.count >= self.buf.len) {
+            if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
+                return rt.throwBuiltin("TimeoutError", "channel send timed out");
+            }
+            self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
+                return rt.throwBuiltin("TimeoutError", "channel send timed out");
+            };
+        }
+        if (self.closed) return rt.throwBuiltin("ChannelClosedError", "send on closed channel");
+        const tail = (self.head + self.count) % self.buf.len;
+        self.buf[tail] = cloneVal(RtVal.from(val));
+        self.count += 1;
+        self.cond.broadcast(rt.kirana_io);
+    }
+
+    pub fn receiveFor(self: *RtChannel, timeout_ms_in: anytype) KiranaError!RtVal {
+        const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
+        const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
+        const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
+        self.mutex.lockUncancelable(rt.kirana_io);
+        defer self.mutex.unlock(rt.kirana_io);
+        while (!self.closed and self.count == 0) {
+            if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
+                return rt.throwBuiltin("TimeoutError", "channel receive timed out");
+            }
+            self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
+                return rt.throwBuiltin("TimeoutError", "channel receive timed out");
+            };
+        }
+        if (self.count == 0) return rt.throwBuiltin("ChannelClosedError", "channel closed");
+        const v = self.buf[self.head];
+        self.head = (self.head + 1) % self.buf.len;
+        self.count -= 1;
+        self.cond.broadcast(rt.kirana_io);
+        return v;
+    }
+
     pub fn close(self: *RtChannel) void {
         self.mutex.lockUncancelable(rt.kirana_io);
         self.closed = true;
@@ -249,6 +292,14 @@ pub fn chanSend(ch_in: anytype, val: anytype) KiranaError!void {
 
 pub fn chanRecv(ch_in: anytype) KiranaError!RtVal {
     return asChannel(ch_in).receive();
+}
+
+pub fn chanSendFor(ch_in: anytype, val: anytype, timeout_ms_in: anytype) KiranaError!void {
+    return asChannel(ch_in).sendFor(val, timeout_ms_in);
+}
+
+pub fn chanRecvFor(ch_in: anytype, timeout_ms_in: anytype) KiranaError!RtVal {
+    return asChannel(ch_in).receiveFor(timeout_ms_in);
 }
 
 pub fn chanTryRecv(ch_in: anytype) RtVal {

@@ -28,15 +28,15 @@ test "guards and arithmetic execute in the VM" {
     try std.testing.expectError(error.TypeGuardFailed, vm.run(&float_chunk));
 }
 
-test "nested generator suspension metadata stays with the nested function" {
-    const source = "kriya outer():\n    kriya inner():\n        taru 1\n    kodu 2\n";
+test "nested function metadata stays separated from outer function" {
+    const source = "kriya outer():\n    kriya inner():\n        kodu 1\n    kodu 2\n";
     var chunk = try helpers.compileSource(source, .kn);
     defer chunk.deinit();
     try std.testing.expectEqual(@as(usize, 2), chunk.functions.items.len);
     try std.testing.expect(!chunk.functions.items[0].resumable);
     try std.testing.expectEqual(@as(usize, 0), chunk.functions.items[0].suspension_count);
-    try std.testing.expect(chunk.functions.items[1].resumable);
-    try std.testing.expectEqual(@as(usize, 1), chunk.functions.items[1].suspension_count);
+    try std.testing.expect(!chunk.functions.items[1].resumable);
+    try std.testing.expectEqual(@as(usize, 0), chunk.functions.items[1].suspension_count);
 }
 
 test "AST scalar lowering executes through the VM" {

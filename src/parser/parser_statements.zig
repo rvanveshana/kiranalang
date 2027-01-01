@@ -41,8 +41,6 @@ pub fn parseStatement(
         out.items[statement_index] = .{ .span = .{ .first = start, .last = parser.index, .line = parser.tokens[start].line }, .kind = .{ .context = .{ .value = value, .binding = binding, .body_first = body.first, .body_count = body.count } } };
     } else if (parser.word("return")) {
         try parser_simple_statements.parseReturn(parser, module, out, start, parseExpressionFn);
-    } else if (parser.word("yield")) {
-        try parser_simple_statements.parseYield(parser, module, out, start, parseExpressionFn);
     } else if (parser.word("break") or parser.word("continue") or parser.word("pass") or parser.word("raise")) {
         try parser_simple_statements.parseTransfer(parser, module, out, start, parseExpressionFn);
     } else if (isControl(parser)) {

@@ -70,6 +70,16 @@ pub const DType = enum(u8) {
         if (std.mem.eql(u8, s, "i64")) return .i64;
         return if (std.mem.eql(u8, s, "f32")) .f32 else .f64;
     }
+
+    pub fn name(self: DType) []const u8 {
+        return switch (self) {
+            .u8 => "u8",
+            .i32 => "i32",
+            .i64 => "i64",
+            .f32 => "f32",
+            .f64 => "f64",
+        };
+    }
 };
 
 pub const RtBuf = struct {
@@ -101,6 +111,36 @@ pub const RtBuf = struct {
 
     pub fn toString(v: anytype) []const u8 {
         return unwrap(v).data;
+    }
+
+    pub fn dtypeName(v: anytype) []const u8 {
+        return unwrap(v).dtype.name();
+    }
+
+    pub fn slice(v: anytype, start_in: anytype, end_in: anytype) KiranaError!*RtBuf {
+        const self = unwrap(v);
+        const raw_start = RtVal.from(start_in).asInt();
+        const raw_end = RtVal.from(end_in).asInt();
+        const len_i: i64 = @intCast(self.len);
+        const s_i = @max(0, @min(raw_start, len_i));
+        const e_i = @max(s_i, @min(raw_end, len_i));
+        const s: usize = @intCast(s_i);
+        const e: usize = @intCast(e_i);
+        const out_len = e - s;
+        const es = self.dtype.elemSize();
+        const out = alloc(self.dtype.name(), @as(i64, @intCast(out_len)));
+        if (out_len > 0) @memcpy(out.data, self.data[s * es .. e * es]);
+        return out;
+    }
+
+    pub fn concat(a_in: anytype, b_in: anytype) KiranaError!*RtBuf {
+        const a = unwrap(a_in);
+        const b = unwrap(b_in);
+        if (a.dtype != b.dtype) return rt.throwBuiltin("TypeError", "buffer concat requires matching dtypes");
+        const out = alloc(a.dtype.name(), @as(i64, @intCast(a.len + b.len)));
+        if (a.data.len > 0) @memcpy(out.data[0..a.data.len], a.data);
+        if (b.data.len > 0) @memcpy(out.data[a.data.len .. a.data.len + b.data.len], b.data);
+        return out;
     }
 
     pub fn fill(v: anytype, val: anytype) void {
