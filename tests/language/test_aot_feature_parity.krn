@@ -284,4 +284,25 @@ def try_with_inner_loop() -> int:
 
 assert try_with_inner_loop() == 8
 
-print("test_aot_feature_parity: 8 passed, 0 failed")
+# 9. AOT except & with bindings reusing an already-hoisted local variable name (no Zig shadowing)
+class DummyCtx:
+    def __init__(v: int):
+        self.v = v
+    def __enter__():
+        return self.v
+    def __exit__():
+        return false
+
+def reuse_except_and_with_local() -> int:
+    _ = 0
+    try:
+        raise "boom"
+    except _:
+        _ = 11
+    with DummyCtx(31) as _:
+        out = _
+    return out + 11
+
+assert reuse_except_and_with_local() == 42
+
+print("test_aot_feature_parity: 9 passed, 0 failed")
