@@ -63,6 +63,7 @@ pub const RtFuture = struct {
     cond: std.Io.Condition = .init,
     done_flag: std.atomic.Value(bool) = .init(false),
     cancelled: std.atomic.Value(bool) = .init(false),
+    consumed: bool = false,
     result: RtVal = .none,
     failed: bool = false,
     err_name: []const u8 = "Exception",
@@ -120,11 +121,13 @@ fn traceTasks() void {
     while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
     for (all_futures.items) |fut| {
         fut.mutex.lockUncancelable(rt.kirana_io);
-        rt.gcMarkHeader(&@constCast(fut.closure).gc);
-        for (fut.args) |arg| rt.gcMarkVal(arg);
-        rt.gcMarkVal(fut.result);
-        rt.gcMarkBytes(fut.err_name);
-        rt.gcMarkBytes(fut.err_msg);
+        if (!fut.consumed) {
+            rt.gcMarkHeader(&@constCast(fut.closure).gc);
+            for (fut.args) |arg| rt.gcMarkVal(arg);
+            rt.gcMarkVal(fut.result);
+            rt.gcMarkBytes(fut.err_name);
+            rt.gcMarkBytes(fut.err_msg);
+        }
         fut.mutex.unlock(rt.kirana_io);
     }
     all_futures_lock.store(false, .release);
@@ -186,6 +189,8 @@ pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
     var ename: []const u8 = "Exception";
     var emsg: []const u8 = "";
     defer std.mem.doNotOptimizeAway(&res);
+    defer std.mem.doNotOptimizeAway(&ename);
+    defer std.mem.doNotOptimizeAway(&emsg);
     {
         rt.gcEnterNative();
         defer rt.gcLeaveNative();
@@ -199,8 +204,16 @@ pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
         emsg = fut.err_msg;
         const join_thread = fut.thread;
         fut.thread = null;
+        // Release GC roots held by completed future once caller takes ownership of `res`.
+        fut.result = .none;
+        fut.err_name = "";
+        fut.err_msg = "";
+        fut.consumed = true;
+        const old_args = fut.args;
+        fut.args = &.{};
         fut.mutex.unlock(rt.kirana_io);
         if (join_thread) |t| t.join();
+        if (old_args.len > 0) std.heap.smp_allocator.free(old_args);
     }
     if (failed) return rt.throwBuiltin(ename, emsg);
     return res;

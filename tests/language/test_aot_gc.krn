@@ -127,9 +127,22 @@ def test_try_except_and_stack_objects():
     assert caught == 100
     assert cleaned == 200
 
+def alloc_async_buf(tag: int):
+    b = alloc("u8", 512 * 1024)
+    set(b, 0, tag % 251)
+    return b
+
+def test_async_returned_buffers_reclaimed():
+    total = 0
+    for i in range(60):
+        buf = await async alloc_async_buf(i)
+        total = total + get(buf, 0)
+    assert total > 0
+
 test_buffer_churn_1gb()
 test_circular_cycles()
 test_string_and_interior_slices_survive_gc()
 test_multithreaded_gc_stress()
 test_try_except_and_stack_objects()
-print("test_aot_gc: 5 passed, 0 failed")
+test_async_returned_buffers_reclaimed()
+print("test_aot_gc: 6 passed, 0 failed")
