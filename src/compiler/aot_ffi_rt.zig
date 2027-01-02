@@ -475,6 +475,19 @@ pub fn callPtrCStrRet(h: i64, sym: []const u8, p1: i64) KiranaError![]const u8 {
     const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8, h, sym);
     return dupeOwnedCstr(f(try loadPtr(p1)));
 }
+pub fn callPtrI64_1(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a);
+}
+pub fn callPtrI64I64I64Buf(h: i64, sym: []const u8, p1: i64, a: i64, b: i64, c: i64, buf_in: anytype) KiranaError!i64 {
+    const buf = try extractBuf(buf_in);
+    const f = try lookupFn(*const fn (?*anyopaque, i64, i64, i64, ?[*]u8, usize) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, b, c, if (buf.data.len == 0) null else buf.data.ptr, buf.data.len);
+}
+pub fn callPtrI64F64F64F64(h: i64, sym: []const u8, p1: i64, a: i64, x: anytype, y: anytype, z: anytype) KiranaError!i64 {
+    const f = try lookupFn(*const fn (?*anyopaque, i64, f64, f64, f64) callconv(.c) i64, h, sym);
+    return f(try loadPtr(p1), a, rt.RtVal.from(x).asFloat(), rt.RtVal.from(y).asFloat(), rt.RtVal.from(z).asFloat());
+}
 
 pub fn deinitFfi() void {
     if (is_wasm) return;

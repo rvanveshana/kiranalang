@@ -361,3 +361,32 @@ pub fn callPtrCStrRet(vm: anytype, h: Value, sym: []const u8, p1: Value) Error!V
     const res = f(try loadPtr(p1)) orelse return state.internString(vm, "");
     return state.internString(vm, std.mem.span(res));
 }
+
+pub fn callPtrI64_1(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64) callconv(.c) i64, lib, sym);
+    return Value.tryFromInt(f(try loadPtr(p1), a.asInt())) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrI64I64I64Buf(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value, b: Value, c: Value, buf_h: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt() or !b.isInt() or !c.isInt()) return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const buf = try buffers.resolve(vm, buf_h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64, i64, i64, ?[*]u8, usize) callconv(.c) i64, lib, sym);
+    const ptr: ?[*]u8 = if (buf.data.len == 0) null else buf.data.ptr;
+    return Value.tryFromInt(f(try loadPtr(p1), a.asInt(), b.asInt(), c.asInt(), ptr, buf.data.len)) catch error.IntegerOutOfRange;
+}
+
+pub fn callPtrI64F64F64F64(vm: anytype, h: Value, sym: []const u8, p1: Value, a: Value, x: Value, y: Value, z: Value) Error!Value {
+    if (is_freestanding) return error.IoError;
+    if (!a.isInt()) return error.TypeGuardFailed;
+    const fx: f64 = if (x.isFloat()) x.asFloat() else if (x.isInt()) @floatFromInt(x.asInt()) else return error.TypeGuardFailed;
+    const fy: f64 = if (y.isFloat()) y.asFloat() else if (y.isInt()) @floatFromInt(y.asInt()) else return error.TypeGuardFailed;
+    const fz: f64 = if (z.isFloat()) z.asFloat() else if (z.isInt()) @floatFromInt(z.asInt()) else return error.TypeGuardFailed;
+    const lib = try ffi.resolveLib(vm, h);
+    const f = try ffi.lookupSymbol(*const fn (?*anyopaque, i64, f64, f64, f64) callconv(.c) i64, lib, sym);
+    return Value.tryFromInt(f(try loadPtr(p1), a.asInt(), fx, fy, fz)) catch error.IntegerOutOfRange;
+}

@@ -274,6 +274,9 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .ffi_call_ptr_i64_f64_ret => return @import("ffi_pointers.zig").callPtrI64F64Ret(vm, args[0], try text(vm, args[1]), args[2], args[3]),
         .ffi_call_ptr_cstr_buf_i64 => return @import("ffi_pointers.zig").callPtrCStrBufI64(vm, args[0], try text(vm, args[1]), args[2], try text(vm, args[3]), args[4]),
         .ffi_call_ptr_cstr_ret => return @import("ffi_pointers.zig").callPtrCStrRet(vm, args[0], try text(vm, args[1]), args[2]),
+        .ffi_call_ptr_i64_1 => return @import("ffi_pointers.zig").callPtrI64_1(vm, args[0], try text(vm, args[1]), args[2], args[3]),
+        .ffi_call_ptr_i64_i64_i64_buf => return @import("ffi_pointers.zig").callPtrI64I64I64Buf(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4], args[5], args[6]),
+        .ffi_call_ptr_i64_f64_f64_f64 => return @import("ffi_pointers.zig").callPtrI64F64F64F64(vm, args[0], try text(vm, args[1]), args[2], args[3], args[4], args[5], args[6]),
         .http_download => {
             if (@import("builtin").os.tag == .freestanding) return error.IoError;
             if (!args[2].isInt()) return error.TypeGuardFailed;

@@ -449,12 +449,17 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
             var h_locals = try locals.clone();
             defer h_locals.deinit();
             if (clause.binding) |b| {
+                const already_bound = h_locals.contains(b);
                 try self.indent(depth + 4);
-                try self.write("var ");
+                if (!already_bound) try self.write("var ");
                 try self.writeIdent(b);
-                try self.write(" = rt.active_exception.payload; _ = &");
-                try self.writeIdent(b);
-                try self.write(";\n");
+                try self.write(" = rt.active_exception.payload;");
+                if (!already_bound) {
+                    try self.write(" _ = &");
+                    try self.writeIdent(b);
+                    try self.write(";");
+                }
+                try self.write("\n");
                 try h_locals.put(b, {});
             }
             try self.emitSuite(clause.first, clause.count, depth + 4, &h_locals, super_base);
@@ -538,8 +543,9 @@ pub fn emitWithStmt(comptime AotError: type, self: anytype, ctx: anytype, depth:
     var body_locals = try locals.clone();
     defer body_locals.deinit();
     if (ctx.binding) |b| {
+        const already_bound = body_locals.contains(b);
         try self.indent(depth + 1);
-        try self.write("var ");
+        if (!already_bound) try self.write("var ");
         try self.writeIdent(b);
         try self.write(" = try rt.kiranaContextEnter(");
         if (is_lval) {
@@ -549,9 +555,13 @@ pub fn emitWithStmt(comptime AotError: type, self: anytype, ctx: anytype, depth:
             try self.write("&_with_mgr_");
             try self.write(ws);
         }
-        try self.write("); _ = &");
-        try self.writeIdent(b);
-        try self.write(";\n");
+        try self.write(");");
+        if (!already_bound) {
+            try self.write(" _ = &");
+            try self.writeIdent(b);
+            try self.write(";");
+        }
+        try self.write("\n");
         try body_locals.put(b, {});
     } else {
         try self.indent(depth + 1);
