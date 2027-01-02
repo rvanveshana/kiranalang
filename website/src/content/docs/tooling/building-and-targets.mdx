@@ -18,7 +18,7 @@ From the same `.krn` toolchain you can emit four artifact classes:
 
 ### Host OS & Project Defaults
 
-If a `kirana.json` manifest is present, `kirana build` automatically resolves `"entry"`, `"build.binName"`, `"build.subsystem"`, and `"paths.out"` (default `dist/`):
+If a `kirana.json` manifest is present, `kirana build` automatically resolves `"entry"`, `"build.binName"`, `"build.subsystem"`, `"build.icon"`, and `"paths.out"` (default `dist/`):
 
 ```bash
 # Inside a project with kirana.json -> emits dist/<binName> (or dist/<binName>.exe)
@@ -33,9 +33,20 @@ kirana build app.krn -o dist/my_tool
 # Windows GUI app without a console window (also configurable via kirana.json build.subsystem = "gui")
 kirana build --gui app.krn -o dist/MyApp.exe
 
+# Embed a Windows executable icon (Explorer, Desktop, Taskbar) from .ico or .png
+kirana build --gui --icon assets/icons/app.png app.krn -o dist/MyApp.exe
+
 # Retain DWARF/PDB debug symbols (disables -fstrip for native debuggers/profilers)
 kirana build --debug-info app.krn -o dist/my_tool_dbg
 ```
+
+### Embedding Windows Executable Icons (`--icon` / `build.icon`)
+
+On Windows builds (non-shared, non-WASM), `kirana build` embeds an icon resource (`RT_GROUP_ICON`) directly into the PE `.exe` so File Explorer, Desktop shortcuts, and the Taskbar display your custom app icon:
+
+- **Supported formats:** Pass either a `.ico` (multi-resolution recommended) or a `.png` file via `--icon <path>` or `"build": { "icon": "assets/icons/app.ico" }` in `kirana.json`.
+- **Automatic PNG conversion:** When given a `.png`, `kirana build` wraps it into a valid 32-bit PNG-in-ICO container in the temporary build directory with zero external dependencies and compiles it via Zig's built-in resource compiler.
+- **Validation:** Passing an unsupported format (such as `.svg` or `.jpg`) fails fast with a clear build error.
 
 ### Cross-Compiling for Other Platforms (`--target`)
 

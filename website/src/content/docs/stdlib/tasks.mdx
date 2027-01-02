@@ -5,7 +5,12 @@ description: Complete API reference for kirana.tasks — multi-core scheduler in
 
 ## Overview
 
-`kirana.tasks` coordinates KiranaLang's isolated-heap multi-core concurrency model (`async` / `await`). Because each `async` task runs in its own isolated heap without a global interpreter lock, tasks communicate safely via two mechanisms:
+`kirana.tasks` coordinates KiranaLang's multi-core concurrency model (`async` / `await`) with no global interpreter lock (no GIL):
+
+- **Reusable multi-core worker pool:** Both the bytecode VM scheduler and the native AOT runtime (`aot_task_rt.zig`) dispatch `async fn(...)` calls onto a reusable multi-core worker thread pool instead of spawning a fresh OS thread per call. Idle workers park at **0% CPU** on OS condition variables in GC-safe mode, and the AOT pool scales elastically up to `max(16, min(64, cpu_count() * 4))` so persistent blocking channel workers and nested `async`/`await` calls never deadlock.
+- **Keep GUI main threads non-blocking:** `t = async work()` returns immediately without waiting, whereas `await t` waits until `t` finishes. In desktop apps (KiranaUI), never call `await` inside click or render handlers — push jobs to background workers over a `channel` and poll results with `try_receive()` on UI ticks so every button click stays under a few milliseconds.
+
+Tasks communicate safely via two mechanisms:
 
 1. **Bounded FIFO Channels** (`channel`, `send`, `receive`, `close`, `send_for`, `receive_for`, `try_receive`): copy-packet message queues that transfer values cleanly across tasks.
 2. **Shared Memory Primitives** (`shared_int` + atomic `shared_get`/`set`/`add`/`cas`, and `shared_dict` + `shared_put`/`get_key`/`has`/`del`/`len`): lock-free or lock-guarded reference-counted handles that can be passed directly into `async` tasks and channels.
