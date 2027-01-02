@@ -58,6 +58,7 @@ pub fn main(init: std.process.Init) !void {
     var build_static_lib = false;
     var embedded_format: embedded.build_driver.OutputFormat = .auto;
     var board_map_path: ?[]const u8 = null;
+    var build_icon_path: ?[]const u8 = null;
     var build_gui = false;
     var build_debug_info = false;
     var link_libs: std.ArrayListUnmanaged([]const u8) = .empty;
@@ -163,6 +164,11 @@ pub fn main(init: std.process.Init) !void {
             };
         } else if (std.mem.eql(u8, argument, "--gui") or std.mem.eql(u8, argument, "--windows")) {
             build_gui = true;
+        } else if (std.mem.eql(u8, argument, "--icon")) {
+            build_icon_path = args.next() orelse {
+                std.debug.print("missing .ico path after --icon\n", .{});
+                std.process.exit(2);
+            };
         } else if (std.mem.eql(u8, argument, "--debug-info")) {
             build_debug_info = true;
         } else if (std.mem.eql(u8, argument, "--link") or std.mem.eql(u8, argument, "-l")) {
@@ -559,6 +565,48 @@ pub fn main(init: std.process.Init) !void {
             if (build_target) |t| try zig_argv.appendSlice(collector.allocator(), &.{ "-target", t });
         }
         try zig_argv.appendSlice(collector.allocator(), &.{ emit_arg, tmp_zig });
+        if (target_is_win and !build_shared and !is_wasm_target) {
+            const raw_icon: ?[]u8 = if (build_icon_path) |ip|
+                try collector.allocator().dupe(u8, ip)
+            else if (project_cfg) |*pc|
+                (if (pc.icon_path) |ic| try pc.resolvePath(collector.allocator(), ic) else null)
+            else
+                null;
+            if (raw_icon) |icon_fs_path| {
+                const icon_bytes = std.Io.Dir.cwd().readFileAlloc(init.io, icon_fs_path, collector.allocator(), .limited(8 * 1024 * 1024)) catch |err| {
+                    std.debug.print("AOT icon error: cannot read '{s}' ({s})\n", .{ icon_fs_path, @errorName(err) });
+                    std.process.exit(1);
+                };
+                const is_ico = icon_bytes.len >= 22 and icon_bytes[0] == 0 and icon_bytes[1] == 0 and icon_bytes[2] == 1 and icon_bytes[3] == 0;
+                const is_png = icon_bytes.len >= 24 and std.mem.eql(u8, icon_bytes[0..8], "\x89PNG\r\n\x1a\n");
+                const gen_ico = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "app_icon.ico" });
+                if (is_ico) {
+                    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = gen_ico, .data = icon_bytes });
+                } else if (is_png) {
+                    // Wrap PNG directly into a valid 32-bit PNG-in-ICO container (Vista+/Win10/Win11 native)
+                    const png_w = std.mem.readInt(u32, icon_bytes[16..20], .big);
+                    const png_h = std.mem.readInt(u32, icon_bytes[20..24], .big);
+                    var ico_buf = try collector.allocator().alloc(u8, 22 + icon_bytes.len);
+                    @memset(ico_buf[0..22], 0);
+                    ico_buf[2] = 1; // type = ICO
+                    ico_buf[4] = 1; // count = 1
+                    ico_buf[6] = if (png_w >= 256) 0 else @intCast(png_w);
+                    ico_buf[7] = if (png_h >= 256) 0 else @intCast(png_h);
+                    std.mem.writeInt(u16, ico_buf[10..12], 1, .little); // color planes
+                    std.mem.writeInt(u16, ico_buf[12..14], 32, .little); // bpp
+                    std.mem.writeInt(u32, ico_buf[14..18], @intCast(icon_bytes.len), .little);
+                    std.mem.writeInt(u32, ico_buf[18..22], 22, .little); // image offset
+                    @memcpy(ico_buf[22..], icon_bytes);
+                    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = gen_ico, .data = ico_buf });
+                } else {
+                    std.debug.print("AOT icon error: '{s}' must be a .ico or .png file\n", .{icon_fs_path});
+                    std.process.exit(1);
+                }
+                const rc_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "app_icon.rc" });
+                try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rc_path, .data = "1 ICON \"app_icon.ico\"\n" });
+                try zig_argv.append(collector.allocator(), rc_path);
+            }
+        }
         if (link_libs.items.len > 0 or build_shared) try zig_argv.append(collector.allocator(), "-lc");
         for (lib_dirs.items) |d| try zig_argv.appendSlice(collector.allocator(), &.{ "-L", d });
         for (link_libs.items) |l| try zig_argv.append(collector.allocator(), try std.fmt.allocPrint(collector.allocator(), "-l{s}", .{l}));

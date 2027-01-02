@@ -68,15 +68,10 @@ pub const RtFuture = struct {
     failed: bool = false,
     err_name: []const u8 = "Exception",
     err_msg: []const u8 = "",
-    thread: ?std.Thread = null,
     closure: *const RtClosure = undefined,
     args: []RtVal = &.{},
 
-    fn runThread(self: *RtFuture) void {
-        var _gc_anchor: usize = 0;
-        std.mem.doNotOptimizeAway(&_gc_anchor);
-        rt.gcRegisterThread(@intFromPtr(&_gc_anchor));
-        defer rt.gcUnregisterThread();
+    fn execute(self: *RtFuture) void {
         current_cancel_flag = &self.cancelled;
         defer current_cancel_flag = null;
         if (self.closure.invoke(self.args)) |val| {
@@ -102,6 +97,87 @@ pub const RtFuture = struct {
         }
     }
 };
+
+// --- Reusable Multi-Core Worker Thread Pool ---
+var pool_mutex: std.Io.Mutex = .init;
+var pool_cond: std.Io.Condition = .init;
+var pool_queue: std.ArrayListUnmanaged(*RtFuture) = .empty;
+var pool_head: usize = 0;
+var pool_workers: usize = 0;
+var pool_idle: usize = 0;
+var pool_shutdown: bool = false;
+
+fn poolMaxWorkers() usize {
+    const cores: usize = @intCast(@max(1, cpuCount()));
+    return @max(@as(usize, 16), @min(@as(usize, 64), cores * 4));
+}
+
+fn poolWorkerLoop() void {
+    var _gc_anchor: usize = 0;
+    std.mem.doNotOptimizeAway(&_gc_anchor);
+    rt.gcRegisterThread(@intFromPtr(&_gc_anchor));
+    defer rt.gcUnregisterThread();
+    while (true) {
+        var task: *RtFuture = undefined;
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            pool_mutex.lockUncancelable(rt.kirana_io);
+            pool_idle += 1;
+            while (pool_head >= pool_queue.items.len and !pool_shutdown) {
+                pool_cond.waitUncancelable(rt.kirana_io, &pool_mutex);
+            }
+            pool_idle -= 1;
+            if (pool_head >= pool_queue.items.len and pool_shutdown) {
+                pool_workers -= 1;
+                pool_cond.broadcast(rt.kirana_io);
+                pool_mutex.unlock(rt.kirana_io);
+                return;
+            }
+            task = pool_queue.items[pool_head];
+            pool_head += 1;
+            if (pool_head == pool_queue.items.len) {
+                pool_queue.clearRetainingCapacity();
+                pool_head = 0;
+            } else if (pool_head >= 64 and pool_head * 2 >= pool_queue.items.len) {
+                const rem = pool_queue.items.len - pool_head;
+                std.mem.copyForwards(*RtFuture, pool_queue.items[0..rem], pool_queue.items[pool_head..]);
+                pool_queue.items.len = rem;
+                pool_head = 0;
+            }
+            pool_mutex.unlock(rt.kirana_io);
+        }
+        task.execute();
+    }
+}
+
+fn poolSubmit(fut: *RtFuture) KiranaError!void {
+    var spawn_failed_empty = false;
+    var oom = false;
+    {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
+        pool_mutex.lockUncancelable(rt.kirana_io);
+        defer pool_mutex.unlock(rt.kirana_io);
+        pool_queue.append(std.heap.smp_allocator, fut) catch {
+            oom = true;
+            return;
+        };
+        const pending = pool_queue.items.len - pool_head;
+        if (pending > pool_idle and pool_workers < poolMaxWorkers()) {
+            pool_workers += 1;
+            if (std.Thread.spawn(.{}, poolWorkerLoop, .{})) |t| {
+                t.detach();
+            } else |_| {
+                pool_workers -= 1;
+                if (pool_workers == 0) spawn_failed_empty = true;
+            }
+        }
+        pool_cond.signal(rt.kirana_io);
+    }
+    if (oom) return rt.throwBuiltin("MemoryError", "OOM");
+    if (spawn_failed_empty) return rt.throwBuiltin("RuntimeError", "failed to spawn worker pool thread");
+}
 
 var all_futures_lock: std.atomic.Value(bool) = .init(false);
 var all_futures: std.ArrayListUnmanaged(*RtFuture) = .empty;
@@ -155,23 +231,24 @@ fn traceTasks() void {
 pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!*RtFuture {
     if (is_wasm) return rt.throwBuiltin("RuntimeError", "async tasks unsupported on WASM");
     ensureTaskTracer();
-    rt.gcPause();
-    defer rt.gcResume();
     const a = std.heap.smp_allocator;
-    const fut = a.create(RtFuture) catch return rt.throwBuiltin("MemoryError", "OOM");
-    const cloned = a.alloc(RtVal, args.len) catch {
-        a.destroy(fut);
-        return rt.throwBuiltin("MemoryError", "OOM");
-    };
-    for (args, 0..) |arg, i| cloned[i] = cloneVal(arg);
-    fut.* = .{ .closure = closure, .args = cloned };
-    rt.is_multithreaded = true;
-    while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
-    all_futures.append(a, fut) catch {};
-    all_futures_lock.store(false, .release);
-    fut.thread = std.Thread.spawn(.{}, RtFuture.runThread, .{fut}) catch {
-        return rt.throwBuiltin("RuntimeError", "failed to spawn task thread");
-    };
+    var fut: *RtFuture = undefined;
+    {
+        rt.gcPause();
+        defer rt.gcResume();
+        fut = a.create(RtFuture) catch return rt.throwBuiltin("MemoryError", "OOM");
+        const cloned = a.alloc(RtVal, args.len) catch {
+            a.destroy(fut);
+            return rt.throwBuiltin("MemoryError", "OOM");
+        };
+        for (args, 0..) |arg, i| cloned[i] = cloneVal(arg);
+        fut.* = .{ .closure = closure, .args = cloned };
+        rt.is_multithreaded = true;
+        while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+        all_futures.append(a, fut) catch {};
+        all_futures_lock.store(false, .release);
+    }
+    try poolSubmit(fut);
     return fut;
 }
 
@@ -202,8 +279,6 @@ pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
         res = fut.result;
         ename = fut.err_name;
         emsg = fut.err_msg;
-        const join_thread = fut.thread;
-        fut.thread = null;
         // Release GC roots held by completed future once caller takes ownership of `res`.
         fut.result = .none;
         fut.err_name = "";
@@ -212,7 +287,6 @@ pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
         const old_args = fut.args;
         fut.args = &.{};
         fut.mutex.unlock(rt.kirana_io);
-        if (join_thread) |t| t.join();
         if (old_args.len > 0) std.heap.smp_allocator.free(old_args);
     }
     if (failed) return rt.throwBuiltin(ename, emsg);
@@ -592,10 +666,28 @@ pub fn deinitTasks() void {
     const a = std.heap.smp_allocator;
     while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
     for (all_futures.items) |fut| {
-        if (fut.thread) |t| {
-            fut.cancelled.store(true, .release);
-            t.join();
+        fut.cancelled.store(true, .release);
+    }
+    all_futures_lock.store(false, .release);
+
+    {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
+        pool_mutex.lockUncancelable(rt.kirana_io);
+        pool_shutdown = true;
+        pool_queue.clearRetainingCapacity();
+        pool_head = 0;
+        pool_cond.broadcast(rt.kirana_io);
+        while (pool_workers > 0) {
+            pool_cond.waitUncancelable(rt.kirana_io, &pool_mutex);
         }
+        pool_queue.deinit(a);
+        pool_queue = .empty;
+        pool_mutex.unlock(rt.kirana_io);
+    }
+
+    while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_futures.items) |fut| {
         if (fut.args.len > 0) a.free(fut.args);
         a.destroy(fut);
     }

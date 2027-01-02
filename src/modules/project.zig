@@ -10,6 +10,7 @@ pub const ProjectConfig = struct {
     root_dir: []u8,
     entry: ?[]u8 = null,
     bin_name: ?[]u8 = null,
+    icon_path: ?[]u8 = null,
     gui_subsystem: bool = false,
     language: ?config.SourceLanguage = null,
     src_dir: []u8,
@@ -23,6 +24,7 @@ pub const ProjectConfig = struct {
         self.allocator.free(self.root_dir);
         if (self.entry) |e| self.allocator.free(e);
         if (self.bin_name) |b| self.allocator.free(b);
+        if (self.icon_path) |ic| self.allocator.free(ic);
         self.allocator.free(self.src_dir);
         self.allocator.free(self.deps_dir);
         self.allocator.free(self.dev_deps_dir);
@@ -62,6 +64,8 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
 
     var bin_name: ?[]u8 = null;
     errdefer if (bin_name) |b| allocator.free(b);
+    var icon_path: ?[]u8 = null;
+    errdefer if (icon_path) |ic| allocator.free(ic);
     var gui_subsystem = false;
     var lib_dirs: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
@@ -73,6 +77,9 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
             const b = build_val.object;
             if (getStringField(b, "binName")) |bn| {
                 bin_name = try allocator.dupe(u8, bn);
+            }
+            if (getStringField(b, "icon")) |ic| {
+                icon_path = try allocator.dupe(u8, ic);
             }
             if (getStringField(b, "subsystem")) |sub| {
                 if (std.mem.eql(u8, sub, "gui") or std.mem.eql(u8, sub, "windows")) {
@@ -142,6 +149,7 @@ pub fn parseManifest(allocator: std.mem.Allocator, root_dir: []const u8, json_te
         .root_dir = owned_root,
         .entry = entry,
         .bin_name = bin_name,
+        .icon_path = icon_path,
         .gui_subsystem = gui_subsystem,
         .language = language,
         .src_dir = owned_src,
@@ -253,7 +261,7 @@ test "parseManifest reads custom paths, entry, language, dependencies and devDep
     try std.testing.expectEqualStrings("demo-app", cfg.bin_name.?);
 }
 
-test "parseManifest reads build.binName and build.libDirs" {
+test "parseManifest reads build.binName, build.icon, and build.libDirs" {
     const sample =
         \\{
         \\  "name": "studio",
@@ -261,6 +269,7 @@ test "parseManifest reads build.binName and build.libDirs" {
         \\  "paths": { "out": "dist" },
         \\  "build": {
         \\    "binName": "PhotoSelector",
+        \\    "icon": "assets/icons/app.png",
         \\    "libDirs": ["../kiranaui/bindings/kirana", "../kiranadb/bindings/kirana"]
         \\  }
         \\}
@@ -268,6 +277,7 @@ test "parseManifest reads build.binName and build.libDirs" {
     var cfg = try parseManifest(std.testing.allocator, "/workspace/studio", sample);
     defer cfg.deinit();
     try std.testing.expectEqualStrings("PhotoSelector", cfg.bin_name.?);
+    try std.testing.expectEqualStrings("assets/icons/app.png", cfg.icon_path.?);
     try std.testing.expectEqualStrings("dist", cfg.out_dir);
     try std.testing.expectEqual(@as(usize, 2), cfg.lib_dirs.items.len);
     try std.testing.expectEqualStrings("../kiranaui/bindings/kirana", cfg.lib_dirs.items[0]);

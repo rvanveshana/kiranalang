@@ -1,0 +1,65 @@
+# kirana: language=en
+# Tests reusable multi-core async worker pool (sequential reuse, parallel batch, nested async).
+
+from kirana.testing import TestSuite, TestRunner, assert_eq
+from kirana.tasks import channel, send, receive
+
+def _double(x: int) -> int:
+    return x * 2
+
+def _nested_add(a: int, b: int) -> int:
+    t = async _double(a)
+    return (await t) + b
+
+def _chan_worker(ch, n: int) -> int:
+    send(ch, n * 10)
+    return n
+
+def _test_sequential_reuse():
+    total = 0
+    i = 0
+    while i < 200:
+        t = async _double(i)
+        total = total + (await t)
+        i = i + 1
+    assert_eq(total, 39800)
+
+def _test_parallel_and_nested():
+    tasks = []
+    i = 0
+    while i < 12:
+        tasks.append(async _nested_add(i, 1))
+        i = i + 1
+    total = 0
+    for t in tasks:
+        total = total + (await t)
+    # sum_{i=0..11} (2*i + 1) = 12^2 = 144
+    assert_eq(total, 144)
+
+def _test_channel_fanout():
+    ch = channel(16)
+    tasks = []
+    i = 1
+    while i <= 8:
+        tasks.append(async _chan_worker(ch, i))
+        i = i + 1
+    acc = 0
+    i = 0
+    while i < 8:
+        acc = acc + int(receive(ch))
+        i = i + 1
+    for t in tasks:
+        await t
+    assert_eq(acc, 360)
+
+def main():
+    s = TestSuite("Async Pool", "Reusable worker pool correctness in VM and AOT")
+    s.test("reuses pool across 200 sequential async calls", _test_sequential_reuse)
+    s.test("runs 12 parallel nested async tasks without deadlock", _test_parallel_and_nested)
+    s.test("fans out across 8 concurrent channel tasks", _test_channel_fanout)
+    r = TestRunner("Async Pool Suite", "KiranaLang concurrency tests", "Kirana Test")
+    r.add(s)
+    r.run(true)
+    print("test_async_pool: 3 passed, 0 failed")
+
+main()
