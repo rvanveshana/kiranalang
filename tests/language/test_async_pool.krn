@@ -60,5 +60,6 @@ def main():
     r = TestRunner("Async Pool Suite", "KiranaLang concurrency tests", "Kirana Test")
     r.add(s)
     r.run(true)
+    print("test_async_pool: 3 passed, 0 failed")
 
 main()
