@@ -30,7 +30,7 @@ Local documentation sources live in [`website/src/content/docs/`](website/src/co
 
 - **Language & Types**: Gradual typing with `int` (48-bit checked signed), `float` (`f64`), `bool`, UTF-8 codepoint-indexed `str`, generics (`list[T]`, `dict[K, V]`), optional (`T?`), union (`A | B`), classes, deterministic `with` context managers, decorators, and runtime reflection (`kirana.inspect`).
 - **Trilingual Source Profiles**: English (`en`, default), Kanglish (`# kirana: language=kn`), and Kannada Unicode (`# kirana: language=knu`), or `--lang en|kn|knu`. Keywords normalize at lex time with zero runtime overhead.
-- **Four Execution Modes**: Instant bytecode VM (`kirana run`), Native AOT executables and C-ABI shared libraries (`kirana build` / `--shared`), WebAssembly (`--target wasm`), and zero-GC bare-metal microcontroller firmware (`--embedded --map board.map.json`).
+- **Four Execution Modes**: Instant bytecode VM (`kirana run`), Native AOT executables and C-ABI shared libraries (`kirana build` / `--shared`) with an adaptive mark-and-sweep GC (`KIRANA_GC_MIN_KB` tunable), WebAssembly (`--target wasm`), and zero-GC bare-metal microcontroller firmware (`--embedded --map board.map.json`).
 - **Native Buffers & C-ABI FFI**: Contiguous unboxed buffers (`kirana.buffers` for `u8`/`i32`/`i64`/`f32`/`f64`) and dynamic C-ABI FFI (`include/kirana_abi.h`, `kirana.ffi`) support native extensions without bloating the core language.
 - **Concurrency & HTTP**: Colorless `async`/`await` tasks with isolated per-task heaps, bounded `kirana.tasks` channels, `shared_int`/`shared_dict` atomics, built-in HTTPS/TLS client, share-nothing concurrent `kirana serve`, and `kirana cgi` (`kirana.http`).
 - **Developer Toolchain**: Standalone LSP (`kirana-lsp`), [VS Code Extension](https://github.com/rvanveshana/kirana-vscode), native DAP debugger, [`kiranalint`](https://github.com/rvanveshana/kiranalint) KEP-001/KEP-002 analyzer, [`kiranadoc`](https://github.com/rvanveshana/kiranadoc) docs generator, formatter (`kirana fmt`), and WASM playground (`zig build wasm`).
@@ -63,17 +63,17 @@ zig build wasm
 
 ## Sustained In-Process Benchmarks (`ReleaseFast`, median of 3 runs, Windows x86_64)
 
-Measured inside each process via `./tools/run_modern_benchmarks.ps1` (excluding OS startup; see full methodology in [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)):
+Measured inside each process via `./tools/run_modern_benchmarks.ps1` with Adaptive AOT GC active (excluding OS startup; see full methodology in [Native AOT & Benchmarks](https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/)):
 
 | Workload | Output | Kirana VM | **Kirana AOT** | Python 3.13 | Node V8 | Go 1.26 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cpu_loop` (10M) | `29999994` | 354 ms | **16 ms** | 1710 ms | 35 ms | 15 ms |
-| `cpu_fib(32)` | `2178309` | 416 ms | **9 ms** | 455 ms | 44 ms | 33 ms |
-| `cpu_float` (5M) | `11` | 222 ms | **13 ms** | 848 ms | 16 ms | 14 ms |
-| `buffers_dot` (2M MACs) | `6000000` | **3 ms** | **3 ms** | 335 ms | 10 ms | 3 ms |
-| `oop_dispatch` (100k) | `10000000000` | 89 ms | **< 1 ms** | 52 ms | 13 ms | < 1 ms |
-| `dict_churn` (50k) | `3749925000` | 16 ms | **2 ms** | 26 ms | 10 ms | 4 ms |
-| `json_roundtrip` (2k) | `1999000` | 11 ms | **4 ms** | 18 ms | 4 ms | 14 ms |
+| `cpu_loop` (10M) | `29999994` | 571 ms | **16 ms** | 2333 ms | 39 ms | 28 ms |
+| `cpu_fib(32)` | `2178309` | 589 ms | **11 ms** | 548 ms | 35 ms | 14 ms |
+| `cpu_float` (5M) | `11` | 331 ms | **13 ms** | 917 ms | 14 ms | 13 ms |
+| `buffers_dot` (2M MACs) | `6000000` | **2 ms** | **3 ms** | 469 ms | 8 ms | 2 ms |
+| `oop_dispatch` (100k) | `10000000000` | 63 ms | **3 ms** | 50 ms | 7 ms | `< 1 ms` |
+| `dict_churn` (50k) | `3749925000` | 11 ms | **2 ms** | 20 ms | 8 ms | 3 ms |
+| `json_roundtrip` (2k) | `1999000` | 16 ms | **5 ms** | 26 ms | 3 ms | 7 ms |
 
 ## Verification Suite
 

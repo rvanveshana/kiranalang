@@ -9,7 +9,7 @@ description: Complete API reference for kirana.buffers — contiguous unboxed ty
 
 Use `kirana.buffers` for binary file I/O (with [`kirana.files`](../files/) `read_bytes`/`write_bytes`), numeric vector reductions (`sum`, `dot`), lossless 64-bit signed integers (`set_i64_str`/`get_i64_str`), network/database wire frames, and zero-copy native interop via [`kirana.ffi`](../ffi/).
 
-All 15 functions work identically across the Kirana VM, Native AOT binaries, and WebAssembly.
+All 16 functions work identically across the Kirana VM, Native AOT binaries, and WebAssembly.
 
 ```kirana
 # kirana: language=en
@@ -57,6 +57,7 @@ print(dot(a, b))            # 20.0
 | `dot` | `dot(a, b)` | `float` | `TypeError` | Fast native dot product `sum(a[i] * b[i])` as `float` |
 | `set_i64_str` | `set_i64_str(buf, index: int, decimal: string)` | `none` | `TypeError`, `IndexError`, `OverflowError` | Stores a full 64-bit integer parsed from a decimal string |
 | `get_i64_str` | `get_i64_str(buf, index: int)` | `str` | `TypeError`, `IndexError` | Formats an `i64` element as a full-precision decimal string |
+| `free` | `free(buf)` | `none` | `TypeError` | Optional eager release of `buf`'s backing memory (both VM and AOT GC already reclaim unreachable buffers automatically) |
 
 ---
 
@@ -135,6 +136,26 @@ try:
     to_string(bad)
 except err:
     print("invalid utf8:", err)
+```
+
+### `free(buf)`
+
+Optionally releases the backing byte storage of `buf` immediately and resets `length(buf)` to `0`.
+
+Both the Kirana VM and Native AOT binaries reclaim unreachable `TypedBuffer` objects automatically via garbage collection, so normal applications do **not** need to call `free(buf)`. Use `free(buf)` only when you want to return a very large multi-megabyte buffer to the OS allocator immediately before the next GC cycle. Calling `free(buf)` more than once on the same buffer is a safe no-op.
+
+- **Parameters**: `buf` — a `TypedBuffer`.
+- **Returns**: `none`.
+- **Errors**: `TypeError` if `buf` is not a `TypedBuffer`.
+
+```kirana
+from kirana.buffers import bytes_alloc, length, free
+
+scratch = bytes_alloc(1024)
+print(length(scratch))  # 1024
+free(scratch)
+print(length(scratch))  # 0
+free(scratch)           # safe idempotent no-op
 ```
 
 ---

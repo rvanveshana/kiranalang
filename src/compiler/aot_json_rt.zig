@@ -19,19 +19,20 @@ const IntKeyCtx = struct {
 };
 
 pub const RtDict = struct {
+    gc: rt.GcHeader = .{ .kind = .dict },
     int_map: std.HashMapUnmanaged(i64, i64, IntKeyCtx, 80) = .empty,
     map: std.HashMapUnmanaged(RtVal, RtVal, rt.RtValContext, 80) = .empty,
     int_only: bool = true,
 
     pub fn create(ks: []const RtVal, vs: []const RtVal) *RtDict {
         const a = rt.allocator();
-        const self = rt.allocDict();
         var all_int = true;
         for (ks, vs) |k, v| if (k != .int_v or v != .int_v) {
             all_int = false;
             break;
         };
-        self.* = .{ .int_only = all_int };
+        const extra = ks.len * (if (all_int) @as(usize, 16) else @sizeOf(RtVal) * 2);
+        const self = rt.allocDict(all_int, extra);
         if (ks.len > 0) {
             if (all_int) {
                 self.int_map.ensureTotalCapacity(a, @intCast(ks.len)) catch @panic("OOM");
@@ -65,12 +66,16 @@ pub const RtDict = struct {
         const vv = RtVal.from(v);
         if (self.int_only) {
             if (kv == .int_v and vv == .int_v) {
+                const old_cap = self.int_map.capacity();
                 self.int_map.put(rt.allocator(), kv.int_v, vv.int_v) catch @panic("OOM");
+                if (self.int_map.capacity() > old_cap) rt.gcAddAllocBytes((self.int_map.capacity() - old_cap) * 16);
                 return;
             }
             self.promote();
         }
+        const old_cap = self.map.capacity();
         self.map.put(rt.allocator(), kv, vv) catch @panic("OOM");
+        if (self.map.capacity() > old_cap) rt.gcAddAllocBytes((self.map.capacity() - old_cap) * (@sizeOf(RtVal) * 2));
     }
 
     pub fn set(self: *RtDict, k: anytype, v: anytype) KiranaError!void {

@@ -23,6 +23,15 @@ pub fn emitAllLambdas(comptime AotError: type, self: anytype) AotError!void {
             try self.write(": *rt.RtCell,\n");
         }
         try self.write("    fn free(raw: *anyopaque) void {\n        const env: *@This() = @ptrCast(@alignCast(raw));\n        rt.allocator().destroy(env);\n    }\n");
+        if (lam.capture_count > 0) {
+            try self.write("    fn trace(raw: *anyopaque, mark_cell: *const fn (*rt.RtCell) void) void {\n        const env: *@This() = @ptrCast(@alignCast(raw));\n");
+            for (lam.captures[0..lam.capture_count]) |cap| {
+                try self.write("        mark_cell(env.");
+                try self.writeIdent(cap);
+                try self.write(");\n");
+            }
+            try self.write("    }\n");
+        }
         try self.write("    fn call(raw: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
         if (lam.capture_count > 0) {
             try self.write("        const _env: *@This() = @ptrCast(@alignCast(raw.?));\n");
@@ -87,9 +96,11 @@ pub fn emitAllLambdas(comptime AotError: type, self: anytype) AotError!void {
             try self.write(id_s);
             try self.write(".free, &_LambdaEnv_");
             try self.write(id_s);
+            try self.write(".trace, &_LambdaEnv_");
+            try self.write(id_s);
             try self.write(".call, null);\n}\n");
         } else {
-            try self.write("    return rt.RtClosure.create(null, null, &_LambdaEnv_");
+            try self.write("    return rt.RtClosure.create(null, null, null, &_LambdaEnv_");
             try self.write(id_s);
             try self.write(".call, null);\n}\n");
         }
@@ -113,6 +124,15 @@ pub fn emitAllNestedFunctions(comptime AotError: type, self: anytype) AotError!v
             try self.write(": *rt.RtCell,\n");
         }
         try self.write("    fn free(raw: *anyopaque) void {\n        const env: *@This() = @ptrCast(@alignCast(raw));\n        rt.allocator().destroy(env);\n    }\n");
+        if (nf.capture_count > 0) {
+            try self.write("    fn trace(raw: *anyopaque, mark_cell: *const fn (*rt.RtCell) void) void {\n        const env: *@This() = @ptrCast(@alignCast(raw));\n");
+            for (nf.captures[0..nf.capture_count]) |cap| {
+                try self.write("        mark_cell(env.");
+                try self.writeIdent(cap);
+                try self.write(");\n");
+            }
+            try self.write("    }\n");
+        }
         try self.write("    fn call(raw: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
         if (nf.capture_count > 0) {
             try self.write("        const _env: *@This() = @ptrCast(@alignCast(raw.?));\n");
@@ -195,9 +215,11 @@ pub fn emitAllNestedFunctions(comptime AotError: type, self: anytype) AotError!v
             try self.write(id_s);
             try self.write(".free, &_NestedEnv_");
             try self.write(id_s);
+            try self.write(".trace, &_NestedEnv_");
+            try self.write(id_s);
             try self.write(".call, null);\n}\n");
         } else {
-            try self.write("    return rt.RtClosure.create(null, null, &_NestedEnv_");
+            try self.write("    return rt.RtClosure.create(null, null, null, &_NestedEnv_");
             try self.write(id_s);
             try self.write(".call, null);\n}\n");
         }
@@ -701,6 +723,8 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
                 try self.write(");\n");
             }
         }
+        try self.indent(depth + 2);
+        try self.write("rt.gcSafepoint();\n");
         self.try_loop_depth += 1;
         try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, &body_locals, super_base);
         self.try_loop_depth -= 1;
@@ -713,6 +737,8 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
         try self.write(")) |_k_item_");
         try self.write(ls);
         try self.write("| {\n");
+        try self.indent(depth + 2);
+        try self.write("rt.gcSafepoint();\n");
         try self.indent(depth + 2);
         if (is_discard) {
             try self.write("_ = _k_item_");

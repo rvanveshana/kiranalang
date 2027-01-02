@@ -72,15 +72,25 @@ pub const RtFuture = struct {
     args: []RtVal = &.{},
 
     fn runThread(self: *RtFuture) void {
+        var _gc_anchor: usize = 0;
+        std.mem.doNotOptimizeAway(&_gc_anchor);
+        rt.gcRegisterThread(@intFromPtr(&_gc_anchor));
+        defer rt.gcUnregisterThread();
         current_cancel_flag = &self.cancelled;
         defer current_cancel_flag = null;
         if (self.closure.invoke(self.args)) |val| {
+            var keep_val = val;
+            defer std.mem.doNotOptimizeAway(&keep_val);
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
             self.mutex.lockUncancelable(rt.kirana_io);
-            self.result = val;
+            self.result = keep_val;
             self.done_flag.store(true, .release);
             self.cond.broadcast(rt.kirana_io);
             self.mutex.unlock(rt.kirana_io);
         } else |_| {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
             self.mutex.lockUncancelable(rt.kirana_io);
             self.failed = true;
             self.err_name = rt.active_exception.name;
@@ -94,9 +104,56 @@ pub const RtFuture = struct {
 
 var all_futures_lock: std.atomic.Value(bool) = .init(false);
 var all_futures: std.ArrayListUnmanaged(*RtFuture) = .empty;
+var all_channels_lock: std.atomic.Value(bool) = .init(false);
+var all_channels: std.ArrayListUnmanaged(*RtChannel) = .empty;
+var all_shared_dicts_lock: std.atomic.Value(bool) = .init(false);
+var all_shared_dicts: std.ArrayListUnmanaged(*RtSharedDict) = .empty;
+var task_tracer_registered: std.atomic.Value(bool) = .init(false);
+
+fn ensureTaskTracer() void {
+    if (!task_tracer_registered.swap(true, .acq_rel)) {
+        rt.gcRegisterExtraTracer(&traceTasks);
+    }
+}
+
+fn traceTasks() void {
+    while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_futures.items) |fut| {
+        fut.mutex.lockUncancelable(rt.kirana_io);
+        rt.gcMarkHeader(&@constCast(fut.closure).gc);
+        for (fut.args) |arg| rt.gcMarkVal(arg);
+        rt.gcMarkVal(fut.result);
+        rt.gcMarkBytes(fut.err_name);
+        rt.gcMarkBytes(fut.err_msg);
+        fut.mutex.unlock(rt.kirana_io);
+    }
+    all_futures_lock.store(false, .release);
+
+    while (all_channels_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_channels.items) |ch| {
+        ch.mutex.lockUncancelable(rt.kirana_io);
+        var i: usize = 0;
+        while (i < ch.count) : (i += 1) {
+            rt.gcMarkVal(ch.buf[(ch.head + i) % ch.buf.len]);
+        }
+        ch.mutex.unlock(rt.kirana_io);
+    }
+    all_channels_lock.store(false, .release);
+
+    while (all_shared_dicts_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_shared_dicts.items) |sd| {
+        sd.mutex.lockUncancelable(rt.kirana_io);
+        rt.gcMarkHeader(&sd.dict.gc);
+        sd.mutex.unlock(rt.kirana_io);
+    }
+    all_shared_dicts_lock.store(false, .release);
+}
 
 pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!*RtFuture {
     if (is_wasm) return rt.throwBuiltin("RuntimeError", "async tasks unsupported on WASM");
+    ensureTaskTracer();
+    rt.gcPause();
+    defer rt.gcResume();
     const a = std.heap.smp_allocator;
     const fut = a.create(RtFuture) catch return rt.throwBuiltin("MemoryError", "OOM");
     const cloned = a.alloc(RtVal, args.len) catch {
@@ -106,14 +163,12 @@ pub fn spawnClosure(closure: *const RtClosure, args: []const RtVal) KiranaError!
     for (args, 0..) |arg, i| cloned[i] = cloneVal(arg);
     fut.* = .{ .closure = closure, .args = cloned };
     rt.is_multithreaded = true;
-    fut.thread = std.Thread.spawn(.{}, RtFuture.runThread, .{fut}) catch {
-        a.free(cloned);
-        a.destroy(fut);
-        return rt.throwBuiltin("RuntimeError", "failed to spawn task thread");
-    };
     while (all_futures_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
     all_futures.append(a, fut) catch {};
     all_futures_lock.store(false, .release);
+    fut.thread = std.Thread.spawn(.{}, RtFuture.runThread, .{fut}) catch {
+        return rt.throwBuiltin("RuntimeError", "failed to spawn task thread");
+    };
     return fut;
 }
 
@@ -126,18 +181,27 @@ fn asFuture(v: anytype) KiranaError!*RtFuture {
 
 pub fn waitFuture(fut_in: anytype) KiranaError!RtVal {
     const fut = try asFuture(fut_in);
-    fut.mutex.lockUncancelable(rt.kirana_io);
-    while (!fut.done_flag.load(.acquire)) {
-        fut.cond.waitUncancelable(rt.kirana_io, &fut.mutex);
+    var res: RtVal = .none;
+    var failed = false;
+    var ename: []const u8 = "Exception";
+    var emsg: []const u8 = "";
+    defer std.mem.doNotOptimizeAway(&res);
+    {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
+        fut.mutex.lockUncancelable(rt.kirana_io);
+        while (!fut.done_flag.load(.acquire)) {
+            fut.cond.waitUncancelable(rt.kirana_io, &fut.mutex);
+        }
+        failed = fut.failed;
+        res = fut.result;
+        ename = fut.err_name;
+        emsg = fut.err_msg;
+        const join_thread = fut.thread;
+        fut.thread = null;
+        fut.mutex.unlock(rt.kirana_io);
+        if (join_thread) |t| t.join();
     }
-    const failed = fut.failed;
-    const res = fut.result;
-    const ename = fut.err_name;
-    const emsg = fut.err_msg;
-    const join_thread = fut.thread;
-    fut.thread = null;
-    fut.mutex.unlock(rt.kirana_io);
-    if (join_thread) |t| t.join();
     if (failed) return rt.throwBuiltin(ename, emsg);
     return res;
 }
@@ -147,18 +211,24 @@ pub fn waitFor(fut_in: anytype, timeout_ms_in: anytype) KiranaError!RtVal {
     const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
     const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
     const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
-    fut.mutex.lockUncancelable(rt.kirana_io);
-    while (!fut.done_flag.load(.acquire)) {
-        if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
-            fut.mutex.unlock(rt.kirana_io);
-            return rt.throwBuiltin("TimeoutError", "task wait timed out");
+    var timed_out = false;
+    {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
+        fut.mutex.lockUncancelable(rt.kirana_io);
+        while (!fut.done_flag.load(.acquire)) {
+            if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
+                timed_out = true;
+                break;
+            }
+            fut.cond.waitTimeout(rt.kirana_io, &fut.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
+                timed_out = true;
+                break;
+            };
         }
-        fut.cond.waitTimeout(rt.kirana_io, &fut.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
-            fut.mutex.unlock(rt.kirana_io);
-            return rt.throwBuiltin("TimeoutError", "task wait timed out");
-        };
+        fut.mutex.unlock(rt.kirana_io);
     }
-    fut.mutex.unlock(rt.kirana_io);
+    if (timed_out) return rt.throwBuiltin("TimeoutError", "task wait timed out");
     return waitFuture(fut);
 }
 
@@ -184,6 +254,7 @@ pub const RtChannel = struct {
     closed: bool = false,
 
     pub fn create(capacity_in: anytype) KiranaError!*RtChannel {
+        ensureTaskTracer();
         const capacity = RtVal.from(capacity_in).asInt();
         const cap: usize = @intCast(@max(1, @min(capacity, 4096)));
         const a = std.heap.smp_allocator;
@@ -193,87 +264,152 @@ pub const RtChannel = struct {
             return rt.throwBuiltin("MemoryError", "OOM");
         };
         ch.* = .{ .buf = buf };
+        while (all_channels_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+        all_channels.append(a, ch) catch {};
+        all_channels_lock.store(false, .release);
         return ch;
     }
 
     pub fn send(self: *RtChannel, val: anytype) KiranaError!void {
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        while (!self.closed and self.count >= self.buf.len) self.cond.waitUncancelable(rt.kirana_io, &self.mutex);
-        if (self.closed) return rt.throwBuiltin("ChannelClosedError", "send on closed channel");
-        const tail = (self.head + self.count) % self.buf.len;
-        self.buf[tail] = cloneVal(RtVal.from(val));
-        self.count += 1;
-        self.cond.broadcast(rt.kirana_io);
+        var cloned = cloneVal(RtVal.from(val));
+        defer std.mem.doNotOptimizeAway(&cloned);
+        var was_closed = false;
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            while (!self.closed and self.count >= self.buf.len) self.cond.waitUncancelable(rt.kirana_io, &self.mutex);
+            if (self.closed) {
+                was_closed = true;
+            } else {
+                const tail = (self.head + self.count) % self.buf.len;
+                self.buf[tail] = cloned;
+                self.count += 1;
+                self.cond.broadcast(rt.kirana_io);
+            }
+        }
+        if (was_closed) return rt.throwBuiltin("ChannelClosedError", "send on closed channel");
     }
 
     pub fn receive(self: *RtChannel) KiranaError!RtVal {
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        while (!self.closed and self.count == 0) self.cond.waitUncancelable(rt.kirana_io, &self.mutex);
-        if (self.count == 0) return rt.throwBuiltin("ChannelClosedError", "channel closed");
-        const v = self.buf[self.head];
-        self.head = (self.head + 1) % self.buf.len;
-        self.count -= 1;
-        self.cond.broadcast(rt.kirana_io);
-        return v;
+        var out_val: RtVal = .none;
+        defer std.mem.doNotOptimizeAway(&out_val);
+        var empty_closed = false;
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            while (!self.closed and self.count == 0) self.cond.waitUncancelable(rt.kirana_io, &self.mutex);
+            if (self.count == 0) {
+                empty_closed = true;
+            } else {
+                out_val = self.buf[self.head];
+                self.head = (self.head + 1) % self.buf.len;
+                self.count -= 1;
+                self.cond.broadcast(rt.kirana_io);
+            }
+        }
+        if (empty_closed) return rt.throwBuiltin("ChannelClosedError", "channel closed");
+        return out_val;
     }
 
     pub fn tryReceive(self: *RtChannel) RtVal {
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        if (self.count == 0) return .none;
-        const v = self.buf[self.head];
-        self.head = (self.head + 1) % self.buf.len;
-        self.count -= 1;
-        self.cond.broadcast(rt.kirana_io);
-        return v;
+        var out_val: RtVal = .none;
+        defer std.mem.doNotOptimizeAway(&out_val);
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            if (self.count == 0) return .none;
+            out_val = self.buf[self.head];
+            self.head = (self.head + 1) % self.buf.len;
+            self.count -= 1;
+            self.cond.broadcast(rt.kirana_io);
+        }
+        return out_val;
     }
 
     pub fn sendFor(self: *RtChannel, val: anytype, timeout_ms_in: anytype) KiranaError!void {
+        var cloned = cloneVal(RtVal.from(val));
+        defer std.mem.doNotOptimizeAway(&cloned);
         const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
         const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
         const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        while (!self.closed and self.count >= self.buf.len) {
-            if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
-                return rt.throwBuiltin("TimeoutError", "channel send timed out");
+        var status: u8 = 0; // 0 = ok, 1 = timeout, 2 = closed
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            while (!self.closed and self.count >= self.buf.len) {
+                if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
+                    status = 1;
+                    break;
+                }
+                self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
+                    status = 1;
+                    break;
+                };
             }
-            self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
-                return rt.throwBuiltin("TimeoutError", "channel send timed out");
-            };
+            if (status == 0) {
+                if (self.closed) {
+                    status = 2;
+                } else {
+                    const tail = (self.head + self.count) % self.buf.len;
+                    self.buf[tail] = cloned;
+                    self.count += 1;
+                    self.cond.broadcast(rt.kirana_io);
+                }
+            }
         }
-        if (self.closed) return rt.throwBuiltin("ChannelClosedError", "send on closed channel");
-        const tail = (self.head + self.count) % self.buf.len;
-        self.buf[tail] = cloneVal(RtVal.from(val));
-        self.count += 1;
-        self.cond.broadcast(rt.kirana_io);
+        if (status == 1) return rt.throwBuiltin("TimeoutError", "channel send timed out");
+        if (status == 2) return rt.throwBuiltin("ChannelClosedError", "send on closed channel");
     }
 
     pub fn receiveFor(self: *RtChannel, timeout_ms_in: anytype) KiranaError!RtVal {
+        var out_val: RtVal = .none;
+        defer std.mem.doNotOptimizeAway(&out_val);
         const timeout_ms = rt.RtVal.from(timeout_ms_in).asInt();
         const start_ns = std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds;
         const deadline_ns = start_ns + @as(i96, @max(0, timeout_ms)) * std.time.ns_per_ms;
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        while (!self.closed and self.count == 0) {
-            if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
-                return rt.throwBuiltin("TimeoutError", "channel receive timed out");
+        var status: u8 = 0; // 0 = ok, 1 = timeout, 2 = closed
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            while (!self.closed and self.count == 0) {
+                if (std.Io.Clock.now(.awake, rt.kirana_io).nanoseconds >= deadline_ns) {
+                    status = 1;
+                    break;
+                }
+                self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
+                    status = 1;
+                    break;
+                };
             }
-            self.cond.waitTimeout(rt.kirana_io, &self.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline_ns } } }) catch {
-                return rt.throwBuiltin("TimeoutError", "channel receive timed out");
-            };
+            if (status == 0) {
+                if (self.count == 0) {
+                    status = 2;
+                } else {
+                    out_val = self.buf[self.head];
+                    self.head = (self.head + 1) % self.buf.len;
+                    self.count -= 1;
+                    self.cond.broadcast(rt.kirana_io);
+                }
+            }
         }
-        if (self.count == 0) return rt.throwBuiltin("ChannelClosedError", "channel closed");
-        const v = self.buf[self.head];
-        self.head = (self.head + 1) % self.buf.len;
-        self.count -= 1;
-        self.cond.broadcast(rt.kirana_io);
-        return v;
+        if (status == 1) return rt.throwBuiltin("TimeoutError", "channel receive timed out");
+        if (status == 2) return rt.throwBuiltin("ChannelClosedError", "channel closed");
+        return out_val;
     }
 
     pub fn close(self: *RtChannel) void {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
         self.mutex.lockUncancelable(rt.kirana_io);
         self.closed = true;
         self.cond.broadcast(rt.kirana_io);
@@ -361,32 +497,55 @@ pub const RtSharedDict = struct {
     mutex: std.Io.Mutex = .init,
     dict: *RtDict,
     pub fn create() *RtSharedDict {
+        ensureTaskTracer();
         const s = std.heap.smp_allocator.create(RtSharedDict) catch @panic("OOM");
         s.* = .{ .dict = RtDict.create(&.{}, &.{}) };
+        while (all_shared_dicts_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+        all_shared_dicts.append(std.heap.smp_allocator, s) catch {};
+        all_shared_dicts_lock.store(false, .release);
         return s;
     }
     pub fn put(self: *RtSharedDict, k: []const u8, v: anytype) void {
+        var cloned = cloneVal(RtVal.from(v));
+        var k_keep = k;
+        defer std.mem.doNotOptimizeAway(&cloned);
+        defer std.mem.doNotOptimizeAway(&k_keep);
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
-        self.dict.update(k, cloneVal(RtVal.from(v)));
+        self.dict.update(k_keep, cloned);
     }
     pub fn getKey(self: *RtSharedDict, k: []const u8) RtVal {
-        self.mutex.lockUncancelable(rt.kirana_io);
-        defer self.mutex.unlock(rt.kirana_io);
-        return cloneVal(self.dict.get(k));
+        var raw: RtVal = .none;
+        defer std.mem.doNotOptimizeAway(&raw);
+        {
+            rt.gcEnterNative();
+            defer rt.gcLeaveNative();
+            self.mutex.lockUncancelable(rt.kirana_io);
+            defer self.mutex.unlock(rt.kirana_io);
+            raw = self.dict.get(k);
+        }
+        return cloneVal(raw);
     }
     pub fn has(self: *RtSharedDict, k: []const u8) bool {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
         return self.dict.contains(k);
     }
     pub fn del(self: *RtSharedDict, k: []const u8) bool {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
         self.dict.ensureDynamic();
         return self.dict.map.remove(RtVal.from(k));
     }
     pub fn len(self: *RtSharedDict) i64 {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
         self.mutex.lockUncancelable(rt.kirana_io);
         defer self.mutex.unlock(rt.kirana_io);
         return self.dict.length();
@@ -430,4 +589,19 @@ pub fn deinitTasks() void {
     all_futures.deinit(a);
     all_futures = .empty;
     all_futures_lock.store(false, .release);
+
+    while (all_channels_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_channels.items) |ch| {
+        a.free(ch.buf);
+        a.destroy(ch);
+    }
+    all_channels.deinit(a);
+    all_channels = .empty;
+    all_channels_lock.store(false, .release);
+
+    while (all_shared_dicts_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    for (all_shared_dicts.items) |sd| a.destroy(sd);
+    all_shared_dicts.deinit(a);
+    all_shared_dicts = .empty;
+    all_shared_dicts_lock.store(false, .release);
 }

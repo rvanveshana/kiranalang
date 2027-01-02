@@ -218,17 +218,23 @@ pub fn hasSymbol(handle: i64, sym: []const u8) bool {
     return true;
 }
 
+inline fn callNative(f: anytype, args: anytype) @typeInfo(@typeInfo(@TypeOf(f)).pointer.child).@"fn".return_type.? {
+    rt.gcEnterNative();
+    defer rt.gcLeaveNative();
+    return @call(.auto, f, args);
+}
+
 pub fn callI64_1(h: i64, sym: []const u8, a: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (i64) callconv(.c) i64, h, sym);
-    return f(a);
+    return callNative(f, .{a});
 }
 pub fn callI64_2(h: i64, sym: []const u8, a: i64, b: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (i64, i64) callconv(.c) i64, h, sym);
-    return f(a, b);
+    return callNative(f, .{ a, b });
 }
 pub fn callF64_2(h: i64, sym: []const u8, a: f64, b: f64) KiranaError!f64 {
     const f = try lookupFn(*const fn (f64, f64) callconv(.c) f64, h, sym);
-    return f(a, b);
+    return callNative(f, .{ a, b });
 }
 fn allocZ(s: []const u8) KiranaError![:0]u8 {
     if (std.mem.indexOfScalar(u8, s, 0) != null) return rt.throwBuiltin("ValueError", "embedded NUL in C string");
@@ -241,7 +247,7 @@ pub fn callCstrI64(h: i64, sym: []const u8, s: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn ([*:0]const u8) callconv(.c) i64, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return f(z.ptr);
+    return callNative(f, .{z.ptr});
 }
 fn extractBuf(v: anytype) KiranaError!*RtBuf {
     const T = @TypeOf(v);
@@ -252,20 +258,24 @@ fn extractBuf(v: anytype) KiranaError!*RtBuf {
 
 pub fn callBufI64(h: i64, sym: []const u8, b_in: anytype) KiranaError!i64 {
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&b);
     const f = try lookupFn(*const fn (?[*]u8, usize, u8) callconv(.c) i64, h, sym);
-    return f(if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
+    return callNative(f, .{ if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype) });
 }
 pub fn callBufF64(h: i64, sym: []const u8, b_in: anytype) KiranaError!f64 {
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&b);
     const f = try lookupFn(*const fn (?[*]u8, usize, u8) callconv(.c) f64, h, sym);
-    return f(if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype));
+    return callNative(f, .{ if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(b.dtype) });
 }
 pub fn callBuf2I64(h: i64, sym: []const u8, a_in: anytype, b_in: anytype) KiranaError!i64 {
     const a = try extractBuf(a_in);
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&a);
+    defer std.mem.doNotOptimizeAway(&b);
     if (a.dtype != b.dtype) return rt.throwBuiltin("TypeError", "buffer dtype mismatch");
     const f = try lookupFn(*const fn (?[*]u8, usize, ?[*]u8, usize, u8) callconv(.c) i64, h, sym);
-    return f(if (a.data.len == 0) null else a.data.ptr, a.len, if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(a.dtype));
+    return callNative(f, .{ if (a.data.len == 0) null else a.data.ptr, a.len, if (b.data.len == 0) null else b.data.ptr, b.len, @backingInt(a.dtype) });
 }
 
 // --- Lossless 64-bit Pointer Handle Table & C-Callback Event Queue ---
@@ -369,53 +379,53 @@ fn dupeOwnedCstr(ptr: ?[*:0]const u8) []const u8 {
 
 pub fn callCStr0(h: i64, sym: []const u8) KiranaError![]const u8 {
     const f = try lookupFn(*const fn () callconv(.c) ?[*:0]const u8, h, sym);
-    return dupeOwnedCstr(f());
+    return dupeOwnedCstr(callNative(f, .{}));
 }
 pub fn callPtr0(h: i64, sym: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn () callconv(.c) ?*anyopaque, h, sym);
-    return storePtr(f());
+    return storePtr(callNative(f, .{}));
 }
 pub fn callPtr1(h: i64, sym: []const u8, p1: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) ?*anyopaque, h, sym);
-    return storePtr(f(try loadPtr(p1)));
+    return storePtr(callNative(f, .{try loadPtr(p1)}));
 }
 pub fn callVoidPtr(h: i64, sym: []const u8, p1: i64) KiranaError!void {
     const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) void, h, sym);
-    f(try loadPtr(p1));
+    callNative(f, .{try loadPtr(p1)});
 }
 pub fn callPtrI64(h: i64, sym: []const u8, p1: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1));
+    return callNative(f, .{try loadPtr(p1)});
 }
 pub fn callPtrI64I64(h: i64, sym: []const u8, p1: i64, a: i64, b: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64, i64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, b);
+    return callNative(f, .{ try loadPtr(p1), a, b });
 }
 pub fn callPtrI64I64I64(h: i64, sym: []const u8, p1: i64, a: i64, b: i64, c: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64, i64, i64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, b, c);
+    return callNative(f, .{ try loadPtr(p1), a, b, c });
 }
 pub fn callPtrCStrI64(h: i64, sym: []const u8, p1: i64, s: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8) callconv(.c) i64, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return f(try loadPtr(p1), z.ptr);
+    return callNative(f, .{ try loadPtr(p1), z.ptr });
 }
 pub fn callPtrCStrPtr(h: i64, sym: []const u8, p1: i64, s: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8) callconv(.c) ?*anyopaque, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return storePtr(f(try loadPtr(p1), z.ptr));
+    return storePtr(callNative(f, .{ try loadPtr(p1), z.ptr }));
 }
 pub fn callPtrCStrI64I64(h: i64, sym: []const u8, s: []const u8, a: i64, b: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn ([*:0]const u8, i64, i64) callconv(.c) ?*anyopaque, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return storePtr(f(z.ptr, a, b));
+    return storePtr(callNative(f, .{ z.ptr, a, b }));
 }
 pub fn callPtrPtrI64(h: i64, sym: []const u8, p1: i64, p2: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, ?*anyopaque) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), try loadPtr(p2));
+    return callNative(f, .{ try loadPtr(p1), try loadPtr(p2) });
 }
 pub fn callPtrCStrCStrI64(h: i64, sym: []const u8, p1: i64, s1: []const u8, s2: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8, [*:0]const u8) callconv(.c) i64, h, sym);
@@ -423,70 +433,76 @@ pub fn callPtrCStrCStrI64(h: i64, sym: []const u8, p1: i64, s1: []const u8, s2: 
     defer std.heap.smp_allocator.free(z1);
     const z2 = try allocZ(s2);
     defer std.heap.smp_allocator.free(z2);
-    return f(try loadPtr(p1), z1.ptr, z2.ptr);
+    return callNative(f, .{ try loadPtr(p1), z1.ptr, z2.ptr });
 }
 pub fn callPtrI64CStrI64(h: i64, sym: []const u8, p1: i64, a: i64, s: []const u8) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64, [*:0]const u8) callconv(.c) i64, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return f(try loadPtr(p1), a, z.ptr);
+    return callNative(f, .{ try loadPtr(p1), a, z.ptr });
 }
 pub fn callPtrI64CStrRet(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError![]const u8 {
     const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) ?[*:0]const u8, h, sym);
-    return dupeOwnedCstr(f(try loadPtr(p1), a));
+    return dupeOwnedCstr(callNative(f, .{ try loadPtr(p1), a }));
 }
 pub fn callPtrBufI64(h: i64, sym: []const u8, p1: i64, b_in: anytype) KiranaError!i64 {
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&b);
     const f = try lookupFn(*const fn (?*anyopaque, ?[*]u8, usize) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), if (b.data.len == 0) null else b.data.ptr, b.data.len);
+    return callNative(f, .{ try loadPtr(p1), if (b.data.len == 0) null else b.data.ptr, b.data.len });
 }
 pub fn callPtrCb(h: i64, sym: []const u8, p1: i64, cb_ptr: i64, user_id: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, ?*const anyopaque, i64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), try loadPtr(cb_ptr), user_id);
+    return callNative(f, .{ try loadPtr(p1), try loadPtr(cb_ptr), user_id });
 }
 pub fn callPtrBuf2I64(h: i64, sym: []const u8, p1: i64, b1_in: anytype, b2_in: anytype) KiranaError!i64 {
     const b1 = try extractBuf(b1_in);
     const b2 = try extractBuf(b2_in);
+    defer std.mem.doNotOptimizeAway(&b1);
+    defer std.mem.doNotOptimizeAway(&b2);
     const f = try lookupFn(*const fn (?*anyopaque, ?[*]u8, usize, ?[*]u8, usize) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), if (b1.data.len == 0) null else b1.data.ptr, b1.data.len, if (b2.data.len == 0) null else b2.data.ptr, b2.data.len);
+    return callNative(f, .{ try loadPtr(p1), if (b1.data.len == 0) null else b1.data.ptr, b1.data.len, if (b2.data.len == 0) null else b2.data.ptr, b2.data.len });
 }
 pub fn callPtrI64BufI64(h: i64, sym: []const u8, p1: i64, a: i64, b_in: anytype) KiranaError!i64 {
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&b);
     const f = try lookupFn(*const fn (?*anyopaque, i64, ?[*]u8, usize) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, if (b.data.len == 0) null else b.data.ptr, b.data.len);
+    return callNative(f, .{ try loadPtr(p1), a, if (b.data.len == 0) null else b.data.ptr, b.data.len });
 }
 pub fn callPtrI64F64I64(h: i64, sym: []const u8, p1: i64, a: i64, val: anytype) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64, f64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, rt.RtVal.from(val).asFloat());
+    return callNative(f, .{ try loadPtr(p1), a, rt.RtVal.from(val).asFloat() });
 }
 pub fn callPtrI64F64Ret(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError!f64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) f64, h, sym);
-    return f(try loadPtr(p1), a);
+    return callNative(f, .{ try loadPtr(p1), a });
 }
 pub fn callPtrCStrBufI64(h: i64, sym: []const u8, p1: i64, s_in: anytype, b_in: anytype) KiranaError!i64 {
     const s = rt.kiranaToStr(s_in);
     const b = try extractBuf(b_in);
+    defer std.mem.doNotOptimizeAway(&b);
     const f = try lookupFn(*const fn (?*anyopaque, [*:0]const u8, ?[*]u8, usize) callconv(.c) i64, h, sym);
     const z = try allocZ(s);
     defer std.heap.smp_allocator.free(z);
-    return f(try loadPtr(p1), z.ptr, if (b.data.len == 0) null else b.data.ptr, b.data.len);
+    return callNative(f, .{ try loadPtr(p1), z.ptr, if (b.data.len == 0) null else b.data.ptr, b.data.len });
 }
 pub fn callPtrCStrRet(h: i64, sym: []const u8, p1: i64) KiranaError![]const u8 {
     const f = try lookupFn(*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8, h, sym);
-    return dupeOwnedCstr(f(try loadPtr(p1)));
+    return dupeOwnedCstr(callNative(f, .{try loadPtr(p1)}));
 }
 pub fn callPtrI64_1(h: i64, sym: []const u8, p1: i64, a: i64) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a);
+    return callNative(f, .{ try loadPtr(p1), a });
 }
 pub fn callPtrI64I64I64Buf(h: i64, sym: []const u8, p1: i64, a: i64, b: i64, c: i64, buf_in: anytype) KiranaError!i64 {
     const buf = try extractBuf(buf_in);
+    defer std.mem.doNotOptimizeAway(&buf);
     const f = try lookupFn(*const fn (?*anyopaque, i64, i64, i64, ?[*]u8, usize) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, b, c, if (buf.data.len == 0) null else buf.data.ptr, buf.data.len);
+    return callNative(f, .{ try loadPtr(p1), a, b, c, if (buf.data.len == 0) null else buf.data.ptr, buf.data.len });
 }
 pub fn callPtrI64F64F64F64(h: i64, sym: []const u8, p1: i64, a: i64, x: anytype, y: anytype, z: anytype) KiranaError!i64 {
     const f = try lookupFn(*const fn (?*anyopaque, i64, f64, f64, f64) callconv(.c) i64, h, sym);
-    return f(try loadPtr(p1), a, rt.RtVal.from(x).asFloat(), rt.RtVal.from(y).asFloat(), rt.RtVal.from(z).asFloat());
+    return callNative(f, .{ try loadPtr(p1), a, rt.RtVal.from(x).asFloat(), rt.RtVal.from(y).asFloat(), rt.RtVal.from(z).asFloat() });
 }
 
 pub fn deinitFfi() void {

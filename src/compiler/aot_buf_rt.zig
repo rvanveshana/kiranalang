@@ -83,6 +83,7 @@ pub const DType = enum(u8) {
 };
 
 pub const RtBuf = struct {
+    gc: rt.GcHeader = .{ .kind = .buf },
     dtype: DType,
     len: usize,
     data: []u8,
@@ -91,11 +92,13 @@ pub const RtBuf = struct {
         const a = rt.allocator();
         const dt = DType.parse(rt.kiranaToStr(dtype_in));
         const cnt: usize = @intCast(@max(0, RtVal.from(count_in).asInt()));
-        const bytes = a.alloc(u8, cnt * dt.elemSize()) catch @panic("OOM");
+        const byte_len = cnt * dt.elemSize();
+        rt.gcMaybeCollect(@sizeOf(RtBuf) + byte_len);
+        const bytes = a.alloc(u8, byte_len) catch @panic("OOM");
         @memset(bytes, 0);
         const self = a.create(RtBuf) catch @panic("OOM");
         self.* = .{ .dtype = dt, .len = cnt, .data = bytes };
-        rt.trackObject(self, .buf);
+        rt.gcRegisterObj(@intFromPtr(self), &self.gc, .buf, @sizeOf(RtBuf) + byte_len);
         return self;
     }
 
@@ -111,7 +114,7 @@ pub const RtBuf = struct {
     }
 
     pub fn toString(v: anytype) []const u8 {
-        return unwrap(v).data;
+        return rt.dupeTracked(unwrap(v).data);
     }
 
     pub fn dtypeName(v: anytype) []const u8 {
@@ -126,9 +129,11 @@ pub const RtBuf = struct {
             break :blk rv.buf_v;
         };
         if (b.data.len > 0) {
+            const old_len = b.data.len;
             std.heap.smp_allocator.free(b.data);
             b.data = &.{};
             b.len = 0;
+            rt.gcNoteBufFreed(&b.gc, old_len);
         }
         return .none;
     }
