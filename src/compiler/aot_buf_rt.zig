@@ -118,6 +118,21 @@ pub const RtBuf = struct {
         return unwrap(v).dtype.name();
     }
 
+    pub fn free(v: anytype) RtVal {
+        if (is_wasm) return .none;
+        const b: *RtBuf = if (@TypeOf(v) == *RtBuf) v else if (@TypeOf(v) == *const RtBuf) @constCast(v) else blk: {
+            const rv = RtVal.from(v);
+            if (rv != .buf_v) return .none;
+            break :blk rv.buf_v;
+        };
+        if (b.data.len > 0) {
+            std.heap.smp_allocator.free(b.data);
+            b.data = &.{};
+            b.len = 0;
+        }
+        return .none;
+    }
+
     pub fn slice(v: anytype, start_in: anytype, end_in: anytype) KiranaError!*RtBuf {
         const self = unwrap(v);
         const raw_start = RtVal.from(start_in).asInt();
