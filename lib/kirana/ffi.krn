@@ -1250,6 +1250,66 @@ def call_ptr_cstr_buf_i64(lib: int, symbol: string, p1: int, text: string, buf) 
 def call_ptr_cstr_ret(lib: int, symbol: string, p1: int) -> str:
     return __kirana_ffi_call_ptr_cstr_ret(lib, symbol, p1)
 
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t)`.
+##
+## @param lib: Open library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument (`0` for `NULL`).
+## @param a: Signed 64-bit integer argument.
+## @returns Signed 64-bit integer returned by the C function.
+## @see ffi.call_ptr_i64, ffi.call_ptr_i64_i64
+## @example Passing a single integer argument without dummy padding
+## ```kirana
+## from kirana.ffi import call_ptr_i64_1
+##
+## ok = call_ptr_i64_1(lib, "kui_app_set_idle_ms", app_ptr, 33)
+## ```
+def call_ptr_i64_1(lib: int, symbol: string, p1: int, a: int) -> int:
+    return __kirana_ffi_call_ptr_i64_1(lib, symbol, p1, a)
+
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, int64_t, int64_t, uint8_t*, size_t)`.
+##
+## Passes three integer arguments plus a mutable buffer's base pointer and byte length
+## in one stateless call (for example, uploading a `width x height` RGBA8 image frame).
+##
+## @param lib: Open library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: First signed 64-bit integer argument (e.g. target node ID).
+## @param b: Second signed 64-bit integer argument (e.g. width).
+## @param c: Third signed 64-bit integer argument (e.g. height).
+## @param buf: Native buffer handle whose byte slice is passed as `(ptr, byte_len)`.
+## @returns Signed 64-bit integer returned by the C function.
+## @see ffi.call_ptr_buf_i64, ffi.call_ptr_i64_buf_i64
+## @example Stateless RGBA8 frame upload in one call
+## ```kirana
+## from kirana.ffi import call_ptr_i64_i64_i64_buf
+##
+## ok = call_ptr_i64_i64_i64_buf(lib, "kui_media_upload_frame", app_ptr, node_id, w, h, rgba_buf)
+## ```
+def call_ptr_i64_i64_i64_buf(lib: int, symbol: string, p1: int, a: int, b: int, c: int, buf) -> int:
+    return __kirana_ffi_call_ptr_i64_i64_i64_buf(lib, symbol, p1, a, b, c, buf)
+
+## Invokes a C symbol with signature `int64_t fn(void*, int64_t, double, double, double)`.
+##
+## @param lib: Open library handle from `open()`.
+## @param symbol: Exported C symbol name.
+## @param p1: Opaque pointer handle argument.
+## @param a: Signed 64-bit integer argument (e.g. target node ID).
+## @param x: First 64-bit float argument.
+## @param y: Second 64-bit float argument.
+## @param z: Third 64-bit float argument.
+## @returns Signed 64-bit integer returned by the C function.
+## @see ffi.call_ptr_i64_f64_i64, ffi.call_ptr_i64_f64_ret
+## @example Setting zoom and pan offsets directly as floating-point values
+## ```kirana
+## from kirana.ffi import call_ptr_i64_f64_f64_f64
+##
+## ok = call_ptr_i64_f64_f64_f64(lib, "kui_media_set_view", app_ptr, node_id, 2.5, -15.0, 10.0)
+## ```
+def call_ptr_i64_f64_f64_f64(lib: int, symbol: string, p1: int, a: int, x: float, y: float, z: float) -> int:
+    return __kirana_ffi_call_ptr_i64_f64_f64_f64(lib, symbol, p1, a, x, y, z)
+
 ## Maps integer callback IDs to Kirana handlers and dispatches queued C trampoline events.
 ##
 ## Bridges C libraries that fire callbacks through `callback_trampoline()` with KiranaLang
