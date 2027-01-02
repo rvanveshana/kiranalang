@@ -51,16 +51,16 @@
     // KiranaLang syntax sets across all 3 profiles (used by highlighter)
     const KIRANA_KEYWORDS = new Set([
       "if","elif","else","while","for","break","continue","pass","def","lambda",
-      "async","await","return","yield","try","except","finally","raise","assert",
+      "async","await","return","try","except","finally","raise","assert",
       "enum","match","case","import","from","with","as","and","or","not","in","is","class","global",
       // Kanglish
       "adre","inadre","illa","vargu","prati","nillu","munde","bidu","kriya",
-      "asama","kaayu","kodu","taru","nodu","tappu","kone","yese",
+      "asama","kaayu","kodu","nodu","tappu","kone","yese",
       "tago","inda","jote","aagi","mattu","athva","alla","alli","ide",
       "roopa","ella",
       // Kannada Unicode
       "ಆದರೆ","ಇಲ್ಲದಿದ್ದರೆ","ಇಲ್ಲ","ವರೆಗೆ","ಪ್ರತಿ","ನಿಲ್ಲು","ಮುಂದೆ","ಬಿಡು","ಕ್ರಿಯೆ",
-      "ಅಸಮ","ಕಾಯು","ಕೊಡು","ತರು","ನೋಡು","ತಪ್ಪು","ಕೊನೆ","ಎಸೆ",
+      "ಅಸಮ","ಕಾಯು","ಕೊಡು","ನೋಡು","ತಪ್ಪು","ಕೊನೆ","ಎಸೆ",
       "ತಗೋ","ಇಂದ","ಜೊತೆ","ಆಗಿ","ಮತ್ತು","ಅಥವಾ","ಅಲ್ಲ","ಅಲ್ಲಿ","ಇದೆ",
       "ರೂಪ","ಎಲ್ಲ"
     ]);
@@ -101,7 +101,7 @@
         { label: "match", type: "keyword", detail: "pattern match" },
         { label: "case", type: "keyword", detail: "match branch" },
         { label: "assert", type: "keyword", detail: "runtime assertion" },
-        { label: "return", type: "keyword" }, { label: "yield", type: "keyword" },
+        { label: "return", type: "keyword" },
         { label: "if", type: "keyword" }, { label: "elif", type: "keyword" }, { label: "else", type: "keyword" },
         { label: "for", type: "keyword" }, { label: "in", type: "keyword" }, { label: "while", type: "keyword" },
         { label: "break", type: "keyword" }, { label: "continue", type: "keyword" }, { label: "pass", type: "keyword" },
@@ -136,7 +136,6 @@
         { label: "lambda", type: "keyword", detail: "anonymous function" },
         { label: "roopa", type: "keyword", detail: "define class" },
         { label: "kodu", type: "keyword", detail: "return" },
-        { label: "taru", type: "keyword", detail: "yield" },
         { label: "adre", type: "keyword", detail: "if" },
         { label: "inadre", type: "keyword", detail: "elif" },
         { label: "illa", type: "keyword", detail: "else" },
@@ -185,7 +184,6 @@
         { label: "lambda", type: "keyword", detail: "anonymous function" },
         { label: "ರೂಪ", type: "keyword", detail: "define class" },
         { label: "ಕೊಡು", type: "keyword", detail: "return" },
-        { label: "ತರು", type: "keyword", detail: "yield" },
         { label: "ಆದರೆ", type: "keyword", detail: "if" },
         { label: "ಇಲ್ಲದಿದ್ದರೆ", type: "keyword", detail: "elif" },
         { label: "ಇಲ್ಲ", type: "keyword", detail: "else" },
