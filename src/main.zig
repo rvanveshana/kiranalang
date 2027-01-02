@@ -487,11 +487,13 @@ pub fn main(init: std.process.Init) !void {
         try std.Io.Dir.cwd().createDirPath(init.io, tmp_dir_path);
         defer std.Io.Dir.cwd().deleteTree(init.io, tmp_dir_path) catch {};
         const rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_rt.zig" });
+        const gc_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_gc_rt.zig" });
         const ops_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_ops_rt.zig" });
         const buf_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_buf_rt.zig" });
         const json_rt_path = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, "kirana_aot_json_rt.zig" });
         const tmp_zig = try std.fs.path.join(collector.allocator(), &.{ tmp_dir_path, try std.fmt.allocPrint(collector.allocator(), "{s}.aot.zig", .{stem}) });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = rt_path, .data = aot_zig.runtime_source });
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = gc_rt_path, .data = aot_zig.gc_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = ops_rt_path, .data = aot_zig.ops_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = buf_rt_path, .data = aot_zig.buf_runtime_source });
         try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = json_rt_path, .data = aot_zig.json_runtime_source });

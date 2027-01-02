@@ -240,3 +240,14 @@ pub fn getI64Str(vm: anytype, handle: Value, index_val: Value) Error!Value {
     const formatted = std.fmt.bufPrint(&out_buf, "{d}", .{val}) catch return error.OutOfMemory;
     return state.internString(vm, formatted);
 }
+
+pub fn free(vm: anytype, handle: Value) Error!Value {
+    if (handle.isNil()) return Value.nil();
+    const buf = try resolve(vm, handle);
+    if (buf.data.len > 0) {
+        vm.allocator.free(buf.data);
+        buf.data = &.{};
+        buf.len = 0;
+    }
+    return Value.nil();
+}

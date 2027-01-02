@@ -1,9 +1,10 @@
-//! Embedded AOT Core Runtime (`kirana_aot_rt.zig`) with deterministic heap tracking/RC
-//! cleanup, structured exceptions (`KiranaError`), closures/cells, context managers,
+//! Embedded AOT Core Runtime (`kirana_aot_rt.zig`) with adaptive mark-and-sweep GC,
+//! structured exceptions (`KiranaError`), closures/cells, context managers,
 //! dynamic `RtVal`, collections, buffers, strings, and polymorphic operators.
 
 const std = @import("std");
 const builtin = @import("builtin");
+const gc = @import("kirana_aot_gc_rt.zig");
 const is_wasm = builtin.os.tag == .freestanding;
 
 pub var kirana_io: std.Io = undefined;
@@ -15,110 +16,43 @@ pub fn allocator() std.mem.Allocator {
     return if (is_wasm) rt_fba.allocator() else std.heap.smp_allocator;
 }
 
-// --- Deterministic Heap Tracking & Cleanup ---
+// --- Adaptive Mark-and-Sweep GC Re-Exports ---
 
-pub const CleanupKind = enum { list, dict, buf, cell, closure, object, bytes };
-const TrackedEntry = struct { ptr: usize, len: usize = 0, kind: CleanupKind };
 pub var is_multithreaded: bool = false;
-fn Slab(comptime T: type) type {
-    return struct { next: ?*@This() = null, used: usize = 0, items: [256]T = undefined };
-}
-var obj_slab: ?*Slab(RtObject) = null;
-var list_slab: ?*Slab(RtList) = null;
-var dict_slab: ?*Slab(RtDict) = null;
-var heap_lock: std.atomic.Value(bool) = .init(false);
-var tracked_entries: std.ArrayListUnmanaged(TrackedEntry) = .empty;
-var live_allocs: std.atomic.Value(usize) = .init(0);
-fn slabAlloc(comptime T: type, head: *?*Slab(T)) *T {
-    if (is_wasm) return allocator().create(T) catch @panic("OOM");
-    lockHeap();
-    defer unlockHeap();
-    const s = if (head.* != null and head.*.?.used < 256) head.*.? else blk: {
-        const ns = std.heap.smp_allocator.create(Slab(T)) catch @panic("OOM");
-        ns.* = .{ .next = head.* };
-        head.* = ns;
-        break :blk ns;
-    };
-    const p = &s.items[s.used];
-    s.used += 1;
-    return p;
-}
-pub fn allocDict() *RtDict {
-    return slabAlloc(RtDict, &dict_slab);
-}
+pub const GcKind = gc.GcKind;
+pub const GcHeader = gc.GcHeader;
+pub const ExtraRootTraceFn = gc.ExtraRootTraceFn;
+pub const gcInitMain = gc.gcInitMain;
+pub const gcRegisterThread = gc.gcRegisterThread;
+pub const gcUnregisterThread = gc.gcUnregisterThread;
+pub const gcRegisterGlobalVal = gc.gcRegisterGlobalVal;
+pub const gcRegisterGlobalClosure = gc.gcRegisterGlobalClosure;
+pub const gcRegisterExtraTracer = gc.gcRegisterExtraTracer;
+pub const gcPause = gc.gcPause;
+pub const gcResume = gc.gcResume;
+pub const gcEnterNative = gc.gcEnterNative;
+pub const gcLeaveNative = gc.gcLeaveNative;
+pub const gcSafepoint = gc.gcSafepoint;
+pub const gcMaybeCollect = gc.gcMaybeCollect;
+pub const gcCollectNow = gc.gcCollectNow;
+pub const gcRegisterObj = gc.gcRegisterObj;
+pub const gcNoteBufFreed = gc.gcNoteBufFreed;
+pub const gcPinStackObject = gc.gcPinStackObject;
+pub const gcUnpinStackObject = gc.gcUnpinStackObject;
+pub const gcAddAllocBytes = gc.addAllocBytes;
+pub const gcMarkHeader = gc.gcMarkHeader;
+pub const gcMarkCell = gc.gcMarkCell;
+pub const gcMarkBytes = gc.gcMarkBytes;
+pub const gcMarkVal = gc.gcMarkVal;
+pub const gcLiveBytes = gc.gcLiveBytes;
+pub const gcCollections = gc.gcCollections;
+pub const trackBytes = gc.trackBytes;
+pub const dupeTracked = gc.dupeTracked;
+pub const heapLiveCount = gc.heapLiveCount;
+pub const deinitRuntime = gc.deinitRuntime;
 
-fn lockHeap() void {
-    if (!is_wasm and is_multithreaded) while (heap_lock.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
-}
-fn unlockHeap() void {
-    if (!is_wasm and is_multithreaded) heap_lock.store(false, .release);
-}
-pub fn heapLiveCount() i64 {
-    return @intCast(live_allocs.load(.acquire));
-}
-
-pub fn trackObject(ptr: *anyopaque, kind: CleanupKind) void {
-    if (is_wasm) return;
-    lockHeap();
-    defer unlockHeap();
-    tracked_entries.append(std.heap.smp_allocator, .{ .ptr = @intFromPtr(ptr), .kind = kind }) catch {};
-    _ = live_allocs.fetchAdd(1, .monotonic);
-}
-
-pub fn trackBytes(slice: []u8) void {
-    if (is_wasm or slice.len == 0) return;
-    lockHeap();
-    defer unlockHeap();
-    tracked_entries.append(std.heap.smp_allocator, .{ .ptr = @intFromPtr(slice.ptr), .len = slice.len, .kind = .bytes }) catch {};
-    _ = live_allocs.fetchAdd(1, .monotonic);
-}
-
-pub fn deinitRuntime() void {
-    if (is_wasm) return;
-    lockHeap();
-    const items = tracked_entries.items;
-    var i: usize = items.len;
-    while (i > 0) {
-        i -= 1;
-        const entry = items[i];
-        switch (entry.kind) {
-            .list, .dict, .object => {},
-            .buf => {
-                const b: *RtBuf = @ptrFromInt(entry.ptr);
-                if (b.data.len > 0) std.heap.smp_allocator.free(b.data);
-                std.heap.smp_allocator.destroy(b);
-            },
-            .cell => std.heap.smp_allocator.destroy(@as(*RtCell, @ptrFromInt(entry.ptr))),
-            .closure => {
-                const cl: *RtClosure = @ptrFromInt(entry.ptr);
-                if (cl.env_free) |free_fn| if (cl.env) |env| free_fn(env);
-                std.heap.smp_allocator.destroy(cl);
-            },
-            .bytes => std.heap.smp_allocator.free(@as([*]u8, @ptrFromInt(entry.ptr))[0..entry.len]),
-        }
-    }
-    tracked_entries.deinit(std.heap.smp_allocator);
-    tracked_entries = .empty;
-    while (obj_slab) |s| {
-        obj_slab = s.next;
-        for (s.items[0..s.used]) |*o| if (o.fields.size > 0) o.fields.deinit(std.heap.smp_allocator);
-        std.heap.smp_allocator.destroy(s);
-    }
-    while (list_slab) |s| {
-        list_slab = s.next;
-        for (s.items[0..s.used]) |*l| l.items.deinit(std.heap.smp_allocator);
-        std.heap.smp_allocator.destroy(s);
-    }
-    while (dict_slab) |s| {
-        dict_slab = s.next;
-        for (s.items[0..s.used]) |*d| {
-            d.int_map.deinit(std.heap.smp_allocator);
-            d.map.deinit(std.heap.smp_allocator);
-        }
-        std.heap.smp_allocator.destroy(s);
-    }
-    live_allocs.store(0, .release);
-    unlockHeap();
+pub fn allocDict(int_only: bool, extra_bytes: usize) *RtDict {
+    return gc.allocInit(RtDict, .dict, .{ .int_only = int_only }, extra_bytes);
 }
 
 // --- Structured Exceptions (`KiranaError`) ---
@@ -190,30 +124,35 @@ pub const FnMeta = struct {
 };
 
 pub const RtCell = struct {
+    gc: GcHeader = .{ .kind = .cell },
     value: RtVal = .none,
 
     pub fn create(initial: anytype) *RtCell {
-        const c = allocator().create(RtCell) catch @panic("OOM");
-        c.* = .{ .value = RtVal.from(initial) };
-        trackObject(c, .cell);
-        return c;
+        const val = RtVal.from(initial);
+        return gc.allocInit(RtCell, .cell, .{ .value = val }, 0);
     }
 };
 
 pub const ClosureCallFn = *const fn (?*anyopaque, []const RtVal) KiranaError!RtVal;
 pub const EnvFreeFn = *const fn (*anyopaque) void;
+pub const EnvTraceFn = *const fn (*anyopaque, *const fn (*RtCell) void) void;
 
 pub const RtClosure = struct {
+    gc: GcHeader = .{ .kind = .closure },
     env: ?*anyopaque = null,
     env_free: ?EnvFreeFn = null,
+    env_trace: ?EnvTraceFn = null,
     call_fn: ClosureCallFn,
     meta: ?*const FnMeta = null,
 
-    pub fn create(env: ?*anyopaque, env_free: ?EnvFreeFn, call_fn: ClosureCallFn, meta: ?*const FnMeta) *RtClosure {
-        const cl = allocator().create(RtClosure) catch @panic("OOM");
-        cl.* = .{ .env = env, .env_free = env_free, .call_fn = call_fn, .meta = meta };
-        trackObject(cl, .closure);
-        return cl;
+    pub fn create(env: ?*anyopaque, env_free: ?EnvFreeFn, env_trace: ?EnvTraceFn, call_fn: ClosureCallFn, meta: ?*const FnMeta) *RtClosure {
+        return gc.allocInit(RtClosure, .closure, .{
+            .env = env,
+            .env_free = env_free,
+            .env_trace = env_trace,
+            .call_fn = call_fn,
+            .meta = meta,
+        }, 0);
     }
 
     pub fn invoke(self: *const RtClosure, args: []const RtVal) KiranaError!RtVal {
@@ -256,6 +195,7 @@ pub fn kiranaFnMeta(callee: anytype) *RtDict {
 pub const MethodDispatchFn = *const fn (*RtObject, []const u8, []const RtVal) KiranaError!RtVal;
 
 pub const RtObject = struct {
+    gc: GcHeader = .{ .kind = .object },
     class_name: []const u8,
     inline_keys: [4][]const u8 = undefined,
     inline_vals: [4]RtVal = undefined,
@@ -264,9 +204,14 @@ pub const RtObject = struct {
     dispatch: MethodDispatchFn,
 
     pub fn create(class_name: []const u8, dispatch: MethodDispatchFn) *RtObject {
-        const obj = slabAlloc(RtObject, &obj_slab);
-        obj.* = .{ .class_name = class_name, .dispatch = dispatch };
-        return obj;
+        return gc.allocInit(RtObject, .object, .{ .class_name = class_name, .dispatch = dispatch }, 0);
+    }
+
+    pub fn deinitStack(self: *RtObject) void {
+        if (!is_wasm and !self.gc.on_heap and self.fields.size > 0) {
+            self.fields.deinit(allocator());
+            self.fields = .empty;
+        }
     }
 
     pub fn getField(self: *const RtObject, name: []const u8) RtVal {
@@ -573,13 +518,14 @@ pub const RtValContext = struct {
 pub const ListKind = enum(u8) { list, tuple, set };
 
 pub const RtList = struct {
+    gc: GcHeader = .{ .kind = .list },
     items: std.ArrayListUnmanaged(RtVal) = .empty,
     kind: ListKind = .list,
 
     pub fn create(initial: []const RtVal) *RtList {
         const a = allocator();
-        const self = slabAlloc(RtList, &list_slab);
-        self.* = .{};
+        const extra = initial.len * @sizeOf(RtVal);
+        const self = gc.allocInit(RtList, .list, .{}, extra);
         if (initial.len > 0) self.items.appendSlice(a, initial) catch @panic("OOM");
         return self;
     }
@@ -591,7 +537,9 @@ pub const RtList = struct {
     }
 
     pub fn append(self: *RtList, v: anytype) void {
+        const old_cap = self.items.capacity;
         self.items.append(allocator(), RtVal.from(v)) catch @panic("OOM");
+        if (self.items.capacity > old_cap) gc.addAllocBytes((self.items.capacity - old_cap) * @sizeOf(RtVal));
     }
 
     pub fn insert(self: *RtList, idx: i64, v: anytype) void {

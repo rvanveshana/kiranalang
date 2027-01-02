@@ -26,15 +26,15 @@ import SponsorsShowcase from '../../components/SponsorsShowcase.astro';
 
 <div class="kirana-stats">
   <div class="kirana-stat">
-    <strong>9 ms Native AOT</strong>
-    <span>3.7× faster than Go &amp; 50× faster than Python on fib(32)</span>
+    <strong>16 ms · 10M Loop</strong>
+    <span>1.75× faster than Go &amp; 145× faster than Python in Native AOT</span>
   </div>
   <div class="kirana-stat">
-    <strong>~11 MB Desktop UI</strong>
-    <span>KiranaUI renders native CSS apps with 0% idle CPU &amp; zero Electron</span>
+    <strong>Adaptive AOT GC</strong>
+    <span>~15.7 MB peak RAM on 1 GB buffer churn · zero manual <code>free()</code></span>
   </div>
   <div class="kirana-stat">
-    <strong>716 B MCU Firmware</strong>
+    <strong>660 B MCU Firmware</strong>
     <span>Zero-GC bare-metal .bin/.hex for STM32, RP2040, ESP32-C3, nRF52 &amp; RISC-V</span>
   </div>
   <div class="kirana-stat">
@@ -177,18 +177,18 @@ Compile your readable `.krn` code with `kirana build app.krn -o app` and ship po
 
 <div class="kirana-bench-grid">
   <div class="kirana-bench-card">
-    <h3>Recursive Compute · <code>fib(32)</code> <span>3.7× faster than Go · 50× faster than Python</span></h3>
-    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">9 ms</span></div>
-    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 12%"></div></div><span class="kb-val">33 ms</span></div>
-    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 16%"></div></div><span class="kb-val">44 ms</span></div>
-    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">455 ms</span></div>
+    <h3>Integer Loop · <code>10M iterations</code> <span>1.75× faster than Go · 145× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">16 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 7%"></div></div><span class="kb-val">28 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 10%"></div></div><span class="kb-val">39 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">2333 ms</span></div>
   </div>
   <div class="kirana-bench-card">
-    <h3>JSON Roundtrip · <code>2,000 objects</code> <span>3.5× faster than Go · 4.5× faster than Python</span></h3>
-    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 22%"></div></div><span class="kb-val kb-win-txt">4 ms</span></div>
-    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 22%"></div></div><span class="kb-val">4 ms</span></div>
-    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 78%"></div></div><span class="kb-val">14 ms</span></div>
-    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">18 ms</span></div>
+    <h3>Recursive Compute · <code>fib(32)</code> <span>1.27× faster than Go · 50× faster than Python</span></h3>
+    <div class="kb-row"><strong>Kirana AOT</strong><div class="kb-track"><div class="kb-bar kb-win" style="width: 4%"></div></div><span class="kb-val kb-win-txt">11 ms</span></div>
+    <div class="kb-row"><span>Go 1.26</span><div class="kb-track"><div class="kb-bar" style="width: 6%"></div></div><span class="kb-val">14 ms</span></div>
+    <div class="kb-row"><span>Node V8</span><div class="kb-track"><div class="kb-bar" style="width: 12%"></div></div><span class="kb-val">35 ms</span></div>
+    <div class="kb-row"><span>Python 3.13</span><div class="kb-track"><div class="kb-bar" style="width: 100%"></div></div><span class="kb-val">548 ms</span></div>
   </div>
 </div>
 

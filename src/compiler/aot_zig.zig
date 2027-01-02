@@ -16,6 +16,7 @@ pub const AotDiag = struct { line: usize = 0, reason: []const u8 = "" };
 pub const UsedRuntimes = aot_helpers.UsedRuntimes;
 pub const EmitResult = struct { source: []u8, used: UsedRuntimes };
 pub const runtime_source = @embedFile("aot_rt.zig");
+pub const gc_runtime_source = @embedFile("aot_gc_rt.zig");
 pub const ops_runtime_source = @embedFile("aot_ops_rt.zig");
 pub const buf_runtime_source = @embedFile("aot_buf_rt.zig");
 pub const json_runtime_source = @embedFile("aot_json_rt.zig");
@@ -181,7 +182,13 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
         return .{ .source = try final_src.toOwnedSlice(allocator), .used = used };
     }
 
-    try out.appendSlice(allocator, "fn _kirana_entry() rt.KiranaError!void {\n");
+    try out.appendSlice(allocator, "noinline fn _kirana_entry() rt.KiranaError!void {\n");
+    var rgit = emitter.module_globals.keyIterator();
+    while (rgit.next()) |gk| {
+        try emitter.write("    rt.gcRegisterGlobalVal(&_kglob_");
+        try emitter.writeIdent(gk.*);
+        try emitter.write(");\n");
+    }
     var locals = std.StringHashMap(void).init(allocator);
     defer locals.deinit();
     idx = 0;
@@ -580,6 +587,8 @@ const Emitter = struct {
                     try self.write("while (rt.RtVal.from(");
                     try aot_expr.emitExpr(AotError, self, ctrl.condition.?, super_base);
                     try self.write(").truthy()) {\n");
+                    try self.indent(depth + 1);
+                    try self.write("rt.gcSafepoint();\n");
                     self.try_loop_depth += 1;
                     try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 1, locals, super_base);
                     self.try_loop_depth -= 1;

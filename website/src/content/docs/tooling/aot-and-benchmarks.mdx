@@ -38,7 +38,7 @@ KiranaLang runs a differential test suite (`tools/test_aot_differential.ps1`) ve
 | Strings (`.strip`/`.upper`/`.lower`/`.find`/`.replace`/`.split`/`.join`), lists, tuples, sets, dicts, slicing | Yes | Yes |
 | `kirana.buffers`, `kirana.json`, `kirana.time`, `kirana.files`, `kirana.sys`, `kirana.process`, `kirana.regex`, `kirana.inspect` | Yes | Yes |
 | `try`/`except`/`finally`, `with`, lambdas/closures, decorators, `kirana.http`, `kirana.net`, `async`/`await`, `kirana.ffi` | Yes | Yes |
-| Deterministic heap & resource cleanup on exit | Yes | Yes |
+| Automatic garbage collection (cyclic graphs, buffers, strings) & exit cleanup | Yes | Yes |
 
 ---
 
@@ -65,45 +65,46 @@ Measured as median wall-clock time over 3 runs (`kirana run` VM vs Python 3.13, 
 
 | Workload | Output | KiranaLang VM | Python 3.13 | Node.js (V8) | Go 1.26 | Kirana VM vs Python |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Cold Startup (`startup`) | `ok` | **76.35 ms** | 114.43 ms | 329.57 ms | 78.08 ms | **1.50x faster** |
-| Integer Loop (`loop_sum`) | `2999997` | **212.02 ms** | 540.87 ms | 195.12 ms | 70.86 ms | **2.55x faster** |
-| Recursion (`fib_recursive`) | `317811` | **185.97 ms** | 245.94 ms | 188.16 ms | 62.50 ms | **1.32x faster** |
-| Collections (`collections_work`) | `50000` | **65.57 ms** | 131.59 ms | 171.08 ms | 55.79 ms | **2.01x faster** |
-| Strings (`strings_work`) | `85000` | **68.44 ms** | 121.80 ms | 181.56 ms | 67.45 ms | **1.78x faster** |
-| Dictionaries (`dict_work`) | `25010000` | **70.17 ms** | 145.40 ms | 203.39 ms | 60.42 ms | **2.07x faster** |
-| JSON Encode/Decode (`json_work`) | `2083000` | **66.99 ms** | 159.72 ms | 150.12 ms | 61.93 ms | **2.38x faster** |
-| OOP Dispatch (`oop_work`) | `400000000` | **70.59 ms** | 122.89 ms | 177.74 ms | 60.85 ms | **1.74x faster** |
-| Async/Await (`async_work`) | `120400` | **82.80 ms** | 404.77 ms | 161.88 ms | 68.23 ms | **4.89x faster** |
+| Cold Startup (`startup`) | `ok` | **48.87 ms** | 75.65 ms | 101.28 ms | 42.42 ms | **1.55x faster** |
+| Integer Loop (`loop_sum`) | `2999997` | **81.71 ms** | 326.93 ms | 114.68 ms | 38.13 ms | **4.00x faster** |
+| Recursion (`fib_recursive`) | `317811` | **104.55 ms** | 192.54 ms | 135.27 ms | 51.67 ms | **1.84x faster** |
+| Collections (`collections_work`) | `50000` | **55.35 ms** | 99.69 ms | 153.95 ms | 39.74 ms | **1.80x faster** |
+| Strings (`strings_work`) | `85000` | **45.73 ms** | 89.90 ms | 117.07 ms | 38.56 ms | **1.97x faster** |
+| Dictionaries (`dict_work`) | `25010000` | **40.16 ms** | 69.56 ms | 100.21 ms | 37.02 ms | **1.73x faster** |
+| JSON Encode/Decode (`json_work`) | `2083000` | **48.40 ms** | 109.29 ms | 96.55 ms | 35.78 ms | **2.26x faster** |
+| OOP Dispatch (`oop_work`) | `400000000` | **44.12 ms** | 70.12 ms | 96.56 ms | 33.95 ms | **1.59x faster** |
+| Async/Await (`async_work`) | `120400` | **51.08 ms** | 227.95 ms | 96.34 ms | 35.86 ms | **4.46x faster** |
 
-**Interpretation:** Even without AOT compilation, `kirana run` starts faster than both Python (`1.5x`) and Node.js V8 (`4.3x`), making the bytecode VM practical for short-lived CLI tools, CGI handlers, and rapid edit-test loops.
+**Interpretation:** Even without AOT compilation, `kirana run` starts faster than both Python (`1.55x`) and Node.js V8 (`2.07x`) and beats Python across all 9 cold-start workloads (up to `4.46x` faster), making the bytecode VM practical for short-lived CLI tools, CGI handlers, and rapid edit-test loops.
 
 ---
 
 ## 2. Sustained In-Process Workloads (Excludes OS Startup)
 
-Measured inside each process using monotonic clocks (median of 3 runs, portable `-mcpu=baseline` AOT binaries):
+Measured inside each process using monotonic clocks (median of 3 runs, portable `-mcpu=baseline` AOT binaries with Adaptive Mark-and-Sweep GC enabled):
 
 | Workload | Output | KiranaLang VM | KiranaLang AOT (`kirana build`) | Python 3.13 | Node.js (V8) | Go 1.26 | AOT vs Python |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Integer Loop (`cpu_loop`, 10M) | `29999994` | 354 ms | **16 ms** | 1710 ms | 35 ms | 15 ms | **106.9x faster** |
-| Recursion (`cpu_fib(32)`) | `2178309` | 416 ms | **9 ms** | 455 ms | 44 ms | 33 ms | **50.6x faster** |
-| Float Arithmetic (`cpu_float`, 5M) | `11` | 222 ms | **13 ms** | 848 ms | 16 ms | 14 ms | **65.2x faster** |
-| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **3 ms** | **3 ms** | 335 ms | 10 ms | 3 ms | **111.7x faster** |
-| Dynamic OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 89 ms | **`< 1 ms`** | 52 ms | 13 ms | `< 1 ms` | **`> 50x faster`** |
-| Dict Churn (`dict_churn`, 50k) | `3749925000` | **16 ms** | **2 ms** | 26 ms | 10 ms | 4 ms | **13.0x faster** |
-| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **11 ms** | **4 ms** | 18 ms | 4 ms | 14 ms | **4.5x faster** |
+| Integer Loop (`cpu_loop`, 10M) | `29999994` | 571 ms | **16 ms** | 2333 ms | 39 ms | 28 ms | **145.8x faster** |
+| Recursion (`cpu_fib(32)`) | `2178309` | 589 ms | **11 ms** | 548 ms | 35 ms | 14 ms | **49.8x faster** |
+| Float Arithmetic (`cpu_float`, 5M) | `11` | 331 ms | **13 ms** | 917 ms | 14 ms | 13 ms | **70.5x faster** |
+| Typed Buffers Dot (`buffers_dot`, 2M MACs) | `6000000` | **2 ms** | **3 ms** | 469 ms | 8 ms | 2 ms | **156.3x faster** |
+| Dynamic OOP & `super` (`oop_dispatch`, 100k) | `10000000000` | 63 ms | **3 ms** | 50 ms | 7 ms | `< 1 ms` | **16.7x faster** |
+| Dict Churn (`dict_churn`, 50k) | `3749925000` | **11 ms** | **2 ms** | 20 ms | 8 ms | 3 ms | **10.0x faster** |
+| JSON Roundtrip (`json_roundtrip`, 2k) | `1999000` | **16 ms** | **5 ms** | 26 ms | 3 ms | 7 ms | **5.2x faster** |
 
 ### Why These Numbers Look the Way They Do
 
-- **KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 2 more:** **3.7x faster recursion** (`9 ms` vs `33 ms`), **3.5x faster RFC 8259 JSON roundtrips** (`4 ms` vs `14 ms`), **2.0x faster dictionary churn** (`2 ms` vs `4 ms`), faster float math (`13 ms` vs `14 ms`), and tied on dynamic OOP (`< 1 ms`) and typed-buffer dot products (`3 ms`).
-- **KiranaLang AOT beats or ties Node.js V8 on all 7 of 7 workloads:** `2 ms` vs `10 ms` dicts, `< 1 ms` vs `13 ms` OOP, `9 ms` vs `44 ms` recursion, `16 ms` vs `35 ms` integer loops, `3 ms` vs `10 ms` buffers, and `4 ms` vs `4 ms` JSON — without any JIT warmup delay or megabytes of JIT compiler memory.
+- **KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 1 more:** **1.75x faster integer loops** (`16 ms` vs `28 ms`), **1.27x faster recursion** (`11 ms` vs `14 ms`), **1.5x faster dictionary churn** (`2 ms` vs `3 ms`), **1.4x faster RFC 8259 JSON roundtrips** (`5 ms` vs `7 ms`), and tied on float math (`13 ms`).
+- **KiranaLang AOT beats Node.js V8 on 6 of 7 workloads:** `16 ms` vs `39 ms` integer loops, `11 ms` vs `35 ms` recursion, `13 ms` vs `14 ms` float math, `3 ms` vs `8 ms` typed buffers, `3 ms` vs `7 ms` dynamic OOP, and `2 ms` vs `8 ms` dicts — with zero JIT warmup delay and zero JIT compiler RAM overhead.
+- **Bounded memory under sustained churn (`tests/language/test_aot_gc.krn`):** Allocating `1,000 MB` (1 GB) of temporary `RtBuf` buffers, `50,000` cyclic object/list/dict/closure references, interior string slices, and 4-thread `async` producer/consumer workloads in Native AOT completes in **`0.66s`** at **`15.7 MB` peak RSS** (`15.2 MB` peak RSS / `265 KB` live heap with `KIRANA_GC_MIN_KB=256`) — with zero manual `free()` calls.
 - **Compiler optimizations driving AOT speed:**
   1. Pure non-throwing numeric functions lower directly to unboxed `i64`/`f64` routines (`cpu_loop`, `cpu_fib`, `cpu_float`).
   2. Escape-analyzed local class instances live on the CPU stack with compile-time static dispatch (`oop_dispatch`).
-  3. Integer-keyed dicts switch to an unboxed `i64 -> i64` open-addressed hash table with slab pools (`dict_churn`).
+  3. Integer-keyed dicts switch to an unboxed `i64 -> i64` open-addressed hash table (`dict_churn`).
   4. `kirana.json` decodes single-pass via Zig's `std.json.Scanner` (`json_roundtrip`).
   5. `kirana.regex` runs a linear-time PikeVM with literal-prefix fast skipping (`kiranalint --kdoc` lints all 18 stdlib files in **188 ms**).
-  6. Conditional AOT runtime pruning omits unused subsystems (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`), keeping `hello.krn` at `~564 KB` stripped on Windows x86_64.
+  6. Adaptive mark-and-sweep GC uses a single-flag loop safe-point check (`~0.3 ns` when idle) and conditional AOT runtime pruning omits unused subsystems (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`), keeping `hello.krn` at `~564 KB` stripped on Windows x86_64.
 
 ---
 

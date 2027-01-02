@@ -12,7 +12,7 @@ One KiranaLang codebase can target **four distinct execution modes** — from in
 | Mode | Command | Memory Model | Typical Footprint | Best For |
 | :--- | :--- | :--- | :--- | :--- |
 | **Bytecode VM** | `kirana run app.krn` | 64-bit NaN-boxed values + incremental GC + deterministic `with` | Instant compile-and-run | Scripting, tests, rapid dev loops, `kirana debug` / DAP |
-| **Native AOT** | `kirana build app.krn -o app` | Zig/LLVM native (`-OReleaseFast -fstrip`) + escape analysis + slab pools + runtime pruning | `~564 KB` stripped Windows exe | CLI utilities, desktop apps (`KiranaUI`), services, AI/media pipelines |
+| **Native AOT** | `kirana build app.krn -o app` | Zig/LLVM native (`-OReleaseFast -fstrip`) + adaptive mark-and-sweep GC + escape analysis + runtime pruning | `~564 KB` stripped Windows exe | CLI utilities, desktop apps (`KiranaUI`), services, AI/media pipelines |
 | **WebAssembly** | `kirana build --target wasm` | Compact freestanding WASM32 (`-OReleaseSmall`), 64 MiB live cap in Playground | Browser / edge sandbox | Interactive browser tools, sandboxed plugins, Playground |
 | **Zero-GC Embedded** | `kirana build --embedded --map board.map.json` | **100% static stack & volatile MMIO; zero GC, zero heap** | **`~660–1,300 B` `.bin`** flashable firmware | ARM Cortex-M (STM32, RP2040, nRF52, SAMD21) & RISC-V (ESP32-C3/C6, CH32V003) |
 
@@ -28,13 +28,18 @@ One KiranaLang codebase can target **four distinct execution modes** — from in
 
 ### Native AOT (`kirana build`)
 
-`kirana build` lowers your linked AST directly into Zig/LLVM machine code — it does **not** embed the bytecode interpreter inside a wrapper binary. Five compiler passes drive its native speed:
+`kirana build` lowers your linked AST directly into Zig/LLVM machine code — it does **not** embed the bytecode interpreter inside a wrapper binary. Six runtime and compiler capabilities drive its native speed and bounded RAM usage:
 
-1. **Pure Non-Throwing Function Lowering:** Functions with numeric types that never allocate or throw compile straight into unboxed `i64` / `f64` machine-register routines with no `RtVal` boxing or error-union checks (`cpu_fib(32)`: `9 ms` vs Go's `33 ms`).
-2. **Escape-Analyzed Stack Objects & Static Dispatch:** Local class instances that never escape their enclosing function allocate on the CPU stack with compile-time static method dispatch (`oop_dispatch`: under `1 ms` for 100k calls).
-3. **Dual-Mode Unboxed Dictionaries:** Integer-keyed dictionaries switch automatically to an unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs Go's `4 ms`).
-4. **Conditional Runtime Pruning:** The AOT emitter tracks which runtime subsystems (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`) your program imports and omits every unused subsystem from the compiled binary.
-5. **Single-Pass JSON & Linear-Time PikeVM Regex:** `kirana.json` decodes directly via Zig's `std.json.Scanner` (`4 ms` vs Go's `14 ms`), and `kirana.regex` runs a Thompson NFA / PikeVM immune to catastrophic regex backtracking.
+1. **Adaptive Mark-and-Sweep Garbage Collector:** Native AOT binaries automatically reclaim unreachable buffers (`RtBuf`), objects, lists, dicts, closures, cells, and dynamic strings — including circular references — with **zero manual `free()` calls** and **no hard upper memory cap**:
+   - **Adaptive trigger:** After each collection, the next trigger scales with live working set: `next_gc = max(min_floor, live_bytes + min(live_bytes, max_step))`. Desktop/server builds default to a `2 MB` floor (`16 MB` max step); constrained 32-bit targets default to `256 KB`.
+   - **Tunable for embedded Linux / SBCs:** Set `KIRANA_GC_MIN_KB` (for example `KIRANA_GC_MIN_KB=256` on a Raspberry Pi or router) to tighten the collection floor, and `KIRANA_GC_STATS=1` to print live heap and collection counters on exit.
+   - **Cooperative multi-threaded safe-points:** Background `async` workers, channels, `sleep_ms`, and blocking C-ABI FFI calls enter a native safe-point state so GC never deadlocks or stalls threads waiting on OS I/O or UI message loops.
+   - **Zero-GC bare-metal untouched:** `--embedded` microcontroller builds never include the GC or any heap allocator.
+2. **Pure Non-Throwing Function Lowering:** Functions with numeric types that never allocate or throw compile straight into unboxed `i64` / `f64` machine-register routines with no `RtVal` boxing or error-union checks (`cpu_fib(32)`: `11 ms` vs Go's `14 ms`; `cpu_loop`: `16 ms` vs Go's `28 ms`).
+3. **Escape-Analyzed Stack Objects & Static Dispatch:** Local class instances that never escape their enclosing function allocate on the CPU stack with compile-time static method dispatch (`oop_dispatch`: `3 ms` vs Node V8's `7 ms` for 100k calls).
+4. **Dual-Mode Unboxed Dictionaries:** Integer-keyed dictionaries switch automatically to an unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs Go's `3 ms`).
+5. **Conditional Runtime Pruning:** The AOT emitter tracks which runtime subsystems (`proc`, `net/http`, `tasks`, `ffi`, `files`, `args`) your program imports and omits every unused subsystem from the compiled binary.
+6. **Single-Pass JSON & Linear-Time PikeVM Regex:** `kirana.json` decodes directly via Zig's `std.json.Scanner` (`5 ms` vs Go's `7 ms`), and `kirana.regex` runs a Thompson NFA / PikeVM immune to catastrophic regex backtracking.
 
 ---
 
@@ -143,7 +148,7 @@ In daemons or batch loops that spawn thousands of `async` tasks, call `kirana.ta
 1. **Benchmarking `kirana run` for CPU-bound loops without testing `kirana build`:** The bytecode VM prioritizes instant startup and debugging; compute-heavy loops typically run **20x to 100x faster** after `kirana build`.
 2. **Storing millions of floats in a `list` instead of `kirana.buffers`:** Boxed lists spend extra memory and indirection per element; `alloc("f32", n)` or `alloc("f64", n)` gives contiguous storage and native SIMD-friendly operations.
 3. **Concatenating strings with `+=` in large loops:** Always accumulate into a `list` and join once with `"".join(parts)`.
-4. **Assuming AOT disables runtime safety checks:** Native AOT preserves checked integer overflow, bounds checking, `try`/`except`/`finally`, and deterministic exit cleanup.
+4. **Assuming AOT disables runtime safety checks:** Native AOT preserves checked integer overflow, bounds checking, `try`/`except`/`finally`, automatic mark-and-sweep memory reclamation, and deterministic exit cleanup.
 5. **Forgetting `--embedded` removes GC and heap altogether:** In `--embedded` mode, every variable and `array[T, N]` lives on the stack or in static RAM; dynamic strings, lists, and classes are rejected at compile time so firmware memory usage stays bounded and predictable.
 
 ---

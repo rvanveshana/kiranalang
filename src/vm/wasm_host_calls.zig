@@ -79,6 +79,7 @@ pub fn invoke(vm: anytype, operand: i64) Error!void {
         .buf_dot => try @import("buffer_runtime.zig").dot(vm, args[0], args[1]),
         .buf_set_i64_str => try @import("buffer_runtime.zig").setI64Str(vm, args[0], args[1], try text(vm, args[2])),
         .buf_get_i64_str => try @import("buffer_runtime.zig").getI64Str(vm, args[0], args[1]),
+        .buf_free => try @import("buffer_runtime.zig").free(vm, args[0]),
         .fn_meta => try fnMetaDict(vm, args[0]),
         .cpu_count => Value.fromInt(1),
         .task_is_cancelled => Value.fromBool(false),

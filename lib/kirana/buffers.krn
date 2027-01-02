@@ -524,3 +524,22 @@ def set_i64_str(buf, index: int, decimal: string):
 ## ```
 def get_i64_str(buf, index: int):
     return __kirana_buf_get_i64_str(buf, index)
+
+## Immediately releases the backing memory of a typed buffer back to the allocator.
+##
+## Safe and idempotent: passing `none` or calling `free()` more than once on the same
+## buffer is a no-op. Use in long-running native desktop/media apps to keep peak RAM flat
+## after uploading temporary pixel frames or thumbnails.
+##
+## @param buf: Typed buffer handle to release, or `none`.
+## @returns `none`.
+## @see alloc, bytes_alloc
+## @example Releasing a temporary RGBA frame immediately after upload
+## ```kirana
+## from kirana.buffers import bytes_alloc, free
+##
+## frame = bytes_alloc(1280 * 853 * 4)
+## free(frame)
+## ```
+def free(buf):
+    return __kirana_buf_free(buf)

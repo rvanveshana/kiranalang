@@ -32,7 +32,15 @@ pub fn emitStackObjectInit(comptime AotError: type, self: anytype, var_name: []c
     try self.write(unprefix(cn));
     try self.write("\", .dispatch = &");
     try self.writeIdent(cn);
-    try self.write("._dispatch }; try ");
+    try self.write("._dispatch }; rt.gcPinStackObject(&_stk_");
+    try self.writeIdent(var_name);
+    try self.write(".gc, @intFromPtr(&_stk_");
+    try self.writeIdent(var_name);
+    try self.write(")); defer { rt.gcUnpinStackObject(&_stk_");
+    try self.writeIdent(var_name);
+    try self.write(".gc); _stk_");
+    try self.writeIdent(var_name);
+    try self.write(".deinitStack(); } try ");
     try self.writeIdent(cn);
     try self.write("._init_on(&_stk_");
     try self.writeIdent(var_name);
@@ -73,6 +81,9 @@ pub fn emitFnDecoratorInit(comptime AotError: type, self: anytype, f: anytype) A
             try self.write(")})).closure_v;\n");
         }
     }
+    try self.write("    rt.gcRegisterGlobalClosure(&");
+    try self.writeIdent(f.name);
+    try self.write(");\n");
 }
 
 pub fn emitClassDecoratorInit(comptime AotError: type, self: anytype, c: anytype) AotError!void {
@@ -399,7 +410,7 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     try self.write("fn _wrap_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
-    try self.write("() *rt.RtClosure { return rt.RtClosure.create(null, null, &_tramp_");
+    try self.write("() *rt.RtClosure { return rt.RtClosure.create(null, null, null, &_tramp_");
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
     try self.write(", &_meta_");

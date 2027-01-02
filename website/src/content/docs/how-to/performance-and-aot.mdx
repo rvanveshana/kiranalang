@@ -67,7 +67,7 @@ print(f"acc={acc} elapsed_ms={dt}")
 
 1. **Annotate numeric parameters and return types explicitly**: Write `def score(x: int, y: int) -> int:` or `def kernel(a: float, b: float) -> float:`. Pure non-throwing functions with static `int` or `float` types lower directly to unboxed `i64`/`f64` registers with zero `RtVal` boxing.
 2. **Keep hot loops free of `try`/`except` and dynamic allocations**: Validate inputs once before entering a tight loop so the loop body stays on the non-throwing fast path.
-3. **Prefer integer-keyed dicts when keys are numeric IDs**: In Native AOT, integer-keyed dictionaries use a dedicated unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs `16 ms` on VM).
+3. **Prefer integer-keyed dicts when keys are numeric IDs**: In Native AOT, integer-keyed dictionaries use a dedicated unboxed `i64 -> i64` open-addressed hash table (`dict_churn`: `2 ms` vs `11 ms` on VM).
 
 ```kirana
 # kirana: language=en
@@ -143,6 +143,15 @@ for i in range(1, 6):
     parts.append(f"row-{i}")
 csv_line = ",".join(parts)
 print(csv_line)
+```
+
+### Tune Adaptive AOT GC for Memory-Constrained Targets
+
+Native AOT binaries include an automatic adaptive mark-and-sweep garbage collector that reclaims unreachable objects, collections, strings, closures, and typed buffers without any hard maximum memory cap. By default it uses a `2 MB` minimum trigger floor on 64-bit systems (`256 KB` on 32-bit targets). On memory-constrained embedded Linux boards (such as a Raspberry Pi or router), lower the floor or inspect collection stats using environment variables:
+
+```bash
+# Tighten GC trigger floor to 256 KB and log heap summary on exit
+KIRANA_GC_MIN_KB=256 KIRANA_GC_STATS=1 ./dist/app_native
 ```
 
 ### Keep Imports Lean for Smaller AOT Binaries

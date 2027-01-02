@@ -78,6 +78,7 @@ pub fn hostIntrinsicSpec(id: config.HostBuiltin) HostEmitSpec {
         .buf_dot => .{ .z = "rt.RtBuf.dot(" },
         .buf_set_i64_str => .{ .z = "rt.bufSetI64Str(", .is_try = true },
         .buf_get_i64_str => .{ .z = "rt.bufGetI64Str(", .is_try = true },
+        .buf_free => .{ .z = "rt.RtBuf.free(" },
         .ffi_open => .{ .z = "ffi_rt.open(", .is_try = true },
         .ffi_close => .{ .z = "ffi_rt.close(" },
         .ffi_has_symbol => .{ .z = "ffi_rt.hasSymbol(" },

@@ -56,6 +56,9 @@ pub const UsedRuntimes = struct {
         try out.appendSlice(allocator,
             \\pub fn main(init: std.process.Init) void {
             \\    rt.kirana_io = init.io;
+            \\    var _gc_stack_anchor: usize = 0;
+            \\    std.mem.doNotOptimizeAway(&_gc_stack_anchor);
+            \\    rt.gcInitMain(@intFromPtr(&_gc_stack_anchor), init.minimal.environ);
             \\    if (comptime @import("builtin").os.tag == .windows) {
             \\        if (!rt.hasLiveStdout()) rt.kirana_log_file = init.minimal.environ.getAlloc(rt.allocator(), "KIRANA_LOG_FILE") catch null;
             \\    }

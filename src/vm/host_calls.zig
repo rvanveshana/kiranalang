@@ -236,6 +236,7 @@ pub fn perform(vm: anytype, id: config.HostBuiltin, args: []const Value) Error!V
         .buf_dot => return @import("buffer_runtime.zig").dot(vm, args[0], args[1]),
         .buf_set_i64_str => return @import("buffer_runtime.zig").setI64Str(vm, args[0], args[1], try text(vm, args[2])),
         .buf_get_i64_str => return @import("buffer_runtime.zig").getI64Str(vm, args[0], args[1]),
+        .buf_free => return @import("buffer_runtime.zig").free(vm, args[0]),
         .ffi_open => return @import("ffi_runtime.zig").open(vm, try text(vm, args[0])),
         .ffi_close => return @import("ffi_runtime.zig").close(vm, args[0]),
         .ffi_has_symbol => return @import("ffi_runtime.zig").hasSymbol(vm, args[0], try text(vm, args[1])),

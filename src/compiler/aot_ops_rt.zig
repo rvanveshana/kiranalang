@@ -675,7 +675,11 @@ pub fn kiranaWallMs() i64 {
 }
 pub fn kiranaSleepMs(ms_in: anytype) i64 {
     const ms = RtVal.from(ms_in).asInt();
-    if (!is_wasm and ms > 0) rt.kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
+    if (!is_wasm and ms > 0) {
+        rt.gcEnterNative();
+        defer rt.gcLeaveNative();
+        rt.kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
+    }
     return 0;
 }
 

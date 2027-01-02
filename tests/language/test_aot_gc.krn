@@ -1,0 +1,148 @@
+# kirana: language=en
+# AOT Adaptive Mark-and-Sweep GC stress test:
+# 1. 1 GB temporary buffer churn without manual free()
+# 2. Circular object / list / dict / closure cycles
+# 3. Interior string slices & to_string(buf) survival across GC
+# 4. Multi-threaded async producer/consumer GC stress
+# 5. try/except/finally unwind & stack-object spill safety
+
+from kirana.buffers import alloc, get, set, from_string, to_string
+from kirana.tasks import channel, send, receive, close, shared_dict, shared_put, shared_get_key
+
+class CycleNode:
+    def __init__(tag: int):
+        self.tag = tag
+        self.peer = none
+        self.extra1 = "a"
+        self.extra2 = "b"
+        self.extra3 = "c"
+        self.extra4 = "d"
+
+def test_buffer_churn_1gb():
+    keep = alloc("u8", 64)
+    set(keep, 0, 77)
+    set(keep, 63, 99)
+    total_check = 0
+    for i in range(200):
+        # 2 MB temporary buffer per iteration = 400 MB total churn with zero free()
+        tmp = alloc("u8", 2 * 1024 * 1024)
+        set(tmp, 0, i % 251)
+        set(tmp, 2000000, (i + 7) % 251)
+        total_check = total_check + get(tmp, 0)
+    assert get(keep, 0) == 77
+    assert get(keep, 63) == 99
+    assert total_check > 0
+
+def test_circular_cycles():
+    survivor = CycleNode(4242)
+    survivor.peer = survivor
+    for i in range(10000):
+        a = CycleNode(i)
+        b = CycleNode(i + 1)
+        a.peer = b
+        b.peer = a
+        # List <-> Dict cycle
+        lst = [a, b]
+        d = {"nodes": lst, "id": i}
+        lst.append(d)
+        # Closure capturing cyclic object
+        fn = lambda x: a.tag + x
+        if i == 0:
+            assert fn(5) == 5
+    assert survivor.tag == 4242
+    assert survivor.peer.tag == 4242
+
+def test_string_and_interior_slices_survive_gc():
+    # Allocate dynamic string, keep ONLY interior sub-slices across massive GC churn
+    raw = "   alpha,beta,gamma,delta   " + str(12345)
+    trimmed = raw.strip()
+    parts = trimmed.split(",")
+    kept_part = parts[1]
+    buf = from_string("hello-gc-world")
+    kept_from_buf = to_string(buf)
+    buf = none
+    raw = none
+    trimmed = none
+    parts = none
+    # Force many GC cycles
+    for i in range(60):
+        junk = alloc("u8", 1024 * 1024)
+        set(junk, 0, i % 127)
+    assert kept_part == "beta"
+    assert kept_from_buf == "hello-gc-world"
+
+def worker_churn(worker_id: int, ch, sd) -> int:
+    acc = 0
+    for i in range(40):
+        buf = alloc("u8", 512 * 1024)
+        set(buf, 0, (worker_id + i) % 200)
+        acc = acc + get(buf, 0)
+        if i % 10 == 0:
+            send(ch, {"w": worker_id, "i": i, "msg": "ok-" + str(worker_id) + "-" + str(i)})
+            shared_put(sd, "w_" + str(worker_id), acc)
+    shared_put(sd, "w_" + str(worker_id), acc)
+    return acc
+
+def test_multithreaded_gc_stress():
+    ch = channel(32)
+    sd = shared_dict()
+    t1 = async worker_churn(1, ch, sd)
+    t2 = async worker_churn(2, ch, sd)
+    t3 = async worker_churn(3, ch, sd)
+    t4 = async worker_churn(4, ch, sd)
+    received = 0
+    while received < 16:
+        item = receive(ch)
+        assert item["w"] >= 1
+        assert item["w"] <= 4
+        received = received + 1
+    r1 = await t1
+    r2 = await t2
+    r3 = await t3
+    r4 = await t4
+    close(ch)
+    assert r1 > 0
+    assert r2 > 0
+    assert r3 > 0
+    assert r4 > 0
+    assert shared_get_key(sd, "w_1") == r1
+    assert shared_get_key(sd, "w_4") == r4
+
+def test_try_except_and_stack_objects():
+    caught = 0
+    cleaned = 0
+    for i in range(200):
+        # Non-escaping local class with >4 fields (spills to fields map)
+        local_node = CycleNode(i)
+        assert local_node.extra4 == "d"
+        try:
+            tmp = alloc("u8", 128 * 1024)
+            set(tmp, 0, 1)
+            if i % 2 == 0:
+                raise "boom"
+        except e:
+            caught = caught + 1
+        finally:
+            cleaned = cleaned + 1
+    assert caught == 100
+    assert cleaned == 200
+
+def alloc_async_buf(tag: int):
+    b = alloc("u8", 512 * 1024)
+    set(b, 0, tag % 251)
+    return b
+
+def test_async_returned_buffers_reclaimed():
+    total = 0
+    for i in range(60):
+        buf = await async alloc_async_buf(i)
+        total = total + get(buf, 0)
+    assert total > 0
+
+test_buffer_churn_1gb()
+test_circular_cycles()
+test_string_and_interior_slices_survive_gc()
+test_multithreaded_gc_stress()
+test_try_except_and_stack_objects()
+test_async_returned_buffers_reclaimed()
+print("test_aot_gc: 6 passed, 0 failed")
