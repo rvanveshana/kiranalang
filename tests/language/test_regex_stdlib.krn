@@ -1,5 +1,5 @@
 # kirana: language=en
-# tests/regex_test.krn — Unit tests for kirana.regex (Thompson NFA / PikeVM).
+# tests/language/test_regex_stdlib.krn — Unit tests for kirana.regex (Thompson NFA / PikeVM).
 
 from kirana.testing import TestSuite, assert_eq, assert_none, assert_not_none
 from kirana.regex import compile, search, match, full_match, find_all, replace, split, escape

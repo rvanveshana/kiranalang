@@ -48,4 +48,10 @@ with SmartCounter(5, "aot") as sc:
     v1 = sc.run_hook(7)
     v2 = invoke_dynamic(sc, "ok")
     v3 = test_branch_hoist(false)
+    assert v1 == 12
+    assert v2 == "found:ok"
+    assert v3 == "no"
+    assert sc.label == "aot!"
+    assert type(sc) == "SmartCounter"
     print(f"AOT_OOP_OK|v1={v1}|v2={v2}|v3={v3}|lbl={sc.label}|type={type(sc)}")
+print("test_aot_oop_closures: 1 passed, 0 failed")

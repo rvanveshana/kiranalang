@@ -168,7 +168,8 @@ pub fn open(path_in: anytype) KiranaError!i64 {
     return rt.throwBuiltin("IoError", "too many open FFI libraries");
 }
 
-pub fn close(handle: i64) void {
+pub fn close(handle_in: anytype) void {
+    const handle = rt.RtVal.from(handle_in).asInt();
     if (is_wasm or handle < 0 or handle >= max_libs) return;
     lockFfi();
     defer unlockFfi();
@@ -181,11 +182,6 @@ pub fn close(handle: i64) void {
         libs[idx].lib.?.close();
         libs[idx] = .{};
     }
-}
-
-pub fn closeAny(x: anytype) void {
-    const T = @TypeOf(x);
-    if (T == i64) close(x) else if (T == rt.RtVal) close(x.asInt()) else x.close();
 }
 
 fn lookupFn(comptime T: type, handle: i64, sym: []const u8) KiranaError!T {

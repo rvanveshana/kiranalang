@@ -283,13 +283,23 @@ pub fn kiranaToStr(v: anytype) []const u8 {
             break :blk out;
         },
         .list_v => |l| blk: {
+            const open_ch: u8 = switch (l.kind) {
+                .tuple => '(',
+                .set => '{',
+                .list => '[',
+            };
+            const close_ch: u8 = switch (l.kind) {
+                .tuple => ')',
+                .set => '}',
+                .list => ']',
+            };
             var out: std.ArrayListUnmanaged(u8) = .empty;
-            out.append(rt.allocator(), '[') catch break :blk "[]";
+            out.append(rt.allocator(), open_ch) catch break :blk "[]";
             for (l.items.items, 0..) |it, idx| {
                 if (idx > 0) out.appendSlice(rt.allocator(), ", ") catch {};
                 out.appendSlice(rt.allocator(), kiranaToStr(it)) catch {};
             }
-            out.append(rt.allocator(), ']') catch {};
+            out.append(rt.allocator(), close_ch) catch {};
             const owned = out.toOwnedSlice(rt.allocator()) catch break :blk "[]";
             rt.trackBytes(owned);
             break :blk owned;
@@ -326,6 +336,9 @@ pub fn kiranaToStr(v: anytype) []const u8 {
 pub fn kiranaToList(v: anytype) *RtList {
     return RtList.create(kiranaIter(v));
 }
+pub fn kiranaToTuple(v: anytype) *RtList {
+    return RtList.createTuple(kiranaIter(v));
+}
 pub fn kiranaToSet(v: anytype) *RtList {
     return RtList.createSet(kiranaIter(v));
 }
@@ -336,7 +349,11 @@ pub fn kiranaTypeName(v: anytype) []const u8 {
         .int_v => "int",
         .float_v => "float",
         .str_v => "str",
-        .list_v => "list",
+        .list_v => |l| switch (l.kind) {
+            .tuple => "tuple",
+            .set => "set",
+            .list => "list",
+        },
         .dict_v => "dict",
         .buf_v => "buffer",
         .closure_v => "function",
@@ -576,12 +593,20 @@ pub fn kiranaWriteVal(v: anytype) void {
             .float_v => |f| kiranaWriteVal(f),
             .str_v => |s| kiranaWriteStr(s),
             .list_v => |l| {
-                kiranaWriteStr("[");
+                kiranaWriteStr(switch (l.kind) {
+                    .tuple => "(",
+                    .set => "{",
+                    .list => "[",
+                });
                 for (l.items.items, 0..) |item, i| {
                     if (i > 0) kiranaWriteStr(", ");
                     kiranaWriteVal(item);
                 }
-                kiranaWriteStr("]");
+                kiranaWriteStr(switch (l.kind) {
+                    .tuple => ")",
+                    .set => "}",
+                    .list => "]",
+                });
             },
             .dict_v => |d| {
                 d.ensureDynamic();
@@ -648,7 +673,8 @@ pub fn kiranaMonotonicMs() i64 {
 pub fn kiranaWallMs() i64 {
     return if (is_wasm) 0 else @intCast(@divTrunc(std.Io.Clock.now(.real, rt.kirana_io).nanoseconds, std.time.ns_per_ms));
 }
-pub fn kiranaSleepMs(ms: i64) i64 {
+pub fn kiranaSleepMs(ms_in: anytype) i64 {
+    const ms = RtVal.from(ms_in).asInt();
     if (!is_wasm and ms > 0) rt.kirana_io.sleep(std.Io.Duration.fromMilliseconds(@intCast(ms)), .awake) catch {};
     return 0;
 }

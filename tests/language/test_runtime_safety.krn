@@ -1,6 +1,6 @@
 from kirana.testing import TestSuite, assert_eq, assert_true, assert_raises
 
-suite = TestSuite("phase0_regression")
+suite = TestSuite("RuntimeSafety")
 
 def return_inside_try() -> int:
     try:

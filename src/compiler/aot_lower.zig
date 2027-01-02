@@ -271,14 +271,20 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         const saved_refs = self.ref_vars;
         const saved_in_try = self.in_try_body;
         const saved_ctx = self.active_ctx_name;
+        const saved_ret_t = self.current_ret_type;
+        const saved_ret_val = self.return_as_rtval;
         self.ref_vars = .empty;
         self.in_try_body = false;
         self.active_ctx_name = fin_ctx_name;
+        self.current_ret_type = "void";
+        self.return_as_rtval = false;
         defer {
             self.ref_vars.deinit(self.allocator);
             self.ref_vars = saved_refs;
             self.in_try_body = saved_in_try;
             self.active_ctx_name = saved_ctx;
+            self.current_ret_type = saved_ret_t;
+            self.return_as_rtval = saved_ret_val;
         }
         for (captured_names.items) |cn| {
             if (!self.cell_vars.contains(cn)) try self.ref_vars.put(self.allocator, cn, {});
@@ -671,6 +677,7 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
         if (already_in_scope) {
             try self.indent(depth + 2);
             if (self.module_globals.contains(target) and !locals.contains(target)) {
+                try self.write("_kglob_");
                 try self.writeIdent(target);
                 try self.write(" = rt.RtVal.from(_k_idx_");
                 try self.write(ls);
@@ -702,12 +709,20 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
             try self.write(ls);
             try self.write(";\n");
         } else if (already_in_scope) {
-            try self.writeIdent(target);
-            try self.write(" = rt.coerce(@TypeOf(");
-            try self.writeIdent(target);
-            try self.write("), _k_item_");
-            try self.write(ls);
-            try self.write(");\n");
+            if (self.module_globals.contains(target) and !locals.contains(target)) {
+                try self.write("_kglob_");
+                try self.writeIdent(target);
+                try self.write(" = rt.RtVal.from(_k_item_");
+                try self.write(ls);
+                try self.write(");\n");
+            } else {
+                try self.writeIdent(target);
+                try self.write(" = rt.coerce(@TypeOf(");
+                try self.writeIdent(target);
+                try self.write("), _k_item_");
+                try self.write(ls);
+                try self.write(");\n");
+            }
         } else {
             try self.write("var ");
             try self.writeIdent(target);

@@ -6,7 +6,7 @@ const parser = @import("kirana_parser");
 fn makeChunk(allocator: std.mem.Allocator) !void {
     var chunk = bytecode.Chunk.init(allocator);
     defer chunk.deinit();
-    _ = try chunk.addString("phase0");
+    _ = try chunk.addString("verify_chunk");
     _ = try chunk.addFloat(3.25);
     _ = try chunk.addFormat("{value}", 1);
     _ = try chunk.addFunction(.{ .entry = 1, .arity = 0, .name = "main" });

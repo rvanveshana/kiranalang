@@ -86,7 +86,8 @@ pub fn fileOpen(path_in: anytype, mode_in: anytype) KiranaError!i64 {
     } else {
         return rt.throwBuiltin("ValueError", "invalid file mode");
     }
-    const start_pos: u64 = if (append) (file.length(rt.kirana_io) catch 0) else 0;
+    const existing_len: u64 = if (append) (if (std.Io.Dir.cwd().statFile(rt.kirana_io, sub_path, .{})) |st| st.size else |_| 0) else 0;
+    const start_pos: u64 = if (append) (file.length(rt.kirana_io) catch existing_len) else 0;
     lockSlots();
     defer unlockSlots();
     for (&slots, 0..) |*slot, i| {

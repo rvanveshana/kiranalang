@@ -9,7 +9,6 @@ const aot_lower = @import("aot_lower.zig");
 const aot_class = @import("aot_class.zig");
 const isRootExportFunction = aot_helpers.isRootExportFunction;
 const unprefix = aot_helpers.unprefix;
-const isBuiltinStdlibWrapper = aot_helpers.isBuiltinStdlibWrapper;
 
 pub const AotError = std.mem.Allocator.Error || error{UnsupportedAotConstruct};
 pub const BuildKind = enum { executable, wasm, shared };
@@ -54,7 +53,7 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
     emitter.module_globals = try aot_helpers.collectModuleGlobals(allocator, module);
     var git = emitter.module_globals.keyIterator();
     while (git.next()) |gk| {
-        try emitter.write("var ");
+        try emitter.write("var _kglob_");
         try emitter.writeIdent(gk.*);
         try emitter.write(": rt.RtVal = .none;\n");
     }
@@ -83,7 +82,7 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
         switch (st.kind) {
             .function => |f| {
                 try top_fn_set.put(top_idx, {});
-                if (!isBuiltinStdlibWrapper(f.name) and (isRootExportFunction(f.name) or reachable.contains(f.name))) {
+                if (isRootExportFunction(f.name) or reachable.contains(f.name)) {
                     try emitter.top_level_fns.put(allocator, f.name, top_idx);
                     if (f.decorators_count > 0) try emitter.decorated_fns.put(allocator, f.name, top_idx) else if (aot_helpers.isPureNonThrowingFn(module, f)) try emitter.pure_fns.put(allocator, f.name, {});
                 }
@@ -125,10 +124,10 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
         const stmt = module.statements.items[idx];
         switch (stmt.kind) {
             .function => |f| {
-                if (!isBuiltinStdlibWrapper(f.name) and (isRootExportFunction(f.name) or reachable.contains(f.name))) {
+                if (isRootExportFunction(f.name) or reachable.contains(f.name)) {
                     const saved = out.items.len;
                     const is_deco = f.decorators_count > 0;
-                    const prefix: []const u8 = if (is_deco) "_raw_" else "";
+                    const prefix: []const u8 = if (is_deco) "_raw_" else "_kfn_";
                     const emit_res = blk: {
                         emitter.emitFunction(f, prefix) catch |err| break :blk err;
                         aot_class.emitFunctionTrampoline(AotError, &emitter, f, prefix) catch |err| break :blk err;
@@ -159,9 +158,6 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
     try aot_lower.emitAllLambdas(AotError, &emitter);
     try aot_lower.emitAllNestedFunctions(AotError, &emitter);
 
-    // Emit module decorator initializer `_kirana_init()`.
-    try aot_class.emitModuleInit(AotError, &emitter);
-
     if (kind == .shared) {
         try out.appendSlice(allocator, "export fn kirana_free_str(ptr: ?[*:0]u8) callconv(.c) void { proc_rt.freeCString(ptr); }\nexport fn kirana_proc_last_status(h: i64) callconv(.c) i64 { return proc_rt.procLastStatus(h); }\n");
         idx = 0;
@@ -169,7 +165,7 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
             const stmt = module.statements.items[idx];
             switch (stmt.kind) {
                 .function => |f| {
-                    if (!isBuiltinStdlibWrapper(f.name) and isRootExportFunction(f.name)) try aot_class.emitSharedExport(AotError, &emitter, f);
+                    if (isRootExportFunction(f.name)) try aot_class.emitSharedExport(AotError, &emitter, f);
                     idx = @max(idx + 1, f.body_first + f.body_count);
                 },
                 .class_decl => |c| idx = @max(idx + 1, c.body_first + c.body_count),
@@ -185,15 +181,21 @@ pub fn emitZigWithRuntimes(allocator: std.mem.Allocator, module: *const ast.Modu
         return .{ .source = try final_src.toOwnedSlice(allocator), .used = used };
     }
 
-    try out.appendSlice(allocator, "fn _kirana_entry() rt.KiranaError!void {\n    try _kirana_init();\n");
+    try out.appendSlice(allocator, "fn _kirana_entry() rt.KiranaError!void {\n");
     var locals = std.StringHashMap(void).init(allocator);
     defer locals.deinit();
     idx = 0;
     while (idx < module.statements.items.len) {
         const stmt = module.statements.items[idx];
         switch (stmt.kind) {
-            .function => |f| idx = @max(idx + 1, f.body_first + f.body_count),
-            .class_decl => |c| idx = @max(idx + 1, c.body_first + c.body_count),
+            .function => |f| {
+                try aot_class.emitFnDecoratorInit(AotError, &emitter, f);
+                idx = @max(idx + 1, f.body_first + f.body_count);
+            },
+            .class_decl => |c| {
+                try aot_class.emitClassDecoratorInit(AotError, &emitter, c);
+                idx = @max(idx + 1, c.body_first + c.body_count);
+            },
             else => {
                 try emitter.emitStmt(idx, 1, &locals, null);
                 idx = nextStmt(module, stmt, idx);
@@ -246,6 +248,7 @@ const Emitter = struct {
     in_try_flow: bool = false,
     try_loop_depth: usize = 0,
     active_ctx_name: []const u8 = "",
+    active_locals: ?*const std.StringHashMap(void) = null,
     loop_counter: usize = 0,
 
     fn deinit(self: *Emitter) void {
@@ -278,20 +281,8 @@ const Emitter = struct {
     pub fn write(self: *Emitter, s: []const u8) AotError!void {
         try self.out.appendSlice(self.allocator, s);
     }
-    fn isZigKeyword(s: []const u8) bool {
-        const kws = [_][]const u8{
-            "error",    "test",        "const",     "var",       "fn",          "pub",
-            "struct",   "enum",        "union",     "align",     "export",      "extern",
-            "comptime", "inline",      "packed",    "volatile",  "defer",       "errdefer",
-            "catch",    "orelse",      "switch",    "undefined", "unreachable", "anytype",
-            "opaque",   "threadlocal", "nosuspend", "suspend",   "resume",      "callconv",
-        };
-        for (kws) |kw| if (std.mem.eql(u8, s, kw)) return true;
-        return false;
-    }
-
     pub fn writeMethodIdent(self: *Emitter, s: []const u8) AotError!void {
-        if (isZigKeyword(s)) {
+        if (aot_helpers.isZigKeyword(s)) {
             try self.write("@\"");
             try self.write(s);
             try self.write("\"");
@@ -301,84 +292,29 @@ const Emitter = struct {
     }
 
     pub fn writeIdent(self: *Emitter, s: []const u8) AotError!void {
-        for (s) |ch| try self.out.append(self.allocator, if (ch == '@' or ch == ':') '_' else ch);
+        const hex = "0123456789abcdef";
+        for (s) |ch| {
+            if (ch == '@' or ch == ':') {
+                try self.out.append(self.allocator, '_');
+            } else if (ch >= 0x80) {
+                try self.out.appendSlice(self.allocator, &.{ '_', 'x', hex[ch >> 4], hex[ch & 0x0f] });
+            } else {
+                try self.out.append(self.allocator, ch);
+            }
+        }
     }
     pub fn indent(self: *Emitter, depth: usize) AotError!void {
         for (0..depth) |_| try self.write("    ");
     }
 
     pub fn zigType(name: ?[]const u8) []const u8 {
-        const n = name orelse return "i64";
-        return switch (config.resolveTypeTag(n) orelse .integer) {
-            .float => "f64",
-            .boolean => "bool",
-            .string => "[]const u8",
-            else => "i64",
-        };
+        return aot_helpers.zigType(name);
     }
-
     pub fn paramZigType(self: *const Emitter, p: ast.Parameter) []const u8 {
-        if (p.kind == .variadic) return "*rt.RtList";
-        if (p.kind == .keyword_variadic) return "*rt.RtDict";
-        if (p.annotation) |ann| {
-            if (self.class_name_map.contains(ann)) return "rt.RtVal";
-            if (config.resolveTypeTag(ann)) |tag| return switch (tag) {
-                .integer => "i64",
-                .float => "f64",
-                .boolean => "bool",
-                .string => "[]const u8",
-                else => "rt.RtVal",
-            };
-            return "rt.RtVal";
-        }
-        return "rt.RtVal";
+        return aot_helpers.paramZigType(self.class_name_map, p);
     }
-
     pub fn inferReturnType(self: *const Emitter, f: anytype) []const u8 {
-        if (f.return_type) |rt_name| {
-            if (self.class_name_map.contains(rt_name)) return "rt.RtVal";
-            if (std.mem.eql(u8, rt_name, "dict")) return "*rt.RtDict";
-            if (config.resolveTypeTag(rt_name)) |tag| return switch (tag) {
-                .integer => "i64",
-                .float => "f64",
-                .boolean => "bool",
-                .string => "[]const u8",
-                .function => "*rt.RtClosure",
-                .list, .tuple, .set => "*rt.RtList",
-                .none => "void",
-                else => "rt.RtVal",
-            };
-            return "rt.RtVal";
-        }
-        var has_return = false;
-        var all_int = true;
-        var i: usize = f.body_first;
-        while (i < f.body_first + f.body_count and i < self.module.statements.items.len) {
-            const st = self.module.statements.items[i];
-            if (st.kind == .function) {
-                i = aot_helpers.nextStmtIdx(self.module, st, i);
-                continue;
-            }
-            if (st.kind == .return_stmt) {
-                has_return = true;
-                if (st.kind.return_stmt) |val_id| {
-                    const rk = self.module.expressions.items[val_id].kind;
-                    switch (rk) {
-                        .integer => {},
-                        .binary => |b| switch (b.op) {
-                            .add, .subtract, .multiply, .floor_div, .modulo, .bit_and, .bit_or, .bit_xor, .shl, .shr => {},
-                            else => all_int = false,
-                        },
-                        else => all_int = false,
-                    }
-                } else {
-                    all_int = false;
-                }
-            }
-            i += 1;
-        }
-        if (!has_return) return "rt.RtVal";
-        return if (all_int) "i64" else "rt.RtVal";
+        return aot_helpers.inferReturnType(self.module, self.class_name_map, f);
     }
 
     fn scanHoistVars(self: *Emitter, first: usize, count: usize, in_nested: bool, out: *std.StringHashMap(void)) AotError!void {
@@ -516,12 +452,15 @@ const Emitter = struct {
     pub fn emitSuite(self: *Emitter, first: usize, count: usize, depth: usize, locals: *std.StringHashMap(void), super_base: ?[]const u8) AotError!void {
         const saved_end = self.current_suite_end;
         const saved_stk = self.stack_obj_classes;
+        const saved_locals = self.active_locals;
         self.current_suite_end = first + count;
         self.stack_obj_classes = .empty;
+        self.active_locals = locals;
         defer {
             self.stack_obj_classes.deinit(self.allocator);
             self.stack_obj_classes = saved_stk;
             self.current_suite_end = saved_end;
+            self.active_locals = saved_locals;
         }
         var i = first;
         while (i < first + count) {
@@ -589,6 +528,10 @@ const Emitter = struct {
                         try self.writeIdent(cap);
                     } else if (self.isReceiverIdent(cap)) {
                         try self.write("rt.RtCell.create(tanna)");
+                    } else if (!locals.contains(cap) and self.module_globals.contains(cap)) {
+                        try self.write("rt.RtCell.create(_kglob_");
+                        try self.writeIdent(cap);
+                        try self.write(")");
                     } else {
                         try self.write("rt.RtCell.create(");
                         try self.writeIdent(cap);
@@ -660,6 +603,7 @@ const Emitter = struct {
                     if (rhs.kind == .lambda) try self.closure_locals.put(self.allocator, a.name, {});
                     const is_escaped = self.escaped_vars.contains(a.name);
                     if (!locals.contains(a.name) and self.module_globals.contains(a.name)) {
+                        try self.write("_kglob_");
                         try self.writeIdent(a.name);
                         try self.write(" = rt.RtVal.from(");
                         try aot_expr.emitExpr(AotError, self, a.value, super_base);

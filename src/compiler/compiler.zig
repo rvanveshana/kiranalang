@@ -6,6 +6,7 @@ const ast = @import("kirana_ast");
 const ast_helpers = @import("kirana_ast_helpers");
 pub const builtin_methods = @import("builtin_methods.zig");
 pub const aot_zig = @import("aot_zig.zig");
+pub const aot_stdlib_emit = @import("aot_stdlib_emit.zig");
 const ast_compiler = @import("ast_compiler.zig");
 const ast_statements = @import("ast_statements.zig");
 
