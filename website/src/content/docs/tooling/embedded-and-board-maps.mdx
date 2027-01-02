@@ -71,7 +71,7 @@ The static embedded checker (`embedded_checker.zig`) validates your AST against 
 | Arithmetic, bitwise (`&`, `\|`, `^`, `<<`, `>>`, `~`), comparisons, `//` | **Yes** | Dynamic operators `in`, `??`, and `**` are rejected |
 | Hardware handles (`Pin`, `Uart`, `I2c`, `Spi`, `Pwm`, `Adc`, `Delay`) | **Yes** | Logical name must be a compile-time string literal declared in `board.map.json` |
 | C-HAL / RTOS / Radio `extern_symbols` | **Yes** | Compiled as freestanding C-ABI `extern fn ... callconv(.c)` |
-| Heap classes, `try`/`except`/`raise`, `with`, `yield`, decorators, `*args`/`**kwargs` | **Rejected** | Use top-level functions, explicit status codes (`i32` / `bool`), and fixed parameters |
+| Heap classes, `try`/`except`/`raise`, `with`, decorators, `*args`/`**kwargs` | **Rejected** | Use top-level functions, explicit status codes (`i32` / `bool`), and fixed parameters |
 | Dynamic `list`/`dict`/`set`/`tuple`, slicing, `f"..."`, closures/lambdas, `async`/`await`, desktop `import`, `print`/`str`/`input` | **Rejected** | Use `array[T, N]`, `Uart.write_str("literal")` / `Uart.write_byte(b)`, and polling/interrupts |
 
 ### Hardware API Reference

@@ -249,7 +249,7 @@ fn relocateStatement(statement: *ast.Stmt, o: Offsets, names: *const std.StringH
     switch (statement.kind) {
         .import => statement.kind = .{ .transfer = "pass" },
         .expression => |*id| id.* += o.expression,
-        .return_stmt, .yield_stmt, .raise_stmt => |*v| {
+        .return_stmt, .raise_stmt => |*v| {
             if (v.*) |*id| id.* += o.expression;
         },
         .function => |*v| {

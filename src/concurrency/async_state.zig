@@ -20,7 +20,7 @@ pub const Cancellation = struct {
 };
 
 /// Explicit resumable state machine metadata shared by async functions,
-/// generators, scheduler diagnostics, and DAP logical-frame views.
+/// scheduler diagnostics, and DAP logical-frame views.
 pub const Machine = struct {
     allocator: std.mem.Allocator,
     status: Status = .pending,

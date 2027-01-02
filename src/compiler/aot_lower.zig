@@ -305,6 +305,14 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     }
 
     const ret_is_void = std.mem.eql(u8, self.current_ret_type, "void");
+    const has_flow = aot_helpers.suiteHasLoopTransfer(self.module, try_stmt.body_first, try_stmt.body_count);
+    const outer_in_try_flow = self.in_try_body and self.in_try_flow and self.try_loop_depth == 0;
+    if (has_flow) {
+        try self.indent(depth + 1);
+        try self.write("var _try_flow_");
+        try self.write(ts);
+        try self.write(": u8 = 0;\n");
+    }
     // Emit try body helper struct
     try self.indent(depth + 1);
     try self.write("const _Try_");
@@ -328,14 +336,20 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     {
         const saved_refs = self.ref_vars;
         const saved_in_try = self.in_try_body;
+        const saved_in_flow = self.in_try_flow;
+        const saved_loop_depth = self.try_loop_depth;
         const saved_ctx = self.active_ctx_name;
         self.ref_vars = .empty;
         self.in_try_body = true;
+        self.in_try_flow = has_flow;
+        self.try_loop_depth = 0;
         self.active_ctx_name = try_ctx_name;
         defer {
             self.ref_vars.deinit(self.allocator);
             self.ref_vars = saved_refs;
             self.in_try_body = saved_in_try;
+            self.in_try_flow = saved_in_flow;
+            self.try_loop_depth = saved_loop_depth;
             self.active_ctx_name = saved_ctx;
         }
         for (captured_names.items) |cn| {
@@ -345,7 +359,9 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         defer body_locals.deinit();
         try self.emitSuite(try_stmt.body_first, try_stmt.body_count, depth + 2, &body_locals, super_base);
     }
-    if (!aot_helpers.suiteEndsWithTerminator(self.module, try_stmt.body_first, try_stmt.body_count)) {
+    if (!aot_helpers.suiteEndsWithTerminator(self.module, try_stmt.body_first, try_stmt.body_count) and
+        !(has_flow and aot_helpers.suiteEndsWithLoopTransfer(self.module, try_stmt.body_first, try_stmt.body_count)))
+    {
         try self.indent(depth + 2);
         try self.write(if (ret_is_void) "return false;\n" else "return null;\n");
     }
@@ -357,6 +373,11 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
     try self.write(ts);
     try self.write(".run(.{");
     try emitTryCaptureArgs(AotError, self, captured_names.items, self.ref_vars, old_ctx);
+    if (has_flow) {
+        if (self.current_class_name != null or captured_names.items.len > 0) try self.write(", ");
+        try self.write("._k_flow = &_try_flow_");
+        try self.write(ts);
+    }
     try self.write("})) |_try_res_");
     try self.write(ts);
     try self.write("| {\n");
@@ -455,6 +476,27 @@ pub fn emitTryStmt(comptime AotError: type, self: anytype, try_stmt: anytype, de
         try self.write(".run(.{");
         try emitTryCaptureArgs(AotError, self, captured_names.items, self.ref_vars, old_ctx);
         try self.write("}); }\n");
+    }
+    if (has_flow) {
+        if (outer_in_try_flow) {
+            try self.indent(depth + 1);
+            try self.write("if (_try_flow_");
+            try self.write(ts);
+            try self.write(" != 0) { ");
+            try self.write(old_ctx);
+            try self.write("._k_flow.* = _try_flow_");
+            try self.write(ts);
+            try self.write(if (ret_is_void) "; return false; }\n" else "; return null; }\n");
+        } else {
+            try self.indent(depth + 1);
+            try self.write("if (_try_flow_");
+            try self.write(ts);
+            try self.write(" == 1) break;\n");
+            try self.indent(depth + 1);
+            try self.write("if (_try_flow_");
+            try self.write(ts);
+            try self.write(" == 2) continue;\n");
+        }
     }
     try self.indent(depth);
     try self.write("}\n");
@@ -642,7 +684,9 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
                 try self.write(");\n");
             }
         }
+        self.try_loop_depth += 1;
         try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, &body_locals, super_base);
+        self.try_loop_depth -= 1;
         try self.indent(depth + 1);
         try self.write("}\n");
     } else {
@@ -674,7 +718,9 @@ pub fn emitForStmt(comptime AotError: type, self: anytype, line: usize, ctrl: an
             try self.write(";\n");
             try body_locals.put(target, {});
         }
+        self.try_loop_depth += 1;
         try self.emitSuite(ctrl.body_first, ctrl.body_count, depth + 2, &body_locals, super_base);
+        self.try_loop_depth -= 1;
         try self.indent(depth + 1);
         try self.write("}\n");
     }

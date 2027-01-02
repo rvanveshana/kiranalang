@@ -95,24 +95,24 @@ pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
     if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
     const n = unprefix(raw_name);
     const wrappers = [_][]const u8{
-        "monotonic_ms",   "wall_ms",        "now_ms",        "sleep_ms",           "alloc",
-        "bytes_alloc",    "from_string",    "to_string",     "length",             "dtype",
-        "fill",           "slice",          "concat",        "sum",                "dot",
-        "set_i64_str",    "get_i64_str",    "encode",        "decode",             "run_cmd",
-        "exec",           "start",          "write",         "write_line",         "read_line",
-        "read_available", "read_until",     "read_err_line", "read_err_available", "close_stdin",
-        "is_alive",       "kill",           "join",          "cpu_count",          "is_cancelled",
-        "cancel",         "done",           "wait_for",      "release",            "channel",
-        "send",           "receive",        "try_receive",   "close",              "shared_int",
-        "shared_get",     "shared_set",     "shared_add",    "shared_cas",         "shared_dict",
-        "shared_put",     "shared_get_key", "shared_has",    "shared_del",         "shared_len",
-        "open",           "has_symbol",     "call_i64_1",    "call_i64_2",         "call_f64_2",
-        "call_cstr_i64",  "call_buf_i64",   "call_buf_f64",  "call_buf2_i64",      "fn_meta",
-        "read_text",      "write_text",     "read_bytes",    "write_bytes",        "exists",
-        "remove",         "sqrt",           "sin",           "cos",                "tan",
-        "atan2",          "log",            "exp",           "floor",              "ceil",
-        "round",          "platform",       "arch",          "exit",               "is_nan",
-        "is_inf",
+        "monotonic_ms",   "wall_ms",     "now_ms",        "sleep_ms",           "alloc",
+        "bytes_alloc",    "from_string", "to_string",     "length",             "dtype",
+        "fill",           "slice",       "concat",        "sum",                "dot",
+        "set_i64_str",    "get_i64_str", "encode",        "decode",             "run_cmd",
+        "exec",           "start",       "write",         "write_line",         "read_line",
+        "read_available", "read_until",  "read_err_line", "read_err_available", "close_stdin",
+        "is_alive",       "kill",        "join",          "cpu_count",          "is_cancelled",
+        "cancel",         "done",        "wait_for",      "release",            "channel",
+        "send",           "receive",     "try_receive",   "send_for",           "receive_for",
+        "close",          "shared_int",  "shared_get",    "shared_set",         "shared_add",
+        "shared_cas",     "shared_dict", "shared_put",    "shared_get_key",     "shared_has",
+        "shared_del",     "shared_len",  "open",          "has_symbol",         "call_i64_1",
+        "call_i64_2",     "call_f64_2",  "call_cstr_i64", "call_buf_i64",       "call_buf_f64",
+        "call_buf2_i64",  "fn_meta",     "read_text",     "write_text",         "read_bytes",
+        "write_bytes",    "exists",      "remove",        "sqrt",               "sin",
+        "cos",            "tan",         "atan2",         "log",                "exp",
+        "floor",          "ceil",        "round",         "platform",           "arch",
+        "exit",           "is_nan",      "is_inf",
     };
     for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
     return false;
@@ -200,7 +200,7 @@ pub fn bodyUsesName(allocator: std.mem.Allocator, module: *const ast.Module, fir
 fn markStmtRefs(module: *const ast.Module, stmt: ast.Stmt, out: *std.StringHashMap(void)) !void {
     switch (stmt.kind) {
         .expression => |eid| try markExprRefs(module, eid, out),
-        .return_stmt, .raise_stmt, .yield_stmt => |opt| if (opt) |eid| try markExprRefs(module, eid, out),
+        .return_stmt, .raise_stmt => |opt| if (opt) |eid| try markExprRefs(module, eid, out),
         .control => |c| {
             if (c.condition) |eid| try markExprRefs(module, eid, out);
             if (c.iterable) |eid| try markExprRefs(module, eid, out);
@@ -310,6 +310,54 @@ pub fn suiteEndsWithTerminator(module: *const ast.Module, first: usize, count: u
     }
     const st = last orelse return false;
     return st.kind == .return_stmt or st.kind == .raise_stmt;
+}
+
+pub fn suiteEndsWithLoopTransfer(module: *const ast.Module, first: usize, count: usize) bool {
+    var i = first;
+    var last: ?ast.Stmt = null;
+    while (i < first + count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        last = st;
+        i = nextStmtIdx(module, st, i);
+    }
+    const st = last orelse return false;
+    if (st.kind != .transfer) return false;
+    const kw = st.kind.transfer;
+    return std.mem.eql(u8, kw, "break") or std.mem.eql(u8, kw, "continue");
+}
+
+pub fn suiteHasLoopTransfer(module: *const ast.Module, first: usize, count: usize) bool {
+    var i = first;
+    while (i < first + count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        switch (st.kind) {
+            .transfer => |kw| {
+                if (std.mem.eql(u8, kw, "break") or std.mem.eql(u8, kw, "continue")) return true;
+            },
+            .control => |ctrl| {
+                if (std.mem.eql(u8, ctrl.keyword, "if") or std.mem.eql(u8, ctrl.keyword, "elif") or std.mem.eql(u8, ctrl.keyword, "else")) {
+                    if (suiteHasLoopTransfer(module, ctrl.body_first, ctrl.body_count)) return true;
+                    if (ctrl.else_count > 0 and suiteHasLoopTransfer(module, ctrl.else_first, ctrl.else_count)) return true;
+                }
+            },
+            .context => |ctx| {
+                if (suiteHasLoopTransfer(module, ctx.body_first, ctx.body_count)) return true;
+            },
+            .try_stmt => |t| {
+                if (suiteHasLoopTransfer(module, t.body_first, t.body_count)) return true;
+                if (t.except_count > 0 and suiteHasLoopTransfer(module, t.except_first, t.except_count)) return true;
+                if (t.except_clauses_count > 0 and t.except_clauses_first + t.except_clauses_count <= module.except_clauses.items.len) {
+                    for (module.except_clauses.items[t.except_clauses_first .. t.except_clauses_first + t.except_clauses_count]) |cl| {
+                        if (suiteHasLoopTransfer(module, cl.first, cl.count)) return true;
+                    }
+                }
+                if (t.finally_count > 0 and suiteHasLoopTransfer(module, t.finally_first, t.finally_count)) return true;
+            },
+            else => {},
+        }
+        i = nextStmtIdx(module, st, i);
+    }
+    return false;
 }
 
 /// Collects top-level assigned variables referenced inside top-level function bodies
@@ -452,7 +500,7 @@ fn suiteLeaksName(module: *const ast.Module, first: usize, count: usize, name: [
         const st = module.statements.items[i];
         const leaks = switch (st.kind) {
             .expression => |eid| exprLeaksName(module, eid, name, check_receiver),
-            .return_stmt, .raise_stmt, .yield_stmt => |opt| if (opt) |eid| exprLeaksName(module, eid, name, check_receiver) else false,
+            .return_stmt, .raise_stmt => |opt| if (opt) |eid| exprLeaksName(module, eid, name, check_receiver) else false,
             .control => |ctrl| (if (ctrl.condition) |cid| exprLeaksName(module, cid, name, check_receiver) else false) or
                 (if (ctrl.iterable) |it| exprLeaksName(module, it, name, check_receiver) else false) or
                 suiteLeaksName(module, ctrl.body_first, ctrl.body_count, name, check_receiver) or

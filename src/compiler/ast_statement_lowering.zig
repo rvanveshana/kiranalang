@@ -28,11 +28,6 @@ pub fn lower(comptime CompileError: type, self: anytype, chunk: *bytecode.Chunk,
                 try self.compileAstFinalizers(chunk, module, names, loops, break_targets, 0);
                 try chunk.emit(.{ .op = .return_value });
             },
-            .yield_stmt => |expression| {
-                if (expression) |value| try self.compileAstExpression(chunk, module, value, names) else try chunk.emit(.{ .op = .none_value });
-                try chunk.emit(.{ .op = .suspend_point, .operand = @intCast(statement.span.line) });
-                try chunk.emit(.{ .op = .pop });
-            },
             .raise_stmt => |expression| {
                 if (expression) |value| try self.compileAstExpression(chunk, module, value, names) else try chunk.emit(.{ .op = .constant, .operand = 0 });
                 try chunk.emit(.{ .op = .raise_value });

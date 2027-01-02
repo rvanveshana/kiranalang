@@ -207,7 +207,7 @@ fn Context(comptime Analyzer: type) type {
                             return error.TypeMismatch;
                         };
                     },
-                    .yield_stmt, .raise_stmt => |value| {
+                    .raise_stmt => |value| {
                         if (value) |id| _ = try self.expression(scope, id);
                     },
                     .control => |control| {
