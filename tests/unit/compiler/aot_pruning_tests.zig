@@ -1,7 +1,9 @@
 const std = @import("std");
+const config = @import("kirana_config");
 const Lexer = @import("kirana_lexer").Lexer;
 const Parser = @import("kirana_parser").Parser;
 const aot_zig = @import("kirana_compiler").aot_zig;
+const aot_stdlib_emit = @import("kirana_compiler").aot_stdlib_emit;
 
 fn emitFromSource(allocator: std.mem.Allocator, src: []const u8, kind: aot_zig.BuildKind) !aot_zig.EmitResult {
     var scan = try Lexer.init(allocator, src);
@@ -74,4 +76,37 @@ test "selective runtime imports include only used runtimes" {
     try std.testing.expect(!shared_res.used.uses_task);
     try std.testing.expect(!shared_res.used.uses_ffi);
     try std.testing.expect(!shared_res.used.uses_file);
+}
+
+test "every config.HostBuiltin maps to a non-empty AOT intrinsic call" {
+    const alloc = std.testing.allocator;
+    for (config.host_builtins, 0..) |spec, idx| {
+        const id: config.HostBuiltin = @fromBackingInt(@as(u8, @intCast(idx)));
+        const emit = aot_stdlib_emit.hostIntrinsicSpec(id);
+        try std.testing.expect(emit.z.len > 0);
+        try std.testing.expect(std.mem.endsWith(u8, emit.z, "("));
+
+        var src: std.ArrayListUnmanaged(u8) = .empty;
+        defer src.deinit(alloc);
+        try src.appendSlice(alloc, "x = ");
+        try src.appendSlice(alloc, spec.name);
+        try src.append(alloc, '(');
+        for (0..spec.arguments) |ai| {
+            if (ai > 0) try src.appendSlice(alloc, ", ");
+            try src.append(alloc, '0');
+        }
+        try src.appendSlice(alloc, ")\n");
+
+        const res = try emitFromSource(alloc, src.items, .executable);
+        defer alloc.free(res.source);
+        try std.testing.expect(std.mem.indexOf(u8, res.source, emit.z) != null);
+    }
+}
+
+test "channels do not pull in FFI runtime in AOT builds" {
+    const alloc = std.testing.allocator;
+    const res = try emitFromSource(alloc, "ch = __kirana_channel(4)\n__kirana_send(ch, 1)\n__kirana_close_channel(ch)\n", .executable);
+    defer alloc.free(res.source);
+    try std.testing.expect(res.used.uses_task);
+    try std.testing.expect(!res.used.uses_ffi);
 }

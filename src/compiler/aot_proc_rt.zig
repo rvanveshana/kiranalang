@@ -371,7 +371,9 @@ pub fn procStart(argv_input: anytype) i64 {
     return @intCast(idx);
 }
 
-pub fn procWrite(handle: i64, data: []const u8, add_newline: bool) i64 {
+pub fn procWrite(handle_in: anytype, data_in: anytype, add_newline: bool) i64 {
+    const handle = rt.RtVal.from(handle_in).asInt();
+    const data = rt.kiranaToStr(data_in);
     const proc = retainProc(handle) orelse return -1;
     defer releaseProc(proc);
     var file = proc.child.stdin orelse return -1;
@@ -383,7 +385,16 @@ pub fn procWrite(handle: i64, data: []const u8, add_newline: bool) i64 {
     return 0;
 }
 
-pub fn procCloseStdin(handle: i64) i64 {
+pub fn procWriteRaw(handle_in: anytype, data_in: anytype) i64 {
+    return procWrite(handle_in, data_in, false);
+}
+
+pub fn procWriteLine(handle_in: anytype, data_in: anytype) i64 {
+    return procWrite(handle_in, data_in, true);
+}
+
+pub fn procCloseStdin(handle_in: anytype) i64 {
+    const handle = rt.RtVal.from(handle_in).asInt();
     const proc = retainProc(handle) orelse return -1;
     defer releaseProc(proc);
     proc.mutex.lockUncancelable(proc.io);
@@ -395,7 +406,8 @@ pub fn procCloseStdin(handle: i64) i64 {
     return 0;
 }
 
-pub fn procIsAlive(handle: i64) bool {
+pub fn procIsAlive(handle_in: anytype) bool {
+    const handle = rt.RtVal.from(handle_in).asInt();
     const proc = retainProc(handle) orelse return false;
     defer releaseProc(proc);
     if (proc.closing.load(.acquire)) return false;
@@ -415,7 +427,7 @@ pub fn procLastStatus(handle: i64) i64 {
     return proc.last_status.load(.acquire);
 }
 
-fn readLineFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8 {
+fn readLineFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) rt.KiranaError![]const u8 {
     const ms: i96 = @max(timeout_ms, 0);
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + ms * std.time.ns_per_ms;
     proc.mutex.lockUncancelable(proc.io);
@@ -441,16 +453,16 @@ fn readLineFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8 
         }
         if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         }
         proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         };
     }
 }
 
-fn readAvailFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8 {
+fn readAvailFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) rt.KiranaError![]const u8 {
     const ms: i96 = @max(timeout_ms, 0);
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + ms * std.time.ns_per_ms;
     proc.mutex.lockUncancelable(proc.io);
@@ -458,11 +470,11 @@ fn readAvailFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8
     while (target.len() == 0 and !target.eof and !proc.closing.load(.acquire)) {
         if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         }
         proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         };
     }
     const cur = target.slice();
@@ -476,33 +488,35 @@ fn readAvailFrom(proc: *AotProc, target: *StreamBuf, timeout_ms: i64) []const u8
     return copy;
 }
 
-pub fn procReadLine(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = retainProc(handle) orelse return "";
+pub fn procReadLine(handle_in: anytype, timeout_in: anytype) rt.KiranaError![]const u8 {
+    const proc = retainProc(rt.RtVal.from(handle_in).asInt()) orelse return "";
     defer releaseProc(proc);
-    return readLineFrom(proc, &proc.out_buf, timeout_ms);
+    return readLineFrom(proc, &proc.out_buf, rt.RtVal.from(timeout_in).asInt());
 }
 
-pub fn procReadAvailable(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = retainProc(handle) orelse return "";
+pub fn procReadAvailable(handle_in: anytype, timeout_in: anytype) rt.KiranaError![]const u8 {
+    const proc = retainProc(rt.RtVal.from(handle_in).asInt()) orelse return "";
     defer releaseProc(proc);
-    return readAvailFrom(proc, &proc.out_buf, timeout_ms);
+    return readAvailFrom(proc, &proc.out_buf, rt.RtVal.from(timeout_in).asInt());
 }
 
-pub fn procReadErrLine(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = retainProc(handle) orelse return "";
+pub fn procReadErrLine(handle_in: anytype, timeout_in: anytype) rt.KiranaError![]const u8 {
+    const proc = retainProc(rt.RtVal.from(handle_in).asInt()) orelse return "";
     defer releaseProc(proc);
-    return readLineFrom(proc, &proc.err_buf, timeout_ms);
+    return readLineFrom(proc, &proc.err_buf, rt.RtVal.from(timeout_in).asInt());
 }
 
-pub fn procReadErrAvailable(handle: i64, timeout_ms: i64) []const u8 {
-    const proc = retainProc(handle) orelse return "";
+pub fn procReadErrAvailable(handle_in: anytype, timeout_in: anytype) rt.KiranaError![]const u8 {
+    const proc = retainProc(rt.RtVal.from(handle_in).asInt()) orelse return "";
     defer releaseProc(proc);
-    return readAvailFrom(proc, &proc.err_buf, timeout_ms);
+    return readAvailFrom(proc, &proc.err_buf, rt.RtVal.from(timeout_in).asInt());
 }
 
-pub fn procReadUntil(handle: i64, marker: []const u8, timeout_ms: i64) []const u8 {
-    const proc = retainProc(handle) orelse return "";
+pub fn procReadUntil(handle_in: anytype, marker_in: anytype, timeout_in: anytype) rt.KiranaError![]const u8 {
+    const proc = retainProc(rt.RtVal.from(handle_in).asInt()) orelse return "";
     defer releaseProc(proc);
+    const marker = rt.kiranaToStr(marker_in);
+    const timeout_ms = rt.RtVal.from(timeout_in).asInt();
     if (marker.len == 0) return "";
     const ms: i96 = @max(timeout_ms, 0);
     const deadline: i96 = std.Io.Clock.now(.awake, proc.io).nanoseconds + ms * std.time.ns_per_ms;
@@ -529,16 +543,17 @@ pub fn procReadUntil(handle: i64, marker: []const u8, timeout_ms: i64) []const u
         }
         if (std.Io.Clock.now(.awake, proc.io).nanoseconds >= deadline) {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         }
         proc.changed.waitTimeout(proc.io, &proc.mutex, .{ .deadline = .{ .clock = .awake, .raw = .{ .nanoseconds = deadline } } }) catch {
             proc.last_status.store(1, .release);
-            return "";
+            return rt.throwBuiltin("TimeoutError", "process read timed out");
         };
     }
 }
 
-pub fn procKill(handle: i64) i64 {
+pub fn procKill(handle_in: anytype) i64 {
+    const handle = rt.RtVal.from(handle_in).asInt();
     if (is_wasm or handle < 0) return -1;
     const io = ensureIo();
     table_mutex.lockUncancelable(io);
@@ -553,7 +568,8 @@ pub fn procKill(handle: i64) i64 {
     return 0;
 }
 
-pub fn procJoin(handle: i64) i64 {
+pub fn procJoin(handle_in: anytype) i64 {
+    const handle = rt.RtVal.from(handle_in).asInt();
     if (is_wasm or handle < 0) return -1;
     const io = ensureIo();
     table_mutex.lockUncancelable(io);
@@ -591,6 +607,55 @@ pub fn procJoin(handle: i64) i64 {
     }
     releaseProc(proc);
     return code;
+}
+
+pub fn procExec(argv_in: anytype, stdin_in: anytype, timeout_in: anytype) rt.KiranaError!*rt.RtDict {
+    if (is_wasm) return rt.throwBuiltin("IoError", "process execution unsupported on WASM");
+    const timeout_ms = rt.RtVal.from(timeout_in).asInt();
+    if (timeout_ms <= 0) return rt.throwBuiltin("TypeError", "timeout_ms must be positive");
+    const h = procStart(argv_in);
+    if (h < 0) return rt.throwBuiltin("IoError", "failed to spawn process");
+    const stdin_text = rt.kiranaToStr(stdin_in);
+    if (stdin_text.len > 0) _ = procWrite(h, stdin_text, false);
+    _ = procCloseStdin(h);
+    const io = ensureIo();
+    const deadline: i96 = std.Io.Clock.now(.awake, io).nanoseconds + @as(i96, timeout_ms) * std.time.ns_per_ms;
+    var out_all: std.ArrayListUnmanaged(u8) = .empty;
+    var err_all: std.ArrayListUnmanaged(u8) = .empty;
+    while (true) {
+        const now = std.Io.Clock.now(.awake, io).nanoseconds;
+        if (now >= deadline) {
+            out_all.deinit(rt.allocator());
+            err_all.deinit(rt.allocator());
+            _ = procKill(h);
+            return rt.throwBuiltin("TimeoutError", "process timed out");
+        }
+        const rem_ms: i64 = @intCast(@max(@as(i96, 1), @divTrunc(deadline - now, std.time.ns_per_ms)));
+        const step_ms: i64 = @min(rem_ms, 25);
+        const chunk_out = procReadAvailable(h, step_ms) catch "";
+        if (chunk_out.len > 0) out_all.appendSlice(rt.allocator(), chunk_out) catch {};
+        const chunk_err = procReadErrAvailable(h, 0) catch "";
+        if (chunk_err.len > 0) err_all.appendSlice(rt.allocator(), chunk_err) catch {};
+        const proc = retainProc(h) orelse break;
+        const done = blk: {
+            proc.mutex.lockUncancelable(proc.io);
+            defer proc.mutex.unlock(proc.io);
+            break :blk proc.out_buf.eof and proc.err_buf.eof and proc.out_buf.len() == 0 and proc.err_buf.len() == 0;
+        };
+        releaseProc(proc);
+        if (done) break;
+    }
+    const code = procJoin(h);
+    const out_s: []u8 = out_all.toOwnedSlice(rt.allocator()) catch &.{};
+    const err_s: []u8 = err_all.toOwnedSlice(rt.allocator()) catch &.{};
+    if (out_s.len > 0) rt.trackBytes(out_s);
+    if (err_s.len > 0) rt.trackBytes(err_s);
+    const res = rt.RtDict.create(&.{}, &.{});
+    res.update("exit_code", code);
+    res.update("ok", code == 0);
+    res.update("stdout", @as([]const u8, out_s));
+    res.update("stderr", @as([]const u8, err_s));
+    return res;
 }
 
 pub fn deinitAll() void {

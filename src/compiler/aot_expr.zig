@@ -14,12 +14,24 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
         },
         .float => |v| {
             var buf: [64]u8 = undefined;
+            try self.write("@as(f64, ");
             try self.write(std.fmt.bufPrint(&buf, "{d}", .{v}) catch unreachable);
+            try self.write(")");
         },
         .boolean => |v| try self.write(if (v) "true" else "false"),
-        .none => try self.write("rt.RtVal.none"),
-        inline .array, .tuple => |arr| {
+        .none => try self.write("@as(rt.RtVal, .none)"),
+        .array => |arr| {
             try self.write("rt.RtList.create(&.{");
+            for (self.module.collection_items.items[arr.first .. arr.first + arr.count], 0..) |item, idx_i| {
+                if (idx_i > 0) try self.write(", ");
+                try self.write("rt.RtVal.from(");
+                try emitExpr(AotError, self, item, super_base);
+                try self.write(")");
+            }
+            try self.write("})");
+        },
+        .tuple => |arr| {
+            try self.write("rt.RtList.createTuple(&.{");
             for (self.module.collection_items.items[arr.first .. arr.first + arr.count], 0..) |item, idx_i| {
                 if (idx_i > 0) try self.write(", ");
                 try self.write("rt.RtVal.from(");
@@ -94,10 +106,13 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                 try self.write(".");
                 try self.writeIdent(n);
                 try self.write(".*");
-            } else if (self.top_level_fns.contains(n) and !self.decorated_fns.contains(n)) {
-                try self.write("_wrap_");
+            } else if (!(self.active_locals != null and self.active_locals.?.contains(n)) and self.top_level_fns.contains(n) and !self.decorated_fns.contains(n)) {
+                try self.write("_wrap__kfn_");
                 try self.writeIdent(n);
                 try self.write("()");
+            } else if (!(self.active_locals != null and self.active_locals.?.contains(n)) and self.module_globals.contains(n)) {
+                try self.write("_kglob_");
+                try self.writeIdent(n);
             } else {
                 try self.writeIdent(n);
             }
@@ -248,6 +263,10 @@ pub fn emitExpr(comptime AotError: type, self: anytype, id: ast.ExprId, super_ba
                         try self.write(".tanna");
                     } else try self.write("tanna");
                     try self.write(")");
+                } else if (!(self.active_locals != null and self.active_locals.?.contains(cap)) and self.module_globals.contains(cap)) {
+                    try self.write("rt.RtCell.create(_kglob_");
+                    try self.writeIdent(cap);
+                    try self.write(")");
                 } else {
                     try self.write("rt.RtCell.create(");
                     try self.writeIdent(cap);
@@ -344,7 +363,6 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
 
     if (callee.kind == .name) {
         const n = callee.kind.name;
-        if (try aot_stdlib.emitStdlibCall(AotError, self, n, args, super_base, emitExpr)) return;
         if (try aot_stdlib.emitHostIntrinsic(AotError, self, line, n, args, super_base, emitExpr)) return;
         if (config.isCoreBuiltinAny(n, .sleep)) {
             try self.write("kiranaSleepMs(");
@@ -372,6 +390,23 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             return;
         }
         if (config.conversionBuiltin(n)) |cid| {
+            if (args.len == 0) {
+                switch (cid) {
+                    .conv_list => {
+                        try self.write("rt.RtList.create(&.{})");
+                        return;
+                    },
+                    .conv_tuple => {
+                        try self.write("rt.RtList.createTuple(&.{})");
+                        return;
+                    },
+                    .conv_set => {
+                        try self.write("rt.RtList.createSet(&.{})");
+                        return;
+                    },
+                    else => {},
+                }
+            }
             if (cid == .conv_list and args.len == 1) {
                 const inner = self.module.expressions.items[args[0]];
                 if (inner.kind == .call and self.module.expressions.items[inner.kind.call.callee].kind == .name and config.isCoreBuiltinAny(self.module.expressions.items[inner.kind.call.callee].kind.name, .range)) {
@@ -385,12 +420,13 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
                 .conv_float => "(try rt.kiranaToFloat(",
                 .conv_str => "rt.kiranaToStr(",
                 .conv_bool => "rt.kiranaToBool(",
-                .conv_list, .conv_tuple => "rt.kiranaToList(",
+                .conv_list => "rt.kiranaToList(",
+                .conv_tuple => "rt.kiranaToTuple(",
                 .conv_set => "rt.kiranaToSet(",
                 else => return self.fail(line, "unsupported conversion builtin in AOT mode"),
             };
             try self.write(helper);
-            if (args.len == 1) try emitExpr(AotError, self, args[0], super_base) else try self.write("rt.RtVal.none");
+            if (args.len == 1) try emitExpr(AotError, self, args[0], super_base) else try self.write("@as(rt.RtVal, .none)");
             try self.write(if (needs_try) "))" else ")");
             return;
         }
@@ -418,17 +454,12 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
             try self.write("(try ");
             try self.writeIdent(n);
             try self.write(".init(&.{");
-            for (args, 0..) |arg, ai| {
-                if (ai > 0) try self.write(", ");
-                try self.write("rt.RtVal.from(");
-                try emitExpr(AotError, self, arg, super_base);
-                try self.write(")");
-            }
+            try emitClassInitArgs(AotError, self, n, call, args, super_base);
             try self.write("}))");
             return;
         }
-        // Indirect closure/decorated function calls
-        if (self.decorated_fns.contains(n) or self.closure_locals.contains(n) or !self.top_level_fns.contains(n)) {
+        // Indirect closure/decorated function calls (or local variable shadowing a top-level fn)
+        if ((self.active_locals != null and self.active_locals.?.contains(n)) or self.decorated_fns.contains(n) or self.closure_locals.contains(n) or !self.top_level_fns.contains(n)) {
             try self.write("(try rt.kiranaCallValue(");
             try emitExpr(AotError, self, call.callee, super_base);
             try self.write(", &.{");
@@ -448,7 +479,7 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
         const kw_count = call.keyword_count;
         const pos_count = args.len - kw_count;
         const kw_names = if (kw_count > 0) self.module.call_keywords.items[call.keyword_first .. call.keyword_first + kw_count] else &[_][]const u8{};
-        try self.write(if (self.pure_fns.contains(n)) "(" else "(try ");
+        try self.write(if (self.pure_fns.contains(n)) "(_kfn_" else "(try _kfn_");
         try self.writeIdent(n);
         try self.write("(");
         for (params, 0..) |p, pi| {
@@ -542,4 +573,83 @@ fn emitCall(comptime AotError: type, self: anytype, line: usize, call: anytype, 
         try self.write(")");
     }
     try self.write("}))");
+}
+
+fn findClassInitParams(module: *const ast.Module, class_name: []const u8) ?[]const ast.Parameter {
+    var cur: ?[]const u8 = class_name;
+    var depth: usize = 0;
+    while (cur) |cn| : (depth += 1) {
+        if (depth > 16) return null;
+        var found = false;
+        for (module.statements.items) |st| {
+            if (st.kind == .class_decl and (std.mem.eql(u8, st.kind.class_decl.name, cn) or std.mem.eql(u8, unprefix(st.kind.class_decl.name), unprefix(cn)))) {
+                const c = st.kind.class_decl;
+                found = true;
+                var mi = c.body_first;
+                while (mi < c.body_first + c.body_count and mi < module.statements.items.len) {
+                    const mst = module.statements.items[mi];
+                    if (mst.kind == .function) {
+                        const mf = mst.kind.function;
+                        const mname = unprefix(mf.method_name orelse mf.name);
+                        if (std.mem.eql(u8, mname, "__init__")) {
+                            return module.parameters.items[mf.params_first .. mf.params_first + mf.params_count];
+                        }
+                    }
+                    mi = aot_helpers.nextStmtIdx(module, mst, mi);
+                }
+                cur = c.base;
+                break;
+            }
+        }
+        if (!found) return null;
+    }
+    return null;
+}
+
+fn emitClassInitArgs(comptime AotError: type, self: anytype, class_name: []const u8, call: anytype, args: []const ast.ExprId, super_base: ?[]const u8) AotError!void {
+    if (call.keyword_count == 0) {
+        for (args, 0..) |arg, ai| {
+            if (ai > 0) try self.write(", ");
+            try self.write("rt.RtVal.from(");
+            try emitExpr(AotError, self, arg, super_base);
+            try self.write(")");
+        }
+        return;
+    }
+    const params = findClassInitParams(self.module, class_name) orelse {
+        for (args, 0..) |arg, ai| {
+            if (ai > 0) try self.write(", ");
+            try self.write("rt.RtVal.from(");
+            try emitExpr(AotError, self, arg, super_base);
+            try self.write(")");
+        }
+        return;
+    };
+    const kw_count = call.keyword_count;
+    const pos_count = args.len - kw_count;
+    const kw_names = self.module.call_keywords.items[call.keyword_first .. call.keyword_first + kw_count];
+    for (params, 0..) |p, pi| {
+        if (pi > 0) try self.write(", ");
+        var matched_kw: ?ast.ExprId = null;
+        for (kw_names, 0..) |kwn, ki| {
+            if (std.mem.eql(u8, unprefix(kwn), unprefix(p.name))) {
+                matched_kw = args[pos_count + ki];
+                break;
+            }
+        }
+        try self.write("rt.RtVal.from(");
+        if (matched_kw) |kw_expr| {
+            try emitExpr(AotError, self, kw_expr, super_base);
+        } else if (pi < pos_count) {
+            try emitExpr(AotError, self, args[pi], super_base);
+        } else if (p.default_expr) |de| {
+            try emitExpr(AotError, self, de, super_base);
+        } else if (p.default_value) |dv| {
+            var dvbuf: [32]u8 = undefined;
+            try self.write(std.fmt.bufPrint(&dvbuf, "{d}", .{dv}) catch unreachable);
+        } else {
+            try self.write("@as(rt.RtVal, .none)");
+        }
+        try self.write(")");
+    }
 }

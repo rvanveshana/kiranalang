@@ -183,7 +183,8 @@ pub const RtChannel = struct {
     count: usize = 0,
     closed: bool = false,
 
-    pub fn create(capacity: i64) KiranaError!*RtChannel {
+    pub fn create(capacity_in: anytype) KiranaError!*RtChannel {
+        const capacity = RtVal.from(capacity_in).asInt();
         const cap: usize = @intCast(@max(1, @min(capacity, 4096)));
         const a = std.heap.smp_allocator;
         const ch = a.create(RtChannel) catch return rt.throwBuiltin("MemoryError", "OOM");
@@ -306,13 +307,17 @@ pub fn chanTryRecv(ch_in: anytype) RtVal {
     return asChannel(ch_in).tryReceive();
 }
 
+pub fn chanClose(ch_in: anytype) void {
+    asChannel(ch_in).close();
+}
+
 // --- Thread-Safe Shared Memory Primitives ---
 
 pub const RtSharedInt = struct {
     val: std.atomic.Value(i64),
-    pub fn create(initial: i64) *RtSharedInt {
+    pub fn create(initial_in: anytype) *RtSharedInt {
         const s = std.heap.smp_allocator.create(RtSharedInt) catch @panic("OOM");
-        s.* = .{ .val = .init(initial) };
+        s.* = .{ .val = .init(RtVal.from(initial_in).asInt()) };
         return s;
     }
     pub fn get(self: *RtSharedInt) i64 {
@@ -346,6 +351,10 @@ pub fn sharedSet(s_in: anytype, v: anytype) i64 {
 
 pub fn sharedAdd(s_in: anytype, d: anytype) i64 {
     return asSharedInt(s_in).add(RtVal.from(d).asInt());
+}
+
+pub fn sharedCas(s_in: anytype, expected: anytype, new_val: anytype) bool {
+    return asSharedInt(s_in).cas(RtVal.from(expected).asInt(), RtVal.from(new_val).asInt());
 }
 
 pub const RtSharedDict = struct {
@@ -383,6 +392,28 @@ pub const RtSharedDict = struct {
         return self.dict.length();
     }
 };
+
+fn asSharedDict(s_in: anytype) *RtSharedDict {
+    if (@TypeOf(s_in) == *RtSharedDict) return s_in;
+    const v = RtVal.from(s_in);
+    return @ptrCast(@alignCast(v.ptr_v));
+}
+
+pub fn sharedDictPut(s_in: anytype, k_in: anytype, v_in: anytype) void {
+    asSharedDict(s_in).put(rt.kiranaToStr(k_in), v_in);
+}
+pub fn sharedDictGet(s_in: anytype, k_in: anytype) RtVal {
+    return asSharedDict(s_in).getKey(rt.kiranaToStr(k_in));
+}
+pub fn sharedDictHas(s_in: anytype, k_in: anytype) bool {
+    return asSharedDict(s_in).has(rt.kiranaToStr(k_in));
+}
+pub fn sharedDictDel(s_in: anytype, k_in: anytype) bool {
+    return asSharedDict(s_in).del(rt.kiranaToStr(k_in));
+}
+pub fn sharedDictLen(s_in: anytype) i64 {
+    return asSharedDict(s_in).len();
+}
 
 pub fn deinitTasks() void {
     if (is_wasm) return;

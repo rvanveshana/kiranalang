@@ -52,69 +52,55 @@ pub fn emitStackObjectInit(comptime AotError: type, self: anytype, var_name: []c
     try self.write(";\n");
 }
 
-pub fn emitModuleInit(comptime AotError: type, self: anytype) AotError!void {
-    try self.write("fn _kirana_init() rt.KiranaError!void {\n");
-    var idx: usize = 0;
-    while (idx < self.module.statements.items.len) {
-        const stmt = self.module.statements.items[idx];
-        switch (stmt.kind) {
-            .function => |f| {
-                if (self.decorated_fns.contains(f.name) and f.decorators_first + f.decorators_count <= self.module.decorators.items.len) {
-                    try self.write("    ");
-                    try self.writeIdent(f.name);
-                    try self.write(" = _wrap__raw_");
-                    try self.writeIdent(f.name);
-                    try self.write("();\n");
-                    var di: usize = f.decorators_count;
-                    while (di > 0) {
-                        di -= 1;
-                        const deco = self.module.decorators.items[f.decorators_first + di];
-                        if (deco.expr) |expr_id| {
-                            try self.write("    ");
-                            try self.writeIdent(f.name);
-                            try self.write(" = (try rt.kiranaCallValue(");
-                            try aot_expr.emitExpr(AotError, self, expr_id, null);
-                            try self.write(", &.{rt.RtVal.from(");
-                            try self.writeIdent(f.name);
-                            try self.write(")})).closure_v;\n");
-                        }
-                    }
-                }
-                idx = @max(idx + 1, f.body_first + f.body_count);
-            },
-            .class_decl => |c| {
-                if (c.decorators_count > 0 and c.decorators_first + c.decorators_count <= self.module.decorators.items.len) {
-                    try self.write("    {\n        const _cmeta = rt.RtDict.create(&.{}, &.{});\n        _cmeta.update(\"name\", \"");
-                    try self.write(unprefix(c.name));
-                    try self.write("\");\n        const _cmethods = rt.RtList.create(&.{});\n");
-                    var si: usize = c.body_first;
-                    while (si < c.body_first + c.body_count) : (si += 1) {
-                        if (self.module.statements.items[si].kind == .function) {
-                            const m = self.module.statements.items[si].kind.function;
-                            try self.write("        _cmethods.append(\"");
-                            try self.write(unprefix(m.method_name orelse m.name));
-                            try self.write("\");\n");
-                        }
-                    }
-                    try self.write("        _cmeta.update(\"methods\", _cmethods);\n");
-                    var di: usize = c.decorators_count;
-                    while (di > 0) {
-                        di -= 1;
-                        const deco = self.module.decorators.items[c.decorators_first + di];
-                        if (deco.expr) |expr_id| {
-                            try self.write("        _ = try rt.kiranaCallValue(");
-                            try aot_expr.emitExpr(AotError, self, expr_id, null);
-                            try self.write(", &.{rt.RtVal.from(_cmeta)});\n");
-                        }
-                    }
-                    try self.write("    }\n");
-                }
-                idx = @max(idx + 1, c.body_first + c.body_count);
-            },
-            else => idx += 1,
+pub fn emitFnDecoratorInit(comptime AotError: type, self: anytype, f: anytype) AotError!void {
+    if (!self.decorated_fns.contains(f.name) or f.decorators_first + f.decorators_count > self.module.decorators.items.len) return;
+    try self.write("    ");
+    try self.writeIdent(f.name);
+    try self.write(" = _wrap__raw_");
+    try self.writeIdent(f.name);
+    try self.write("();\n");
+    var di: usize = f.decorators_count;
+    while (di > 0) {
+        di -= 1;
+        const deco = self.module.decorators.items[f.decorators_first + di];
+        if (deco.expr) |expr_id| {
+            try self.write("    ");
+            try self.writeIdent(f.name);
+            try self.write(" = (try rt.kiranaCallValue(");
+            try aot_expr.emitExpr(AotError, self, expr_id, null);
+            try self.write(", &.{rt.RtVal.from(");
+            try self.writeIdent(f.name);
+            try self.write(")})).closure_v;\n");
         }
     }
-    try self.write("}\n");
+}
+
+pub fn emitClassDecoratorInit(comptime AotError: type, self: anytype, c: anytype) AotError!void {
+    if (c.decorators_count == 0 or c.decorators_first + c.decorators_count > self.module.decorators.items.len) return;
+    try self.write("    {\n        const _cmeta = rt.RtDict.create(&.{}, &.{});\n        _cmeta.update(\"name\", \"");
+    try self.write(unprefix(c.name));
+    try self.write("\");\n        const _cmethods = rt.RtList.create(&.{});\n");
+    var si: usize = c.body_first;
+    while (si < c.body_first + c.body_count) : (si += 1) {
+        if (self.module.statements.items[si].kind == .function) {
+            const m = self.module.statements.items[si].kind.function;
+            try self.write("        _cmethods.append(\"");
+            try self.write(unprefix(m.method_name orelse m.name));
+            try self.write("\");\n");
+        }
+    }
+    try self.write("        _cmeta.update(\"methods\", _cmethods);\n");
+    var di: usize = c.decorators_count;
+    while (di > 0) {
+        di -= 1;
+        const deco = self.module.decorators.items[c.decorators_first + di];
+        if (deco.expr) |expr_id| {
+            try self.write("        _ = try rt.kiranaCallValue(");
+            try aot_expr.emitExpr(AotError, self, expr_id, null);
+            try self.write(", &.{rt.RtVal.from(_cmeta)});\n");
+        }
+    }
+    try self.write("    }\n");
 }
 
 fn emitMethodParamUnpack(comptime AotError: type, self: anytype, params: []const ast.Parameter, locals: *std.StringHashMap(void), super_base: ?[]const u8) AotError!void {
@@ -327,6 +313,7 @@ pub fn emitSharedExport(comptime AotError: type, self: anytype, f: anytype) AotE
         try self.write(ret_type);
         try self.write(" {\n    return ");
     }
+    try self.write("_kfn_");
     try self.writeIdent(f.name);
     try self.write("(");
     for (params, 0..) |p, pi| {
@@ -395,7 +382,12 @@ pub fn emitFunctionTrampoline(comptime AotError: type, self: anytype, f: anytype
     try self.write(raw_prefix);
     try self.writeIdent(f.name);
     try self.write("(_: ?*anyopaque, _args: []const rt.RtVal) rt.KiranaError!rt.RtVal {\n");
-    if (params.len == 0) try self.write("    _ = _args;\n");
+    var uses_args = false;
+    for (params) |p| if (p.kind != .keyword_variadic) {
+        uses_args = true;
+        break;
+    };
+    if (!uses_args) try self.write("    _ = _args;\n");
     const is_void = std.mem.eql(u8, ret_type, "void");
     const is_pure = self.pure_fns.contains(f.name);
     try self.write(if (is_void) (if (is_pure) "    " else "    try ") else (if (is_pure) "    return rt.RtVal.from(" else "    return rt.RtVal.from(try "));

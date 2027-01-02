@@ -570,8 +570,11 @@ pub const RtValContext = struct {
 
 // --- Collections (`RtList`, `RtDict`, `RtBuf`) ---
 
+pub const ListKind = enum(u8) { list, tuple, set };
+
 pub const RtList = struct {
     items: std.ArrayListUnmanaged(RtVal) = .empty,
+    kind: ListKind = .list,
 
     pub fn create(initial: []const RtVal) *RtList {
         const a = allocator();
@@ -579,6 +582,12 @@ pub const RtList = struct {
         self.* = .{};
         if (initial.len > 0) self.items.appendSlice(a, initial) catch @panic("OOM");
         return self;
+    }
+
+    pub fn createTuple(initial: []const RtVal) *RtList {
+        const list = create(initial);
+        list.kind = .tuple;
+        return list;
     }
 
     pub fn append(self: *RtList, v: anytype) void {
@@ -643,6 +652,7 @@ pub const RtList = struct {
     }
     pub fn createSet(initial: []const RtVal) *RtList {
         const list = create(&.{});
+        list.kind = .set;
         for (initial) |it| if (!list.contains(it)) list.append(it);
         return list;
     }
@@ -709,6 +719,7 @@ pub const kiranaToFloat = ops.kiranaToFloat;
 pub const kiranaToBool = ops.kiranaToBool;
 pub const kiranaToStr = ops.kiranaToStr;
 pub const kiranaToList = ops.kiranaToList;
+pub const kiranaToTuple = ops.kiranaToTuple;
 pub const kiranaToSet = ops.kiranaToSet;
 pub const kiranaTypeName = ops.kiranaTypeName;
 pub const kiranaStrStrip = ops.kiranaStrStrip;
@@ -735,6 +746,20 @@ pub const kiranaSetAttr = ops.kiranaSetAttr;
 pub const kiranaCallMethod = ops.kiranaCallMethod;
 pub const bufGet = buf_rt_mod.bufGet;
 pub const bufSet = buf_rt_mod.bufSet;
+pub const bufSetI64Str = buf_rt_mod.bufSetI64Str;
+pub const bufGetI64Str = buf_rt_mod.bufGetI64Str;
+pub const kiranaEncodeUtf8 = buf_rt_mod.kiranaEncodeUtf8;
+pub const kiranaDecodeUtf8 = buf_rt_mod.kiranaDecodeUtf8;
+pub const kiranaLog = buf_rt_mod.kiranaLog;
+pub const kiranaAssertEqual = buf_rt_mod.kiranaAssertEqual;
+pub const kiranaRangeList = buf_rt_mod.kiranaRangeList;
+pub const kiranaBitAnd = buf_rt_mod.kiranaBitAnd;
+pub const kiranaBitOr = buf_rt_mod.kiranaBitOr;
+pub const kiranaBitXor = buf_rt_mod.kiranaBitXor;
+pub const kiranaBitNot = buf_rt_mod.kiranaBitNot;
+pub const kiranaHasMethod = buf_rt_mod.kiranaHasMethod;
+pub const kiranaIsMissingArg = buf_rt_mod.kiranaIsMissingArg;
+pub const kiranaStdinLine = buf_rt_mod.kiranaStdinLine;
 pub const kiranaWriteStr = ops.kiranaWriteStr;
 pub const kiranaWriteVal = ops.kiranaWriteVal;
 pub const kiranaPrint = ops.kiranaPrint;

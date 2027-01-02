@@ -25,10 +25,11 @@ $exampleCases = @(
     "examples/09_exceptions.krn",
     "examples/11_async_and_channels.krn",
     "examples/16_edge_cases_and_context.krn",
-    "examples/18_modern_operators_and_match.krn",
-    "tests/language/test_aot_feature_parity.krn",
-    "tests/language/test_ffi_pointers_and_callbacks.krn"
+    "examples/18_modern_operators_and_match.krn"
 )
+
+# Auto-discover ALL language test suites under tests/language/*.krn so every suite runs in both VM and AOT
+$langSuites = @(Get-ChildItem -LiteralPath (Join-Path $root "tests/language") -Filter "*.krn" | Sort-Object Name)
 
 # Timed / compute benchmark programs (compare first result token)
 $benchCases = @(
@@ -236,6 +237,70 @@ if ($LASTEXITCODE -ne 0 -or $vmProbe -ne $aotProbe -or $aotProbe -ne "probe-1.0 
 Write-Host "PASS [VM == AOT] aot_ffi_v2_probe -> $aotProbe"
 $passed++
 
-$total = $exampleCases.Count + 3 + $benchCases.Count
+# Verify every language suite under tests/language/*.krn produces identical pass/output in VM and AOT
+foreach ($suite in $langSuites) {
+    $rel = "tests/language/$($suite.Name)"
+    $vmRaw = (& $kirana run $suite.FullName | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "VM failed on $rel" }
+
+    $bin = Join-Path $tmpDir ($suite.BaseName + $ext)
+    & $kirana build $suite.FullName -o $bin | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "AOT build failed on $rel" }
+
+    $aotRaw = (& $bin | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "AOT exec failed on $rel" }
+
+    # Strip per-test elapsed timing tokens `(12ms)` before comparing stdout
+    $vmNorm = [regex]::Replace($vmRaw, '\(\d+ms\)', '(Tms)')
+    $aotNorm = [regex]::Replace($aotRaw, '\(\d+ms\)', '(Tms)')
+    if ($vmNorm -ne $aotNorm) {
+        throw "VM vs AOT mismatch on ${rel}:`nVM:`n$vmNorm`nAOT:`n$aotNorm"
+    }
+    Write-Host "PASS [VM == AOT] $rel"
+    $passed++
+}
+
+# Verify user modules exporting functions with stdlib-like names (open/close/slice/join/exists) are never hijacked in AOT
+$userModPath = Join-Path $tmpDir "user_ops.krn"
+$userModSrc = @"
+def open(name: str) -> str:
+    return "user-open:" + name
+
+def close(tag: str) -> str:
+    return "user-close:" + tag
+
+def slice(a: int, b: int) -> int:
+    return a * 10 + b
+
+def join(left: str, right: str) -> str:
+    return left + "::" + right
+
+def exists(flag: bool) -> int:
+    return 77 if flag else 0
+"@
+[IO.File]::WriteAllText($userModPath, $userModSrc, [Text.UTF8Encoding]::new($false))
+$userMainPath = Join-Path $tmpDir "aot_user_name_isolation.krn"
+$userMainSrc = @"
+from user_ops import open, close, slice, join, exists
+from kirana.buffers import from_string, to_string, slice as buf_slice
+
+raw = from_string("kirana")
+sub = to_string(buf_slice(raw, 0, 3))
+print(open("db"), close("db"), slice(4, 2), join("a", "b"), exists(true), sub)
+"@
+[IO.File]::WriteAllText($userMainPath, $userMainSrc, [Text.UTF8Encoding]::new($false))
+$vmUser = (& $kirana run $userMainPath | Out-String).Trim()
+if ($LASTEXITCODE -ne 0) { throw "VM failed on aot_user_name_isolation.krn" }
+$userBin = Join-Path $tmpDir ("aot_user_name_isolation" + $ext)
+& $kirana build $userMainPath -o $userBin | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "AOT build failed on aot_user_name_isolation.krn" }
+$aotUser = (& $userBin | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $vmUser -ne $aotUser -or $aotUser -ne "user-open:db user-close:db 42 a::b 77 kir") {
+    throw "VM vs AOT mismatch on aot_user_name_isolation: VM='$vmUser' AOT='$aotUser'"
+}
+Write-Host "PASS [VM == AOT] aot_user_name_isolation -> $aotUser"
+$passed++
+
+$total = $exampleCases.Count + $langSuites.Count + 4 + $benchCases.Count
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmpDir
 Write-Host "AOT differential tests: $passed/$total passed"

@@ -91,31 +91,90 @@ pub fn unprefix(name: []const u8) []const u8 {
     return name;
 }
 
-pub fn isBuiltinStdlibWrapper(raw_name: []const u8) bool {
-    if (!std.mem.startsWith(u8, raw_name, "@m")) return false;
-    const n = unprefix(raw_name);
-    const wrappers = [_][]const u8{
-        "monotonic_ms",   "wall_ms",     "now_ms",        "sleep_ms",           "alloc",
-        "bytes_alloc",    "from_string", "to_string",     "length",             "dtype",
-        "fill",           "slice",       "concat",        "sum",                "dot",
-        "set_i64_str",    "get_i64_str", "encode",        "decode",             "run_cmd",
-        "exec",           "start",       "write",         "write_line",         "read_line",
-        "read_available", "read_until",  "read_err_line", "read_err_available", "close_stdin",
-        "is_alive",       "kill",        "join",          "cpu_count",          "is_cancelled",
-        "cancel",         "done",        "wait_for",      "release",            "channel",
-        "send",           "receive",     "try_receive",   "send_for",           "receive_for",
-        "close",          "shared_int",  "shared_get",    "shared_set",         "shared_add",
-        "shared_cas",     "shared_dict", "shared_put",    "shared_get_key",     "shared_has",
-        "shared_del",     "shared_len",  "open",          "has_symbol",         "call_i64_1",
-        "call_i64_2",     "call_f64_2",  "call_cstr_i64", "call_buf_i64",       "call_buf_f64",
-        "call_buf2_i64",  "fn_meta",     "read_text",     "write_text",         "read_bytes",
-        "write_bytes",    "exists",      "remove",        "sqrt",               "sin",
-        "cos",            "tan",         "atan2",         "log",                "exp",
-        "floor",          "ceil",        "round",         "platform",           "arch",
-        "exit",           "is_nan",      "is_inf",
+pub fn isZigKeyword(s: []const u8) bool {
+    const kws = [_][]const u8{
+        "error",    "test",        "const",     "var",       "fn",          "pub",
+        "struct",   "enum",        "union",     "align",     "export",      "extern",
+        "comptime", "inline",      "packed",    "volatile",  "defer",       "errdefer",
+        "catch",    "orelse",      "switch",    "undefined", "unreachable", "anytype",
+        "opaque",   "threadlocal", "nosuspend", "suspend",   "resume",      "callconv",
     };
-    for (wrappers) |w| if (std.mem.eql(u8, n, w)) return true;
+    for (kws) |kw| if (std.mem.eql(u8, s, kw)) return true;
     return false;
+}
+
+pub fn zigType(name: ?[]const u8) []const u8 {
+    const n = name orelse return "i64";
+    return switch (config.resolveTypeTag(n) orelse .integer) {
+        .float => "f64",
+        .boolean => "bool",
+        .string => "[]const u8",
+        else => "i64",
+    };
+}
+
+pub fn paramZigType(class_name_map: anytype, p: ast.Parameter) []const u8 {
+    if (p.kind == .variadic) return "*rt.RtList";
+    if (p.kind == .keyword_variadic) return "*rt.RtDict";
+    if (p.annotation) |ann| {
+        if (class_name_map.contains(ann)) return "rt.RtVal";
+        if (config.resolveTypeTag(ann)) |tag| return switch (tag) {
+            .integer => "i64",
+            .float => "f64",
+            .boolean => "bool",
+            .string => "[]const u8",
+            else => "rt.RtVal",
+        };
+        return "rt.RtVal";
+    }
+    return "rt.RtVal";
+}
+
+pub fn inferReturnType(module: *const ast.Module, class_name_map: anytype, f: anytype) []const u8 {
+    if (f.return_type) |rt_name| {
+        if (class_name_map.contains(rt_name)) return "rt.RtVal";
+        if (std.mem.eql(u8, rt_name, "dict")) return "*rt.RtDict";
+        if (config.resolveTypeTag(rt_name)) |tag| return switch (tag) {
+            .integer => "i64",
+            .float => "f64",
+            .boolean => "bool",
+            .string => "[]const u8",
+            .function => "*rt.RtClosure",
+            .list, .tuple, .set => "*rt.RtList",
+            .none => "void",
+            else => "rt.RtVal",
+        };
+        return "rt.RtVal";
+    }
+    var has_return = false;
+    var all_int = true;
+    var i: usize = f.body_first;
+    while (i < f.body_first + f.body_count and i < module.statements.items.len) {
+        const st = module.statements.items[i];
+        if (st.kind == .function) {
+            i = nextStmtIdx(module, st, i);
+            continue;
+        }
+        if (st.kind == .return_stmt) {
+            has_return = true;
+            if (st.kind.return_stmt) |val_id| {
+                const rk = module.expressions.items[val_id].kind;
+                switch (rk) {
+                    .integer => {},
+                    .binary => |b| switch (b.op) {
+                        .add, .subtract, .multiply, .floor_div, .modulo, .bit_and, .bit_or, .bit_xor, .shl, .shr => {},
+                        else => all_int = false,
+                    },
+                    else => all_int = false,
+                }
+            } else {
+                all_int = false;
+            }
+        }
+        i += 1;
+    }
+    if (!has_return) return "rt.RtVal";
+    return if (all_int) "i64" else "rt.RtVal";
 }
 
 /// Returns true if a non-root (`@mN:` where N != 0) function is referenced by
@@ -167,7 +226,7 @@ pub fn collectReachableFunctions(allocator: std.mem.Allocator, module: *const as
         for (module.statements.items) |stmt| {
             if (stmt.kind != .function) continue;
             const f = stmt.kind.function;
-            if (!reachable.contains(f.name) or isBuiltinStdlibWrapper(f.name)) continue;
+            if (!reachable.contains(f.name)) continue;
             const before = reachable.count();
             var i: usize = f.body_first;
             while (i < f.body_first + f.body_count and i < module.statements.items.len) : (i += 1) {

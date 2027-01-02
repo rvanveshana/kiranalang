@@ -65,7 +65,7 @@ pub const DType = enum(u8) {
     }
 
     pub fn parse(s: []const u8) DType {
-        if (std.mem.eql(u8, s, "u8")) return .u8;
+        if (std.mem.eql(u8, s, "u8") or std.mem.eql(u8, s, "bytes")) return .u8;
         if (std.mem.eql(u8, s, "i32")) return .i32;
         if (std.mem.eql(u8, s, "i64")) return .i64;
         return if (std.mem.eql(u8, s, "f32")) .f32 else .f64;
@@ -87,9 +87,9 @@ pub const RtBuf = struct {
     len: usize,
     data: []u8,
 
-    pub fn alloc(dtype_s: []const u8, count_in: anytype) *RtBuf {
+    pub fn alloc(dtype_in: anytype, count_in: anytype) *RtBuf {
         const a = rt.allocator();
-        const dt = DType.parse(dtype_s);
+        const dt = DType.parse(rt.kiranaToStr(dtype_in));
         const cnt: usize = @intCast(@max(0, RtVal.from(count_in).asInt()));
         const bytes = a.alloc(u8, cnt * dt.elemSize()) catch @panic("OOM");
         @memset(bytes, 0);
@@ -99,7 +99,8 @@ pub const RtBuf = struct {
         return self;
     }
 
-    pub fn fromString(s: []const u8) *RtBuf {
+    pub fn fromString(s_in: anytype) *RtBuf {
+        const s = rt.kiranaToStr(s_in);
         const b = alloc("u8", @as(i64, @intCast(s.len)));
         @memcpy(b.data, s);
         return b;
@@ -223,4 +224,107 @@ pub fn bufSet(b_in: anytype, idx_in: anytype, v_in: anytype) KiranaError!void {
         .f32 => @as([*]align(1) f32, @ptrCast(b.data.ptr))[i] = @floatCast(rv.asFloat()),
         .f64 => @as([*]align(1) f64, @ptrCast(b.data.ptr))[i] = rv.asFloat(),
     }
+}
+
+pub fn bufSetI64Str(b_in: anytype, idx_in: anytype, dec_in: anytype) KiranaError!void {
+    const b: *RtBuf = if (@TypeOf(b_in) == *RtBuf) b_in else if (@TypeOf(b_in) == RtVal and b_in == .buf_v) b_in.buf_v else return rt.throwBuiltin("TypeError", "expected buffer");
+    if (b.dtype != .i64) return rt.throwBuiltin("TypeError", "set_i64_str requires i64 buffer");
+    const i_raw = RtVal.from(idx_in).asInt();
+    if (i_raw < 0 or @as(usize, @intCast(i_raw)) >= b.len) return rt.throwBuiltin("IndexError", "buffer index out of range");
+    const parsed = std.fmt.parseInt(i64, std.mem.trim(u8, rt.kiranaToStr(dec_in), " \t\r\n"), 10) catch return rt.throwBuiltin("ValueError", "invalid i64 decimal");
+    const i: usize = @intCast(i_raw);
+    std.mem.writeInt(i64, b.data[i * 8 ..][0..8], parsed, .little);
+}
+
+pub fn bufGetI64Str(b_in: anytype, idx_in: anytype) KiranaError![]const u8 {
+    const b: *RtBuf = if (@TypeOf(b_in) == *RtBuf) b_in else if (@TypeOf(b_in) == RtVal and b_in == .buf_v) b_in.buf_v else return rt.throwBuiltin("TypeError", "expected buffer");
+    if (b.dtype != .i64) return rt.throwBuiltin("TypeError", "get_i64_str requires i64 buffer");
+    const i_raw = RtVal.from(idx_in).asInt();
+    if (i_raw < 0 or @as(usize, @intCast(i_raw)) >= b.len) return rt.throwBuiltin("IndexError", "buffer index out of range");
+    const i: usize = @intCast(i_raw);
+    const val = std.mem.readInt(i64, b.data[i * 8 ..][0..8], .little);
+    const out = std.fmt.allocPrint(rt.allocator(), "{d}", .{val}) catch @panic("OOM");
+    rt.trackBytes(out);
+    return out;
+}
+
+pub fn kiranaEncodeUtf8(s_in: anytype) *rt.RtList {
+    const s = rt.kiranaToStr(s_in);
+    const out = rt.RtList.create(&.{});
+    for (s) |byte| out.append(@as(i64, byte));
+    return out;
+}
+
+pub fn kiranaDecodeUtf8(list_in: anytype) KiranaError![]const u8 {
+    const lst: *rt.RtList = if (@TypeOf(list_in) == *rt.RtList) list_in else if (@TypeOf(list_in) == RtVal and list_in == .list_v) list_in.list_v else return rt.throwBuiltin("TypeError", "expected byte list");
+    const bytes = rt.allocator().alloc(u8, lst.items.items.len) catch return rt.throwBuiltin("MemoryError", "OOM");
+    for (lst.items.items, 0..) |item, i| {
+        const n = item.asInt();
+        if (n < 0 or n > 255) {
+            rt.allocator().free(bytes);
+            return rt.throwBuiltin("TypeError", "byte out of range");
+        }
+        bytes[i] = @intCast(n);
+    }
+    if (!std.unicode.utf8ValidateSlice(bytes)) {
+        rt.allocator().free(bytes);
+        return rt.throwBuiltin("ValueError", "invalid UTF-8");
+    }
+    rt.trackBytes(bytes);
+    return bytes;
+}
+
+pub fn kiranaLog(level_in: anytype, msg_in: anytype) void {
+    if (comptime is_wasm) return;
+    std.debug.print("[{s}] {s}\n", .{ rt.kiranaToStr(level_in), rt.kiranaToStr(msg_in) });
+}
+
+pub fn kiranaAssertEqual(a: anytype, b: anytype) KiranaError!void {
+    if (!rt.kiranaEq(a, b)) return rt.throwBuiltin("AssertionError", "assertion failed");
+}
+
+pub fn kiranaRangeList(start_in: anytype, stop_in: anytype, step_in: anytype) KiranaError!*rt.RtList {
+    return rt.RtList.fromRange(RtVal.from(start_in).asInt(), RtVal.from(stop_in).asInt(), RtVal.from(step_in).asInt());
+}
+
+pub fn kiranaBitAnd(a: anytype, b: anytype) i64 {
+    return RtVal.from(a).asInt() & RtVal.from(b).asInt();
+}
+pub fn kiranaBitOr(a: anytype, b: anytype) i64 {
+    return RtVal.from(a).asInt() | RtVal.from(b).asInt();
+}
+pub fn kiranaBitXor(a: anytype, b: anytype) i64 {
+    return RtVal.from(a).asInt() ^ RtVal.from(b).asInt();
+}
+pub fn kiranaBitNot(a: anytype) i64 {
+    return ~RtVal.from(a).asInt();
+}
+
+pub fn kiranaHasMethod(obj_in: anytype, name_in: anytype) bool {
+    const rv = RtVal.from(obj_in);
+    const nm = rt.kiranaToStr(name_in);
+    if (rv == .object_v) return rv.object_v.getField(nm) != .none;
+    return false;
+}
+
+pub fn kiranaIsMissingArg(v: anytype) bool {
+    return RtVal.from(v) == .none;
+}
+
+pub fn kiranaStdinLine() KiranaError![]const u8 {
+    if (comptime is_wasm) return "";
+    var stdin_file = std.Io.File.stdin();
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    var byte: [1]u8 = undefined;
+    var pos: u64 = 0;
+    while (out.items.len < 65536) {
+        const n = stdin_file.readStreaming(rt.kirana_io, &.{byte[0..]}) catch break;
+        if (n == 0) break;
+        pos += n;
+        if (byte[0] == '\n') break;
+        if (byte[0] != '\r') out.append(rt.allocator(), byte[0]) catch return rt.throwBuiltin("MemoryError", "OOM");
+    }
+    const owned = out.toOwnedSlice(rt.allocator()) catch return rt.throwBuiltin("MemoryError", "OOM");
+    rt.trackBytes(owned);
+    return owned;
 }

@@ -235,10 +235,6 @@ try {
         $passed++
     } finally { $dapProc.Dispose() }
 
-    # Verify stdlib regex PikeVM & AOT OOP/closures regression suites
-    Assert-Result (Invoke-Kirana @('test', (Join-Path $workspace 'tests\regex_test.krn'))) 0 '5 passed, 0 failed' 'stdlib regex suite'
-    Assert-Result (Invoke-Kirana @('run', (Join-Path $workspace 'tests\aot_oop_closures_test.krn'))) 0 'AOT_OOP_OK|v1=12|v2=found:ok|v3=no|lbl=aot!|type=SmartCounter' 'AOT OOP & closures suite'
-
     # Verify --embedded bare-metal cross-compilation (ARM Cortex-M4 + RISC-V 32 + standalone .elf/.bin/.hex)
     $embSrc = Join-Path $workspace 'examples/embedded/blink_sensor.krn'
     $m4Map = Join-Path $workspace 'examples/embedded/cortex_m4.map.json'

@@ -235,6 +235,12 @@ pub fn httpDownload(url_in: anytype, dest_in: anytype, timeout_ms: anytype) Kira
 pub fn httpNoop2(_: anytype, _: anytype) RtVal {
     return .none;
 }
+pub fn httpStubMethod() []const u8 {
+    return "GET";
+}
+pub fn httpStubPath() []const u8 {
+    return "/";
+}
 pub fn httpStubStr() []const u8 {
     return "";
 }

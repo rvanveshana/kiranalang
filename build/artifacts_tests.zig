@@ -70,6 +70,7 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builti
     aot_pruning_module.addImport("kirana_lexer", core_modules.lexer);
     aot_pruning_module.addImport("kirana_parser", language_modules.parser);
     aot_pruning_module.addImport("kirana_compiler", compiler_modules.compiler);
+    aot_pruning_module.addImport("kirana_config", core_modules.config);
     const embedded_tests_module = b.createModule(.{ .root_source_file = b.path("tests/unit/embedded/embedded_tests.zig"), .target = target, .optimize = optimize });
     embedded_tests_module.addImport("kirana_lexer", core_modules.lexer);
     embedded_tests_module.addImport("kirana_parser", language_modules.parser);

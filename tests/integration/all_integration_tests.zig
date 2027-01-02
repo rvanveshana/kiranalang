@@ -6,6 +6,6 @@ comptime {
     _ = @import("compiler_vm_collections_tests.zig");
     _ = @import("compiler_vm_runtime_tests.zig");
     _ = @import("module_pipeline_tests.zig");
-    _ = @import("phase0_tests.zig");
-    _ = @import("phase1_tests.zig");
+    _ = @import("resilience_and_verifier_tests.zig");
+    _ = @import("diagnostics_and_pipeline_tests.zig");
 }

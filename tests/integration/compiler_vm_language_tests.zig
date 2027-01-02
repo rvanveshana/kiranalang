@@ -145,7 +145,7 @@ test "parsed AST exception matching rethrows unmatched payload" {
     try std.testing.expectError(error.RaisedException, helpers.runAst(source, .kn));
 }
 
-test "AST and token compilers agree on representative Phase 2 programs" {
+test "AST and token compilers agree on representative language programs" {
     const sources = [_][]const u8{
         "value = 2 + 3\nvalue\n",
         "total = 0\nprati item alli [1, 2, 3]:\n    total = total + item\ntotal\n",

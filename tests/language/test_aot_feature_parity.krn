@@ -1,4 +1,4 @@
-# Phase 2 Comprehensive AOT == VM Parity Suite
+# Comprehensive AOT == VM Parity Suite
 # Exercises ALL previously VM-only constructs + deterministic cleanup:
 # try/except/finally, with, lambdas/closures (mutable capture), decorators + fn_meta,
 # kirana.net (TCP+UDP), kirana.http (GET), async/await + kirana.tasks, math.
