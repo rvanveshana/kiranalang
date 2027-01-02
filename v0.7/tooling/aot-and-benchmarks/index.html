@@ -144,7 +144,7 @@
 <td align="center">Yes</td>
 </tr>
 <tr>
-<td align="left">Deterministic heap &#x26; resource cleanup on exit</td>
+<td align="left">Automatic garbage collection (cyclic graphs, buffers, strings) &#x26; exit cleanup</td>
 <td align="center">Yes</td>
 <td align="center">Yes</td>
 </tr>
@@ -178,90 +178,90 @@
 <tr>
 <td align="left">Cold Startup (<code dir="auto">startup</code>)</td>
 <td align="center"><code dir="auto">ok</code></td>
-<td align="center"><strong>76.35 ms</strong></td>
-<td align="center">114.43 ms</td>
-<td align="center">329.57 ms</td>
-<td align="center">78.08 ms</td>
-<td align="center"><strong>1.50x faster</strong></td>
+<td align="center"><strong>48.87 ms</strong></td>
+<td align="center">75.65 ms</td>
+<td align="center">101.28 ms</td>
+<td align="center">42.42 ms</td>
+<td align="center"><strong>1.55x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Integer Loop (<code dir="auto">loop_sum</code>)</td>
 <td align="center"><code dir="auto">2999997</code></td>
-<td align="center"><strong>212.02 ms</strong></td>
-<td align="center">540.87 ms</td>
-<td align="center">195.12 ms</td>
-<td align="center">70.86 ms</td>
-<td align="center"><strong>2.55x faster</strong></td>
+<td align="center"><strong>81.71 ms</strong></td>
+<td align="center">326.93 ms</td>
+<td align="center">114.68 ms</td>
+<td align="center">38.13 ms</td>
+<td align="center"><strong>4.00x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Recursion (<code dir="auto">fib_recursive</code>)</td>
 <td align="center"><code dir="auto">317811</code></td>
-<td align="center"><strong>185.97 ms</strong></td>
-<td align="center">245.94 ms</td>
-<td align="center">188.16 ms</td>
-<td align="center">62.50 ms</td>
-<td align="center"><strong>1.32x faster</strong></td>
+<td align="center"><strong>104.55 ms</strong></td>
+<td align="center">192.54 ms</td>
+<td align="center">135.27 ms</td>
+<td align="center">51.67 ms</td>
+<td align="center"><strong>1.84x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Collections (<code dir="auto">collections_work</code>)</td>
 <td align="center"><code dir="auto">50000</code></td>
-<td align="center"><strong>65.57 ms</strong></td>
-<td align="center">131.59 ms</td>
-<td align="center">171.08 ms</td>
-<td align="center">55.79 ms</td>
-<td align="center"><strong>2.01x faster</strong></td>
+<td align="center"><strong>55.35 ms</strong></td>
+<td align="center">99.69 ms</td>
+<td align="center">153.95 ms</td>
+<td align="center">39.74 ms</td>
+<td align="center"><strong>1.80x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Strings (<code dir="auto">strings_work</code>)</td>
 <td align="center"><code dir="auto">85000</code></td>
-<td align="center"><strong>68.44 ms</strong></td>
-<td align="center">121.80 ms</td>
-<td align="center">181.56 ms</td>
-<td align="center">67.45 ms</td>
-<td align="center"><strong>1.78x faster</strong></td>
+<td align="center"><strong>45.73 ms</strong></td>
+<td align="center">89.90 ms</td>
+<td align="center">117.07 ms</td>
+<td align="center">38.56 ms</td>
+<td align="center"><strong>1.97x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Dictionaries (<code dir="auto">dict_work</code>)</td>
 <td align="center"><code dir="auto">25010000</code></td>
-<td align="center"><strong>70.17 ms</strong></td>
-<td align="center">145.40 ms</td>
-<td align="center">203.39 ms</td>
-<td align="center">60.42 ms</td>
-<td align="center"><strong>2.07x faster</strong></td>
+<td align="center"><strong>40.16 ms</strong></td>
+<td align="center">69.56 ms</td>
+<td align="center">100.21 ms</td>
+<td align="center">37.02 ms</td>
+<td align="center"><strong>1.73x faster</strong></td>
 </tr>
 <tr>
 <td align="left">JSON Encode/Decode (<code dir="auto">json_work</code>)</td>
 <td align="center"><code dir="auto">2083000</code></td>
-<td align="center"><strong>66.99 ms</strong></td>
-<td align="center">159.72 ms</td>
-<td align="center">150.12 ms</td>
-<td align="center">61.93 ms</td>
-<td align="center"><strong>2.38x faster</strong></td>
+<td align="center"><strong>48.40 ms</strong></td>
+<td align="center">109.29 ms</td>
+<td align="center">96.55 ms</td>
+<td align="center">35.78 ms</td>
+<td align="center"><strong>2.26x faster</strong></td>
 </tr>
 <tr>
 <td align="left">OOP Dispatch (<code dir="auto">oop_work</code>)</td>
 <td align="center"><code dir="auto">400000000</code></td>
-<td align="center"><strong>70.59 ms</strong></td>
-<td align="center">122.89 ms</td>
-<td align="center">177.74 ms</td>
-<td align="center">60.85 ms</td>
-<td align="center"><strong>1.74x faster</strong></td>
+<td align="center"><strong>44.12 ms</strong></td>
+<td align="center">70.12 ms</td>
+<td align="center">96.56 ms</td>
+<td align="center">33.95 ms</td>
+<td align="center"><strong>1.59x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Async/Await (<code dir="auto">async_work</code>)</td>
 <td align="center"><code dir="auto">120400</code></td>
-<td align="center"><strong>82.80 ms</strong></td>
-<td align="center">404.77 ms</td>
-<td align="center">161.88 ms</td>
-<td align="center">68.23 ms</td>
-<td align="center"><strong>4.89x faster</strong></td>
+<td align="center"><strong>51.08 ms</strong></td>
+<td align="center">227.95 ms</td>
+<td align="center">96.34 ms</td>
+<td align="center">35.86 ms</td>
+<td align="center"><strong>4.46x faster</strong></td>
 </tr>
 </tbody>
 </table>
-<p><strong>Interpretation:</strong> Even without AOT compilation, <code dir="auto">kirana run</code> starts faster than both Python (<code dir="auto">1.5x</code>) and Node.js V8 (<code dir="auto">4.3x</code>), making the bytecode VM practical for short-lived CLI tools, CGI handlers, and rapid edit-test loops.</p>
+<p><strong>Interpretation:</strong> Even without AOT compilation, <code dir="auto">kirana run</code> starts faster than both Python (<code dir="auto">1.55x</code>) and Node.js V8 (<code dir="auto">2.07x</code>) and beats Python across all 9 cold-start workloads (up to <code dir="auto">4.46x</code> faster), making the bytecode VM practical for short-lived CLI tools, CGI handlers, and rapid edit-test loops.</p>
 <hr>
 <div class="sl-heading-wrapper level-h2"><h2 id="2-sustained-in-process-workloads-excludes-os-startup">2. Sustained In-Process Workloads (Excludes OS Startup)</h2><a class="sl-anchor-link" href="#2-sustained-in-process-workloads-excludes-os-startup"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “2. Sustained In-Process Workloads (Excludes OS Startup)”</span></a></div>
-<p>Measured inside each process using monotonic clocks (median of 3 runs, portable <code dir="auto">-mcpu=baseline</code> AOT binaries):</p>
+<p>Measured inside each process using monotonic clocks (median of 3 runs, portable <code dir="auto">-mcpu=baseline</code> AOT binaries with Adaptive Mark-and-Sweep GC enabled):</p>
 <table>
 <thead>
 <tr>
@@ -279,87 +279,88 @@
 <tr>
 <td align="left">Integer Loop (<code dir="auto">cpu_loop</code>, 10M)</td>
 <td align="center"><code dir="auto">29999994</code></td>
-<td align="center">354 ms</td>
+<td align="center">571 ms</td>
 <td align="center"><strong>16 ms</strong></td>
-<td align="center">1710 ms</td>
-<td align="center">35 ms</td>
-<td align="center">15 ms</td>
-<td align="center"><strong>106.9x faster</strong></td>
+<td align="center">2333 ms</td>
+<td align="center">39 ms</td>
+<td align="center">28 ms</td>
+<td align="center"><strong>145.8x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Recursion (<code dir="auto">cpu_fib(32)</code>)</td>
 <td align="center"><code dir="auto">2178309</code></td>
-<td align="center">416 ms</td>
-<td align="center"><strong>9 ms</strong></td>
-<td align="center">455 ms</td>
-<td align="center">44 ms</td>
-<td align="center">33 ms</td>
-<td align="center"><strong>50.6x faster</strong></td>
+<td align="center">589 ms</td>
+<td align="center"><strong>11 ms</strong></td>
+<td align="center">548 ms</td>
+<td align="center">35 ms</td>
+<td align="center">14 ms</td>
+<td align="center"><strong>49.8x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Float Arithmetic (<code dir="auto">cpu_float</code>, 5M)</td>
 <td align="center"><code dir="auto">11</code></td>
-<td align="center">222 ms</td>
+<td align="center">331 ms</td>
 <td align="center"><strong>13 ms</strong></td>
-<td align="center">848 ms</td>
-<td align="center">16 ms</td>
+<td align="center">917 ms</td>
 <td align="center">14 ms</td>
-<td align="center"><strong>65.2x faster</strong></td>
+<td align="center">13 ms</td>
+<td align="center"><strong>70.5x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Typed Buffers Dot (<code dir="auto">buffers_dot</code>, 2M MACs)</td>
 <td align="center"><code dir="auto">6000000</code></td>
+<td align="center"><strong>2 ms</strong></td>
 <td align="center"><strong>3 ms</strong></td>
-<td align="center"><strong>3 ms</strong></td>
-<td align="center">335 ms</td>
-<td align="center">10 ms</td>
-<td align="center">3 ms</td>
-<td align="center"><strong>111.7x faster</strong></td>
+<td align="center">469 ms</td>
+<td align="center">8 ms</td>
+<td align="center">2 ms</td>
+<td align="center"><strong>156.3x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Dynamic OOP &#x26; <code dir="auto">super</code> (<code dir="auto">oop_dispatch</code>, 100k)</td>
 <td align="center"><code dir="auto">10000000000</code></td>
-<td align="center">89 ms</td>
-<td align="center"><strong><code dir="auto">&#x3C; 1 ms</code></strong></td>
-<td align="center">52 ms</td>
-<td align="center">13 ms</td>
+<td align="center">63 ms</td>
+<td align="center"><strong>3 ms</strong></td>
+<td align="center">50 ms</td>
+<td align="center">7 ms</td>
 <td align="center"><code dir="auto">&#x3C; 1 ms</code></td>
-<td align="center"><strong><code dir="auto">> 50x faster</code></strong></td>
+<td align="center"><strong>16.7x faster</strong></td>
 </tr>
 <tr>
 <td align="left">Dict Churn (<code dir="auto">dict_churn</code>, 50k)</td>
 <td align="center"><code dir="auto">3749925000</code></td>
-<td align="center"><strong>16 ms</strong></td>
+<td align="center"><strong>11 ms</strong></td>
 <td align="center"><strong>2 ms</strong></td>
-<td align="center">26 ms</td>
-<td align="center">10 ms</td>
-<td align="center">4 ms</td>
-<td align="center"><strong>13.0x faster</strong></td>
+<td align="center">20 ms</td>
+<td align="center">8 ms</td>
+<td align="center">3 ms</td>
+<td align="center"><strong>10.0x faster</strong></td>
 </tr>
 <tr>
 <td align="left">JSON Roundtrip (<code dir="auto">json_roundtrip</code>, 2k)</td>
 <td align="center"><code dir="auto">1999000</code></td>
-<td align="center"><strong>11 ms</strong></td>
-<td align="center"><strong>4 ms</strong></td>
-<td align="center">18 ms</td>
-<td align="center">4 ms</td>
-<td align="center">14 ms</td>
-<td align="center"><strong>4.5x faster</strong></td>
+<td align="center"><strong>16 ms</strong></td>
+<td align="center"><strong>5 ms</strong></td>
+<td align="center">26 ms</td>
+<td align="center">3 ms</td>
+<td align="center">7 ms</td>
+<td align="center"><strong>5.2x faster</strong></td>
 </tr>
 </tbody>
 </table>
 <div class="sl-heading-wrapper level-h3"><h3 id="why-these-numbers-look-the-way-they-do">Why These Numbers Look the Way They Do</h3><a class="sl-anchor-link" href="#why-these-numbers-look-the-way-they-do"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24"><path fill="currentcolor" d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 0 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 1 0-1.42-1.42Zm8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 0 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 1 0 1.42 1.42l3.88-3.89a4.49 4.49 0 0 0 0-6.33ZM8.83 15.17a1 1 0 0 0 1.1.22 1 1 0 0 0 .32-.22l4.92-4.92a1 1 0 0 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42Z"></path></svg></span><span class="sr-only">Section titled “Why These Numbers Look the Way They Do”</span></a></div>
 <ul>
-<li><strong>KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 2 more:</strong> <strong>3.7x faster recursion</strong> (<code dir="auto">9 ms</code> vs <code dir="auto">33 ms</code>), <strong>3.5x faster RFC 8259 JSON roundtrips</strong> (<code dir="auto">4 ms</code> vs <code dir="auto">14 ms</code>), <strong>2.0x faster dictionary churn</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">4 ms</code>), faster float math (<code dir="auto">13 ms</code> vs <code dir="auto">14 ms</code>), and tied on dynamic OOP (<code dir="auto">&#x3C; 1 ms</code>) and typed-buffer dot products (<code dir="auto">3 ms</code>).</li>
-<li><strong>KiranaLang AOT beats or ties Node.js V8 on all 7 of 7 workloads:</strong> <code dir="auto">2 ms</code> vs <code dir="auto">10 ms</code> dicts, <code dir="auto">&#x3C; 1 ms</code> vs <code dir="auto">13 ms</code> OOP, <code dir="auto">9 ms</code> vs <code dir="auto">44 ms</code> recursion, <code dir="auto">16 ms</code> vs <code dir="auto">35 ms</code> integer loops, <code dir="auto">3 ms</code> vs <code dir="auto">10 ms</code> buffers, and <code dir="auto">4 ms</code> vs <code dir="auto">4 ms</code> JSON — without any JIT warmup delay or megabytes of JIT compiler memory.</li>
+<li><strong>KiranaLang AOT beats Go 1.26 on 4 of 7 workloads and ties on 1 more:</strong> <strong>1.75x faster integer loops</strong> (<code dir="auto">16 ms</code> vs <code dir="auto">28 ms</code>), <strong>1.27x faster recursion</strong> (<code dir="auto">11 ms</code> vs <code dir="auto">14 ms</code>), <strong>1.5x faster dictionary churn</strong> (<code dir="auto">2 ms</code> vs <code dir="auto">3 ms</code>), <strong>1.4x faster RFC 8259 JSON roundtrips</strong> (<code dir="auto">5 ms</code> vs <code dir="auto">7 ms</code>), and tied on float math (<code dir="auto">13 ms</code>).</li>
+<li><strong>KiranaLang AOT beats Node.js V8 on 6 of 7 workloads:</strong> <code dir="auto">16 ms</code> vs <code dir="auto">39 ms</code> integer loops, <code dir="auto">11 ms</code> vs <code dir="auto">35 ms</code> recursion, <code dir="auto">13 ms</code> vs <code dir="auto">14 ms</code> float math, <code dir="auto">3 ms</code> vs <code dir="auto">8 ms</code> typed buffers, <code dir="auto">3 ms</code> vs <code dir="auto">7 ms</code> dynamic OOP, and <code dir="auto">2 ms</code> vs <code dir="auto">8 ms</code> dicts — with zero JIT warmup delay and zero JIT compiler RAM overhead.</li>
+<li><strong>Bounded memory under sustained churn (<code dir="auto">tests/language/test_aot_gc.krn</code>):</strong> Allocating <code dir="auto">1,000 MB</code> (1 GB) of temporary <code dir="auto">RtBuf</code> buffers, <code dir="auto">50,000</code> cyclic object/list/dict/closure references, interior string slices, and 4-thread <code dir="auto">async</code> producer/consumer workloads in Native AOT completes in <strong><code dir="auto">0.66s</code></strong> at <strong><code dir="auto">15.7 MB</code> peak RSS</strong> (<code dir="auto">15.2 MB</code> peak RSS / <code dir="auto">265 KB</code> live heap with <code dir="auto">KIRANA_GC_MIN_KB=256</code>) — with zero manual <code dir="auto">free()</code> calls.</li>
 <li><strong>Compiler optimizations driving AOT speed:</strong>
 <ol>
 <li>Pure non-throwing numeric functions lower directly to unboxed <code dir="auto">i64</code>/<code dir="auto">f64</code> routines (<code dir="auto">cpu_loop</code>, <code dir="auto">cpu_fib</code>, <code dir="auto">cpu_float</code>).</li>
 <li>Escape-analyzed local class instances live on the CPU stack with compile-time static dispatch (<code dir="auto">oop_dispatch</code>).</li>
-<li>Integer-keyed dicts switch to an unboxed <code dir="auto">i64 -> i64</code> open-addressed hash table with slab pools (<code dir="auto">dict_churn</code>).</li>
+<li>Integer-keyed dicts switch to an unboxed <code dir="auto">i64 -> i64</code> open-addressed hash table (<code dir="auto">dict_churn</code>).</li>
 <li><code dir="auto">kirana.json</code> decodes single-pass via Zig’s <code dir="auto">std.json.Scanner</code> (<code dir="auto">json_roundtrip</code>).</li>
 <li><code dir="auto">kirana.regex</code> runs a linear-time PikeVM with literal-prefix fast skipping (<code dir="auto">kiranalint --kdoc</code> lints all 18 stdlib files in <strong>188 ms</strong>).</li>
-<li>Conditional AOT runtime pruning omits unused subsystems (<code dir="auto">proc</code>, <code dir="auto">net/http</code>, <code dir="auto">tasks</code>, <code dir="auto">ffi</code>, <code dir="auto">files</code>, <code dir="auto">args</code>), keeping <code dir="auto">hello.krn</code> at <code dir="auto">~564 KB</code> stripped on Windows x86_64.</li>
+<li>Adaptive mark-and-sweep GC uses a single-flag loop safe-point check (<code dir="auto">~0.3 ns</code> when idle) and conditional AOT runtime pruning omits unused subsystems (<code dir="auto">proc</code>, <code dir="auto">net/http</code>, <code dir="auto">tasks</code>, <code dir="auto">ffi</code>, <code dir="auto">files</code>, <code dir="auto">args</code>), keeping <code dir="auto">hello.krn</code> at <code dir="auto">~564 KB</code> stripped on Windows x86_64.</li>
 </ol>
 </li>
 </ul>

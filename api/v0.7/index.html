@@ -73,7 +73,7 @@
 <ul>
 <li><strong>Language &amp; Types</strong>: Gradual typing with <code>int</code> (48-bit checked signed), <code>float</code> (<code>f64</code>), <code>bool</code>, UTF-8 codepoint-indexed <code>str</code>, generics (<code>list[T]</code>, <code>dict[K, V]</code>), optional (<code>T?</code>), union (<code>A | B</code>), classes, deterministic <code>with</code> context managers, decorators, and runtime reflection (<code>kirana.inspect</code>).</li>
 <li><strong>Trilingual Source Profiles</strong>: English (<code>en</code>, default), Kanglish (<code># kirana: language=kn</code>), and Kannada Unicode (<code># kirana: language=knu</code>), or <code>--lang en|kn|knu</code>. Keywords normalize at lex time with zero runtime overhead.</li>
-<li><strong>Four Execution Modes</strong>: Instant bytecode VM (<code>kirana run</code>), Native AOT executables and C-ABI shared libraries (<code>kirana build</code> / <code>--shared</code>), WebAssembly (<code>--target wasm</code>), and zero-GC bare-metal microcontroller firmware (<code>--embedded --map board.map.json</code>).</li>
+<li><strong>Four Execution Modes</strong>: Instant bytecode VM (<code>kirana run</code>), Native AOT executables and C-ABI shared libraries (<code>kirana build</code> / <code>--shared</code>) with an adaptive mark-and-sweep GC (<code>KIRANA_GC_MIN_KB</code> tunable), WebAssembly (<code>--target wasm</code>), and zero-GC bare-metal microcontroller firmware (<code>--embedded --map board.map.json</code>).</li>
 <li><strong>Native Buffers &amp; C-ABI FFI</strong>: Contiguous unboxed buffers (<code>kirana.buffers</code> for <code>u8</code>/<code>i32</code>/<code>i64</code>/<code>f32</code>/<code>f64</code>) and dynamic C-ABI FFI (<code>include/kirana_abi.h</code>, <code>kirana.ffi</code>) support native extensions without bloating the core language.</li>
 <li><strong>Concurrency &amp; HTTP</strong>: Colorless <code>async</code>/<code>await</code> tasks with isolated per-task heaps, bounded <code>kirana.tasks</code> channels, <code>shared_int</code>/<code>shared_dict</code> atomics, built-in HTTPS/TLS client, share-nothing concurrent <code>kirana serve</code>, and <code>kirana cgi</code> (<code>kirana.http</code>).</li>
 <li><strong>Developer Toolchain</strong>: Standalone LSP (<code>kirana-lsp</code>), <a href="https://github.com/rvanveshana/kirana-vscode" target="_blank" rel="noopener">VS Code Extension</a>, native DAP debugger, <a href="https://github.com/rvanveshana/kiranalint" target="_blank" rel="noopener"><code>kiranalint</code></a> KEP-001/KEP-002 analyzer, <a href="https://github.com/rvanveshana/kiranadoc" target="_blank" rel="noopener"><code>kiranadoc</code></a> docs generator, formatter (<code>kirana fmt</code>), and WASM playground (<code>zig build wasm</code>).</li>
@@ -95,7 +95,7 @@ zig build wasm
 ./zig-out/bin/kirana test tests/language/test_foundations.krn
 ./zig-out/bin/kirana serve examples/12_web_serverless_http.krn --host 127.0.0.1 --port 8080</code></pre></div>
 <h2 id="sustained-in-process-benchmarks-releasefast-median-of-3-runs-windows-x86-64">Sustained In-Process Benchmarks (<code>ReleaseFast</code>, median of 3 runs, Windows x86_64)</h2>
-<p>Measured inside each process via <code>./tools/run_modern_benchmarks.ps1</code> (excluding OS startup; see full methodology in <a href="https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/" target="_blank" rel="noopener">Native AOT &amp; Benchmarks</a>):</p>
+<p>Measured inside each process via <code>./tools/run_modern_benchmarks.ps1</code> with Adaptive AOT GC active (excluding OS startup; see full methodology in <a href="https://rvanveshana.github.io/kiranalang/tooling/aot-and-benchmarks/" target="_blank" rel="noopener">Native AOT &amp; Benchmarks</a>):</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Workload</th>
 <th>Output</th>
@@ -108,65 +108,65 @@ zig build wasm
 <tr>
 <td><code>cpu_loop</code> (10M)</td>
 <td><code>29999994</code></td>
-<td>354 ms</td>
+<td>571 ms</td>
 <td><strong>16 ms</strong></td>
-<td>1710 ms</td>
-<td>35 ms</td>
-<td>15 ms</td>
+<td>2333 ms</td>
+<td>39 ms</td>
+<td>28 ms</td>
 </tr>
 <tr>
 <td><code>cpu_fib(32)</code></td>
 <td><code>2178309</code></td>
-<td>416 ms</td>
-<td><strong>9 ms</strong></td>
-<td>455 ms</td>
-<td>44 ms</td>
-<td>33 ms</td>
+<td>589 ms</td>
+<td><strong>11 ms</strong></td>
+<td>548 ms</td>
+<td>35 ms</td>
+<td>14 ms</td>
 </tr>
 <tr>
 <td><code>cpu_float</code> (5M)</td>
 <td><code>11</code></td>
-<td>222 ms</td>
+<td>331 ms</td>
 <td><strong>13 ms</strong></td>
-<td>848 ms</td>
-<td>16 ms</td>
+<td>917 ms</td>
 <td>14 ms</td>
+<td>13 ms</td>
 </tr>
 <tr>
 <td><code>buffers_dot</code> (2M MACs)</td>
 <td><code>6000000</code></td>
+<td><strong>2 ms</strong></td>
 <td><strong>3 ms</strong></td>
-<td><strong>3 ms</strong></td>
-<td>335 ms</td>
-<td>10 ms</td>
-<td>3 ms</td>
+<td>469 ms</td>
+<td>8 ms</td>
+<td>2 ms</td>
 </tr>
 <tr>
 <td><code>oop_dispatch</code> (100k)</td>
 <td><code>10000000000</code></td>
-<td>89 ms</td>
-<td><strong>&lt; 1 ms</strong></td>
-<td>52 ms</td>
-<td>13 ms</td>
-<td>&lt; 1 ms</td>
+<td>63 ms</td>
+<td><strong>3 ms</strong></td>
+<td>50 ms</td>
+<td>7 ms</td>
+<td><code>&lt; 1 ms</code></td>
 </tr>
 <tr>
 <td><code>dict_churn</code> (50k)</td>
 <td><code>3749925000</code></td>
-<td>16 ms</td>
+<td>11 ms</td>
 <td><strong>2 ms</strong></td>
-<td>26 ms</td>
-<td>10 ms</td>
-<td>4 ms</td>
+<td>20 ms</td>
+<td>8 ms</td>
+<td>3 ms</td>
 </tr>
 <tr>
 <td><code>json_roundtrip</code> (2k)</td>
 <td><code>1999000</code></td>
-<td>11 ms</td>
-<td><strong>4 ms</strong></td>
-<td>18 ms</td>
-<td>4 ms</td>
-<td>14 ms</td>
+<td>16 ms</td>
+<td><strong>5 ms</strong></td>
+<td>26 ms</td>
+<td>3 ms</td>
+<td>7 ms</td>
 </tr>
 </tbody></table></div>
 <h2 id="verification-suite">Verification Suite</h2>
